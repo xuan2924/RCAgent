@@ -5,9 +5,11 @@ import LoginView from './views/LoginView.vue'
 import UnavailableView from './views/UnavailableView.vue'
 import TasksView from './views/TasksView.vue'
 import TaskDetailView from './views/TaskDetailView.vue'
+import LogsView from './views/LogsView.vue'
 export const router = createRouter({ history: createWebHistory(), routes: [
   { path: '/', redirect: '/tasks' }, { path: '/login', component: LoginView },
   { path: '/unavailable', component: UnavailableView },
+  { path: '/logs', component: LogsView },
   { path: '/tasks', component: TasksView }, { path: '/tasks/:id', component: TaskDetailView },
   { path: '/:pathMatch(.*)*', redirect: '/tasks' },
 ] })

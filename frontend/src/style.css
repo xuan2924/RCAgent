@@ -53,6 +53,11 @@ textarea { resize: vertical; }
 .task-link strong { margin-right: .75rem; }
 .task-link p { color: var(--color-foreground); margin: .5rem 0; white-space: pre-wrap; }
 .task-link small { color: var(--color-secondary); }
+.log-results { margin-top: var(--spacing-section); }
+.log-record { padding: var(--spacing-section) 0; overflow-wrap: anywhere; }
+.log-record time, .log-record details { color: var(--color-secondary); font-size: .85rem; }
+.log-record pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 1rem 0; }
+nav { display: flex; flex-direction: column; gap: .5rem; }
 .pagination { display: flex; gap: 1rem; margin-top: 1rem; }
 .login-panel { max-width: 420px; margin: 8vh auto; }
 .detail { max-width: 960px; }

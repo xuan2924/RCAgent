@@ -4,7 +4,7 @@
 
 ## 最小核心启动（用户操作）
 
-安装 Docker Compose v2。复制 `.env.example` 为 `.env`，填写随机数据库密码及管理员 BCrypt 散列。可以使用可信密码管理器或本地 BCrypt 工具生成，**不要在在线网站输入管理员密码**。散列用单引号包围，避免 Compose 展开 `$`。没有默认管理员密码。
+安装 Docker Compose v2。复制 `.env.example` 为 `.env`，填写随机数据库密码、ClickHouse 密码、32–1000 字符独立接入 Token 及管理员 BCrypt 散列。可以使用可信密码管理器或本地 BCrypt 工具生成，**不要在在线网站输入管理员密码**。散列用单引号包围，避免 Compose 展开 `$`。没有默认管理员密码。
 
 ```sh
 docker compose up -d --build
@@ -28,6 +28,10 @@ docker compose up -d --build
 所有任务接口需要管理员会话。POST `/api/tasks` 接收 `{symptom, service, start, end}`；`start/end` 为 UTC ISO-8601，左闭右开，最长 24 小时。返回 201 和任务 DTO。GET `/api/tasks` 返回数组，空数组为没有任务；GET `/api/tasks/{uuid}` 不存在返回 404。列表 `limit` 为 1–100，默认 20，`before` 为上一页末尾任务 UUID，按 `(created_at,id)` 稳定排序，不跳过相同时间的任务。
 
 错误为 `{code,message}`，认证失败为 401、CSRF/权限失败为 403、参数错误为 400；不把失败解释成空数据。状态 `QUEUED` 为未执行。任务现在经 Outbox/Kafka 派发；模型运行时（12）接通前明确返回 `DIAGNOSTICS_NOT_CONFIGURED`，不生成伪诊断报告。取消使用 POST `/api/tasks/{uuid}/cancel`，重复取消幂等，已完成/失败任务返回 409。详见 [任务执行设计](task-execution.md)。
+
+## 日志接入
+
+HTTP 日志协议、独立凭证轮换、ClickHouse 初始化/保留策略及查询语义见 [日志接入说明](log-ingestion.md)。ClickHouse 仅通过内部网络访问，外部采集器使用同源 `/api/ingest/logs` 入口。
 
 ## 本地开发及检查
 

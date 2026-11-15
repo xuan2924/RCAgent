@@ -54,6 +54,14 @@ mybatis:
     local-cache-scope: statement
     default-statement-timeout: 5
 rcagent:
+  ingestion:
+    token: ${INGESTION_TOKEN:}
+    previous-token: ${INGESTION_PREVIOUS_TOKEN:}
+  telemetry:
+    clickhouse-url: ${CLICKHOUSE_URL:http://localhost:8123/}
+    username: ${CLICKHOUSE_USER:rcagent}
+    password: ${CLICKHOUSE_PASSWORD:}
+    log-topic: rcagent.logs.v1
   scheduling:
     lease-seconds: 60
     timeout-seconds: 600

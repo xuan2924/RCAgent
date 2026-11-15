@@ -41,6 +41,23 @@ services:
       retries: 20
     mem_limit: 1g
     cpus: 1
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.3.3.42
+    environment:
+      CLICKHOUSE_DB: rcagent
+      CLICKHOUSE_USER: rcagent
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./deploy/clickhouse:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: [CMD-SHELL, "wget --quiet --spider http://localhost:8123/ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    mem_limit: 2g
+    cpus: 2
   backend:
     build: ./backend
     environment:
@@ -51,10 +68,17 @@ services:
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:?set ADMIN_PASSWORD_HASH}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      INGESTION_TOKEN: ${INGESTION_TOKEN:?set INGESTION_TOKEN}
+      INGESTION_PREVIOUS_TOKEN: ${INGESTION_PREVIOUS_TOKEN:-}
+      CLICKHOUSE_URL: http://clickhouse:8123/
+      CLICKHOUSE_USER: rcagent
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD}
     depends_on:
       postgres:
         condition: service_healthy
       kafka:
+        condition: service_healthy
+      clickhouse:
         condition: service_healthy
     mem_limit: 768m
     cpus: 1
@@ -69,3 +93,4 @@ services:
 volumes:
   postgres-data:
   kafka-data:
+  clickhouse-data:
