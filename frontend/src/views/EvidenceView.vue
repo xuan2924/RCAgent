@@ -59,14 +59,14 @@ const restrictions: Record<string, string> = { TRACE_SELECTION_TRUNCATED: '候�
   <section v-if="submitted" class="panel log-results" aria-live="polite"><h2>服务上下游 · {{ submitted.service }}</h2><p class="help">箭头仅来自无歧义的 Span 父关系，不表示所有调用均已采集。点击节点或下方服务按钮沿上下游排查；切换服务会清除实例筛选。</p>
     <p v-if="topology.isFetching.value" role="status">正在计算服务依赖…</p>
     <div v-else-if="topology.error.value" class="error" role="alert">{{ topology.error.value.message }} <Button variant="outline" @click="topology.refetch()">重试拓扑</Button></div>
-    <div v-else-if="!topology.data.value?.nodes.length" class="empty"><Network :size="32" /><p>暂无可用于计算拓扑的观测，不代表服务没有上下游。</p></div>
-    <template v-else>
+    <template v-else-if="topology.data.value">
       <p class="notice">{{ topology.data.value.completeness === 'INCOMPLETE' ? '当前拓扑存在缺失、异常或截断。' : '当前结构来自已观测关系，完整性仍未知。' }}</p>
       <ul v-if="topology.data.value.restrictions.length"><li v-for="code in topology.data.value.restrictions" :key="code">{{ restrictions[code] ?? '查询范围受限' }}</li></ul>
       <p class="help">已查询窗口：{{ topology.data.value.start }} — {{ topology.data.value.end }}</p>
-      <TopologyChart :topology="topology.data.value" @select="inspect" />
+      <div v-if="!topology.data.value.nodes.length" class="empty"><Network :size="32" /><p>暂无可用于计算拓扑的观测，不代表服务没有上下游。</p></div>
+      <TopologyChart v-else :topology="topology.data.value" @select="inspect" />
       <ul class="task-list"><li v-for="node in topology.data.value.nodes" :key="node.service" class="log-record"><strong>{{ node.service }}</strong><p>实例：{{ node.instances.join('、') }} · 观测 Span 标识 {{ node.observedSpans }} · ERROR {{ node.errorSpans }} · 冲突 {{ node.conflictingSpans }}</p><Button variant="outline" @click="inspect(node.service)">以此服务继续排查</Button></li></ul>
-      <p v-if="!topology.data.value.edges.length" class="help">未获得可确定的跨服务父关系，保留孤立节点，不补造边。</p>
+      <p v-if="topology.data.value.nodes.length && !topology.data.value.edges.length" class="help">未获得可确定的跨服务父关系，保留孤立节点，不补造边。</p>
       <details v-for="edge in topology.data.value.edges" :key="JSON.stringify([edge.source, edge.target])" class="log-record"><summary>{{ edge.source }} → {{ edge.target }} · 观测关系 {{ edge.observedRelations }} · 子 Span ERROR {{ edge.errorRelations }}</summary><p class="help">计数仅针对返回的父关系，不是请求总量或真实错误率。</p>
         <p v-if="edge.examplesTruncated" class="notice">仅展示部分证据示例。</p><ul><li v-for="example in edge.examples" :key="`${example.traceId}:${example.spanId}`"><RouterLink :to="{ path: '/traces', query: { traceId: example.traceId, start: topology.data.value.start, end: topology.data.value.end } }">{{ example.traceId }} · {{ example.parentSpanId }} → {{ example.spanId }}</RouterLink></li></ul>
       </details>

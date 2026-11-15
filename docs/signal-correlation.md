@@ -45,6 +45,6 @@ API 中的独立服务可供后续 Agent 直接复用，必须保留关联方法
 
 类型化 HTTP 参数遵循 [ClickHouse HTTP 接口](https://clickhouse.com/docs/interfaces/http) 的 `param_<name>` 约定。适配器测试检查数组绑定、半开窗口及容量，不冒充真实 ClickHouse 执行验证。
 
-本轮验证：后端 67 个测试，前端 37 个测试、类型检查和构建，Maven package、Compose 静态配置、diff 检查通过。新增图表共享后，Vite 自然拆分的最大图表引擎 chunk 约 474 KiB（gzip 164 KiB），本轮不再出现 >500 KiB 提示；没有调高阈值，也没有宣称渲染性能已测试。
+本轮验证：后端 67 个测试，前端 38 个测试、类型检查和构建，Maven package、Compose 静态配置、diff 检查通过。新增图表共享后，Vite 自然拆分的最大图表引擎 chunk 约 474 KiB（gzip 164 KiB），本轮不再出现 >500 KiB 提示；没有调高阈值，也没有宣称渲染性能已测试。
 
 未执行真实 Kafka/ClickHouse、浏览器渲染、性能负载或故障演练。图表测试检查 renderer 输入与交互转发，页面测试覆盖正常、空、失败、跨服务导航与时间边界；这些不替代真实环境验收。

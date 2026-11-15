@@ -33,6 +33,15 @@ it('shows empty topology without inventing absence of dependencies', async () =>
   vi.mocked(queryTopology).mockResolvedValue(noTopology); vi.mocked(queryCorrelation).mockResolvedValue(empty)
   const wrapper = await search(); expect(wrapper.text()).toContain('不代表服务没有上下游'); expect(wrapper.text()).toContain('未请求指标'); wrapper.unmount()
 })
+it('preserves known missing observations and the queried window even with no topology nodes', async () => {
+  vi.mocked(queryCorrelation).mockResolvedValue(empty)
+  vi.mocked(queryTopology).mockResolvedValue({ ...noTopology, candidateTraceIds: ['00000000000000000000000000000001'], completeness: 'INCOMPLETE', restrictions: ['SELECTED_TRACES_MISSING'] })
+  const wrapper = await search()
+  const panel = wrapper.findAll('section')[1]!
+  expect(panel.text()).toContain('部分候选 Trace 未返回观测')
+  expect(panel.text()).toContain('当前拓扑存在缺失、异常或截断')
+  expect(panel.text()).toContain(`已查询窗口：${start} — ${end}`); wrapper.unmount()
+})
 it('shows independent query failures rather than empty evidence', async () => {
   vi.mocked(queryTopology).mockRejectedValue(new Error('拓扑读取失败')); vi.mocked(queryCorrelation).mockRejectedValue(new Error('证据读取失败'))
   const wrapper = await search(); expect(wrapper.findAll('[role="alert"]').map(node => node.text()).join(' ')).toContain('证据读取失败'); wrapper.unmount()
