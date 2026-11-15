@@ -82,6 +82,42 @@ services:
         condition: service_healthy
     mem_limit: 768m
     cpus: 1
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.165.0
+    profiles: [observability]
+    command: [--config=/etc/otelcol-contrib/config.yml]
+    environment:
+      INGESTION_TOKEN: ${INGESTION_TOKEN:?set INGESTION_TOKEN}
+      GOMEMLIMIT: 400MiB
+    volumes:
+      - ./deploy/otel/collector.yml:/etc/otelcol-contrib/config.yml:ro
+    ports:
+      - "127.0.0.1:${OTLP_GRPC_PORT:-4317}:4317"
+      - "127.0.0.1:${OTLP_HTTP_PORT:-4318}:4318"
+    depends_on:
+      kafka:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    mem_limit: 512m
+    cpus: 0.5
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    profiles: [observability]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    depends_on:
+      - otel-collector
+    mem_limit: 512m
+    cpus: 0.5
   frontend:
     build: ./frontend
     ports:
@@ -94,3 +130,4 @@ volumes:
   postgres-data:
   kafka-data:
   clickhouse-data:
+  prometheus-data:

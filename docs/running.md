@@ -45,6 +45,10 @@ HTTP 日志协议、独立凭证轮换、ClickHouse 初始化/保留策略及查
 
 见 [跨信号关联说明](signal-correlation.md)。从 Span 明细进入，或使用侧栏“关联与拓扑”。标识关联、时间上下文、缺失信息分开显示；拓扑只聚合已观测且无歧义的父关系，不宣称全量覆盖。
 
+## OTel / Java 标准采集
+
+见 [OTel 编码与双路径说明](otel-ingestion.md) 和 [Java Agent 示例](../examples/java-otel/README.md)。`observability` profile 增加 Collector/Prometheus；OTLP 使用独立 Topic，不与自定义 HTTP JSON 混用。默认端口只绑定回环，外部采集必须配置 TLS。静态校验不代表真实接入已验收。
+
 ## 本地开发及检查
 
 Java 21 / Maven 3.9+ / Node 22.12+，数据库连接通过环境配置。

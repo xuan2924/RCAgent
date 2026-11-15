@@ -28,3 +28,7 @@ PostgreSQL 17（pgvector 镜像复用同一库），Flyway 迁移；用户追加
 ## 验证纪律
 
 只运行编译、类型检查、单元测试、构建和静态配置检查。未授权运行容器集成、真实性能负载、故障注入或完整模拟闭环。不得修改勾选状态来掩盖未完成项。一次性本地构建产物在完成验证后清理；依赖缓存不纳入 Git。
+
+## 标准采集源
+
+OTLP 独立 protobuf Kafka Topic 通过官方协议类映射到共享入库边界；Prometheus 与 Kafka 明确独立时间/交付语义，见 [OTel 接入说明](otel-ingestion.md) 与 ADR 0007。Java 示例复用既有 BOM，仅引入稳定 API 与 Logback，由外部 Agent 提供 SDK。Collector/Prometheus 采用 observability 分组。当前仅验证协议样本、构建、静态配置；不将示例编译或 Collector validate 当作真实 Java Agent 接入验收。
