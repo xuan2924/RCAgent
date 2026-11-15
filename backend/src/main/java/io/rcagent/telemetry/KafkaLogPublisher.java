@@ -14,7 +14,7 @@ public class KafkaLogPublisher implements LogPublisher {
     private final KafkaTemplate<String,String> kafka;
     private final TelemetryProperties config;
     private final ObjectMapper json;
-    public KafkaLogPublisher(KafkaTemplate<String,String> kafka, TelemetryProperties config, ObjectMapper json) { this.kafka=kafka; this.config=config; this.json=json; }
+    public KafkaLogPublisher(@org.springframework.beans.factory.annotation.Qualifier("telemetryKafkaTemplate") KafkaTemplate<String,String> kafka, TelemetryProperties config, ObjectMapper json) { this.kafka=kafka; this.config=config; this.json=json; }
     public void publish(List<LogEntry> entries) {
         try {
             String value=json.writeValueAsString(entries);

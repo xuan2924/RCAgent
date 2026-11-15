@@ -32,6 +32,14 @@ class LogConsumerTest {
                 .isInstanceOf(java.util.concurrent.ExecutionException.class);
         verifyNoInteractions(store);
     }
+    @Test void unsupportedTimestampIsQuarantinedRatherThanBlockingStorageForever() throws Exception {
+        var entry=new LogEntry(UUID.randomUUID(),Instant.MAX,"orders","one","INFO","ok",null,null);
+        String payload=json.writeValueAsString(List.of(entry));
+        when(kafka.send("logs.invalid","logs:0:4",payload)).thenReturn(CompletableFuture.completedFuture(null));
+        consumer().consume(List.of(new ConsumerRecord<>("logs",0,4,"orders",payload)));
+        verify(kafka).send("logs.invalid","logs:0:4",payload);
+        verify(store).append(List.of());
+    }
     @Test void aBatchIsWrittenInOneStorageCall() throws Exception {
         var entry=new LogEntry(UUID.randomUUID(),Instant.EPOCH,"orders","one","INFO","ok",null,null);
         var record=new ConsumerRecord<String,String>("logs",0,3,"orders",json.writeValueAsString(List.of(entry)));

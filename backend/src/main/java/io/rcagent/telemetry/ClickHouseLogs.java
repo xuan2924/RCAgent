@@ -21,7 +21,7 @@ public class ClickHouseLogs implements LogStore {
         try {
             var statement=new StringBuilder("INSERT INTO logs (eventId,timestampMillis,service,instance,severity,message,traceId,spanId) FORMAT JSONEachRow\n");
             for (var entry : entries) statement.append(json.writeValueAsString(Row.from(entry))).append('\n');
-            String response=transport.execute(statement.toString(),Map.of());
+            String response=transport.insert(statement.toString());
             if (!response.isBlank()) throw new BusinessException("LOG_WRITE_FAILED","入库未确认，保留消息重试",HttpStatus.SERVICE_UNAVAILABLE);
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new BusinessException("LOG_ENCODING_FAILED","日志编码失败，未确认消费",HttpStatus.INTERNAL_SERVER_ERROR);
@@ -36,7 +36,7 @@ public class ClickHouseLogs implements LogStore {
               AND ({trace:String}='' OR traceId={trace:String})
             ORDER BY timestampMillis DESC,eventId DESC LIMIT {limit:UInt32} OFFSET {offset:UInt32} FORMAT JSONEachRow
             """;
-        String result=transport.execute(sql,Map.of("service",query.service(),"start",Long.toString(query.start().toEpochMilli()),
+        String result=transport.query(sql,Map.of("service",query.service(),"start",Long.toString(query.start().toEpochMilli()),
             "end",Long.toString(query.end().toEpochMilli()),"instance",Objects.requireNonNullElse(query.instance(),""),
             "keyword",Objects.requireNonNullElse(query.keyword(),""),"trace",Objects.requireNonNullElse(query.traceId(),""),
             "limit",Integer.toString(query.limit()+1),"offset",Integer.toString(query.offset())));

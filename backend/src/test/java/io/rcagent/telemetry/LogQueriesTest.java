@@ -12,17 +12,17 @@ class LogQueriesTest {
     @AfterEach void close() { factory.close(); }
     @Test void bindsKeywordRatherThanInterpolatingAndPreservesZeroTimestamp() {
         var transport=mock(ClickHouseTransport.class);
-        when(transport.execute(anyString(),anyMap())).thenReturn("{\"eventId\":\"00000000-0000-0000-0000-000000000001\",\"timestampMillis\":0,\"service\":\"orders\",\"instance\":\"one\",\"severity\":\"INFO\",\"message\":\"ok\",\"traceId\":null,\"spanId\":null}\n");
+        when(transport.query(anyString(),anyMap())).thenReturn("{\"eventId\":\"00000000-0000-0000-0000-000000000001\",\"timestampMillis\":0,\"service\":\"orders\",\"instance\":\"one\",\"severity\":\"INFO\",\"message\":\"ok\",\"traceId\":null,\"spanId\":null}\n");
         var store=new ClickHouseLogs(transport,new ObjectMapper());
         String keyword="' OR 1=1 --";
         var query=new LogQuery("orders",null,Instant.EPOCH,Instant.EPOCH.plusSeconds(60),keyword,null,20,0);
         var page=new LogQueries(store,factory.getValidator()).query(query);
         assertThat(page.rows().getFirst().timestamp()).isEqualTo(Instant.EPOCH);
-        verify(transport).execute(argThat(sql -> !sql.contains(keyword) && sql.contains("{keyword:String}")),argThat(params -> params.get("keyword").equals(keyword)));
+        verify(transport).query(argThat(sql -> !sql.contains(keyword) && sql.contains("{keyword:String}")),argThat(params -> params.get("keyword").equals(keyword)));
     }
     @Test void anErrorBodyCannotBeTreatedAsASuccessfulInsert() {
         var transport=mock(ClickHouseTransport.class);
-        when(transport.execute(anyString(),anyMap())).thenReturn("Code: 159. timeout");
+        when(transport.insert(anyString())).thenReturn("Code: 159. timeout");
         var store=new ClickHouseLogs(transport,new ObjectMapper());
         var entry=new LogEntry(UUID.randomUUID(),Instant.EPOCH,"orders","one","INFO","ok",null,null);
         assertThatThrownBy(() -> store.append(List.of(entry))).isInstanceOf(io.rcagent.common.BusinessException.class);
@@ -31,9 +31,9 @@ class LogQueriesTest {
         var transport=mock(ClickHouseTransport.class);
         var queries=new LogQueries(new ClickHouseLogs(transport,new ObjectMapper()),factory.getValidator());
         var query=new LogQuery("orders",null,Instant.EPOCH,Instant.EPOCH.plusSeconds(60),null,null,20,0);
-        when(transport.execute(anyString(),anyMap())).thenReturn("");
+        when(transport.query(anyString(),anyMap())).thenReturn("");
         assertThat(queries.query(query).state()).isEqualTo("NO_DATA");
-        when(transport.execute(anyString(),anyMap())).thenReturn("Code: database error");
+        when(transport.query(anyString(),anyMap())).thenReturn("Code: database error");
         assertThatThrownBy(() -> queries.query(query)).isInstanceOf(io.rcagent.common.BusinessException.class);
         assertThatThrownBy(() -> queries.query(new LogQuery("orders",null,Instant.EPOCH,Instant.EPOCH,null,null,20,0)))
                 .isInstanceOf(io.rcagent.common.BusinessException.class);

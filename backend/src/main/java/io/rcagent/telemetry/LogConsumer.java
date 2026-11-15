@@ -18,7 +18,7 @@ public class LogConsumer {
     private final LogStore store;
     private final KafkaTemplate<String,String> kafka;
     private final TelemetryProperties config;
-    public LogConsumer(ObjectMapper json,LogIngestion ingestion,LogStore store,KafkaTemplate<String,String> kafka,TelemetryProperties config) {
+    public LogConsumer(ObjectMapper json,LogIngestion ingestion,LogStore store,@org.springframework.beans.factory.annotation.Qualifier("telemetryKafkaTemplate") KafkaTemplate<String,String> kafka,TelemetryProperties config) {
         this.json=json; this.ingestion=ingestion; this.store=store; this.kafka=kafka; this.config=config;
     }
     @KafkaListener(topics="${rcagent.telemetry.log-topic}",groupId="rcagent-logs-v1",containerFactory="logsContainerFactory",concurrency="2")

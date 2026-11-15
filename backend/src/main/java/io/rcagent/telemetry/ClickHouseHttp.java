@@ -15,31 +15,37 @@ import java.util.Map;
 public class ClickHouseHttp implements ClickHouseTransport {
     private final RestClient client;
     private final HttpClient http;
-    private final java.util.concurrent.Semaphore capacity=new java.util.concurrent.Semaphore(6);
+    private final StorageAdmission admission;
     private final URI endpoint;
-    public ClickHouseHttp(TelemetryProperties config) {
+    @org.springframework.beans.factory.annotation.Autowired
+    public ClickHouseHttp(TelemetryProperties config,StorageAdmission admission) {
         endpoint=config.clickhouseUrl();
+        this.admission=admission;
         http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NEVER).build();
         var factory=new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(Duration.ofSeconds(8));
         client=RestClient.builder().requestFactory(factory).defaultHeader("X-ClickHouse-User",config.username())
                 .defaultHeader("X-ClickHouse-Key",config.password()).build();
     }
-    public String execute(String statement,Map<String,String> parameters) {
+    ClickHouseHttp(URI endpoint,RestClient client,StorageAdmission admission) {
+        this.endpoint=endpoint; this.client=client; this.admission=admission; this.http=null;
+    }
+    public String query(String statement,Map<String,String> parameters) { return execute(statement,parameters,StorageAdmission.Access.READ); }
+    public String insert(String statement) { return execute(statement,Map.of(),StorageAdmission.Access.WRITE); }
+    private String execute(String statement,Map<String,String> parameters,StorageAdmission.Access access) {
         var url=new StringBuilder(endpoint.toString()).append("?database=rcagent&wait_end_of_query=1&max_execution_time=5&max_result_bytes=4194304&result_overflow_mode=throw");
         parameters.forEach((key,value) -> url.append("&param_").append(key).append('=').append(URLEncoder.encode(escaped(value),StandardCharsets.UTF_8)));
-        if (!capacity.tryAcquire()) throw new BusinessException("TELEMETRY_BUSY","诊断数据查询繁忙，请稍后重试",HttpStatus.TOO_MANY_REQUESTS);
-        try {
-            return client.post().uri(URI.create(url.toString())).body(statement).exchange((request,response) -> {
+        try (var permit=admission.acquire(access)) {
+            return client.post().uri(URI.create(url.toString())).contentType(org.springframework.http.MediaType.parseMediaType("text/plain;charset=UTF-8"))
+                    .body(statement.getBytes(StandardCharsets.UTF_8)).exchange((request,response) -> {
                 if (!response.getStatusCode().is2xxSuccessful()) throw unavailable();
                 byte[] body=response.getBody().readNBytes(8388609);
                 if (body.length>8388608) throw unavailable();
                 return new String(body,StandardCharsets.UTF_8);
             });
         } catch (org.springframework.web.client.RestClientException e) { throw unavailable(); }
-        finally { capacity.release(); }
     }
-    @jakarta.annotation.PreDestroy public void close() { http.shutdownNow(); }
+    @jakarta.annotation.PreDestroy public void close() { if (http!=null) http.shutdownNow(); }
     static String escaped(String value) {
         return value.replace("\\","\\\\").replace("\t","\\t").replace("\n","\\n").replace("\r","\\r").replace("\0","\\0");
     }

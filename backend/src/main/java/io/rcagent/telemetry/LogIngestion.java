@@ -19,7 +19,7 @@ public class LogIngestion {
     public void validate(List<LogEntry> entries) {
         if (entries == null || entries.isEmpty() || entries.size()>500)
             throw new BusinessException("INVALID_BATCH", "每批日志须为 1–500 条", HttpStatus.BAD_REQUEST);
-        if (entries.stream().anyMatch(entry -> entry == null || !validator.validate(entry).isEmpty() || entry.message().getBytes(StandardCharsets.UTF_8).length>16384))
-            throw new BusinessException("INVALID_LOG", "日志消息不能为空且最多 16 KiB", HttpStatus.BAD_REQUEST);
+        if (entries.stream().anyMatch(entry -> entry == null || !validator.validate(entry).isEmpty() || !TelemetryTime.supported(entry.timestamp()) || entry.message().getBytes(StandardCharsets.UTF_8).length>16384))
+            throw new BusinessException("INVALID_LOG", "日志字段无效：请检查消息大小、标识和 1900–2299 年时间范围", HttpStatus.BAD_REQUEST);
     }
 }

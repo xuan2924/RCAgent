@@ -2,7 +2,7 @@
 
 ## 启动与凭证
 
-在 `.env` 配置 `INGESTION_TOKEN`（至少 32 字符随机秘密）及独立 `CLICKHOUSE_PASSWORD`，然后由用户执行 `docker compose up -d --build`。ClickHouse 不暴露宿主机端口；初次启动运行 `deploy/clickhouse/001_logs.sql`，命名卷保存数据。既有卷升级时需由操作者应用新增 SQL；该脚本幂等建表，不会删除数据。不要通过删除卷重置迁移。
+在 `.env` 配置 `INGESTION_TOKEN`（32–1000 字符随机秘密）及独立 `CLICKHOUSE_PASSWORD`，然后由用户执行 `docker compose up -d --build`。ClickHouse 不暴露宿主机端口；初次启动运行 `deploy/clickhouse/001_logs.sql`，命名卷保存数据。既有卷升级时需由操作者应用新增 SQL；该脚本幂等建表，不会删除数据。不要通过删除卷重置迁移。
 
 接入只接受 `Authorization: Bearer <INGESTION_TOKEN>`，管理员 Cookie 不可替代它，该 Token 也不能读取管理员页面/API。不使用 URL 传凭证。轮换时将旧 Token 放入 `INGESTION_PREVIOUS_TOKEN`，配置新 Token 并重建 backend；采集器切换完毕后移除旧值并再次重建。密钥不回显，不打印配置和请求头。对外接入必须使用 HTTPS。
 
@@ -23,7 +23,7 @@
 }]
 ```
 
-字段：eventId 为 UUID；timestamp 为 UTC ISO-8601，存储按毫秒截断；service 为 1–128 位字母/数字/点/下划线/冒号/连字符；instance 必填最多 128 字符；severity 为 TRACE/DEBUG/INFO/WARN/ERROR/FATAL；traceId/spanId 为小写 32/16 位十六进制，可为 null。缺失关联标识不补造。
+示例中的 timestamp 应替换为实际采集时间；30 天以前的数据会受 TTL 清理。字段：eventId 为 UUID；timestamp 为 UTC ISO-8601，存储按毫秒截断，仅接受 DateTime64 可表示的 1900–2299 年；service 为 1–128 位字母/数字/点/下划线/冒号/连字符；instance 必填最多 128 字符；severity 为 TRACE/DEBUG/INFO/WARN/ERROR/FATAL；traceId/spanId 为小写 32/16 位十六进制，可为 null。缺失关联标识不补造。
 
 成功：202 `{ "accepted": 1, "state": "KAFKA_ACCEPTED" }`。整个 HTTP 批次编码为一个 Kafka 消息并等待确认，202 不表示已经入 ClickHouse。客户端超时或 503 可能已经写入 Kafka，重试必须复用同一 eventId、服务、时间及消息；详见 ADR 0003。不支持修改已接收事件。
 
@@ -31,12 +31,12 @@
 
 ## Kafka 与批量消费者
 
-- 日志 Topic `rcagent.logs.v1` 两分区，组 `rcagent-logs-v1` 两条专用消费线程；与诊断组、Topic、消费工厂分离。
+- 日志 Topic `rcagent.logs.v1` 两分区，组 `rcagent-logs-v1` 两条专用消费线程；与诊断组、Topic、消费工厂分离。生产者也独立：日志使用 32 MiB buffer，诊断通知使用 4 MiB buffer，均使用明确限定的 KafkaTemplate/ProducerFactory。
 - 每 poll 最多 5 个 HTTP 批次（最多 2500 条）；poll timeout 500ms，立即批量写入，不为了填满批次无限等待。
 - ClickHouse 写失败每 3 秒重试，不确认 offset；至少一次写入，查询使用 FINAL 对不可变身份去重。
 - JSON/协议错误先写入 `rcagent.logs.v1.invalid`，Kafka 确认隔离成功后才继续；隔离消息键包含源 Topic/分区/offset。隔离失败仍不确认原批次。不将原始日志写入应用日志。
 - 日志/隔离 Topic 保留 7 天；ClickHouse TTL 30 天（过期数据异步合并删除）。eventId 不是单独的全局唯一键，同一 ID 改变服务/发生时间属于不同存储身份。
-- ClickHouse 原生 HTTP：2 秒连接、8 秒读取超时，查询最多执行 5 秒，最大结果 4 MiB，客户端读取硬上限 8 MiB；同时最多 6 个存储请求。错误正文不是成功插入，解析失败不是空查询。
+- ClickHouse 原生 HTTP：2 秒连接、8 秒读取超时，查询最多执行 5 秒，最大结果 4 MiB，客户端读取硬上限 8 MiB；读/写分别使用独立的 4/2 并发预算，查询饱和不占用消费者写入预算。SQL 与 JSONEachRow 发送显式 UTF-8 字节，保留中文与 emoji。错误正文不是成功插入，解析失败不是空查询。
 
 ## GET /api/logs
 

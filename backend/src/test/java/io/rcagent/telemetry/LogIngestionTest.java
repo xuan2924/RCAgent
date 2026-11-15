@@ -15,6 +15,13 @@ class LogIngestionTest {
         assertThat(ingest.accept(List.of(entry)).accepted()).isEqualTo(1);
         assertThat(received).containsExactly(entry);
     }
+    @Test void rejectsTimestampsOutsideTheStorageRangeBeforePublication() {
+        var published=new ArrayList<LogEntry>();
+        var ingest=new LogIngestion(published::addAll,validators.getValidator());
+        var entry=new LogEntry(UUID.randomUUID(),Instant.MAX,"orders","one","INFO","ok",null,null);
+        assertThatThrownBy(() -> ingest.accept(List.of(entry))).isInstanceOf(io.rcagent.common.BusinessException.class);
+        assertThat(published).isEmpty();
+    }
     @Test void invalidBatchAndBrokerFailureAreNotReportedAsAccepted() {
         var ingest = new LogIngestion(entries -> { throw new IllegalStateException("offline"); }, validators.getValidator());
         assertThatThrownBy(() -> ingest.accept(List.of())).isInstanceOf(io.rcagent.common.BusinessException.class);

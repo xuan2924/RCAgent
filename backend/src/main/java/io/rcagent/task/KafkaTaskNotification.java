@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit;
 public class KafkaTaskNotification implements TaskNotification {
     private final KafkaTemplate<String,String> kafka;
     private final SchedulingProperties config;
-    public KafkaTaskNotification(KafkaTemplate<String,String> kafka, SchedulingProperties config) { this.kafka=kafka; this.config=config; }
+    public KafkaTaskNotification(@org.springframework.beans.factory.annotation.Qualifier("diagnosisKafkaTemplate") KafkaTemplate<String,String> kafka, SchedulingProperties config) { this.kafka=kafka; this.config=config; }
     public void send(UUID id) {
         try { kafka.send(config.topic(), id.toString(), id.toString()).get(5, TimeUnit.SECONDS); }
         catch (InterruptedException e) {

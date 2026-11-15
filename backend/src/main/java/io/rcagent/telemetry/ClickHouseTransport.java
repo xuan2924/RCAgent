@@ -3,5 +3,6 @@ package io.rcagent.telemetry;
 import java.util.Map;
 
 public interface ClickHouseTransport {
-    String execute(String statement, Map<String,String> parameters);
+    String query(String statement, Map<String,String> parameters);
+    String insert(String statement);
 }
