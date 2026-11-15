@@ -10,6 +10,7 @@ export const router = createRouter({ history: createWebHistory(), routes: [
   { path: '/', redirect: '/tasks' }, { path: '/login', component: LoginView },
   { path: '/unavailable', component: UnavailableView },
   { path: '/logs', component: LogsView },
+  { path: '/metrics', component: () => import('./views/MetricsView.vue') },
   { path: '/tasks', component: TasksView }, { path: '/tasks/:id', component: TaskDetailView },
   { path: '/:pathMatch(.*)*', redirect: '/tasks' },
 ] })

@@ -1,0 +1,63 @@
+package io.rcagent.telemetry;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import io.rcagent.common.BusinessException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Repository;
+import java.time.Instant;
+import java.util.*;
+
+@Repository
+public class ClickHouseMetrics implements MetricStore {
+    private final ClickHouseTransport transport;
+    private final ObjectMapper json;
+    public ClickHouseMetrics(ClickHouseTransport transport,ObjectMapper json) { this.transport=transport; this.json=json; }
+    public void append(List<MetricSample> samples) {
+        if (samples.isEmpty()) return;
+        try {
+            var statement=new StringBuilder("INSERT INTO metrics (eventId,timestampMillis,service,instance,name,kind,unit,labelsJson,value) FORMAT JSONEachRow\n");
+            for (var sample:samples) {
+                var row=Map.of("eventId",sample.eventId(),"timestampMillis",sample.timestamp().toEpochMilli(),"service",sample.service(),
+                        "instance",sample.instance(),"name",sample.name(),"kind",sample.kind(),"unit",sample.unit(),
+                        "labelsJson",json.writeValueAsString(new TreeMap<>(sample.labels())),"value",sample.value());
+                statement.append(json.writeValueAsString(row)).append('\n');
+            }
+            if (!transport.insert(statement.toString()).isBlank()) throw new BusinessException("METRIC_WRITE_FAILED","指标入库未确认，保留消息重试",HttpStatus.SERVICE_UNAVAILABLE);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw invalidResponse(); }
+    }
+    public List<MetricObservation> query(MetricQuery query) {
+        boolean raw=query.aggregation()==MetricAggregation.RAW;
+        String aggregate=switch (query.aggregation()) {
+            case RAW -> "value";
+            case AVG -> "avg(value)";
+            case MIN -> "min(value)";
+            case MAX -> "max(value)";
+            case LAST -> "argMax(value,tuple(timestampMillis,eventId))";
+        };
+        String time=raw?"timestampMillis":"intDiv(timestampMillis,{bucketMillis:Int64})*{bucketMillis:Int64}";
+        String sql="SELECT service,instance,name,kind,unit,labelsJson,"+time+" AS observedMillis,"+aggregate+" AS sampleValue,"
+                +(raw?"toUInt64(1)":"count()")+" AS sampleCount FROM metrics FINAL "
+                +"WHERE service={service:String} AND name={name:String} AND kind={kind:String} "
+                +"AND timestampMillis>={start:Int64} AND timestampMillis<{end:Int64} AND ({instance:String}='' OR instance={instance:String}) "
+                +(raw?"":"GROUP BY service,instance,name,kind,unit,labelsJson,observedMillis ")
+                +"ORDER BY observedMillis ASC,instance ASC,unit ASC,labelsJson ASC"+(raw?",eventId ASC":"")+" LIMIT {limit:UInt32} FORMAT JSONEachRow";
+        String response=transport.query(sql,Map.of("service",query.service(),"name",query.name(),"kind",query.kind().name(),
+                "start",Long.toString(query.start().toEpochMilli()),"end",Long.toString(query.end().toEpochMilli()),
+                "instance",Objects.requireNonNullElse(query.instance(),""),"bucketMillis",Long.toString(query.bucketSeconds()*1000L),"limit",Integer.toString(query.limit()+1)));
+        try (var reader=json.readerFor(Row.class).<Row>readValues(response)) {
+            var result=new ArrayList<MetricObservation>();
+            for (var row:reader.readAll()) {
+                if (row.observedMillis()==null || row.sampleValue()==null || !Double.isFinite(row.sampleValue()) || row.sampleCount()==null || row.sampleCount()<1
+                        || row.service()==null || row.instance()==null || row.name()==null || row.kind()==null || row.unit()==null || row.labelsJson()==null)
+                    throw invalidResponse();
+                Map<String,String> labels=json.readValue(row.labelsJson(),new TypeReference<>() {});
+                if (labels==null) throw invalidResponse();
+                result.add(new MetricObservation(Instant.ofEpochMilli(row.observedMillis()),new MetricIdentity(row.service(),row.instance(),row.name(),row.kind(),row.unit(),labels),row.sampleValue(),row.sampleCount()));
+            }
+            return List.copyOf(result);
+        } catch (java.io.IOException e) { throw invalidResponse(); }
+    }
+    private record Row(String service,String instance,String name,MetricKind kind,String unit,String labelsJson,Long observedMillis,Double sampleValue,Long sampleCount) {}
+    private static BusinessException invalidResponse() { return new BusinessException("METRIC_DATA_INVALID","指标数据编码或查询结果无效，不视为空样本或零值",HttpStatus.BAD_GATEWAY); }
+}

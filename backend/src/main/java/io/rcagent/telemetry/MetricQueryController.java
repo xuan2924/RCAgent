@@ -1,0 +1,17 @@
+package io.rcagent.telemetry;
+
+import org.springframework.web.bind.annotation.*;
+import java.time.Instant;
+
+@RestController
+@RequestMapping("/api/metrics")
+public class MetricQueryController {
+    private final MetricQueries queries;
+    public MetricQueryController(MetricQueries queries) { this.queries=queries; }
+    @GetMapping public MetricQueries.Result query(@RequestParam String service,@RequestParam String name,
+            @RequestParam(defaultValue="GAUGE") MetricKind kind,@RequestParam(required=false) String instance,
+            @RequestParam Instant start,@RequestParam Instant end,@RequestParam(defaultValue="RAW") MetricAggregation aggregation,
+            @RequestParam(defaultValue="60") int bucketSeconds,@RequestParam(defaultValue="500") int limit) {
+        return queries.query(new MetricQuery(service,name,kind,instance,start,end,aggregation,bucketSeconds,limit));
+    }
+}

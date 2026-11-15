@@ -33,6 +33,10 @@ docker compose up -d --build
 
 HTTP 日志协议、独立凭证轮换、ClickHouse 初始化/保留策略及查询语义见 [日志接入说明](log-ingestion.md)。ClickHouse 仅通过内部网络访问，外部采集器使用同源 `/api/ingest/logs` 入口。
 
+## 指标接入
+
+指标类型、累计计数/瞬时值、标签单位、窗口聚合及升级脚本见 [指标接入说明](metric-ingestion.md)。新环境自动创建指标表；已有卷需应用 `deploy/clickhouse/002_metrics.sql`，不要删除已有数据。指标查询与日志共用观测通道资源策略，保持与诊断资源隔离。
+
 ## 本地开发及检查
 
 Java 21 / Maven 3.9+ / Node 22.12+，数据库连接通过环境配置。

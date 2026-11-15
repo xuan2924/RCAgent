@@ -11,11 +11,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 
-@WebMvcTest(controllers=LogIngestController.class, properties={"rcagent.ingestion.token=test-ingestion-token-at-least-32-characters", "rcagent.ingestion.previous-token=", "rcagent.auth.username=admin", "rcagent.auth.password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
+@WebMvcTest(controllers={LogIngestController.class,MetricIngestController.class}, properties={"rcagent.ingestion.token=test-ingestion-token-at-least-32-characters", "rcagent.ingestion.previous-token=", "rcagent.auth.username=admin", "rcagent.auth.password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
 @Import({SecurityConfig.class, IngestionSecurity.class})
 class IngestionSecurityTest {
     @Autowired MockMvc mvc;
     @MockitoBean LogIngestion ingestion;
+    @MockitoBean MetricIngestion metrics;
+    @Test void metricsUseTheSameIndependentCredentialBoundary() throws Exception {
+        mvc.perform(post("/api/ingest/metrics").with(user("admin").roles("ADMIN")).contentType("application/json").content("[]"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/ingest/metrics").header("Authorization","Bearer test-ingestion-token-at-least-32-characters")
+                .contentType("application/json").content("[]")).andExpect(status().isAccepted());
+    }
     @Test void adminSessionCannotReplaceIngestionCredential() throws Exception {
         mvc.perform(post("/api/ingest/logs").with(user("admin").roles("ADMIN")).contentType("application/json").content("[]"))
                 .andExpect(status().isUnauthorized());

@@ -11,5 +11,5 @@ public class LogIngestController {
     private final LogIngestion ingestion;
     public LogIngestController(LogIngestion ingestion) { this.ingestion=ingestion; }
     @PostMapping @ResponseStatus(HttpStatus.ACCEPTED)
-    public LogIngestion.Accepted accept(@RequestBody List<@Valid LogEntry> entries) { return ingestion.accept(entries); }
+    public IngestionReceipt accept(@RequestBody List<@Valid LogEntry> entries) { return ingestion.accept(entries); }
 }

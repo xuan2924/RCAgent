@@ -1,0 +1,37 @@
+package io.rcagent.telemetry;
+
+import org.junit.jupiter.api.Test;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
+import java.util.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class MetricStorageTest {
+    @Test void aggregationUsesTypedWindowParametersAndASeparateBucketAlias() {
+        var transport=mock(ClickHouseTransport.class);
+        when(transport.query(anyString(),anyMap())).thenReturn("{\"service\":\"orders\",\"instance\":\"one\",\"name\":\"latency\",\"kind\":\"GAUGE\",\"unit\":\"ms\",\"labelsJson\":\"{}\",\"observedMillis\":0,\"sampleValue\":2,\"sampleCount\":2}");
+        var store=new ClickHouseMetrics(transport,new ObjectMapper());
+        var query=new MetricQuery("orders","latency",MetricKind.GAUGE,null,Instant.ofEpochSecond(10),Instant.ofEpochSecond(130),MetricAggregation.AVG,60,100);
+        assertThat(store.query(query).getFirst().value()).isEqualTo(2);
+        verify(transport).query(argThat(sql -> sql.contains("avg(value) AS sampleValue") && sql.contains("AS observedMillis")
+                && sql.contains("timestampMillis>={start:Int64}") && sql.contains("timestampMillis<{end:Int64}")),
+                argThat(params -> params.get("start").equals("10000") && params.get("end").equals("130000") && params.get("bucketMillis").equals("60000")));
+    }
+    @Test void missingAggregateValueIsRejectedRatherThanCoercedToZero() {
+        var transport=mock(ClickHouseTransport.class);
+        when(transport.query(anyString(),anyMap())).thenReturn("{\"service\":\"orders\",\"instance\":\"one\",\"name\":\"latency\",\"kind\":\"GAUGE\",\"unit\":\"ms\",\"labelsJson\":\"{}\",\"observedMillis\":0,\"sampleValue\":null,\"sampleCount\":2}");
+        var store=new ClickHouseMetrics(transport,new ObjectMapper());
+        assertThatThrownBy(() -> store.query(new MetricQuery("orders","latency",MetricKind.GAUGE,null,Instant.EPOCH,Instant.ofEpochSecond(60),MetricAggregation.AVG,60,100)))
+                .isInstanceOf(io.rcagent.common.BusinessException.class);
+    }
+    @Test void labelOrderDoesNotChangeStoredSeriesIdentity() throws Exception {
+        var transport=mock(ClickHouseTransport.class);
+        when(transport.insert(anyString())).thenReturn("");
+        var labels=new LinkedHashMap<String,String>(); labels.put("z","2"); labels.put("a","1");
+        var sample=new MetricSample(UUID.randomUUID(),Instant.EPOCH,"orders","one","latency",MetricKind.GAUGE,"ms",labels,0.0);
+        new ClickHouseMetrics(transport,new ObjectMapper()).append(List.of(sample));
+        var body=org.mockito.ArgumentCaptor.forClass(String.class); verify(transport).insert(body.capture());
+        assertThat(new ObjectMapper().readTree(body.getValue().split("\n")[1]).get("labelsJson").asText()).isEqualTo("{\"a\":\"1\",\"z\":\"2\"}");
+    }
+}

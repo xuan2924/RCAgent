@@ -12,9 +12,11 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 public class LogKafkaConfiguration {
     @Bean KafkaAdmin.NewTopics logTopics(TelemetryProperties config) {
         return new KafkaAdmin.NewTopics(TopicBuilder.name(config.logTopic()).partitions(2).replicas(1).config("retention.ms","604800000").build(),
-                TopicBuilder.name(config.logTopic()+".invalid").partitions(1).replicas(1).config("retention.ms","604800000").build());
+                TopicBuilder.name(config.logTopic()+".invalid").partitions(1).replicas(1).config("retention.ms","604800000").build(),
+                TopicBuilder.name(config.metricTopic()).partitions(2).replicas(1).config("retention.ms","604800000").build(),
+                TopicBuilder.name(config.metricTopic()+".invalid").partitions(1).replicas(1).config("retention.ms","604800000").build());
     }
-    @Bean ConcurrentKafkaListenerContainerFactory<String,String> logsContainerFactory(KafkaProperties properties) {
+    @Bean(name={"logsContainerFactory","telemetryContainerFactory"}) ConcurrentKafkaListenerContainerFactory<String,String> logsContainerFactory(KafkaProperties properties) {
         var options=properties.buildConsumerProperties(null);
         options.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG,5);
         options.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG,5*1024*1024);

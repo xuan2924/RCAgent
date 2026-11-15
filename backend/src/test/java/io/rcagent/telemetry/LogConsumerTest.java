@@ -16,9 +16,9 @@ class LogConsumerTest {
     private final ObjectMapper json=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     private final LogStore store=mock(LogStore.class);
     @SuppressWarnings("unchecked") private final KafkaTemplate<String,String> kafka=mock(KafkaTemplate.class);
-    private final TelemetryProperties config=new TelemetryProperties(URI.create("http://localhost:8123/"),"test","test","logs");
+    private final TelemetryProperties config=new TelemetryProperties(URI.create("http://localhost:8123/"),"test","test","logs","metrics");
     @AfterEach void close() { validators.close(); }
-    private LogConsumer consumer() { return new LogConsumer(json,new LogIngestion(entries -> {},validators.getValidator()),store,kafka,config); }
+    private LogConsumer consumer() { return new LogConsumer(new KafkaBatches(kafka,json),new LogIngestion(entries -> {},validators.getValidator()),store,config); }
     @Test void storageFailureEscapesSoTheContainerCannotAcknowledge() throws Exception {
         var entry=new LogEntry(UUID.randomUUID(),Instant.EPOCH,"orders","one","ERROR","timeout",null,null);
         var records=List.of(new ConsumerRecord<String,String>("logs",0,1,"orders",json.writeValueAsString(List.of(entry))));
@@ -29,7 +29,7 @@ class LogConsumerTest {
     @Test void poisonMessageMustReachQuarantineBeforeAcknowledgement() throws Exception {
         when(kafka.send("logs.invalid","logs:0:2","invalid-json")).thenReturn(CompletableFuture.failedFuture(new IllegalStateException("offline")));
         assertThatThrownBy(() -> consumer().consume(List.of(new ConsumerRecord<>("logs",0,2,"orders","invalid-json"))))
-                .isInstanceOf(java.util.concurrent.ExecutionException.class);
+                .isInstanceOf(io.rcagent.common.BusinessException.class).hasMessageContaining("Kafka 未确认");
         verifyNoInteractions(store);
     }
     @Test void unsupportedTimestampIsQuarantinedRatherThanBlockingStorageForever() throws Exception {

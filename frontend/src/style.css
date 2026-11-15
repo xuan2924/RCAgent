@@ -19,14 +19,15 @@
   --spacing-control: .75rem;
   --spacing-section: 1.5rem;
   --radius-panel: .8rem;
+  --chart-height: 22rem;
   --font-sans: 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
 }
 :root { font-family: var(--font-sans); color: var(--color-foreground); background: var(--color-muted); font-synthesis: none; }
 * { box-sizing: border-box; }
 body { margin: 0; }
-button, input, textarea { font: inherit; }
+button, input, textarea, select { font: inherit; }
 a { color: var(--color-primary); text-decoration: none; }
-a:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 h1 { font-size: 1.65rem; font-weight: 650; margin: 0 0 .5rem; }
 h2 { font-size: 1.1rem; font-weight: 650; margin: 0 0 .35rem; }
 header { margin: 1rem 0 2rem; }
@@ -43,7 +44,7 @@ main { padding: 2rem 3rem; min-width: 0; max-width: 1600px; width: 100%; }
 form { display: flex; flex-direction: column; gap: 1.1rem; }
 form > button { align-self: flex-start; margin-top: auto; }
 label { display: flex; flex-direction: column; gap: .4rem; font-size: .9rem; font-weight: 550; }
-input, textarea { background: white; color: var(--color-foreground); border: 1px solid var(--color-input-border); border-radius: .4rem; padding: .6rem .7rem; width: 100%; min-width: 0; }
+input, textarea, select { background: white; color: var(--color-foreground); border: 1px solid var(--color-input-border); border-radius: .4rem; padding: .6rem .7rem; width: 100%; min-width: 0; }
 textarea { resize: vertical; }
 .time-range { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .error { color: var(--color-danger); background: var(--color-danger-subtle); border-radius: .4rem; padding: var(--spacing-control); overflow-wrap: anywhere; }
@@ -56,6 +57,13 @@ textarea { resize: vertical; }
 .task-link strong { margin-right: .75rem; }
 .task-link p { color: var(--color-foreground); margin: .5rem 0; white-space: pre-wrap; }
 .task-link small { color: var(--color-secondary); }
+.metric-chart { height: var(--chart-height); width: 100%; }
+.metric-table { overflow-x: auto; margin-top: var(--spacing-section); }
+.metric-table table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.metric-table caption { text-align: left; color: var(--color-secondary); padding: var(--spacing-control); }
+.metric-table th, .metric-table td { text-align: left; border-bottom: 1px solid var(--color-border); padding: var(--spacing-control); overflow-wrap: anywhere; }
+.metric-table th:first-child { width: 40%; }
+.series-labels { overflow-wrap: anywhere; font-size: var(--text-help); }
 .log-results { margin-top: var(--spacing-section); }
 .log-record { padding: var(--spacing-section) 0; overflow-wrap: anywhere; }
 .log-record time, .log-record details { color: var(--color-secondary); font-size: var(--text-help); }

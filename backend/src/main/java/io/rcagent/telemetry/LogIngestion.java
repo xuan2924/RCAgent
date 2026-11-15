@@ -7,14 +7,13 @@ import java.util.List;
 
 @org.springframework.stereotype.Service
 public class LogIngestion {
-    public record Accepted(int accepted, String state) {}
     private final LogPublisher publisher;
     private final jakarta.validation.Validator validator;
     public LogIngestion(LogPublisher publisher, jakarta.validation.Validator validator) { this.publisher=publisher; this.validator=validator; }
-    public Accepted accept(List<LogEntry> entries) {
+    public IngestionReceipt accept(List<LogEntry> entries) {
         validate(entries);
         publisher.publish(List.copyOf(entries));
-        return new Accepted(entries.size(), "KAFKA_ACCEPTED");
+        return IngestionReceipt.kafka(entries.size());
     }
     public void validate(List<LogEntry> entries) {
         if (entries == null || entries.isEmpty() || entries.size()>500)
