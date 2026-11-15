@@ -10,7 +10,9 @@ import java.util.*;
 @Service
 public class TaskService {
     private final TaskStore store;
-    public TaskService(TaskStore store) { this.store = store; }
+    private final ExecutionStore execution;
+    public TaskService(TaskStore store, ExecutionStore execution) { this.store = store; this.execution=execution; }
+    public void cancel(UUID id) { execution.cancel(id); }
 
     @Transactional
     public TaskView create(TaskRequest request, String administrator) {

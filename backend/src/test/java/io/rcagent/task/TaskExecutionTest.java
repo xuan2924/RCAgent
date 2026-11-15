@@ -35,6 +35,7 @@ class TaskExecutionTest {
     }
     static class LeaseFake implements ExecutionStore {
         String state = "QUEUED", failure; boolean valid = true; UUID token;
+        public void cancel(UUID id) { state="CANCELLED"; }
         public Optional<UUID> claim(UUID id) { if (!state.equals("QUEUED")) return Optional.empty(); state="RUNNING"; token=UUID.randomUUID(); return Optional.of(token); }
         public boolean heartbeat(UUID id, UUID owner) { return valid && state.equals("RUNNING") && owner.equals(token); }
         public boolean finish(UUID id, UUID owner, String next, String reason) { if (!heartbeat(id,owner)) return false; state=next; failure=reason; return true; }

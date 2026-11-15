@@ -8,7 +8,7 @@ import static org.assertj.core.api.Assertions.*;
 
 class TaskServiceTest {
     private final TaskStore store = new MemoryStore();
-    private final TaskService service = new TaskService(store);
+    private final TaskService service = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class));
     private final Instant start = Instant.parse("2026-01-01T00:00:00Z");
 
     @Test void administratorCreatesAndReadsAnUnexecutedTask() {

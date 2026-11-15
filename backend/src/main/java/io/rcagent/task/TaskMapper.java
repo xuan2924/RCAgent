@@ -14,6 +14,7 @@ public interface TaskMapper {
     int claim(@Param("id") UUID id, @Param("token") UUID token, @Param("leaseSeconds") int leaseSeconds, @Param("maxAttempts") int maxAttempts);
     int heartbeat(@Param("id") UUID id, @Param("token") UUID token, @Param("leaseSeconds") int leaseSeconds, @Param("timeoutSeconds") int timeoutSeconds);
     int finish(@Param("id") UUID id, @Param("token") UUID token, @Param("status") String status, @Param("failure") String failure, @Param("timeoutSeconds") int timeoutSeconds);
+    List<UUID> renewActive(@Param("tokens") Set<UUID> tokens, @Param("leaseSeconds") int leaseSeconds, @Param("timeoutSeconds") int timeoutSeconds);
     int cancel(@Param("id") UUID id);
     int recover(@Param("maxAttempts") int maxAttempts, @Param("timeoutSeconds") int timeoutSeconds);
 }

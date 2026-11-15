@@ -50,6 +50,12 @@
     WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING' AND lease_until&gt;now()
       AND started_at&gt;now() - (#{timeoutSeconds} * interval '1 second')
   </update>
+  <select id="renewActive" resultType="java.util.UUID" affectData="true" flushCache="true">
+    UPDATE diagnosis_task SET lease_until=now() + (#{leaseSeconds} * interval '1 second')
+    WHERE lease_token IN <foreach collection="tokens" item="token" open="(" separator="," close=")">#{token}</foreach>
+      AND status='RUNNING' AND lease_until&gt;now() AND started_at&gt;now() - (#{timeoutSeconds} * interval '1 second')
+    RETURNING lease_token
+  </select>
   <update id="cancel">
     UPDATE diagnosis_task SET status='CANCELLED',lease_token=NULL,lease_until=NULL
     WHERE id=#{id} AND status IN ('QUEUED','RUNNING','WAITING_APPROVAL')

@@ -12,7 +12,7 @@ docker compose up -d --build
 
 浏览器打开 `http://localhost:8080`。默认端口只绑定回环地址。HTTP 本地开发设置 `COOKIE_SECURE=false`；对外部署必须使用 HTTPS 反向代理并设置 `COOKIE_SECURE=true`。不得直接将未配置 TLS 的端口公开。
 
-首次启动由 Flyway 建表。PostgreSQL 持久卷保存任务和会话。`docker compose down` 保留数据；不要使用 `down -v` 清理开发数据库。镜像、资源限制及构建版本见 Compose、Dockerfile、pom 和 package-lock。
+首次启动由 Flyway 建表。PostgreSQL 持久卷保存任务和会话，Kafka 持久卷保存通知；Kafka 不映射宿主机端口，仅在 Compose 网络可达。`docker compose down` 保留数据；不要使用 `down -v` 清理开发数据库。镜像、资源限制及构建版本见 Compose、Dockerfile、pom 和 package-lock。
 
 ## 凭证及会话
 
@@ -27,7 +27,7 @@ docker compose up -d --build
 
 所有任务接口需要管理员会话。POST `/api/tasks` 接收 `{symptom, service, start, end}`；`start/end` 为 UTC ISO-8601，左闭右开，最长 24 小时。返回 201 和任务 DTO。GET `/api/tasks` 返回数组，空数组为没有任务；GET `/api/tasks/{uuid}` 不存在返回 404。列表 `limit` 为 1–100，默认 20，`before` 为上一页末尾任务 UUID，按 `(created_at,id)` 稳定排序，不跳过相同时间的任务。
 
-错误为 `{code,message}`，认证失败为 401、CSRF/权限失败为 403、参数错误为 400；不把失败解释成空数据。首个切片只建档，状态 `QUEUED` 为未执行，不生成诊断报告。
+错误为 `{code,message}`，认证失败为 401、CSRF/权限失败为 403、参数错误为 400；不把失败解释成空数据。状态 `QUEUED` 为未执行。任务现在经 Outbox/Kafka 派发；模型运行时（12）接通前明确返回 `DIAGNOSTICS_NOT_CONFIGURED`，不生成伪诊断报告。取消使用 POST `/api/tasks/{uuid}/cancel`，重复取消幂等，已完成/失败任务返回 409。详见 [任务执行设计](task-execution.md)。
 
 ## 本地开发及检查
 

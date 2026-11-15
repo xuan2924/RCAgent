@@ -7,7 +7,7 @@ import { tasks, statusLabel } from '../api/tasks'
 import TaskForm from '../components/TaskForm.vue'
 import Button from '../components/ui/button/Button.vue'
 const router = useRouter(), before = ref<string>()
-const query = useQuery({ queryKey: ['tasks', before], queryFn: () => tasks.list(before.value) })
+const query = useQuery({ queryKey: ['tasks', before], queryFn: () => tasks.list(before.value), refetchInterval: 5000 })
 </script>
 <template>
   <header><h1>诊断工作台</h1><p class="help">从现象出发，保留可追溯的调查记录。</p></header>

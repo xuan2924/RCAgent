@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { tasks, statusLabel } from '../api/tasks'
 import Button from '../components/ui/button/Button.vue'
+import PendingButton from '../components/PendingButton.vue'
 const route = useRoute(), id = computed(() => String(route.params.id))
-const query = useQuery({ queryKey: ['task', id], queryFn: () => tasks.get(id.value) })
+const client = useQueryClient()
+const query = useQuery({ queryKey: ['task', id], queryFn: () => tasks.get(id.value), refetchInterval: 3000 })
+const cancel = useMutation({ mutationFn: () => tasks.cancel(id.value), onSuccess: async () => {
+  await client.invalidateQueries({ queryKey: ['task', id.value] })
+  await client.invalidateQueries({ queryKey: ['tasks'] })
+}})
 </script>
 <template>
   <RouterLink to="/tasks">返回诊断工作台</RouterLink>
@@ -16,6 +22,8 @@ const query = useQuery({ queryKey: ['task', id], queryFn: () => tasks.get(id.val
     <div class="section-heading"><h2>{{ query.data.value.service }}</h2><span class="badge">{{ statusLabel(query.data.value.status) }}</span></div>
     <dl><dt>任务 ID</dt><dd>{{ query.data.value.id }}</dd><dt>现象</dt><dd>{{ query.data.value.symptom }}</dd><dt>故障窗口 (UTC)</dt><dd>{{ query.data.value.start }} 至 {{ query.data.value.end }}</dd><dt>创建人</dt><dd>{{ query.data.value.createdBy }}</dd></dl>
     <p v-if="query.data.value.failure" role="alert" class="error">{{ query.data.value.failure }}</p>
+    <p v-if="cancel.error.value" role="alert" class="error">{{ cancel.error.value.message }}</p>
+    <PendingButton v-if="['QUEUED','RUNNING','WAITING_APPROVAL'].includes(query.data.value.status)" :pending="cancel.isPending.value" reason="正在确认取消结果，请等待" @click="cancel.mutate()">取消任务</PendingButton>
     <div class="notice">{{ query.data.value.status === 'QUEUED' ? '此任务尚未执行，目前没有诊断结论或证据报告。' : '暂无报告。' }}</div>
   </section>
 </template>
