@@ -63,6 +63,7 @@ rcagent:
     password: ${CLICKHOUSE_PASSWORD:}
     log-topic: rcagent.logs.v1
     metric-topic: rcagent.metrics.v1
+    span-topic: rcagent.spans.v1
   scheduling:
     lease-seconds: 60
     timeout-seconds: 600

@@ -27,7 +27,15 @@
   --chart-grid-right: 24px;
   --chart-grid-top: 40px;
   --chart-grid-bottom: 70px;
-  --chart-slider-height: 20px;
+  --chart-slider-size: 20px;
+  --chart-axis-gap: 28px;
+  --trace-grid-left: 180px;
+  --trace-label-width: 140px;
+  --trace-id-width: 10rem;
+  --trace-status-width: 6rem;
+  --trace-number-width: 7rem;
+  --trace-table-width: 58rem;
+  --trace-table-height: 30rem;
   font-family: var(--font-sans); color: var(--color-foreground); background: var(--color-muted); font-synthesis: none; }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -69,6 +77,14 @@ textarea { resize: vertical; }
 .metric-table caption { text-align: left; color: var(--color-secondary); padding: var(--spacing-control); }
 .metric-table th, .metric-table td { text-align: left; border-bottom: 1px solid var(--color-border); padding: var(--spacing-control); overflow-wrap: anywhere; }
 .metric-table th:first-child { width: 40%; }
+.badge-danger { color: var(--color-danger); background: var(--color-danger-subtle); }
+.trace-table { max-height: var(--trace-table-height); }
+.trace-table table { min-width: var(--trace-table-width); }
+.trace-id-column { width: var(--trace-id-width); }
+.trace-status-column { width: var(--trace-status-width); }
+.trace-number-column { width: var(--trace-number-width); }
+.trace-name { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trace-variants { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 .series-labels { overflow-wrap: anywhere; font-size: var(--text-help); }
 .log-results { margin-top: var(--spacing-section); }
 .log-record { padding: var(--spacing-section) 0; overflow-wrap: anywhere; }

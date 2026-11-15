@@ -37,6 +37,10 @@ HTTP 日志协议、独立凭证轮换、ClickHouse 初始化/保留策略及查
 
 指标类型、累计计数/瞬时值、标签单位、窗口聚合及升级脚本见 [指标接入说明](metric-ingestion.md)。新环境自动创建指标表；已有卷需应用 `deploy/clickhouse/002_metrics.sql`，不要删除已有数据。指标查询与日志共用观测通道资源策略，保持与诊断资源隔离。
 
+## Trace 接入与瀑布图
+
+见 [Span 接入与调用链说明](trace-ingestion.md)。已有卷需应用 `deploy/clickhouse/003_spans.sql`；界面可按服务筛选或直接输入 Trace ID。父关系可连接不等于调用链完整；缺失、冲突和采样限制会显式展示。
+
 ## 本地开发及检查
 
 Java 21 / Maven 3.9+ / Node 22.12+，数据库连接通过环境配置。

@@ -1,0 +1,39 @@
+import { mount, flushPromises } from '@vue/test-utils'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { beforeEach, expect, it, vi } from 'vitest'
+import TracesView from './TracesView.vue'
+import { queryTrace, queryTraces, type TraceView } from '../api/traces'
+vi.mock('../api/traces', async importOriginal => ({ ...await importOriginal<typeof import('../api/traces')>(), queryTrace: vi.fn(), queryTraces: vi.fn() }))
+beforeEach(() => vi.clearAllMocks())
+const empty: TraceView = { traceId: '00000000000000000000000000000001', start: '2026-01-01T00:00:00Z', end: '2026-01-01T00:01:00Z', nodes: [], missingParentIds: [], warnings: [], truncated: false, source: 'CLICKHOUSE', state: 'NO_DATA', completeness: 'UNKNOWN' }
+async function search(direct = true) {
+  const wrapper = mount(TracesView, { global: { stubs: { TraceChart: true }, plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
+  const inputs = wrapper.findAll('input')
+  if (direct) await inputs[3]!.setValue(empty.traceId)
+  else await inputs[0]!.setValue('orders')
+  await inputs[4]!.setValue('2026-01-01T10:00'); await inputs[5]!.setValue('2026-01-01T10:10')
+  await wrapper.find('form').trigger('submit'); await flushPromises()
+  return wrapper
+}
+it('shows real zero duration, errors, and missing-parent warnings', async () => {
+  vi.mocked(queryTrace).mockResolvedValue({ ...empty, state: 'READY', completeness: 'INCOMPLETE', missingParentIds: ['0000000000000002'], warnings: ['MISSING_PARENT'], nodes: [{ span: { traceId: empty.traceId, spanId: '0000000000000001', parentSpanId: '0000000000000002', service: 'orders', instance: 'one', name: 'checkout', kind: 'SERVER', start: empty.start, end: empty.start, status: 'ERROR', statusMessage: 'timeout', attributes: {} }, conflictingVariants: [], depth: 0, offsetMillis: 0, durationMillis: 0, warnings: ['MISSING_PARENT'] }] })
+  const wrapper = await search()
+  expect(wrapper.text()).toContain('当前结果未包含父 Span'); expect(wrapper.findAll('td')[4]!.text()).toBe('0')
+  expect(wrapper.find('.badge').text()).toBe('ERROR'); wrapper.unmount()
+})
+it('does not interpret an empty detail as healthy', async () => {
+  vi.mocked(queryTrace).mockResolvedValue(empty)
+  const wrapper = await search(); expect(wrapper.text()).toContain('不能判断服务正常'); wrapper.unmount()
+})
+it('keeps storage errors distinct from missing spans', async () => {
+  vi.mocked(queryTrace).mockRejectedValue(new Error('链路存储不可用'))
+  const wrapper = await search(); expect(wrapper.find('[role="alert"]').text()).toContain('链路存储不可用'); wrapper.unmount()
+})
+it('selects a search match using the submitted window rather than its filtered subset', async () => {
+  vi.mocked(queryTraces).mockResolvedValue({ traces: [{ traceId: empty.traceId, firstSeen: empty.start, lastSeen: empty.end, matchedSpanCount: 1, matchedErrorCount: 0 }], truncated: false, state: 'READY', source: 'CLICKHOUSE', start: empty.start, end: empty.end })
+  vi.mocked(queryTrace).mockResolvedValue(empty)
+  const wrapper = await search(false)
+  await wrapper.findAll('button').find(button => button.text() === '查看调用链')!.trigger('click'); await flushPromises()
+  expect(queryTrace).toHaveBeenCalledWith(expect.objectContaining({ traceId: empty.traceId }))
+  expect(queryTrace).not.toHaveBeenCalledWith(expect.objectContaining({ service: 'orders' })); wrapper.unmount()
+})

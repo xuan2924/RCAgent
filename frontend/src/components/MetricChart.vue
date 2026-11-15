@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed } from 'vue'
+import { useChartTheme } from './chart-theme'
 import { use } from 'echarts/core'
 import { SVGRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
@@ -10,21 +11,13 @@ import type { MetricSeries, MetricAggregation } from '../api/metrics'
 import { metricChartPoints } from './metric-points'
 use([SVGRenderer, LineChart, GridComponent, TooltipComponent, DataZoomComponent, AriaComponent])
 const props = defineProps<{ series: MetricSeries; aggregation: MetricAggregation; bucketSeconds: number }>()
-const color = ref(''), font = ref('')
-const layout = ref<{ left?: number; right?: number; top?: number; bottom?: number; sliderHeight?: number }>({})
-onMounted(() => {
-  const styles = getComputedStyle(document.documentElement)
-  const dimension = (name: string) => { const value = Number.parseFloat(styles.getPropertyValue(name)); return Number.isFinite(value) ? value : undefined }
-  color.value = styles.getPropertyValue('--color-primary').trim()
-  font.value = getComputedStyle(document.body).fontFamily
-  layout.value = { left: dimension('--chart-grid-left'), right: dimension('--chart-grid-right'), top: dimension('--chart-grid-top'), bottom: dimension('--chart-grid-bottom'), sliderHeight: dimension('--chart-slider-height') }
-})
+const theme = useChartTheme()
 const option = computed<EChartsOption>(() => ({
-  animation: false, aria: { enabled: true }, color: [color.value], textStyle: { fontFamily: font.value },
+  animation: false, aria: { enabled: true }, color: [theme.value.primary], textStyle: { fontFamily: theme.value.font },
   tooltip: { trigger: 'axis', renderMode: 'richText' },
-  grid: { left: layout.value.left, right: layout.value.right, top: layout.value.top, bottom: layout.value.bottom },
+  grid: { left: theme.value.left, right: theme.value.right, top: theme.value.top, bottom: theme.value.bottom },
   xAxis: { type: 'time' }, yAxis: { type: 'value', name: props.series.identity.unit, scale: true },
-  dataZoom: [{ type: 'inside' }, { type: 'slider', height: layout.value.sliderHeight }],
+  dataZoom: [{ type: 'inside' }, { type: 'slider', height: theme.value.sliderSize }],
   series: [{ name: props.series.identity.name, type: 'line', connectNulls: false, smooth: false, showSymbol: true, data: metricChartPoints(props.series, props.aggregation, props.bucketSeconds) }],
 }))
 </script>

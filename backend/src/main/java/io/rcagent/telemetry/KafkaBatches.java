@@ -48,9 +48,9 @@ public class KafkaBatches {
         try { kafka.send(topic,key,value).get(5,TimeUnit.SECONDS); }
         catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new BusinessException("INGESTION_INTERRUPTED","接入被中断，请使用相同 eventId 重试",HttpStatus.SERVICE_UNAVAILABLE);
+            throw new BusinessException("INGESTION_INTERRUPTED","接入被中断，请保持事件标识和内容不变后重试",HttpStatus.SERVICE_UNAVAILABLE);
         } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | org.apache.kafka.common.KafkaException | org.springframework.kafka.KafkaException e) {
-            throw new BusinessException("INGESTION_UNCERTAIN","Kafka 未确认，请使用相同 eventId 重试",HttpStatus.SERVICE_UNAVAILABLE);
+            throw new BusinessException("INGESTION_UNCERTAIN","Kafka 未确认，请保持事件标识和内容不变后重试",HttpStatus.SERVICE_UNAVAILABLE);
         }
     }
 }

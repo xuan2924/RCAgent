@@ -16,7 +16,7 @@ class LogConsumerTest {
     private final ObjectMapper json=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     private final LogStore store=mock(LogStore.class);
     @SuppressWarnings("unchecked") private final KafkaTemplate<String,String> kafka=mock(KafkaTemplate.class);
-    private final TelemetryProperties config=new TelemetryProperties(URI.create("http://localhost:8123/"),"test","test","logs","metrics");
+    private final TelemetryProperties config=new TelemetryProperties(URI.create("http://localhost:8123/"),"test","test","logs","metrics","spans");
     @AfterEach void close() { validators.close(); }
     private LogConsumer consumer() { return new LogConsumer(new KafkaBatches(kafka,json),new LogIngestion(entries -> {},validators.getValidator()),store,config); }
     @Test void storageFailureEscapesSoTheContainerCannotAcknowledge() throws Exception {

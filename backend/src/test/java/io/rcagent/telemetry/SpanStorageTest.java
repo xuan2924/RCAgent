@@ -1,0 +1,41 @@
+package io.rcagent.telemetry;
+
+import org.junit.jupiter.api.*;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.time.Instant;
+import java.util.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class SpanStorageTest {
+    private final jakarta.validation.ValidatorFactory validators=jakarta.validation.Validation.buildDefaultValidatorFactory();
+    @AfterEach void close() { validators.close(); }
+    @Test void preservesNanosecondsAndUsesContentIdentityToRetainConflicts() throws Exception {
+        var transport=mock(ClickHouseTransport.class);
+        when(transport.insert(anyString())).thenReturn("");
+        var json=new ObjectMapper();
+        var store=new ClickHouseSpans(transport,json,validators.getValidator());
+        var original=span(Instant.parse("2026-01-01T00:00:00.123456790Z"),Map.of("a","1","z","2"));
+        var reordered=new LinkedHashMap<String,String>(); reordered.put("z","2"); reordered.put("a","1");
+        store.append(List.of(original,span(original.end(),reordered),span(original.end().plusNanos(1),reordered)));
+        var capture=org.mockito.ArgumentCaptor.forClass(String.class); verify(transport).insert(capture.capture());
+        var lines=capture.getValue().split("\n");
+        ObjectNode first=(ObjectNode) json.readTree(lines[1]);
+        assertThat(first.get("startNanos").asLong()).isEqualTo(1767225600123456789L);
+        assertThat(first.get("contentHash").asText()).isEqualTo(json.readTree(lines[2]).get("contentHash").asText())
+                .isNotEqualTo(json.readTree(lines[3]).get("contentHash").asText());
+        first.remove("contentHash"); first.put("startNanos","1767225600123456789");
+        when(transport.query(anyString(),anyMap())).thenReturn(json.writeValueAsString(first));
+        var window=new TraceWindow(original.traceId(),original.start().minusSeconds(1),original.end().plusSeconds(1));
+        assertThat(store.trace(window)).containsExactly(original);
+        verify(transport).query(argThat(sql -> sql.contains("FROM spans FINAL") && sql.contains("startNanos<{end:Int64}")),
+                argThat(params -> params.get("start").equals("1767225599123456789")));
+        first.putNull("endNanos"); when(transport.query(anyString(),anyMap())).thenReturn(json.writeValueAsString(first));
+        assertThatThrownBy(() -> store.trace(window)).isInstanceOf(io.rcagent.common.BusinessException.class);
+    }
+    private TraceSpan span(Instant end,Map<String,String> attributes) {
+        return new TraceSpan("00000000000000000000000000000001","0000000000000001",null,"orders","one","checkout",SpanKind.SERVER,
+                Instant.parse("2026-01-01T00:00:00.123456789Z"),end,SpanStatus.OK,"",attributes);
+    }
+}

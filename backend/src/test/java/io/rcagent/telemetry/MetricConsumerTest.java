@@ -17,7 +17,7 @@ class MetricConsumerTest {
         var json=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
         @SuppressWarnings("unchecked") KafkaTemplate<String,String> kafka=mock(KafkaTemplate.class);
         var store=mock(MetricStore.class);
-        var config=new TelemetryProperties(URI.create("http://localhost:8123/"),"test","test","logs","metrics");
+        var config=new TelemetryProperties(URI.create("http://localhost:8123/"),"test","test","logs","metrics","spans");
         var consumer=new MetricConsumer(new KafkaBatches(kafka,json),new MetricIngestion(samples -> {},validators.getValidator()),store,config);
         var sample=new MetricSample(UUID.randomUUID(),Instant.EPOCH,"orders","one","requests",MetricKind.COUNTER,"{request}",Map.of(),0.0);
         var records=List.of(new ConsumerRecord<String,String>("metrics",0,1,"orders",json.writeValueAsString(List.of(sample))));

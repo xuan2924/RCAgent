@@ -1,0 +1,9 @@
+package io.rcagent.telemetry;
+
+import java.util.List;
+
+public interface SpanStore {
+    void append(List<TraceSpan> spans);
+    List<TraceSpan> trace(TraceWindow query);
+    List<TraceMatch> search(TraceSearch query);
+}
