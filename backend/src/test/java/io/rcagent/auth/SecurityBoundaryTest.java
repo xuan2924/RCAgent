@@ -17,10 +17,13 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 class SecurityBoundaryTest {
     @Autowired MockMvc mvc;
     @MockitoBean TaskService tasks;
-    @Test void anonymousCannotReadTasks() throws Exception { mvc.perform(get("/api/tasks")).andExpect(status().isUnauthorized()); }
+    @Test void anonymousCannotReadTasks() throws Exception {
+        mvc.perform(get("/api/tasks")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
     @Test void authenticatedWritesRequireCsrf() throws Exception {
         mvc.perform(post("/api/tasks").with(user("admin").roles("ADMIN")).contentType("application/json").content("{}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
     @Test void csrfBootstrapIsPublicAndSessionIdentityIsProtected() throws Exception {
         mvc.perform(get("/api/session/csrf")).andExpect(status().isOk()).andExpect(jsonPath("$.token").isNotEmpty());

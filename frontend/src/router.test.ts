@@ -1,0 +1,17 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { router } from './router'
+beforeEach(async () => { setActivePinia(createPinia()); await router.push('/login') })
+afterEach(() => vi.unstubAllGlobals())
+it('redirects expired authentication to login', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 401 })))
+  await router.push('/tasks'); expect(router.currentRoute.value.path).toBe('/login')
+})
+it('does not describe an unavailable backend as a login problem', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
+  await router.push('/tasks'); expect(router.currentRoute.value.path).toBe('/unavailable')
+})
+it('allows the authenticated administrator to read tasks', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"username":"admin"}')))
+  await router.push('/tasks'); expect(router.currentRoute.value.path).toBe('/tasks')
+})

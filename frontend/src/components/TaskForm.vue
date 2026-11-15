@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { tasks } from '../api/tasks'
-import Button from './ui/button/Button.vue'
+import PendingButton from './PendingButton.vue'
 const emit = defineEmits<{ created: [id: string] }>()
 const queryClient = useQueryClient()
 const symptom = ref(''), service = ref(''), start = ref(''), end = ref(''), validation = ref('')
@@ -32,7 +32,7 @@ function submit() {
       <p class="help">按浏览器本地时区输入，保存为 UTC。范围左闭右开，最长 24 小时。</p>
       <p v-if="validation || mutation.error.value" class="error" role="alert">{{ validation || mutation.error.value?.message }}</p>
       <p v-if="mutation.isPending.value" role="status">正在保存任务，请勿重复提交…</p>
-      <Button :disabled="mutation.isPending.value">创建诊断任务</Button>
+      <PendingButton :pending="mutation.isPending.value" reason="正在保存任务，请等待本次请求结束">创建诊断任务</PendingButton>
     </form>
   </section>
 </template>

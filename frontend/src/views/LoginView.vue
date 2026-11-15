@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSession } from '../stores/session'
-import Button from '../components/ui/button/Button.vue'
+import PendingButton from '../components/PendingButton.vue'
 const session = useSession(), router = useRouter()
 const username = ref('admin'), password = ref(''), error = ref(''), pending = ref(false)
 async function login() {
@@ -20,7 +20,7 @@ async function login() {
       <label>密码<input v-model="password" required type="password" autocomplete="current-password" /></label>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <p v-if="pending" role="status">正在验证身份…</p>
-      <Button :disabled="pending">登录</Button>
+      <PendingButton :pending="pending" reason="正在验证身份，请等待本次请求结束">登录</PendingButton>
     </form>
   </section>
 </template>

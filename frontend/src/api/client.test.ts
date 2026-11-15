@@ -19,6 +19,10 @@ describe('API boundary', () => {
     expect(fetcher.mock.calls[1]?.[1].headers.get('X-CSRF-TOKEN')).toBe('test')
     expect(fetcher.mock.calls[1]?.[1].credentials).toBe('same-origin')
   })
+  it('preserves wrong-password feedback instead of treating it as an expired session', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"code":"INVALID_CREDENTIALS","message":"用户名或密码错误"}', { status: 401 })))
+    await expect(api('/session/login')).rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS', message: '用户名或密码错误' })
+  })
   it('preserves typed API errors', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"code":"INVALID_WINDOW","message":"时间范围无效"}', { status: 400 })))
     await expect(api('/tasks')).rejects.toBeInstanceOf(ApiError)
