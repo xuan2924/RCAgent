@@ -25,11 +25,13 @@ Collector 同时接受标准 OTLP HTTP/JSON，但统一以 `otlp_proto` 写 Kafk
 | 累计、非单调 Sum | GAUGE，保留累计值，不误称瞬时增量 |
 | 累计显式桶 Histogram | `.count` 为 COUNTER；提供 sum 才有 `.sum` GAUGE；提供桶才有带 `le` 标签的 `.bucket` 累计 COUNTER |
 
-直方图原始互斥桶转换为前缀累计桶；数量一致性、有限递增边界和 count 总和都验证。count/bucket 单位为 `1`，sum 保留原单位；sum 可能下降，因此不宣称单调。缺失 sum/buckets/min/max/exemplars 不补造，min/max/exemplars 和累计 start time 不进入当前模型，不从这些投影反推精确分位数或重置后的速率。
+直方图原始互斥桶转换为前缀累计桶；数量一致性、有限递增边界和 count 总和都验证。count/bucket 单位为 `1`，sum 保留原单位；所有指标的 `otel_source_unit` 标签保留原始单位（含空字符串），防止不同单位的直方图派生序列合并，也区分空单位与显式 `unspecified`。sum 可能下降，因此不宣称单调。缺失 sum/buckets/min/max/exemplars 不补造，min/max/exemplars 和累计 start time 不进入当前模型，不从这些投影反推精确分位数或重置后的速率。
 
 Delta、未知 temporality、指数直方图、Summary 和缺失数值拒绝并隔离；`NO_RECORDED_VALUE` 点直接省略，空请求没有观测，不变成零。整数绝对值及直方图计数超过 2^53 时拒绝，避免静默舍入。空 unit 使用明确的 `unspecified`，不假设物理单位。
 
-数据点标签标量转文本；数组/对象为 JSON，bytes 为 `base64:` 文本。标签只表达字符串身份，不保留原始标量类型区别。非字母数字下划线键转换为 `_`，数字开头补 `_`；转换碰撞拒绝而不覆盖。增加 `otel_metric_type`（gauge/sum/histogram）区分原生序列与直方图派生序列；增加非空 `otel_scope_name/version/schema_url` 及 scope 属性。保留标签冲突、展开后超过 16 标签或值长限制均拒绝，不能截断后合并身份。Span 的对应 scope 键使用 `otel.scope.*`。
+数据点标签标量转文本；数组/对象为 JSON，bytes 为 `base64:` 文本。标签只表达字符串身份，不保留原始标量类型区别。非字母数字下划线键转换为 `_`，数字开头补 `_`；单点内转换碰撞拒绝而不覆盖；非空属性集另加 `otel_attribute_keys`，保存排序后原始键列表的 SHA-256 摘要，使跨点/跨消息的 `http.status` 与 `http_status` 不会合并。scope 属性同样保留键摘要；用户不能覆盖摘要标签。增加 `otel_metric_type`（gauge/sum/histogram）区分原生序列与直方图派生序列；增加非空 `otel_scope_name/version/schema_url` 及 scope 属性。保留标签冲突、展开后超过 16 标签或值长限制均拒绝，不能截断后合并身份。Span 的对应 scope 键使用 `otel.scope.*`。
+
+身份修正仅影响后续解码，不能自动恢复旧投影已经丢失的单位/键信息，也不自动重写历史观测。
 
 单条 Kafka 消息最多 512 KiB、protobuf 嵌套深度 32、投影最多 500 项。最终仍调用各信号已有校验，包括日志 UTF-8 16 KiB、Span 24 小时与属性预算。单消息原子映射：一个不支持的点可导致整条消息隔离，不承诺部分接收。Collector 示例每批最多 16 个原始点；自定义大直方图仍可能超过投影预算，应减小批次/桶数。
 
@@ -39,7 +41,7 @@ Collector 的 metrics pipeline 同时导出 Kafka 与 Prometheus；这不是跨�
 
 - Prometheus 每 15 秒抓取 Collector `8889/metrics`；`send_timestamps=false`，样本时间是抓取时间。ClickHouse 保留源发生时间（毫秒）。不能拿两个相同时间戳当作同一次观测。
 - Prometheus 名称下划线转义且禁用单位/类型自动后缀；例如 `demo.request.duration` 的 histogram count 是 `demo_request_duration_count`，内部为 `demo.request.duration.count`。直方图 `le` 边界数值相同，但数值文本格式可能不同。
-- 资源名/实例显式暴露为 `service_name` / `service_instance_id`，对应内部 service/instance 字段；Prometheus 自带 job/instance 标签不代替这两个字段。scope 标签由 exporter 生成；内部额外的 `otel_metric_type` 是投影标识，不假定两边标签逐字一致。
+- 资源名/实例显式暴露为 `service_name` / `service_instance_id`，对应内部 service/instance 字段；Prometheus 自带 job/instance 标签不代替这两个字段。scope 标签由 exporter 生成；内部额外的 `otel_metric_type`、`otel_source_unit` 和原始键摘要是投影身份，不假定两边标签逐字一致。
 - 未更新的 exporter 指标 2 分钟过期；随后由 Prometheus 正常抓取/staleness 语义处理。这与 ClickHouse 的不可变历史样本、30 天 TTL 不同。Prometheus 能接收某种类型，不表示当前 ClickHouse 投影支持它。
 - 抓取配置有样本和标签上限，超限不是零。Collector 内部指标也被抓取，查看接收拒绝、enqueue failed、export failed/queue 等指标；没有预设“链路健康”结论。
 
@@ -69,7 +71,7 @@ Kafka exporter 单消息上限 500000 字节，为 Topic 512 KiB 留出协议开
 
 见 [Java 示例](../examples/java-otel/README.md)。只构建不会启动应用或采集器。
 
-本次检查：81 个后端测试、后端打包；38 个前端测试、类型检查及构建；Java 示例打包；Compose observability 静态检查；官方 Collector 0.165.0 Windows 二进制 SHA-256 校验后执行 `validate` 成功（临时文件交付时清理）。协议测试使用官方 protobuf builder 生成输入，覆盖三信号、真实零值/缺失、精度/标签/桶异常及隔离/存储失败路径。
+本次检查：85 个后端测试、后端打包；38 个前端测试、类型检查及构建；Java 示例打包；Compose observability 静态检查；官方 Collector 0.165.0 Windows 二进制 SHA-256 校验后执行 `validate` 成功（临时文件交付时清理）。协议测试使用官方 protobuf builder 生成输入，覆盖三信号、真实零值/缺失、精度/标签/桶异常及隔离/存储失败路径。
 
 **未验证**真实 Agent 附加、MDC 注入、Collector 网络鉴权、Kafka 消费、ClickHouse 入库、Prometheus 抓取、浏览器展示或性能；静态校验和替身测试不证明这些行为。没有执行故障注入或停止业务进程。
 

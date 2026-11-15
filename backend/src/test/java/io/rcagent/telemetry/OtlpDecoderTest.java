@@ -91,6 +91,43 @@ class OtlpDecoderTest {
         request.getResourceLogsBuilder(0).clearResource();
         assertThatThrownBy(() -> decoder.logs(request.build().toByteArray())).isInstanceOf(io.rcagent.common.BusinessException.class);
     }
+    @Test void histogramDerivedSeriesRetainTheirSourceUnitIdentity() throws Exception {
+        var histogram=Metric.newBuilder().setName("duration").setUnit("s").setHistogram(Histogram.newBuilder().setAggregationTemporalityValue(2)
+                .addDataPoints(HistogramDataPoint.newBuilder().setTimeUnixNano(TIME).setCount(3).addExplicitBounds(1).addBucketCounts(2).addBucketCounts(1)));
+        var seconds=decoder.metrics(metric(histogram));
+        var millis=decoder.metrics(metric(histogram.setUnit("ms")));
+        for (int i=0;i<seconds.size();i++) {
+            assertThat(seconds.get(i).unit()).isEqualTo("1");
+            assertThat(seconds.get(i).labels()).isNotEqualTo(millis.get(i).labels());
+            assertThat(seconds.get(i).eventId()).isNotEqualTo(millis.get(i).eventId());
+        }
+    }
+    @Test void separateMessagesCannotMergeDifferentOriginalLabelKeys() throws Exception {
+        var point=NumberDataPoint.newBuilder().setTimeUnixNano(TIME).setAsInt(1).addAttributes(attribute("http.status","ok"));
+        var first=decoder.metrics(metric(Metric.newBuilder().setName("requests").setGauge(Gauge.newBuilder().addDataPoints(point)))).getFirst();
+        point.clearAttributes().addAttributes(attribute("http_status","ok"));
+        var second=decoder.metrics(metric(Metric.newBuilder().setName("requests").setGauge(Gauge.newBuilder().addDataPoints(point)))).getFirst();
+        assertThat(first.labels()).isNotEqualTo(second.labels());
+        assertThat(first.eventId()).isNotEqualTo(second.eventId());
+    }
+    @Test void missingUnitRemainsDistinctFromAnExplicitUnspecifiedUnit() throws Exception {
+        var gauge=Metric.newBuilder().setName("value").setGauge(Gauge.newBuilder().addDataPoints(NumberDataPoint.newBuilder().setTimeUnixNano(TIME).setAsInt(1)));
+        var missing=decoder.metrics(metric(gauge)).getFirst();
+        var explicit=decoder.metrics(metric(gauge.setUnit("unspecified"))).getFirst();
+        assertThat(missing.unit()).isEqualTo(explicit.unit());
+        assertThat(missing.labels()).isNotEqualTo(explicit.labels());
+        assertThat(missing.eventId()).isNotEqualTo(explicit.eventId());
+    }
+    @Test void originalKeyIdentityIsOrderIndependentAndCannotBeSpoofed() throws Exception {
+        var point=NumberDataPoint.newBuilder().setTimeUnixNano(TIME).setAsInt(1).addAttributes(attribute("a.b","x")).addAttributes(attribute("c","y"));
+        var first=decoder.metrics(metric(Metric.newBuilder().setName("value").setGauge(Gauge.newBuilder().addDataPoints(point)))).getFirst();
+        point.clearAttributes().addAttributes(attribute("c","y")).addAttributes(attribute("a.b","x"));
+        var reordered=decoder.metrics(metric(Metric.newBuilder().setName("value").setGauge(Gauge.newBuilder().addDataPoints(point)))).getFirst();
+        assertThat(reordered).isEqualTo(first);
+        point.clearAttributes().addAttributes(attribute("a_b","x")).addAttributes(attribute("otel_attribute_keys",first.labels().get("otel_attribute_keys")));
+        assertThatThrownBy(() -> decoder.metrics(metric(Metric.newBuilder().setName("value").setGauge(Gauge.newBuilder().addDataPoints(point)))))
+                .isInstanceOf(io.rcagent.common.BusinessException.class);
+    }
     @Test void preservesSpanNanosecondsParentAndErrorStatus() throws Exception {
         byte[] payload=ExportTraceServiceRequest.newBuilder().addResourceSpans(ResourceSpans.newBuilder().setResource(resource()).addScopeSpans(ScopeSpans.newBuilder().addSpans(Span.newBuilder()
                 .setTraceId(ByteString.copyFrom(HexFormat.of().parseHex("0123456789abcdef0123456789abcdef"))).setSpanId(ByteString.copyFrom(HexFormat.of().parseHex("0123456789abcdef")))
