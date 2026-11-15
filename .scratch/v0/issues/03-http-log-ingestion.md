@@ -6,6 +6,15 @@
 
 **Status:** ready-for-agent
 
+Execution: claimed
+
+## Comments
+
+- 接入采用独立 Bearer 凭证（环境变量、支持新旧双凭证轮换）；管理员会话不能替代接入凭证。每批最多 500 条，日志消息最多 16 KiB，UTC 毫秒精度，eventId 由发送方保持稳定以便重试去重。
+- ClickHouse 使用原生 HTTP 批量 JSONEachRow 适配器，不给 PostgreSQL/MyBatis 引入第二套 ORM。HTTP 202 仅表示 Kafka 确认，并不表示已入 ClickHouse。日志 Topic/consumer 与诊断隔离。
+- 测试边界为接入 HTTP、批次转换、存储查询接口及失败语义；不启动真实 Kafka/ClickHouse 集成环境。
+- 当前仅完成 LogEntry、LogPublisher、LogIngestion 公共模型/接收语义及 2 项基础测试；尚未暴露生产 HTTP 接口或接通 Kafka/ClickHouse，不能标记本票完成。
+
 - [ ] HTTP 接入凭证独立于管理员会话，明确校验、轮换、请求错误及接收成功语义。
 - [ ] 定义内部日志模型、时间单位、关联标识、Topic、表结构和保留策略。
 - [ ] 批量入库，记录批大小、刷新间隔、重试、异常数据和重复数据处理策略。
