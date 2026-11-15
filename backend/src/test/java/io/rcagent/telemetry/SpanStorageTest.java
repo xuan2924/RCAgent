@@ -34,6 +34,17 @@ class SpanStorageTest {
         first.putNull("endNanos"); when(transport.query(anyString(),anyMap())).thenReturn(json.writeValueAsString(first));
         assertThatThrownBy(() -> store.trace(window)).isInstanceOf(io.rcagent.common.BusinessException.class);
     }
+    @Test void bulkSelectionUsesABoundedTypedArrayAndHalfOpenWindow() {
+        var transport=mock(ClickHouseTransport.class);
+        when(transport.query(anyString(),anyMap())).thenReturn("");
+        var store=new ClickHouseSpans(transport,new ObjectMapper(),validators.getValidator());
+        String trace="00000000000000000000000000000001";
+        assertThat(store.select(new SpanSelection(List.of(trace),Instant.EPOCH,Instant.ofEpochSecond(1),2000))).isEmpty();
+        verify(transport).query(argThat(sql -> sql.contains("IN {traceIds:Array(String)}") && sql.contains("startNanos<{end:Int64}")),
+                argThat(params -> params.get("traceIds").equals("['"+trace+"']") && params.get("end").equals("1000000000") && params.get("limit").equals("2001")));
+        assertThatThrownBy(() -> store.select(new SpanSelection(java.util.Collections.nCopies(101,trace),Instant.EPOCH,Instant.ofEpochSecond(1),2000)))
+                .isInstanceOf(io.rcagent.common.BusinessException.class);
+    }
     private TraceSpan span(Instant end,Map<String,String> attributes) {
         return new TraceSpan("00000000000000000000000000000001","0000000000000001",null,"orders","one","checkout",SpanKind.SERVER,
                 Instant.parse("2026-01-01T00:00:00.123456789Z"),end,SpanStatus.OK,"",attributes);

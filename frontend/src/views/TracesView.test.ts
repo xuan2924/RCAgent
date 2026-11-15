@@ -2,12 +2,13 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import TracesView from './TracesView.vue'
+import { createRouter, createMemoryHistory } from 'vue-router'
 import { queryTrace, queryTraces, type TraceView } from '../api/traces'
 vi.mock('../api/traces', async importOriginal => ({ ...await importOriginal<typeof import('../api/traces')>(), queryTrace: vi.fn(), queryTraces: vi.fn() }))
 beforeEach(() => vi.clearAllMocks())
 const empty: TraceView = { traceId: '00000000000000000000000000000001', start: '2026-01-01T00:00:00Z', end: '2026-01-01T00:01:00Z', nodes: [], missingParentIds: [], warnings: [], truncated: false, source: 'CLICKHOUSE', state: 'NO_DATA', completeness: 'UNKNOWN' }
 async function search(direct = true) {
-  const wrapper = mount(TracesView, { global: { stubs: { TraceChart: true }, plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
+  const wrapper = mount(TracesView, { global: { stubs: { TraceChart: true, RouterLink: true }, plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
   const inputs = wrapper.findAll('input')
   if (direct) await inputs[3]!.setValue(empty.traceId)
   else await inputs[0]!.setValue('orders')
@@ -15,6 +16,14 @@ async function search(direct = true) {
   await wrapper.find('form').trigger('submit'); await flushPromises()
   return wrapper
 }
+it('loads a linked Trace using its exact window without rounding the query to the form display', async () => {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/traces', component: TracesView }] })
+  const start = '2026-01-01T00:00:00.000000001Z', end = '2026-01-01T01:00:00.000000001Z'
+  await router.push({ path: '/traces', query: { traceId: empty.traceId, start, end } }); await router.isReady()
+  vi.mocked(queryTrace).mockResolvedValue(empty)
+  const wrapper = mount(TracesView, { global: { stubs: { TraceChart: true }, plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
+  await flushPromises(); expect(queryTrace).toHaveBeenCalledWith({ traceId: empty.traceId, start, end }); wrapper.unmount()
+})
 it('shows real zero duration, errors, and missing-parent warnings', async () => {
   vi.mocked(queryTrace).mockResolvedValue({ ...empty, state: 'READY', completeness: 'INCOMPLETE', missingParentIds: ['0000000000000002'], warnings: ['MISSING_PARENT'], nodes: [{ span: { traceId: empty.traceId, spanId: '0000000000000001', parentSpanId: '0000000000000002', service: 'orders', instance: 'one', name: 'checkout', kind: 'SERVER', start: empty.start, end: empty.start, status: 'ERROR', statusMessage: 'timeout', attributes: {} }, conflictingVariants: [], depth: 0, offsetMillis: 0, durationMillis: 0, warnings: ['MISSING_PARENT'] }] })
   const wrapper = await search()

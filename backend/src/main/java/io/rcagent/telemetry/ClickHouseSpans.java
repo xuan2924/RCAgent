@@ -36,6 +36,19 @@ public class ClickHouseSpans implements SpanStore {
         String sql="SELECT "+COLUMNS+" FROM spans FINAL WHERE traceId={traceId:String} AND startNanos>={start:Int64} AND startNanos<{end:Int64} "
                 +"ORDER BY startNanos,spanId,contentHash LIMIT {limit:UInt32} FORMAT JSONEachRow";
         String response=transport.query(sql,Map.of("traceId",query.traceId(),"start",Long.toString(nanos(query.start())),"end",Long.toString(nanos(query.end())),"limit",Integer.toString(TraceAssembly.MAX_VARIANTS+1)));
+        return decodeSpans(response,Set.of(query.traceId()),query.start(),query.end());
+    }
+    public List<TraceSpan> select(SpanSelection query) {
+        if (query.traceIds().isEmpty()) return List.of();
+        if (query.traceIds().size()>100 || query.limit()<1 || query.limit()>2000
+                || query.traceIds().stream().anyMatch(id -> !id.matches("(?!0{32}$)[0-9a-f]{32}"))) throw invalidResponse();
+        String sql="SELECT "+COLUMNS+" FROM spans FINAL WHERE traceId IN {traceIds:Array(String)} AND startNanos>={start:Int64} AND startNanos<{end:Int64} "
+                +"ORDER BY traceId,startNanos,spanId,contentHash LIMIT {limit:UInt32} FORMAT JSONEachRow";
+        String ids="['"+String.join("','",query.traceIds())+"']";
+        String response=transport.query(sql,Map.of("traceIds",ids,"start",Long.toString(nanos(query.start())),"end",Long.toString(nanos(query.end())),"limit",Integer.toString(query.limit()+1)));
+        return decodeSpans(response,Set.copyOf(query.traceIds()),query.start(),query.end());
+    }
+    private List<TraceSpan> decodeSpans(String response,Set<String> allowed,Instant start,Instant end) {
         try (var reader=json.readerFor(Row.class).<Row>readValues(response)) {
             var result=new ArrayList<TraceSpan>();
             for (var row:reader.readAll()) {
@@ -43,7 +56,7 @@ public class ClickHouseSpans implements SpanStore {
                 Map<String,String> attributes=json.readValue(row.attributesJson(),new TypeReference<>() {});
                 var span=new TraceSpan(row.traceId(),row.spanId(),row.parentSpanId().isEmpty()?null:row.parentSpanId(),row.service(),row.instance(),row.name(),row.kind(),
                         Instant.ofEpochSecond(0,row.startNanos()),Instant.ofEpochSecond(0,row.endNanos()),row.status(),row.statusMessage(),attributes);
-                if (!validator.validate(span).isEmpty() || !span.traceId().equals(query.traceId())) throw invalidResponse();
+                if (!validator.validate(span).isEmpty() || !allowed.contains(span.traceId()) || span.start().isBefore(start) || !span.start().isBefore(end)) throw invalidResponse();
                 result.add(span);
             }
             return List.copyOf(result);

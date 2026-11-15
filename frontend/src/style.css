@@ -36,6 +36,9 @@
   --trace-number-width: 7rem;
   --trace-table-width: 58rem;
   --trace-table-height: 30rem;
+  --topology-node-size: 40px;
+  --topology-arrow-size: 8px;
+  --topology-edge-width: 1.5px;
   font-family: var(--font-sans); color: var(--color-foreground); background: var(--color-muted); font-synthesis: none; }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -84,6 +87,8 @@ textarea { resize: vertical; }
 .trace-status-column { width: var(--trace-status-width); }
 .trace-number-column { width: var(--trace-number-width); }
 .trace-name { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evidence-message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.evidence-links { display: flex; flex-wrap: wrap; gap: var(--spacing-control); margin-top: var(--spacing-control); }
 .trace-variants { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 .series-labels { overflow-wrap: anywhere; font-size: var(--text-help); }
 .log-results { margin-top: var(--spacing-section); }

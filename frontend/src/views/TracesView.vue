@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
+import { useObservationQuery, queryText, localInputTime, correlationLocation } from '../observation-navigation'
 import { useQuery } from '@tanstack/vue-query'
 import { Workflow } from 'lucide-vue-next'
 import { queryTrace, queryTraces, traceWarning, type TraceWindow, type TraceSearch } from '../api/traces'
@@ -11,6 +13,11 @@ const submitted = ref<TraceSearch | null>(null), selected = ref<TraceWindow | nu
 const matches = useQuery({ queryKey: ['traces', submitted], queryFn: () => queryTraces(submitted.value!), enabled: computed(() => submitted.value !== null) })
 const trace = useQuery({ queryKey: ['trace', selected], queryFn: () => queryTrace(selected.value!), enabled: computed(() => selected.value !== null) })
 const pending = computed(() => matches.isFetching.value || trace.isFetching.value)
+watch(useObservationQuery(), query => {
+  traceId.value = queryText(query.traceId); start.value = localInputTime(query.start); end.value = localInputTime(query.end)
+  submitted.value = null
+  selected.value = traceId.value && queryText(query.start) && queryText(query.end) ? { traceId: traceId.value, start: queryText(query.start), end: queryText(query.end) } : null
+}, { immediate: true })
 function search() {
   const from = Date.parse(start.value), to = Date.parse(end.value)
   validation.value = ''
@@ -41,7 +48,7 @@ function select(id: string) {
       <label>操作名称关键字（可选）<input v-model="keyword" maxlength="200" /></label>
       <label>Trace ID（可选）<input v-model="traceId" maxlength="32" pattern="(?!0{32}$)[0-9a-f]{32}" /></label>
       <p class="help">Trace ID 为非零、32 位小写十六进制；直接查询时不使用服务、实例和关键字筛选，避免误删跨服务父节点。</p>
-      <div class="time-range"><label>开始时间<input v-model="start" required type="datetime-local" /></label><label>结束时间<input v-model="end" required type="datetime-local" /></label></div>
+      <div class="time-range"><label>开始时间<input v-model="start" required type="datetime-local" step="0.001" /></label><label>结束时间<input v-model="end" required type="datetime-local" step="0.001" /></label></div>
       <p v-if="validation" class="error" role="alert">{{ validation }}</p>
       <PendingButton :pending="pending" reason="正在读取调用链，请等待查询结束">查询调用链</PendingButton>
     </form>
@@ -70,6 +77,7 @@ function select(id: string) {
         <tr v-for="node in trace.data.value.nodes" :key="node.span.spanId"><td>
           <details :style="{ marginInlineStart: `calc(var(--spacing-compact) * ${Math.min(node.depth, 12)})` }"><summary class="trace-name">层 {{ node.depth }} · {{ node.span.name }}</summary>
             <div class="series-labels"><p>{{ node.span.name }}</p><p>{{ node.span.service }} / {{ node.span.instance }} / {{ node.span.kind }}</p><p>父 Span：{{ node.span.parentSpanId ?? '无父标识' }}</p><p>开始：{{ node.span.start }}</p><p>结束：{{ node.span.end }}</p><p>状态信息：{{ node.span.statusMessage || '暂无' }}</p><p>{{ JSON.stringify(node.span.attributes) }}</p>
+              <div class="evidence-links"><RouterLink :to="correlationLocation(node.span, trace.data.value.start, trace.data.value.end)">按此版本查看关联证据与拓扑</RouterLink></div>
               <p v-for="warning in node.warnings" :key="warning">{{ traceWarning(warning) }}</p>
               <details v-if="node.conflictingVariants.length"><summary>查看其他冲突版本（图中仅展示一个观测版本）</summary><pre class="trace-variants">{{ JSON.stringify(node.conflictingVariants, null, 2) }}</pre></details>
             </div>
