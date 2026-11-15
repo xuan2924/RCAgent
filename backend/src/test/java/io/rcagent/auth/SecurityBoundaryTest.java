@@ -1,0 +1,33 @@
+package io.rcagent.auth;
+
+import io.rcagent.task.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
+
+@WebMvcTest(controllers={TaskController.class, SessionController.class}, properties={
+    "rcagent.auth.username=admin", "rcagent.auth.password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
+@Import(SecurityConfig.class)
+class SecurityBoundaryTest {
+    @Autowired MockMvc mvc;
+    @MockitoBean TaskService tasks;
+    @Test void anonymousCannotReadTasks() throws Exception { mvc.perform(get("/api/tasks")).andExpect(status().isUnauthorized()); }
+    @Test void authenticatedWritesRequireCsrf() throws Exception {
+        mvc.perform(post("/api/tasks").with(user("admin").roles("ADMIN")).contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+    }
+    @Test void csrfBootstrapIsPublicAndSessionIdentityIsProtected() throws Exception {
+        mvc.perform(get("/api/session/csrf")).andExpect(status().isOk()).andExpect(jsonPath("$.token").isNotEmpty());
+        mvc.perform(get("/api/session").with(user("admin").roles("ADMIN"))).andExpect(status().isOk()).andExpect(jsonPath("$.username").value("admin"));
+    }
+    @Test void invalidWindowPayloadIsRejected() throws Exception {
+        mvc.perform(post("/api/tasks").with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+}

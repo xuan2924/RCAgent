@@ -1,0 +1,23 @@
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string) { super(message) }
+}
+
+export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers)
+  if (options.method && !['GET', 'HEAD'].includes(options.method)) {
+    const csrf = await api<{ headerName: string; token: string }>('/session/csrf')
+    headers.set(csrf.headerName, csrf.token)
+  }
+  let response: Response
+  try { response = await fetch(`/api${path}`, { ...options, headers, credentials: 'same-origin' }) }
+  catch { throw new ApiError(0, 'NETWORK', '无法连接服务，请检查网络后重试') }
+  if (!response.ok) {
+    if (response.status === 401) throw new ApiError(401, 'UNAUTHENTICATED', '请先登录或重新登录')
+    const body = await response.json().catch(() => ({}))
+    throw new ApiError(response.status, body.code ?? 'REQUEST_FAILED', body.message ?? '请求失败，请刷新后重试')
+  }
+  return response.status === 204 ? undefined as T : response.json() as Promise<T>
+}
+export function json(body: unknown): RequestInit {
+  return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+}

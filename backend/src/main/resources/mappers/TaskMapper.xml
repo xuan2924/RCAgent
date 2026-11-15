@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.task.TaskMapper">
+  <resultMap id="taskView" type="io.rcagent.task.TaskView">
+    <constructor>
+      <idArg column="id" javaType="java.util.UUID"/>
+      <arg column="symptom" javaType="java.lang.String"/>
+      <arg column="service" javaType="java.lang.String"/>
+      <arg column="window_start" javaType="java.time.Instant"/>
+      <arg column="window_end" javaType="java.time.Instant"/>
+      <arg column="status" javaType="java.lang.String"/>
+      <arg column="created_by" javaType="java.lang.String"/>
+      <arg column="created_at" javaType="java.time.Instant"/>
+      <arg column="failure" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+  <sql id="viewColumns">id,symptom,service,window_start,window_end,status,created_by,created_at,failure</sql>
+  <insert id="insert">
+    INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at)
+    VALUES (#{id},#{symptom},#{service},#{start},#{end},#{status},#{createdBy},#{createdAt})
+  </insert>
+  <insert id="enqueue">
+    INSERT INTO task_outbox(id,task_id) VALUES (#{eventId},#{taskId})
+  </insert>
+  <select id="find" resultMap="taskView">
+    SELECT <include refid="viewColumns"/> FROM diagnosis_task WHERE id=#{id}
+  </select>
+  <select id="list" resultMap="taskView">
+    SELECT <include refid="viewColumns"/> FROM diagnosis_task
+    <if test="before != null">
+      WHERE (created_at,id) &lt; (SELECT created_at,id FROM diagnosis_task WHERE id=#{before})
+    </if>
+    ORDER BY created_at DESC,id DESC LIMIT #{limit}
+  </select>
+  <select id="status" resultType="java.lang.String">
+    SELECT status FROM diagnosis_task WHERE id=#{id}
+  </select>
+  <update id="claim">
+    UPDATE diagnosis_task SET status='RUNNING',lease_token=#{token},
+      lease_until=now() + (#{leaseSeconds} * interval '1 second'),started_at=now(),attempts=attempts+1,failure=NULL
+    WHERE id=#{id} AND status='QUEUED' AND attempts &lt; #{maxAttempts}
+  </update>
+  <update id="heartbeat">
+    UPDATE diagnosis_task SET lease_until=now() + (#{leaseSeconds} * interval '1 second')
+    WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING' AND lease_until&gt;now()
+      AND started_at&gt;now() - (#{timeoutSeconds} * interval '1 second')
+  </update>
+  <update id="finish">
+    UPDATE diagnosis_task SET status=#{status},failure=#{failure,jdbcType=VARCHAR},lease_token=NULL,lease_until=NULL
+    WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING' AND lease_until&gt;now()
+      AND started_at&gt;now() - (#{timeoutSeconds} * interval '1 second')
+  </update>
+  <update id="cancel">
+    UPDATE diagnosis_task SET status='CANCELLED',lease_token=NULL,lease_until=NULL
+    WHERE id=#{id} AND status IN ('QUEUED','RUNNING','WAITING_APPROVAL')
+  </update>
+  <insert id="recover">
+    WITH expired AS (
+      UPDATE diagnosis_task SET
+        status=CASE WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' WHEN attempts&gt;=#{maxAttempts} THEN 'FAILED' ELSE 'QUEUED' END,
+        failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' WHEN attempts&gt;=#{maxAttempts} THEN 'RETRY_EXHAUSTED' ELSE 'LEASE_INTERRUPTED' END,
+        lease_token=NULL,lease_until=NULL
+      WHERE status='RUNNING' AND (lease_until&lt;=now() OR started_at&lt;=now() - (#{timeoutSeconds} * interval '1 second'))
+      RETURNING id,status
+    ) INSERT INTO task_outbox(id,task_id) SELECT gen_random_uuid(),id FROM expired WHERE status='QUEUED'
+  </insert>
+</mapper>

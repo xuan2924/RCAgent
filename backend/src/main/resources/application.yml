@@ -1,0 +1,42 @@
+server:
+  port: 8080
+  servlet:
+    session:
+      timeout: 8h
+      cookie:
+        http-only: true
+        secure: ${COOKIE_SECURE:true}
+        same-site: lax
+  error:
+    include-message: never
+    include-stacktrace: never
+spring:
+  application:
+    name: rcagent
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/rcagent}
+    username: ${DATABASE_USER:rcagent}
+    password: ${DATABASE_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 5000
+  session:
+    jdbc:
+      initialize-schema: never
+  flyway:
+    enabled: true
+mybatis:
+  mapper-locations: classpath:mappers/*.xml
+  type-handlers-package: io.rcagent.common.mybatis
+  configuration:
+    local-cache-scope: statement
+    default-statement-timeout: 5
+rcagent:
+  scheduling:
+    lease-seconds: 60
+    timeout-seconds: 600
+    max-attempts: 3
+    topic: rcagent.diagnosis.v1
+  auth:
+    username: ${ADMIN_USERNAME:admin}
+    password-hash: ${ADMIN_PASSWORD_HASH}

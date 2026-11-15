@@ -1,0 +1,19 @@
+package io.rcagent.task;
+
+import org.apache.ibatis.annotations.*;
+import java.util.*;
+
+/** Persistence adapter only; controllers consume TaskService DTOs, never this mapper. */
+@Mapper
+public interface TaskMapper {
+    int insert(TaskView task);
+    int enqueue(@Param("eventId") UUID eventId, @Param("taskId") UUID taskId);
+    Optional<TaskView> find(@Param("id") UUID id);
+    List<TaskView> list(@Param("before") UUID before, @Param("limit") int limit);
+    Optional<String> status(@Param("id") UUID id);
+    int claim(@Param("id") UUID id, @Param("token") UUID token, @Param("leaseSeconds") int leaseSeconds, @Param("maxAttempts") int maxAttempts);
+    int heartbeat(@Param("id") UUID id, @Param("token") UUID token, @Param("leaseSeconds") int leaseSeconds, @Param("timeoutSeconds") int timeoutSeconds);
+    int finish(@Param("id") UUID id, @Param("token") UUID token, @Param("status") String status, @Param("failure") String failure, @Param("timeoutSeconds") int timeoutSeconds);
+    int cancel(@Param("id") UUID id);
+    int recover(@Param("maxAttempts") int maxAttempts, @Param("timeoutSeconds") int timeoutSeconds);
+}
