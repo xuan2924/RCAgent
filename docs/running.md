@@ -53,6 +53,10 @@ HTTP 日志协议、独立凭证轮换、ClickHouse 初始化/保留策略及查
 
 标准 Trace 通道采用可配置尾部采样，配置在 `deploy/otel/tail-sampling.yml`，与基础 Collector 配置合并加载。默认参数、迟到/淘汰/重启及查询证据边界见 [尾部采样说明](tail-sampling.md)。正常 Trace 可能缺失，不能据此认定没有请求或服务健康。
 
+## Mock 场景数据源
+
+见 [Mock 源说明](mock-source.md)。用户可通过 `docker compose --profile mock up -d --build` 启用独立模拟源及必要 Collector/Prometheus；额外配置不同于采集凭证的 `MOCK_CONTROL_TOKEN`。只合成 `mock-gateway` / `mock-orders` 的观测，不操作真实业务。阶段切换确认不是模拟恢复验证结论。
+
 ## 本地开发及检查
 
 Java 21 / Maven 3.9+ / Node 22.12+，数据库连接通过环境配置。
@@ -60,6 +64,8 @@ Java 21 / Maven 3.9+ / Node 22.12+，数据库连接通过环境配置。
 ```sh
 mvn -f backend/pom.xml test
 mvn -f backend/pom.xml -DskipTests package
+mvn -f mock/pom.xml test
+mvn -f mock/pom.xml -DskipTests package
 cd frontend
 npm ci
 npm run typecheck

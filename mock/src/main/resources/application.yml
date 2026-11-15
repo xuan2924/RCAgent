@@ -1,0 +1,26 @@
+server:
+  port: 8091
+  shutdown: graceful
+  tomcat:
+    threads:
+      max: 8
+      min-spare: 2
+    max-connections: 16
+    accept-count: 8
+    connection-timeout: 5s
+  error:
+    include-message: never
+    include-stacktrace: never
+spring:
+  application:
+    name: rcagent-mock
+  lifecycle:
+    timeout-per-shutdown-phase: 10s
+rcagent:
+  mock:
+    collector-url: ${MOCK_COLLECTOR_URL:http://localhost:4318/}
+    ingestion-token: ${INGESTION_TOKEN:}
+    control-token: ${MOCK_CONTROL_TOKEN:}
+    interval-millis: ${MOCK_INTERVAL_MILLIS:1000}
+    max-attempts: ${MOCK_MAX_ATTEMPTS:3}
+    enabled: ${MOCK_ENABLED:true}

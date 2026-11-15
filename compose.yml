@@ -84,7 +84,7 @@ services:
     cpus: 1
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.165.0
-    profiles: [observability]
+    profiles: [observability, mock]
     command: [--config=/etc/otelcol-contrib/config.yml, --config=/etc/otelcol-contrib/tail-sampling.yml]
     environment:
       INGESTION_TOKEN: ${INGESTION_TOKEN:?set INGESTION_TOKEN}
@@ -111,7 +111,7 @@ services:
     cpus: 0.5
   prometheus:
     image: prom/prometheus:v3.16.0
-    profiles: [observability]
+    profiles: [observability, mock]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -125,6 +125,22 @@ services:
     depends_on:
       - otel-collector
     mem_limit: 512m
+    cpus: 0.5
+  mock-source:
+    build: ./mock
+    profiles: [mock]
+    environment:
+      MOCK_COLLECTOR_URL: http://otel-collector:4318/
+      INGESTION_TOKEN: ${INGESTION_TOKEN:?set INGESTION_TOKEN}
+      MOCK_CONTROL_TOKEN: ${MOCK_CONTROL_TOKEN:-}
+      MOCK_INTERVAL_MILLIS: ${MOCK_INTERVAL_MILLIS:-1000}
+      MOCK_MAX_ATTEMPTS: ${MOCK_MAX_ATTEMPTS:-3}
+    ports:
+      - "127.0.0.1:${MOCK_CONTROL_PORT:-8091}:8091"
+    depends_on:
+      otel-collector:
+        condition: service_started
+    mem_limit: 384m
     cpus: 0.5
   frontend:
     build: ./frontend

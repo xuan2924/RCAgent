@@ -1,0 +1,45 @@
+package io.rcagent.mock;
+
+import org.junit.jupiter.api.Test;
+import java.time.*;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import static org.assertj.core.api.Assertions.*;
+
+class ScenarioGeneratorTest {
+    private final Clock clock=Clock.fixed(Instant.parse("2026-01-01T00:00:10Z"),ZoneOffset.UTC);
+    private final UUID epoch=new UUID(0,100);
+    private final ScenarioControl control=new ScenarioControl(clock,epoch);
+    private final AtomicLong ids=new AtomicLong(1);
+    private final ScenarioGenerator generator=new ScenarioGenerator(clock,() -> new UUID(0,ids.getAndIncrement()),control.snapshot());
+    @Test void normalFrameContainsLinkedSpansAndNoInventedFault() {
+        var frame=generator.next(control.snapshot());
+        var gateway=frame.traces().getResourceSpans(0).getScopeSpans(0).getSpans(0);
+        var orders=frame.traces().getResourceSpans(1).getScopeSpans(0).getSpans(0);
+        var acquire=frame.traces().getResourceSpans(1).getScopeSpans(0).getSpans(1);
+        assertThat(orders.getParentSpanId()).isEqualTo(gateway.getSpanId()); assertThat(acquire.getParentSpanId()).isEqualTo(orders.getSpanId());
+        assertThat(orders.getTraceId()).isEqualTo(gateway.getTraceId());
+        assertThat(frame.logs().getResourceLogs(0).getScopeLogs(0).getLogRecords(0).getTraceId()).isEqualTo(gateway.getTraceId());
+        assertThat(gateway.getStatus().getCodeValue()).isEqualTo(1);
+        assertThat(frame.logs().toString()).doesNotContain("504");
+        assertThat(frame.logs().toString()).contains("mock-gateway");
+    }
+    @Test void timeoutStageGeneratesObservationsNotADiagnosticConclusion() {
+        control.change(new ScenarioControl.Change(UUID.randomUUID(),epoch,0L,ScenarioControl.Phase.POOL_TIMEOUT));
+        var frame=generator.next(control.snapshot());
+        assertThat(frame.logs().toString()).contains("504", "connection acquisition timed out");
+        assertThat(frame.logs().toString()).doesNotContain("root cause", "connection leak");
+        var acquire=frame.traces().getResourceSpans(1).getScopeSpans(0).getSpans(1);
+        assertThat(acquire.getStatus().getCodeValue()).isEqualTo(2);
+        assertThat(acquire.getEndTimeUnixNano()-acquire.getStartTimeUnixNano()).isEqualTo(2_500_000_000L);
+    }
+    @Test void cumulativeCountersSurvivePhaseChangesAndFramesStayImmutable() {
+        var normal=generator.next(control.snapshot()); byte[] before=normal.metrics().toByteArray();
+        control.change(new ScenarioControl.Change(UUID.randomUUID(),epoch,0L,ScenarioControl.Phase.POOL_TIMEOUT));
+        var fault=generator.next(control.snapshot());
+        var metrics=fault.metrics().getResourceMetrics(0).getScopeMetrics(0).getMetricsList();
+        assertThat(metrics.stream().filter(metric -> metric.getName().equals("http.server.request.count")).findFirst().orElseThrow().getSum().getDataPoints(0).getAsInt()).isEqualTo(2);
+        assertThat(metrics.stream().filter(metric -> metric.getName().equals("log.error.count")).findFirst().orElseThrow().getSum().getDataPoints(0).getAsInt()).isEqualTo(1);
+        assertThat(normal.metrics().toByteArray()).isEqualTo(before); assertThat(fault.frameId()).isNotEqualTo(normal.frameId());
+    }
+}
