@@ -22,7 +22,13 @@
   --chart-height: 22rem;
   --font-sans: 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
 }
-:root { font-family: var(--font-sans); color: var(--color-foreground); background: var(--color-muted); font-synthesis: none; }
+:root {
+  --chart-grid-left: 70px;
+  --chart-grid-right: 24px;
+  --chart-grid-top: 40px;
+  --chart-grid-bottom: 70px;
+  --chart-slider-height: 20px;
+  font-family: var(--font-sans); color: var(--color-foreground); background: var(--color-muted); font-synthesis: none; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 button, input, textarea, select { font: inherit; }

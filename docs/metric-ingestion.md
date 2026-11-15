@@ -21,7 +21,7 @@ POST `/api/ingest/metrics` 接收指标数组，使用与日志相同的独立 B
 示例时间须替换为实际采集时间，30 天前的数据受 TTL 清理。
 
 - eventId 为不可变 UUID；重试保留服务、实例、名称、类型、单位、标签、发生时间和 ID，不修改已有事件。
-- timestamp 为 UTC ISO-8601，存储截断为毫秒；支持 1900–2299 年。
+- timestamp 为 UTC ISO-8601，存储截断为毫秒；支持 1970–2105 年，为 DateTime TTL 的 30 天到期时间保留表示范围。
 - service 与日志相同；instance 必填，最多 128 字符。name 由字母/下划线/冒号开头，后续可含数字和点，最多 128 字符。
 - kind=GAUGE 为瞬时值；kind=COUNTER 为非负累计计数，可因实例重置而下降。不接收 delta counter 或直方图作为这两类值。
 - unit 必填，1–64 字符，支持常见单位和注记，例如 `1`、`ms`、`s`、`By`、`{request}`、`By/s`；允许字母数字及 `% / * . _ { } [ ] ( ) -`，不自动换算。
@@ -45,7 +45,7 @@ POST `/api/ingest/metrics` 接收指标数组，使用与日志相同的独立 B
 | service、name | 必填服务和指标名 |
 | kind | GAUGE（默认）或 COUNTER |
 | instance | 可选，精确匹配 |
-| start、end | 毫秒精度 UTC ISO-8601，左闭右开，最长 24 小时 |
+| start、end | 毫秒精度 UTC ISO-8601，左闭右开，最长 24 小时；end 可等于排他上界 2106-01-01 |
 | aggregation | RAW（默认）、AVG、MIN、MAX、LAST |
 | bucketSeconds | 1–3600，默认 60；RAW 不使用桶 |
 | limit | 1–2000，默认 500；作用于全查询点数，不是每个序列 |

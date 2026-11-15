@@ -16,7 +16,7 @@ public class MetricQueries {
     private final Validator validator;
     public MetricQueries(MetricStore store,Validator validator) { this.store=store; this.validator=validator; }
     public Result query(MetricQuery query) {
-        if (!validator.validate(query).isEmpty() || !TelemetryTime.supported(query.start()) || !TelemetryTime.supported(query.end())
+        if (!validator.validate(query).isEmpty() || !TelemetryTime.supported(query.start()) || !TelemetryTime.supportedEnd(query.end())
                 || query.start().getNano()%1000000!=0 || query.end().getNano()%1000000!=0 || !query.start().isBefore(query.end())
                 || Duration.between(query.start(),query.end()).compareTo(Duration.ofHours(24))>0)
             throw new BusinessException("INVALID_QUERY","指标查询须为毫秒精度、递增且最长 24 小时，每次最多 2000 点",HttpStatus.BAD_REQUEST);

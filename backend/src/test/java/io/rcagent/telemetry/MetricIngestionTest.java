@@ -18,6 +18,18 @@ class MetricIngestionTest {
             assertThatThrownBy(() -> service.accept(List.of(invalid))).isInstanceOf(io.rcagent.common.BusinessException.class);
         assertThat(accepted).containsExactly(zero);
     }
+    @Test void acceptedTimesLeaveRoomForThirtyDayDateTimeExpiry() {
+        var accepted=new ArrayList<MetricSample>();
+        var service=new MetricIngestion(accepted::addAll,validators.getValidator());
+        Instant last=Instant.parse("2105-12-31T23:59:59.999Z");
+        for (Instant time:List.of(Instant.EPOCH,last))
+            service.accept(List.of(new MetricSample(UUID.randomUUID(),time,"orders","one","requests",MetricKind.COUNTER,"1",Map.of(),0.0)));
+        assertThat(last.plusSeconds(30L*86400)).isBefore(Instant.parse("2106-02-07T06:28:15Z"));
+        for (Instant invalid:List.of(Instant.parse("1969-12-31T23:59:59Z"),Instant.parse("2106-01-01T00:00:00Z")))
+            assertThatThrownBy(() -> service.accept(List.of(new MetricSample(UUID.randomUUID(),invalid,"orders","one","requests",MetricKind.COUNTER,"1",Map.of(),0.0))))
+                    .isInstanceOf(io.rcagent.common.BusinessException.class);
+        assertThat(accepted).hasSize(2);
+    }
     private MetricSample sample(Double value,MetricKind kind) {
         return new MetricSample(UUID.randomUUID(),Instant.EPOCH,"orders","one","requests",kind,"1",Map.of("route","/orders"),value);
     }

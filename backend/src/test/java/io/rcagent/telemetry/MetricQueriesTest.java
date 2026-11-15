@@ -29,6 +29,14 @@ class MetricQueriesTest {
         assertThat(service.query(query(MetricKind.GAUGE,MetricAggregation.RAW)).state()).isEqualTo("NO_DATA");
         assertThatThrownBy(() -> service.query(query(MetricKind.COUNTER,MetricAggregation.AVG))).isInstanceOf(io.rcagent.common.BusinessException.class);
     }
+    @Test void theExclusiveUpperEndpointCanQueryTheFinalSupportedMillisecond() {
+        var store=mock(MetricStore.class);
+        when(store.query(any())).thenReturn(List.of());
+        var service=new MetricQueries(store,validators.getValidator());
+        Instant end=Instant.parse("2106-01-01T00:00:00Z");
+        assertThat(service.query(new MetricQuery("orders","latency",MetricKind.GAUGE,null,end.minusMillis(1),end,MetricAggregation.RAW,60,100)).state()).isEqualTo("NO_DATA");
+        verify(store).query(any());
+    }
     private MetricQuery query(MetricKind kind,MetricAggregation aggregation) {
         return new MetricQuery("orders","latency",kind,null,start,start.plusSeconds(120),aggregation,60,100);
     }

@@ -23,7 +23,7 @@
 }]
 ```
 
-示例中的 timestamp 应替换为实际采集时间；30 天以前的数据会受 TTL 清理。字段：eventId 为 UUID；timestamp 为 UTC ISO-8601，存储按毫秒截断，仅接受 DateTime64 可表示的 1900–2299 年；service 为 1–128 位字母/数字/点/下划线/冒号/连字符；instance 必填最多 128 字符；severity 为 TRACE/DEBUG/INFO/WARN/ERROR/FATAL；traceId/spanId 为小写 32/16 位十六进制，可为 null。缺失关联标识不补造。
+示例中的 timestamp 应替换为实际采集时间；30 天以前的数据会受 TTL 清理。字段：eventId 为 UUID；timestamp 为 UTC ISO-8601，存储按毫秒截断，仅接受 1970–2105 年，为 DateTime TTL 额外保留 30 天表示范围（04 审查后的修订，见 ADR 0004）；service 为 1–128 位字母/数字/点/下划线/冒号/连字符；instance 必填最多 128 字符；severity 为 TRACE/DEBUG/INFO/WARN/ERROR/FATAL；traceId/spanId 为小写 32/16 位十六进制，可为 null。缺失关联标识不补造。
 
 成功：202 `{ "accepted": 1, "state": "KAFKA_ACCEPTED" }`。整个 HTTP 批次编码为一个 Kafka 消息并等待确认，202 不表示已经入 ClickHouse。客户端超时或 503 可能已经写入 Kafka，重试必须复用同一 eventId、服务、时间及消息；详见 ADR 0003。不支持修改已接收事件。
 
