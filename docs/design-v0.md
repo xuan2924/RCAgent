@@ -32,3 +32,7 @@ PostgreSQL 17（pgvector 镜像复用同一库），Flyway 迁移；用户追加
 ## 标准采集源
 
 OTLP 独立 protobuf Kafka Topic 通过官方协议类映射到共享入库边界；Prometheus 与 Kafka 明确独立时间/交付语义，见 [OTel 接入说明](otel-ingestion.md) 与 ADR 0007。Java 示例复用既有 BOM，仅引入稳定 API 与 Logback，由外部 Agent 提供 SDK。Collector/Prometheus 采用 observability 分组。当前仅验证协议样本、构建、静态配置；不将示例编译或 Collector validate 当作真实 Java Agent 接入验收。
+
+## 有界尾部采样
+
+复用固定版本 Collector 原生处理器，采用错误/慢调用/正常概率策略及有限等待、数据和决策缓存。Trace/拓扑查询把总体覆盖未知与结构缺失分开，空结果也返回采样边界。Go 仅存在于 `checks/collector`，直接验证官方内存组件，不新增生产语言或 Worker；详见 [尾部采样说明](tail-sampling.md) 和 ADR 0008。

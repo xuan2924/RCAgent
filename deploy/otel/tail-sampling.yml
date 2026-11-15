@@ -1,0 +1,32 @@
+# Merged after collector.yml. All spans of a Trace must reach this same Collector.
+processors:
+  tail_sampling:
+    sampling_strategy: trace-complete
+    decision_wait: ${env:TAIL_DECISION_WAIT:-10s}
+    decision_wait_after_root_received: 0s
+    num_traces: ${env:TAIL_NUM_TRACES:-512}
+    maximum_trace_size_bytes: ${env:TAIL_MAX_TRACE_BYTES:-131072}
+    num_shards: 1
+    block_on_overflow: false
+    drop_pending_traces_on_shutdown: true
+    decision_cache:
+      sampled_cache_size: ${env:TAIL_SAMPLED_CACHE_SIZE:-8192}
+      non_sampled_cache_size: ${env:TAIL_DROPPED_CACHE_SIZE:-8192}
+    policies:
+      - name: errors
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: slow
+        type: latency
+        latency:
+          threshold_ms: ${env:TAIL_SLOW_MS:-1000}
+      - name: normal
+        type: probabilistic
+        probabilistic:
+          sampling_percentage: ${env:TAIL_NORMAL_PERCENT:-10}
+          hash_salt: rcagent-tail-v1
+service:
+  pipelines:
+    traces:
+      processors: [memory_limiter, tail_sampling]

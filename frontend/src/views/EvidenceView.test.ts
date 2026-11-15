@@ -42,6 +42,14 @@ it('preserves known missing observations and the queried window even with no top
   expect(panel.text()).toContain('当前拓扑存在缺失、异常或截断')
   expect(panel.text()).toContain(`已查询窗口：${start} — ${end}`); wrapper.unmount()
 })
+it('shows sampling boundaries even when topology has no retained nodes', async () => {
+  vi.mocked(queryCorrelation).mockResolvedValue(empty)
+  const traceCoverage = { populationCoverage: 'UNKNOWN', historicalPolicy: 'UNKNOWN', samplingPossible: true, requestTotalsAvailable: false, notice: '采样可能遗漏整条 Trace，不能推断请求总量' } as const
+  vi.mocked(queryTopology).mockResolvedValue({ ...noTopology, traceCoverage })
+  const wrapper = await search()
+  expect(wrapper.findAll('section')[1]!.text()).toContain(traceCoverage.notice)
+  wrapper.unmount()
+})
 it('shows independent query failures rather than empty evidence', async () => {
   vi.mocked(queryTopology).mockRejectedValue(new Error('拓扑读取失败')); vi.mocked(queryCorrelation).mockRejectedValue(new Error('证据读取失败'))
   const wrapper = await search(); expect(wrapper.findAll('[role="alert"]').map(node => node.text()).join(' ')).toContain('证据读取失败'); wrapper.unmount()

@@ -1,11 +1,12 @@
 import { api, queryParams } from './client'
+export interface TraceCoverage { populationCoverage: 'UNKNOWN'; historicalPolicy: 'UNKNOWN'; samplingPossible: boolean; requestTotalsAvailable: boolean; notice: string }
 export interface TraceSpan { traceId: string; spanId: string; parentSpanId: string | null; service: string; instance: string; name: string; kind: 'INTERNAL' | 'SERVER' | 'CLIENT' | 'PRODUCER' | 'CONSUMER'; start: string; end: string; status: 'UNSET' | 'OK' | 'ERROR'; statusMessage: string; attributes: Record<string, string> }
 export interface TraceNode { span: TraceSpan; conflictingVariants: TraceSpan[]; depth: number; offsetMillis: number; durationMillis: number; warnings: string[] }
 export interface TraceWindow { traceId: string; start: string; end: string }
-export interface TraceView extends TraceWindow { state: 'NO_DATA' | 'READY'; completeness: 'UNKNOWN' | 'INCOMPLETE'; nodes: TraceNode[]; missingParentIds: string[]; warnings: string[]; truncated: boolean; source: string }
+export interface TraceView extends TraceWindow { traceCoverage?: TraceCoverage; state: 'NO_DATA' | 'READY'; completeness: 'UNKNOWN' | 'INCOMPLETE'; nodes: TraceNode[]; missingParentIds: string[]; warnings: string[]; truncated: boolean; source: string }
 export interface TraceSearch { service: string; instance?: string; keyword?: string; start: string; end: string }
 export interface TraceMatch { traceId: string; firstSeen: string; lastSeen: string; matchedSpanCount: number; matchedErrorCount: number }
-export interface TraceMatches { traces: TraceMatch[]; truncated: boolean; state: 'NO_DATA' | 'READY'; start: string; end: string; source: string }
+export interface TraceMatches { traceCoverage?: TraceCoverage; traces: TraceMatch[]; truncated: boolean; state: 'NO_DATA' | 'READY'; start: string; end: string; source: string }
 export function queryTraces(query: TraceSearch): Promise<TraceMatches> { return api(`/traces?${queryParams(query)}`) }
 export function queryTrace(query: TraceWindow): Promise<TraceView> {
   const { traceId, ...window } = query

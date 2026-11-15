@@ -85,12 +85,20 @@ services:
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.165.0
     profiles: [observability]
-    command: [--config=/etc/otelcol-contrib/config.yml]
+    command: [--config=/etc/otelcol-contrib/config.yml, --config=/etc/otelcol-contrib/tail-sampling.yml]
     environment:
       INGESTION_TOKEN: ${INGESTION_TOKEN:?set INGESTION_TOKEN}
       GOMEMLIMIT: 400MiB
+      TAIL_DECISION_WAIT: ${TAIL_DECISION_WAIT:-10s}
+      TAIL_NUM_TRACES: ${TAIL_NUM_TRACES:-512}
+      TAIL_MAX_TRACE_BYTES: ${TAIL_MAX_TRACE_BYTES:-131072}
+      TAIL_SAMPLED_CACHE_SIZE: ${TAIL_SAMPLED_CACHE_SIZE:-8192}
+      TAIL_DROPPED_CACHE_SIZE: ${TAIL_DROPPED_CACHE_SIZE:-8192}
+      TAIL_SLOW_MS: ${TAIL_SLOW_MS:-1000}
+      TAIL_NORMAL_PERCENT: ${TAIL_NORMAL_PERCENT:-10}
     volumes:
       - ./deploy/otel/collector.yml:/etc/otelcol-contrib/config.yml:ro
+      - ./deploy/otel/tail-sampling.yml:/etc/otelcol-contrib/tail-sampling.yml:ro
     ports:
       - "127.0.0.1:${OTLP_GRPC_PORT:-4317}:4317"
       - "127.0.0.1:${OTLP_HTTP_PORT:-4318}:4318"

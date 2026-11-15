@@ -4,6 +4,8 @@
 
 `Java Agent → OTLP HTTP/protobuf 或 gRPC → Collector → 独立 OTLP Kafka Topic → 官方 protobuf 解码 → 既有校验/ClickHouse Store → 现有查询页`。
 
+标准 Trace 在 Kafka 前还经过 [有界尾部采样](tail-sampling.md)；日志和指标不受该策略过滤。
+
 Collector 同时接受标准 OTLP HTTP/JSON，但统一以 `otlp_proto` 写 Kafka。它不是 `/api/ingest/*` 的自定义 JSON 数组；也不能把 protobuf 消息写进 `rcagent.logs/metrics/spans.v1`。新源使用 `rcagent.otlp.logs/metrics/spans.v1`，对应消费组独立。Spring Kafka 的二进制消费者复用原有批次确认、隔离、重试和存储顺序；不绕过 Kafka，不重复建立入库服务。业务持久化仍使用 MyBatis，本票无数据库迁移。
 
 新增后端依赖只有官方 `opentelemetry-proto:1.11.0-alpha`，其 protobuf-java 为 4.35.1；alpha 是该 Java 生成物的发布版本名称，不表示把 OTLP 自定义成私有协议。没有手写 protobuf wire parser，也没有把一般 protobuf JSON 当作 OTLP JSON。

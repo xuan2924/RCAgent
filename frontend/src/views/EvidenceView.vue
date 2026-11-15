@@ -8,6 +8,7 @@ import type { MetricKind } from '../api/metrics'
 import { traceWarning } from '../api/traces'
 import { useObservationQuery, queryText, localInputTime } from '../observation-navigation'
 import TopologyChart from '../components/TopologyChart.vue'
+import TraceCoverageNotice from '../components/TraceCoverageNotice.vue'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 const service = ref(''), instance = ref(''), traceId = ref(''), metricName = ref(''), start = ref(''), end = ref(''), validation = ref('')
@@ -60,6 +61,7 @@ const restrictions: Record<string, string> = { TRACE_SELECTION_TRUNCATED: '候�
     <p v-if="topology.isFetching.value" role="status">正在计算服务依赖…</p>
     <div v-else-if="topology.error.value" class="error" role="alert">{{ topology.error.value.message }} <Button variant="outline" @click="topology.refetch()">重试拓扑</Button></div>
     <template v-else-if="topology.data.value">
+      <TraceCoverageNotice :coverage="topology.data.value.traceCoverage" />
       <p class="notice">{{ topology.data.value.completeness === 'INCOMPLETE' ? '当前拓扑存在缺失、异常或截断。' : '当前结构来自已观测关系，完整性仍未知。' }}</p>
       <ul v-if="topology.data.value.restrictions.length"><li v-for="code in topology.data.value.restrictions" :key="code">{{ restrictions[code] ?? '查询范围受限' }}</li></ul>
       <p class="help">已查询窗口：{{ topology.data.value.start }} — {{ topology.data.value.end }}</p>

@@ -34,6 +34,16 @@ it('does not interpret an empty detail as healthy', async () => {
   vi.mocked(queryTrace).mockResolvedValue(empty)
   const wrapper = await search(); expect(wrapper.text()).toContain('不能判断服务正常'); wrapper.unmount()
 })
+it('keeps sampling boundaries visible for empty search and detail responses', async () => {
+  const traceCoverage = { populationCoverage: 'UNKNOWN', historicalPolicy: 'UNKNOWN', samplingPossible: true, requestTotalsAvailable: false, notice: '采样策略未确认；空结果不能证明没有请求' } as const
+  vi.mocked(queryTraces).mockResolvedValue({ traces: [], truncated: false, state: 'NO_DATA', source: 'CLICKHOUSE', start: empty.start, end: empty.end, traceCoverage })
+  vi.mocked(queryTrace).mockResolvedValue({ ...empty, traceCoverage })
+  for (const direct of [false, true]) {
+    const wrapper = await search(direct)
+    expect(wrapper.find('.log-results').text()).toContain(traceCoverage.notice)
+    wrapper.unmount()
+  }
+})
 it('keeps storage errors distinct from missing spans', async () => {
   vi.mocked(queryTrace).mockRejectedValue(new Error('链路存储不可用'))
   const wrapper = await search(); expect(wrapper.find('[role="alert"]').text()).toContain('链路存储不可用'); wrapper.unmount()

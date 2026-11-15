@@ -9,7 +9,10 @@ import java.util.List;
 
 @Service
 public class TraceQueries {
-    public record SearchResult(List<TraceMatch> traces,boolean truncated,String state,Instant start,Instant end,String source) {}
+    public record SearchResult(List<TraceMatch> traces,boolean truncated,String state,Instant start,Instant end,String source) {
+        @com.fasterxml.jackson.annotation.JsonProperty("traceCoverage")
+        public TraceCoverage traceCoverage() { return TraceCoverage.unknown(); }
+    }
     private final SpanStore store;
     private final Validator validator;
     public TraceQueries(SpanStore store,Validator validator) { this.store=store; this.validator=validator; }

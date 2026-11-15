@@ -12,7 +12,10 @@ public class ServiceTopology {
     public record Edge(String source,String target,int observedRelations,int errorRelations,List<Example> examples,boolean examplesTruncated) {}
     public record Issue(String traceId,List<String> warnings,List<String> missingParentIds) {}
     public record Result(List<Node> nodes,List<Edge> edges,List<Issue> issues,List<String> restrictions,List<String> candidateTraceIds,
-            boolean truncated,String completeness,String state,Instant start,Instant end,String source) {}
+            boolean truncated,String completeness,String state,Instant start,Instant end,String source) {
+        @com.fasterxml.jackson.annotation.JsonProperty("traceCoverage")
+        public TraceCoverage traceCoverage() { return TraceCoverage.unknown(); }
+    }
     private final TraceQueries traces;
     private final SpanStore spans;
     public ServiceTopology(TraceQueries traces,SpanStore spans) { this.traces=traces; this.spans=spans; }

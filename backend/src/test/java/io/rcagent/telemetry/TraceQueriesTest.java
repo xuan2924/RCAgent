@@ -61,6 +61,22 @@ class TraceQueriesTest {
         assertThat(result.truncated()).isTrue();
         assertThat(result.completeness()).isEqualTo("INCOMPLETE");
     }
+    @Test void samplingBoundaryIsSerializedForEmptyAndNonemptyEvidence() {
+        when(store.trace(any())).thenReturn(List.of()); when(store.search(any())).thenReturn(List.of());
+        var empty=queries().trace(window());
+        var search=queries().search(new TraceSearch("orders",null,START,START.plusSeconds(60),null,10));
+        var topology=new ServiceTopology(queries(),store).query("orders",null,START,START.plusSeconds(60));
+        when(store.trace(any())).thenReturn(List.of(span(1,null,0,100,SpanStatus.OK)));
+        var json=new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+        for (var result:List.of(empty,search,topology,queries().trace(window()))) {
+            var coverage=json.valueToTree(result).path("traceCoverage");
+            assertThat(coverage.path("samplingPossible").asBoolean()).isTrue();
+            assertThat(coverage.path("populationCoverage").asText()).isEqualTo("UNKNOWN");
+            assertThat(coverage.path("historicalPolicy").asText()).isEqualTo("UNKNOWN");
+            assertThat(coverage.path("requestTotalsAvailable").asBoolean(true)).isFalse();
+            assertThat(coverage.path("notice").asText()).contains("采样");
+        }
+    }
     private TraceQueries queries() { return new TraceQueries(store,validators.getValidator()); }
     private TraceWindow window() { return new TraceWindow(TRACE,START,START.plusSeconds(60)); }
     private static String id(int value) { return String.format("%016x",value); }

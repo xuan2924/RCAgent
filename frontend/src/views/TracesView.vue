@@ -8,6 +8,7 @@ import { queryTrace, queryTraces, traceWarning, type TraceWindow, type TraceSear
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 import TraceChart from '../components/TraceChart.vue'
+import TraceCoverageNotice from '../components/TraceCoverageNotice.vue'
 const service = ref(''), instance = ref(''), keyword = ref(''), traceId = ref(''), start = ref(''), end = ref(''), validation = ref('')
 const submitted = ref<TraceSearch | null>(null), selected = ref<TraceWindow | null>(null)
 const matches = useQuery({ queryKey: ['traces', submitted], queryFn: () => queryTraces(submitted.value!), enabled: computed(() => submitted.value !== null) })
@@ -55,6 +56,7 @@ function select(id: string) {
   </section>
   <section v-if="submitted" class="panel log-results" aria-live="polite">
     <h2>匹配的 Trace</h2><p class="help">数量只统计筛选命中的 Span 标识，不是整条调用链的总数。</p>
+    <TraceCoverageNotice v-if="!matches.isFetching.value && !matches.error.value" :coverage="matches.data.value?.traceCoverage" />
     <p v-if="matches.isFetching.value" role="status">正在检索 Trace…</p>
     <div v-else-if="matches.error.value" class="error" role="alert">{{ matches.error.value.message }} <Button variant="outline" @click="matches.refetch()">重试</Button></div>
     <div v-else-if="!matches.data.value?.traces.length" class="empty"><Workflow :size="32" /><p>当前窗口暂无匹配链路，可能尚未就绪或未被采样。</p><Button variant="outline" @click="matches.refetch()">刷新</Button></div>
@@ -65,6 +67,7 @@ function select(id: string) {
   </section>
   <section v-if="selected" class="panel log-results" aria-live="polite">
     <h2>调用链瀑布图</h2><p class="help">{{ selected.traceId }} · 横轴为相对最早观测的毫秒偏移；层级只来自可确定的父关系，零耗时可在明细表查看。</p>
+    <TraceCoverageNotice v-if="!trace.isFetching.value && !trace.error.value" :coverage="trace.data.value?.traceCoverage" />
     <p v-if="trace.isFetching.value" role="status">正在重建调用链…</p>
     <div v-else-if="trace.error.value" class="error" role="alert">{{ trace.error.value.message }} <Button variant="outline" @click="trace.refetch()">重试</Button></div>
     <div v-else-if="!trace.data.value?.nodes.length" class="empty"><Workflow :size="32" /><p>该窗口没有可读取的 Span，不能判断服务正常。</p><Button variant="outline" @click="trace.refetch()">刷新</Button></div>

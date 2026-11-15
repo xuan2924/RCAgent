@@ -49,6 +49,10 @@ HTTP 日志协议、独立凭证轮换、ClickHouse 初始化/保留策略及查
 
 见 [OTel 编码与双路径说明](otel-ingestion.md) 和 [Java Agent 示例](../examples/java-otel/README.md)。`observability` profile 增加 Collector/Prometheus；OTLP 使用独立 Topic，不与自定义 HTTP JSON 混用。默认端口只绑定回环，外部采集必须配置 TLS。静态校验不代表真实接入已验收。
 
+## 尾部采样
+
+标准 Trace 通道采用可配置尾部采样，配置在 `deploy/otel/tail-sampling.yml`，与基础 Collector 配置合并加载。默认参数、迟到/淘汰/重启及查询证据边界见 [尾部采样说明](tail-sampling.md)。正常 Trace 可能缺失，不能据此认定没有请求或服务健康。
+
 ## 本地开发及检查
 
 Java 21 / Maven 3.9+ / Node 22.12+，数据库连接通过环境配置。
