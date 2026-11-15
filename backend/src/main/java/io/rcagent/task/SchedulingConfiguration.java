@@ -22,9 +22,8 @@ public class SchedulingConfiguration {
         scheduler.setThreadNamePrefix("task-maintenance-");
         return scheduler;
     }
-    @Bean(destroyMethod="shutdownNow") ThreadPoolExecutor diagnosisPool() {
-        return new ThreadPoolExecutor(2,2,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(2),
-                Thread.ofPlatform().name("diagnosis-",0).factory(),new ThreadPoolExecutor.AbortPolicy());
+    @Bean(destroyMethod="stop") DiagnosisPool diagnosisPool() {
+        return new DiagnosisPool(java.time.Duration.ofSeconds(5));
     }
     @Bean DefaultErrorHandler taskKafkaErrors() {
         // Infrastructure errors must never be silently acknowledged after exhausted retries.

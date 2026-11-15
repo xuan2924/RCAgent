@@ -10,7 +10,7 @@ import org.slf4j.LoggerFactory;
 @Service
 public class TaskExecution {
     private static final Logger LOG = LoggerFactory.getLogger(TaskExecution.class);
-    private final Map<UUID, Thread> active = new ConcurrentHashMap<>();
+    private final Map<UUID, ActiveExecution> active = new ConcurrentHashMap<>();
     private final ExecutionStore store;
     private final DiagnosticExecutor executor;
     public TaskExecution(ExecutionStore store, DiagnosticExecutor executor) { this.store=store; this.executor=executor; }
@@ -18,23 +18,37 @@ public class TaskExecution {
         var claimed = store.claim(id);
         if (claimed.isEmpty()) return;
         UUID token = claimed.get();
-        active.put(token, Thread.currentThread());
+        var handle = new ActiveExecution(Thread.currentThread());
+        active.put(token, handle);
         try {
-            executor.execute(id, token);
-            store.finish(id, token, "COMPLETED", null);
-        } catch (Exception e) {
-            LOG.warn("Task {} execution failed ({})", id, e.getClass().getSimpleName());
-            store.finish(id, token, "FAILED", e instanceof BusinessException business ? business.code() : "EXECUTION_FAILED");
+            String failure = null;
+            try {
+                executor.execute(id, token);
+            } catch (Exception e) {
+                LOG.warn("Task {} execution failed ({})", id, e.getClass().getSimpleName());
+                failure = e instanceof BusinessException business ? business.code() : "EXECUTION_FAILED";
+            }
+            // Persistence failures must escape to Kafka, not be reclassified as diagnosis failures.
+            store.finish(id, token, failure == null ? "COMPLETED" : "FAILED", failure);
         } finally {
+            handle.close();
             active.remove(token);
         }
+    }
+    /** Serializes lease interruption with completion before a pool thread can be reused. */
+    private static final class ActiveExecution {
+        private final Thread thread;
+        private boolean closed;
+        ActiveExecution(Thread thread) { this.thread=thread; }
+        synchronized void interrupt() { if (!closed) thread.interrupt(); }
+        synchronized void close() { closed=true; }
     }
     public Set<UUID> activeTokens() { return Set.copyOf(active.keySet()); }
     public void interruptLostLeases(Set<UUID> checked, Set<UUID> renewed) {
         for (UUID token : checked) {
             if (!renewed.contains(token)) {
-                Thread thread = active.get(token);
-                if (thread != null) thread.interrupt();
+                ActiveExecution handle = active.get(token);
+                if (handle != null) handle.interrupt();
             }
         }
     }

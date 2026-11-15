@@ -33,6 +33,36 @@ class TaskExecutionTest {
         assertThat(leases.state).isEqualTo("FAILED");
         assertThat(leases.failure).isEqualTo("EXECUTION_FAILED");
     }
+    @Test void staleHeartbeatSnapshotCannotInterruptAReusedThread() {
+        var leases = org.mockito.Mockito.mock(ExecutionStore.class);
+        org.mockito.Mockito.when(leases.claim(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> Optional.of(UUID.randomUUID()));
+        var previous = new java.util.concurrent.atomic.AtomicReference<Set<UUID>>(Set.of());
+        var execution = new java.util.concurrent.atomic.AtomicReference<TaskExecution>();
+        UUID first=UUID.randomUUID(), second=UUID.randomUUID();
+        var worker = new TaskExecution(leases, (id, token) -> {
+            if (id.equals(first)) previous.set(execution.get().activeTokens());
+            else {
+                execution.get().interruptLostLeases(previous.get(),Set.of());
+                assertThat(Thread.currentThread().isInterrupted()).isFalse();
+            }
+        });
+        execution.set(worker);
+        worker.execute(first);
+        worker.execute(second); // Same thread, different token after first completion.
+        assertThat(worker.activeTokens()).isEmpty();
+    }
+    @Test void completionPersistenceFailurePropagatesWithoutWritingFailed() {
+        var leases = new LeaseFake() {
+            @Override public boolean finish(UUID id, UUID token, String status, String reason) {
+                if (status.equals("COMPLETED")) throw new IllegalStateException("database unavailable");
+                return super.finish(id,token,status,reason);
+            }
+        };
+        var worker = new TaskExecution(leases, (id, token) -> {});
+        assertThatThrownBy(() -> worker.execute(UUID.randomUUID())).isInstanceOf(IllegalStateException.class);
+        assertThat(leases.state).isEqualTo("RUNNING");
+        assertThat(worker.activeTokens()).isEmpty();
+    }
     static class LeaseFake implements ExecutionStore {
         String state = "QUEUED", failure; boolean valid = true; UUID token;
         public void cancel(UUID id) { state="CANCELLED"; }
