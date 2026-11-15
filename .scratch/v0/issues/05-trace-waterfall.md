@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-Execution: claimed
+Execution: resolved
 
 ## Comments
 
@@ -16,8 +16,16 @@ Execution: claimed
 - 即使已收到的关系可连接，也只报告结构可连接，完整性仍为 UNKNOWN（采样或尚未就绪可能隐藏子 span）；无数据不视为正常。
 - 瀑布图复用 ECharts 堆叠条形表达偏移/耗时，配可访问明细表；正常、残缺、乱序、错误和查询失败用确定性替身验证，不启动真实服务。
 
-- [ ] spans 经受保护的 HTTP 接入、Kafka 和消费者写入 ClickHouse，明确时间精度、标识和重复处理。
-- [ ] 依据 trace_id、span_id、parent_span_id 重建关系，处理乱序、缺失父节点及异常关系。
-- [ ] 提供调用链查询及瀑布图，明确标记缺失 span 和不完整链路，不补造关系。
-- [ ] 优先选择成熟 Vue 兼容可视化能力，核对现有依赖，记录选型必要性。
-- [ ] 补齐迁移及说明；单元测试覆盖完整、残缺、乱序和错误 spans。
+- [x] spans 经受保护的 HTTP 接入、Kafka 和消费者写入 ClickHouse，明确时间精度、标识和重复处理。
+- [x] 依据 trace_id、span_id、parent_span_id 重建关系，处理乱序、缺失父节点及异常关系。
+- [x] 提供调用链查询及瀑布图，明确标记缺失 span 和不完整链路，不补造关系。
+- [x] 优先选择成熟 Vue 兼容可视化能力，核对现有依赖，记录选型必要性。
+- [x] 补齐迁移及说明；单元测试覆盖完整、残缺、乱序和错误 spans。
+
+## 交付与检查
+
+- 实现提交 `20875d8`；协议和升级见 `docs/trace-ingestion.md`，长期决策见 ADR 0005。
+- 双线审查 Standards 无问题；Spec 发现冲突版本的缺失父标识未汇总，已用先红后绿回归修复，复核 OK。详见 `docs/reviews/trace-ingestion.md`。
+- 后端 59 个测试与 Maven package；前端 27 个测试、类型检查及 Vite build；Compose 静态配置与 diff 检查通过。
+- 不新增图表依赖；共享引擎约 533 KiB 的构建提示保留。未验证真实 Kafka/ClickHouse、浏览器图形和性能；未运行故障演练。
+- 清理本轮 target/dist 和临时审查文件，保留依赖缓存及开发数据。

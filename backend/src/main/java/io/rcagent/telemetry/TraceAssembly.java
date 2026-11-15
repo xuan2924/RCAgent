@@ -19,14 +19,19 @@ final class TraceAssembly {
         var nodeWarnings=new HashMap<String,TreeSet<String>>();
         for (var id:observed.keySet()) nodeWarnings.put(id,new TreeSet<>());
         var missing=new TreeSet<String>();
+        // References in conflicting versions are evidence too, even when no edge is safe to use.
+        for (var span:spans) {
+            String parent=span.parentSpanId();
+            if (parent!=null && !observed.containsKey(parent)) {
+                missing.add(parent); flag(span.spanId(),"MISSING_PARENT",nodeWarnings,warnings);
+            }
+        }
         var parents=new HashMap<String,String>();
         for (var span:observed.values()) {
             String id=span.spanId(), parent=span.parentSpanId();
             if (variants.get(id).size()>1) flag(id,"CONFLICTING_SPAN_ID",nodeWarnings,warnings);
             if (parent==null) continue;
-            if (!observed.containsKey(parent)) {
-                missing.add(parent); flag(id,"MISSING_PARENT",nodeWarnings,warnings); continue;
-            }
+            if (!observed.containsKey(parent)) continue;
             if (variants.get(parent).size()>1) { flag(id,"AMBIGUOUS_PARENT",nodeWarnings,warnings); continue; }
             if (variants.get(id).size()>1) continue;
             parents.put(id,parent);

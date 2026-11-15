@@ -39,6 +39,14 @@ class TraceQueriesTest {
         assertThat(result.nodes().getFirst().conflictingVariants()).hasSize(1);
         assertThat(result.nodes()).allMatch(node -> node.depth()==0);
     }
+    @Test void missingParentsAreReportedAcrossConflictingVersionsWithoutConnectingThem() {
+        when(store.trace(any())).thenReturn(List.of(span(1,null,0,100,SpanStatus.OK),span(1,id(9),1,101,SpanStatus.ERROR)));
+        var result=queries().trace(window());
+        assertThat(result.missingParentIds()).containsExactly(id(9));
+        assertThat(result.warnings()).contains("CONFLICTING_SPAN_ID","MISSING_PARENT");
+        assertThat(result.nodes().getFirst().warnings()).contains("MISSING_PARENT");
+        assertThat(result.nodes().getFirst().depth()).isZero();
+    }
     @Test void emptyDataIsNotASuccessfulHealthCheck() {
         when(store.trace(any())).thenReturn(List.of());
         assertThat(queries().trace(window()).state()).isEqualTo("NO_DATA");
