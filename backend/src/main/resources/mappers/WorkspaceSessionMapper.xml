@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.workspace.WorkspaceSessionMapper">
+  <select id="materials" resultType="io.rcagent.workspace.WorkspaceSessionMapper$Material">
+    SELECT path,content_base64,byte_length,actor,created_at FROM workspace_material WHERE task_id=#{task} ORDER BY path LIMIT 64
+  </select>
+  <insert id="addMaterial">
+    INSERT INTO workspace_material(task_id,path,content_base64,byte_length,actor) VALUES(#{task},#{path},#{base64},#{bytes},#{actor})
+    ON CONFLICT(task_id,path) DO UPDATE SET content_base64=EXCLUDED.content_base64,byte_length=EXCLUDED.byte_length,actor=EXCLUDED.actor,created_at=clock_timestamp()
+  </insert>
+  <select id="hasSession" resultType="boolean">SELECT EXISTS(SELECT 1 FROM workspace_session WHERE task_id=#{task})</select>
+  <insert id="reserve">
+    INSERT INTO workspace_session(run_id,task_id,anchor_name,materials_volume,artifacts_volume) VALUES(#{run},#{task},#{anchor},#{materials},#{artifacts})
+    ON CONFLICT DO NOTHING
+  </insert>
+  <sql id="columns">run_id,task_id,state,anchor_name,anchor_id,materials_volume,artifacts_volume,created_at,expires_at</sql>
+  <select id="find" resultType="io.rcagent.workspace.WorkspaceSessionMapper$Session">
+    SELECT <include refid="columns"/> FROM workspace_session WHERE task_id=#{task} AND run_id=#{run}
+  </select>
+  <update id="anchor">
+    UPDATE workspace_session SET anchor_id=#{id} WHERE run_id=#{run} AND state='ALLOCATING' AND anchor_id IS NULL
+  </update>
+  <update id="state">
+    UPDATE workspace_session SET state=#{state} WHERE run_id=#{run} AND state&lt;&gt;'CLEANED'
+  </update>
+  <select id="expired" resultType="io.rcagent.workspace.WorkspaceSessionMapper$Session">
+    SELECT s.run_id,s.task_id,s.state,s.anchor_name,s.anchor_id,s.materials_volume,s.artifacts_volume,s.created_at,s.expires_at
+    FROM workspace_session s JOIN diagnosis_task t ON t.id=s.task_id
+    WHERE s.state&lt;&gt;'CLEANED' AND (s.expires_at&lt;=clock_timestamp() OR t.lease_token IS DISTINCT FROM s.run_id
+      OR t.status NOT IN ('RUNNING','WAITING_APPROVAL') OR t.lease_until&lt;=clock_timestamp())
+    ORDER BY s.created_at LIMIT 2
+  </select>
+  <select id="list" resultType="io.rcagent.workspace.WorkspaceSessionMapper$Session">
+    SELECT <include refid="columns"/> FROM workspace_session WHERE task_id=#{task} ORDER BY created_at DESC LIMIT 10
+  </select>
+</mapper>

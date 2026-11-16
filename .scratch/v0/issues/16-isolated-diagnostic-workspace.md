@@ -21,3 +21,4 @@ Execution: claimed
 - 当前完成`WorkspacePath`、`WorkspaceOperation`、`WorkspaceContainerSpec`，固定文件helper和镜像定义。后端全量测试和打包通过（含Java契约5项）；Python路径/拒绝契约5项通过，Linux文件/符号链接/特殊文件3项在Windows明确跳过。生产执行器、审批接线、资源/操作持久化、材料与产物流程、联网授权、UI和清理仍待实现；详见`workspace/README.md`，本票不能关闭。
 - `e509d98...f011520`基础切片双轴审查PASS，见`docs/reviews/workspace-foundation.md`。随后加入stdout/stderr共享字节预算收集器及5项回归（连同基础5项通过）；尚未接入容器终止/脱敏发布，也不在本轮审查范围内。
 - 续作增加Docker执行适配器、持久化操作/资源身份护栏（V12）、固定目标网络策略契约；定向SDK/存储/网络替身8项通过，未调用Docker daemon。卷/anchor、材料/产物、生产授权接线、联网资源实际创建和UI仍待完成，本票保持claimed。详见 `docs/workspace-design.md` 续作段落，不能将该切片作为整票交付。
+- 离线接线续作：已添加持久化材料/session、固定seed/限时mount-holder、精确身份清理与重试、最低人工确认的主/子Agent工具接线、材料/操作/文本产物快照UI和显式Compose控制面启用文件。运行说明见 `docs/workspace-runtime.md`。后端全量test/package、前端typecheck/test（30文件101测试）/build通过；Python11项中7通过4跳过。联网实际资源创建仍未完成，离线接线尚待独立审查，不关闭本票。

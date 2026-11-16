@@ -17,8 +17,9 @@ const save = useMutation({ mutationFn: () => approvals.configure(form.value!), o
     <p v-else-if="query.error.value" role="alert" class="error">{{ query.error.value.message }} <Button variant="outline" @click="query.refetch()">重试</Button></p>
     <form v-else-if="form" class="detail" @submit.prevent="save.mutate()">
       <label v-for="(_, tool) in form.tools" :key="tool">{{ tool }}
-        <select v-model="form.tools[tool]"><option value="AUTO">自动允许</option><option value="CONFIRM">人工确认</option><option value="DENY">拒绝</option></select>
+        <select v-model="form.tools[tool]"><option v-if="tool !== 'workspace'" value="AUTO">自动允许</option><option value="CONFIRM">人工确认</option><option value="DENY">拒绝</option></select>
       </label>
+      <p class="help">workspace 最低要求人工确认；服务端会将任何 AUTO 配置提升为 CONFIRM，仍需部署端显式启用隔离执行器。</p>
       <label>审批等待上限（秒）<input v-model.number="form.approvalSeconds" type="number" min="5" max="600" required /></label>
       <p class="help">等待不暂停父任务总超时；取消或失效租约使旧申请不可执行。等待中重启后不会自动重放该次审批。</p>
       <p v-if="save.error.value" role="alert" class="error">{{ save.error.value.message }}</p>

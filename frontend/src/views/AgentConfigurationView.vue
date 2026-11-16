@@ -9,7 +9,7 @@ import KnowledgePanel from '../components/KnowledgePanel.vue'
 import EmbeddingPanel from '../components/EmbeddingPanel.vue'
 const client = useQueryClient(), form = ref<AgentSettings>(), saved = ref(false)
 const roleLabels = { LOGS: '日志角色', METRICS: '指标角色', TRACES: '链路角色' }
-const queryTools = ['query_logs', 'query_metrics', 'search_traces', 'get_trace', 'query_topology', 'search_knowledge']
+const queryTools = ['query_logs', 'query_metrics', 'search_traces', 'get_trace', 'query_topology', 'search_knowledge', 'workspace']
 const query = useQuery({ queryKey: ['agent-configuration'], queryFn: agent.configuration })
 watch(query.data, value => { if (value && !form.value) form.value = structuredClone(toRaw(value.settings)) }, { immediate: true })
 const save = useMutation({ mutationFn: () => agent.configure(form.value!), onMutate: () => { saved.value = false },

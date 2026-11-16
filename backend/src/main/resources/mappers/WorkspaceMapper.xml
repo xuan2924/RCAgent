@@ -15,7 +15,7 @@
     UPDATE workspace_operation SET container_id=#{container} WHERE id=#{id} AND state='EXECUTING' AND container_id IS NULL AND cleanup_state='PENDING'
   </update>
   <update id="cleanup">
-    UPDATE workspace_operation SET cleanup_state=#{state}
+    UPDATE workspace_operation SET cleanup_state=#{state},container_id=COALESCE(container_id,#{container,jdbcType=VARCHAR})
     WHERE id=#{id} AND (container_id=#{container,jdbcType=VARCHAR} OR container_id IS NULL) AND cleanup_state&lt;&gt;'CLEANED'
   </update>
   <update id="finish">
@@ -32,5 +32,9 @@
   </select>
   <select id="list" resultType="io.rcagent.workspace.WorkspaceMapper$Row">
     SELECT <include refid="columns"/> FROM workspace_operation WHERE task_id=#{task} ORDER BY created_at DESC,id LIMIT 50
+  </select>
+  <select id="pendingCleanup" resultType="io.rcagent.workspace.WorkspaceMapper$Row">
+    SELECT <include refid="columns"/> FROM workspace_operation WHERE task_id=#{task} AND run_id=#{run} AND cleanup_state='PENDING'
+    ORDER BY created_at,id LIMIT 1
   </select>
 </mapper>

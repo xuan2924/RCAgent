@@ -16,7 +16,7 @@ public final class RunEvidence {
     public void saved(UUID id, DiagnosticTools.Result result) { records.put(id, result); }
     public Map<UUID, DiagnosticTools.Result> snapshot() { return Map.copyOf(records); }
     private static boolean observationQuery(DiagnosticTools.Result result) {
-        return !Set.of("KNOWLEDGE", "ROLE_SUMMARIES").contains(result.source());
+        return !Set.of("KNOWLEDGE", "ROLE_SUMMARIES", "WORKSPACE").contains(result.source());
     }
     public boolean hasObservationQuery() { return records.values().stream().anyMatch(RunEvidence::observationQuery); }
     public void validate(DiagnosticReport report) {

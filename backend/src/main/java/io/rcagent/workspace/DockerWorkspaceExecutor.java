@@ -121,7 +121,32 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
             }
         }
         var captured=output.snapshot();
-        return new Result(exit,ObservationRedaction.redact(captured.stdout()),ObservationRedaction.redact(captured.stderr()),captured.truncated() || incomplete || !Set.of("EXITED","MEMORY_LIMIT").contains(termination),termination,cleaned);
+        String stdout=request.kind()==WorkspaceOperation.Kind.READ?WorkspaceReadRedaction.sanitize(captured.stdout(),json):ObservationRedaction.redact(captured.stdout());
+        boolean redactionLimit=stdout.length()>8192;
+        if(redactionLimit) stdout=stdout.substring(0,8192);
+        return new Result(exit,stdout,ObservationRedaction.redact(captured.stderr()),captured.truncated() || incomplete || redactionLimit || !Set.of("EXITED","MEMORY_LIMIT").contains(termination),termination,cleaned);
+    }
+    /** Retry only an exact durable reservation, never enumerate/delete containers by prefix. */
+    public boolean cleanupRegistered(WorkspaceMapper.Row row) {
+        if(row.containerName()==null || !row.containerName().equals("rcagent-job-"+row.id())) return false;
+        long deadline=WorkspaceDockerCalls.deadline(5);
+        DockerClient client=null;
+        try {
+            client=calls.call(deadline,clients::get); final DockerClient docker=client;
+            String id;
+            try {
+                var actual=calls.call(deadline,() -> docker.inspectContainerCmd(row.containerId()==null?row.containerName():row.containerId()).exec());
+                id=actual.getId();
+                if(!("/"+row.containerName()).equals(actual.getName())) return false;
+                calls.call(deadline,() -> requireContainer(docker,actual.getId(),new WorkspaceContainerSpec(row.taskId(),row.runId()),row.id()));
+                calls.call(deadline,() -> { docker.removeContainerCmd(actual.getId()).withForce(true).withRemoveVolumes(false).exec(); return null; });
+            } catch(com.github.dockerjava.api.exception.NotFoundException absent) { id=row.containerId(); }
+            resources.cleaned(row.id(),id); return true;
+        } catch(RuntimeException failure) { log.warn("Registered workspace resource cleanup pending for {}",row.id()); return false; }
+        finally {
+            if(client!=null) try { final DockerClient closing=client; calls.call(WorkspaceDockerCalls.deadline(2),() -> { closing.close(); return null; }); }
+            catch(RuntimeException failure) { log.warn("Workspace cleanup client close pending for {}",row.id()); }
+        }
     }
     private static void requireVolume(DockerClient docker,WorkspaceContainerSpec spec,boolean material) {
         String name=material?spec.materialsVolume():spec.artifactsVolume();

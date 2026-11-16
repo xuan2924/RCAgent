@@ -10,6 +10,7 @@ import AgentRunPanel from '../components/AgentRunPanel.vue'
 import ApprovalPanel from '../components/ApprovalPanel.vue'
 import RemediationPanel from '../components/RemediationPanel.vue'
 import VerificationPanel from '../components/VerificationPanel.vue'
+import WorkspacePanel from '../components/WorkspacePanel.vue'
 const route = useRoute(), id = computed(() => String(route.params.id))
 const client = useQueryClient()
 const query = useQuery({ queryKey: ['task', id], queryFn: () => tasks.get(id.value), refetchInterval: 3000 })
@@ -31,6 +32,7 @@ const cancel = useMutation({ mutationFn: () => tasks.cancel(id.value), onSuccess
     <PendingButton v-if="['QUEUED','RUNNING','WAITING_APPROVAL'].includes(query.data.value.status)" :pending="cancel.isPending.value" reason="正在确认取消结果，请等待" @click="cancel.mutate()">取消任务</PendingButton>
     <div v-if="query.data.value.status === 'QUEUED'" class="notice">此任务尚未执行，目前没有诊断结论或证据报告。</div>
   </section>
+  <WorkspacePanel v-if="query.data.value && !query.error.value" :key="`workspace-${query.data.value.id}`" :task-id="query.data.value.id" :status="query.data.value.status" />
   <ApprovalPanel v-if="query.data.value && !query.error.value" :key="`approval-${query.data.value.id}`" :task-id="query.data.value.id" :status="query.data.value.status" />
   <AgentRunPanel v-if="query.data.value && !query.error.value" :key="query.data.value.id" :task-id="query.data.value.id" :status="query.data.value.status" />
   <RemediationPanel v-if="query.data.value?.status === 'COMPLETED' && !query.error.value" :key="`remediation-${query.data.value.id}`" :task-id="query.data.value.id" />

@@ -1,0 +1,26 @@
+package io.rcagent.workspace;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.rcagent.common.ObservationRedaction;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+/** File-helper base64 must not bypass the same redaction used for ordinary tool output. */
+final class WorkspaceReadRedaction {
+    private WorkspaceReadRedaction() {}
+    static String sanitize(String output,ObjectMapper json) {
+        try {
+            var node=json.readTree(output);
+            if(node==null || !node.isObject() || !node.path("base64").isTextual()) return ObservationRedaction.redact(output);
+            byte[] bytes=Base64.getDecoder().decode(node.get("base64").textValue());
+            String decoded=new String(bytes,StandardCharsets.UTF_8);
+            if(!Arrays.equals(bytes,decoded.getBytes(StandardCharsets.UTF_8))) return "{\"error\":\"WORKSPACE_BINARY_NOT_PUBLISHED\"}";
+            String redacted=ObservationRedaction.redact(decoded);
+            ((com.fasterxml.jackson.databind.node.ObjectNode)node).put("base64",Base64.getEncoder().encodeToString(redacted.getBytes(StandardCharsets.UTF_8)));
+            ((com.fasterxml.jackson.databind.node.ObjectNode)node).put("redacted",!redacted.equals(decoded));
+            return json.writeValueAsString(node);
+        } catch(java.io.IOException | IllegalArgumentException invalid) {
+            return "{\"error\":\"WORKSPACE_READ_OUTPUT_INVALID\"}";
+        }
+    }
+}

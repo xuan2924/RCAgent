@@ -10,6 +10,7 @@ public record ToolPolicy(Map<String, Decision> tools, int approvalSeconds) {
         var normalized = new TreeMap<String, Decision>();
         DiagnosticToolSpecifications.rootNames().forEach(name -> normalized.put(name, Decision.DENY));
         normalized.putAll(tools);
+        if(normalized.get("workspace")==Decision.AUTO) normalized.put("workspace",Decision.CONFIRM);
         tools = Map.copyOf(normalized);
     }
     public Decision decision(String name) { return tools.getOrDefault(name, Decision.DENY); }

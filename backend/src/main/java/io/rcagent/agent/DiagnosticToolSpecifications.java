@@ -8,11 +8,14 @@ import java.util.Set;
 
 final class DiagnosticToolSpecifications {
     private DiagnosticToolSpecifications() {}
-    static Set<String> queryNames() { return Set.of("query_logs", "query_metrics", "search_traces", "get_trace", "query_topology", "search_knowledge"); }
-    static Set<String> rootNames() { return Set.of("query_logs", "query_metrics", "search_traces", "get_trace", "query_topology", "read_evidence", "delegate_roles", "search_knowledge"); }
+    static Set<String> queryNames() { return Set.of("query_logs", "query_metrics", "search_traces", "get_trace", "query_topology", "search_knowledge", "workspace"); }
+    static Set<String> rootNames() { return Set.of("query_logs", "query_metrics", "search_traces", "get_trace", "query_topology", "read_evidence", "delegate_roles", "search_knowledge", "workspace"); }
     static List<ToolSpecification> allowed(Set<String> names) { return all().stream().filter(spec -> names.contains(spec.name())).toList(); }
     static List<ToolSpecification> all() {
         return List.of(
+            tool("workspace", "隔离材料与脚本分析。kind=READ/WRITE/LIST/SHELL，path为materials或artifacts相对路径。WRITE/SHELL的input为文本或命令，seconds可选1至30。始终人工确认；默认禁用且禁止联网/宿主机/SSH。生成脚本不代表获准执行。",
+                JsonObjectSchema.builder().addEnumProperty("kind", List.of("READ", "WRITE", "LIST", "SHELL")).addStringProperty("path")
+                    .addStringProperty("input").addIntegerProperty("seconds").required("kind", "path").additionalProperties(false).build()),
             tool("query_logs", "查询任务服务日志；keyword可选，offset分页。保留就绪与覆盖信息。",
                 JsonObjectSchema.builder().addStringProperty("keyword").addIntegerProperty("offset").additionalProperties(false).build()),
             tool("query_metrics", "查询任务服务指标。必须明确指标name和kind（GAUGE或COUNTER）。返回RAW样本，不把计数器值当作速率。",

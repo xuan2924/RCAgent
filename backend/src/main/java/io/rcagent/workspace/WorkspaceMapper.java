@@ -17,4 +17,5 @@ public interface WorkspaceMapper {
     int safe(@Param("task") UUID task,@Param("run") UUID run);
     Optional<Row> find(@Param("task") UUID task,@Param("id") UUID id);
     List<Row> list(@Param("task") UUID task);
+    Optional<Row> pendingCleanup(@Param("task") UUID task,@Param("run") UUID run);
 }
