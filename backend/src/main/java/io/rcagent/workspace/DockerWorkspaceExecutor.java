@@ -150,10 +150,9 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
         long deadline=WorkspaceDockerCalls.deadline(5);
         DockerClient client=null;
         try {
-            if(!resources.creationStarted(row.id())) {
-                if(row.containerId()!=null || networks!=null && !networks.cleanup(row.id())) return false;
-                resources.cleaned(row.id(),null); return true;
-            }
+            // This CAS fences beginCreate; a lost race follows normal identity cleanup.
+            // Networks remain independently pending even after a never-submitted job is closed.
+            if(resources.cleanUnstarted(row.id())) return networks==null || networks.cleanup(row.id());
             client=calls.call(deadline,clients::get); final DockerClient docker=client;
             String id;
             try {

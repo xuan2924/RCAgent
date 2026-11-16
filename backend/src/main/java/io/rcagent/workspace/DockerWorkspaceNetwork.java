@@ -96,7 +96,11 @@ public final class DockerWorkspaceNetwork implements AutoCloseable {
     public boolean cleanup(UUID operation) {
         var found=mapper.find(operation);
         if(found.isEmpty() || found.get().state().equals("CLEANED")) return true;
-        var row=found.get(); mapper.state(operation,"CLEANUP_PENDING");
+        mapper.state(operation,"CLEANUP_PENDING");
+        // Snapshot only after fencing all ALLOCATING-only creation-start transitions.
+        var row=mapper.find(operation).orElseThrow(DockerWorkspaceNetwork::failure);
+        if(row.state().equals("CLEANED")) return true;
+        if(!row.state().equals("CLEANUP_PENDING")) return false;
         var expected=labels(row.taskId(),row.runId(),operation);
         long deadline=WorkspaceDockerCalls.deadline(8);
         DockerClient client=null;

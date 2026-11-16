@@ -75,7 +75,7 @@ class DockerWorkspaceExecutorTest {
     }
     @Test void submittedButUnknownJobStillCannotBeCleanedByTemporaryAbsence() {
         var row=new WorkspaceMapper.Row(operation,task,run,"SHELL","artifacts","{}","UNCERTAIN","rcagent-job-"+operation,null,"PENDING",null,java.time.Instant.EPOCH,null);
-        when(journal.creationStarted(operation)).thenReturn(true);
+        when(journal.cleanUnstarted(operation)).thenReturn(false);
         when(docker.inspectContainerCmd(row.containerName()).exec()).thenThrow(new com.github.dockerjava.api.exception.NotFoundException("not yet visible"));
         try(var executor=executor()) { assertThat(executor.cleanupRegistered(row)).isFalse(); }
         verify(journal,never()).cleaned(any(),any());

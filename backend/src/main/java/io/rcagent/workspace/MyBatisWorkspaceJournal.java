@@ -33,8 +33,8 @@ public class MyBatisWorkspaceJournal implements WorkspaceResourceJournal {
     @Transactional public void beginCreate(UUID operation) {
         if(mapper.beginCreate(operation)!=1) throw failure("WORKSPACE_RESERVATION_CONFLICT");
     }
-    public boolean creationStarted(UUID operation) {
-        return mapper.creationStarted(operation).orElseThrow(() -> failure("WORKSPACE_RESERVATION_CONFLICT"));
+    @Transactional public boolean cleanUnstarted(UUID operation) {
+        return mapper.cleanUnstarted(operation)==1;
     }
     @Transactional public void created(UUID operation,String containerId) {
         if(containerId==null || containerId.isBlank() || containerId.length()>128 || mapper.created(operation,containerId)!=1)

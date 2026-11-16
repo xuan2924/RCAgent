@@ -42,6 +42,20 @@ class WorkspaceJournalTest {
         status.set("WAITING_APPROVAL"); journal.finish(task,run,next,new WorkspaceExecutor.Result(0,"ok","",false,"EXITED",true));
         assertThat(unsafe).isFalse(); assertThat(status).hasValue("WAITING_APPROVAL");
     }
+    @Test void noSubmissionCleanupAndBeginCreateHaveExactlyOneWinnerInEitherOrder() {
+        for(boolean cleanupFirst:List.of(true,false)) {
+            var started=new java.util.concurrent.atomic.AtomicBoolean(); var cleaned=new java.util.concurrent.atomic.AtomicBoolean();
+            when(mapper.beginCreate(operation)).thenAnswer(call -> { if(cleaned.get() || started.get()) return 0; started.set(true); return 1; });
+            when(mapper.cleanUnstarted(operation)).thenAnswer(call -> { if(started.get() || cleaned.get()) return 0; cleaned.set(true); return 1; });
+            if(cleanupFirst) {
+                assertThat(journal.cleanUnstarted(operation)).isTrue();
+                assertThatThrownBy(() -> journal.beginCreate(operation)).isInstanceOf(BusinessException.class);
+                assertThat(started).isFalse();
+            } else {
+                journal.beginCreate(operation); assertThat(journal.cleanUnstarted(operation)).isFalse(); assertThat(cleaned).isFalse();
+            }
+        }
+    }
     @Test void unknownResultOrFailedCleanupDoesNotClearReplayGuard() {
         when(mapper.finish(eq(operation),eq(task),eq(run),anyString(),anyString())).thenReturn(1);
         journal.finish(task,run,operation,new WorkspaceExecutor.Result(0,"","",false,"EXITED",false));
@@ -58,6 +72,8 @@ class WorkspaceJournalTest {
             new org.apache.ibatis.builder.xml.XMLMapperBuilder(stream,configuration,"mappers/WorkspaceMapper.xml",configuration.getSqlFragments()).parse();
         }
         String safe=configuration.getMappedStatement(WorkspaceMapper.class.getName()+".safe").getBoundSql(Map.of("task",task,"run",run)).getSql();
+        assertThat(configuration.getMappedStatement(WorkspaceMapper.class.getName()+".cleanUnstarted").getBoundSql(Map.of()).getSql()).contains("NOT creation_started", "container_id IS NULL", "cleanup_state='PENDING'");
+        assertThat(configuration.getMappedStatement(WorkspaceMapper.class.getName()+".beginCreate").getBoundSql(Map.of()).getSql()).contains("NOT creation_started", "cleanup_state='PENDING'");
         String unsafe=configuration.getMappedStatement(WorkspaceMapper.class.getName()+".unsafe").getBoundSql(Map.of("task",task,"run",run)).getSql();
         assertThat(unsafe).contains("status IN ('RUNNING','WAITING_APPROVAL')", "lease_token=?", "lease_until>clock_timestamp()");
         assertThat(safe).contains("NOT EXISTS", "'PREPARED','EXECUTING','UNCERTAIN'", "cleanup_state='PENDING'", "lease_token=?", "status IN ('RUNNING','WAITING_APPROVAL')", "lease_until>clock_timestamp()");

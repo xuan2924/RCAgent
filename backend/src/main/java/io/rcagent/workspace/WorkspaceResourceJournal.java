@@ -6,7 +6,7 @@ import java.util.UUID;
 public interface WorkspaceResourceJournal {
     void reserve(UUID task,UUID run,UUID operation,String name);
     void beginCreate(UUID operation);
-    boolean creationStarted(UUID operation);
+    boolean cleanUnstarted(UUID operation);
     void created(UUID operation,String containerId);
     void cleaned(UUID operation,String containerId);
     void cleanupPending(UUID operation,String containerId);

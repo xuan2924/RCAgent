@@ -47,6 +47,22 @@ class DockerWorkspaceNetworkTest {
             assertThat(adapter.cleanup(f.operation)).isTrue(); // Proxy creation was never attempted, so known network cleanup can finish.
         }
     }
+    @Test void cleanupRereadsCreationFlagsAfterFenceWhenCreatorWinsTheRace() throws Exception {
+        var f=new Fixture(); f.row.set(f.record(null,null,"ALLOCATING"));
+        when(f.mapper.state(f.operation,"CLEANUP_PENDING")).thenAnswer(call -> {
+            // Creation started after the first read but before the cleanup fence committed.
+            f.networkStarted=true; f.proxyStarted=true; f.row.set(f.record(null,null,"CLEANUP_PENDING")); return 1;
+        });
+        when(f.docker.inspectContainerCmd(f.proxyName).exec()).thenThrow(new com.github.dockerjava.api.exception.NotFoundException("late create"));
+        try(var adapter=f.adapter()) { assertThat(adapter.cleanup(f.operation)).isFalse(); }
+        verify(f.mapper,never()).state(f.operation,"CLEANED");
+    }
+    @Test void cleanupFenceWinsBeforeSubmissionAndPreventsLateStart() throws Exception {
+        var f=new Fixture(); f.row.set(f.record(null,null,"ALLOCATING"));
+        try(var adapter=f.adapter()) { assertThat(adapter.cleanup(f.operation)).isTrue(); }
+        assertThat(f.mapper.beginNetwork(f.operation)).isZero(); assertThat(f.mapper.beginProxy(f.operation)).isZero();
+        verify(f.createNetwork,never()).exec(); verify(f.createProxy,never()).exec();
+    }
     @Test void uncertainNameAbsenceCannotDeclareNetworkCleaned() throws Exception {
         var f=new Fixture(); f.networkStarted=true; f.proxyStarted=true; f.row.set(f.record(null,null,"CLEANUP_PENDING"));
         when(f.docker.inspectContainerCmd(f.proxyName).exec()).thenThrow(new com.github.dockerjava.api.exception.NotFoundException("not visible"));
@@ -68,8 +84,8 @@ class DockerWorkspaceNetworkTest {
         Fixture() throws Exception {
             address=InetAddress.getByAddress(new byte[]{8,8,8,8});
             when(mapper.reserve(any(),any(),any(),anyString(),anyString(),anyString(),anyString())).thenAnswer(call -> { row.set(record(null,null,"ALLOCATING")); return 1; });
-            when(mapper.beginNetwork(operation)).thenAnswer(call -> { networkStarted=true; row.set(record(row.get().networkId(),row.get().proxyId(),row.get().state())); return 1; });
-            when(mapper.beginProxy(operation)).thenAnswer(call -> { proxyStarted=true; row.set(record(row.get().networkId(),row.get().proxyId(),row.get().state())); return 1; });
+            when(mapper.beginNetwork(operation)).thenAnswer(call -> { if(!row.get().state().equals("ALLOCATING")) return 0; networkStarted=true; row.set(record(row.get().networkId(),row.get().proxyId(),row.get().state())); return 1; });
+            when(mapper.beginProxy(operation)).thenAnswer(call -> { if(!row.get().state().equals("ALLOCATING")) return 0; proxyStarted=true; row.set(record(row.get().networkId(),row.get().proxyId(),row.get().state())); return 1; });
             when(mapper.network(any(),anyString())).thenAnswer(call -> { row.set(record(call.getArgument(1),row.get().proxyId(),row.get().state())); return 1; });
             when(mapper.proxy(any(),anyString())).thenAnswer(call -> { row.set(record(row.get().networkId(),call.getArgument(1),row.get().state())); return 1; });
             when(mapper.state(any(),anyString())).thenAnswer(call -> { row.set(record(row.get().networkId(),row.get().proxyId(),call.getArgument(1))); return 1; });

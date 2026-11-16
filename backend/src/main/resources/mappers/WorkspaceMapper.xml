@@ -14,9 +14,10 @@
   <update id="beginCreate">
     UPDATE workspace_operation SET creation_started=true WHERE id=#{id} AND state='EXECUTING' AND NOT creation_started AND cleanup_state='PENDING'
   </update>
-  <select id="creationStarted" resultType="boolean">
-    SELECT creation_started FROM workspace_operation WHERE id=#{id}
-  </select>
+  <update id="cleanUnstarted">
+    UPDATE workspace_operation SET cleanup_state='CLEANED',cleanup_attempted_at=clock_timestamp()
+    WHERE id=#{id} AND NOT creation_started AND container_id IS NULL AND cleanup_state='PENDING'
+  </update>
   <update id="created">
     UPDATE workspace_operation SET container_id=#{container} WHERE id=#{id} AND state IN ('EXECUTING','UNCERTAIN')
       AND (container_id IS NULL OR container_id=#{container}) AND cleanup_state='PENDING'

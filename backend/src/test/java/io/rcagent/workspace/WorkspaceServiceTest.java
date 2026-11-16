@@ -51,7 +51,7 @@ class WorkspaceServiceTest {
         var operation=new java.util.concurrent.atomic.AtomicReference<UUID>();
         var cleaned=new java.util.concurrent.atomic.AtomicBoolean();
         doAnswer(call -> { operation.set(call.getArgument(2)); return null; }).when(journal).reserve(eq(task),eq(run),any(),anyString());
-        doAnswer(call -> { cleaned.set(true); return null; }).when(journal).cleaned(any(),isNull());
+        when(journal.cleanUnstarted(any())).thenAnswer(call -> { cleaned.set(true); return true; });
         when(networks.open(eq(task),eq(run),any(),anyString(),any())).thenThrow(new io.rcagent.common.BusinessException("WORKSPACE_NETWORK_DENIED","DNS rejected",org.springframework.http.HttpStatus.FORBIDDEN));
         when(networks.cleanup(any())).thenReturn(true);
         when(mapper.pendingCleanup(task,run)).thenAnswer(call -> cleaned.get()?Optional.empty():Optional.of(new WorkspaceMapper.Row(operation.get(),task,run,"SHELL","artifacts","{}","UNCERTAIN","rcagent-job-"+operation.get(),null,"PENDING",null,Instant.EPOCH,null)));

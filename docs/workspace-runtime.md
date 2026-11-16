@@ -39,10 +39,10 @@ docker compose -f compose.yml -f compose.workspace.yml up -d --build
 - 每操作创建 `internal` + IPv4/IPv6 `isolated` 的独立bridge网络，实际inspect检查驱动、内部标记、IPv6关闭及gateway选项。**仅internal不足以隔离宿主桥地址**。普通作业不连接出网bridge、不发布端口；代理独占双网连接，禁用IP转发、capabilities、新增权限，非root、只读根、128MiB/.25CPU/32PID/16MiB tmpfs及60秒硬超时。后端检查代理健康、资源约束和精确网络身份后，才允许启动作业。
 - Squid先以 `dstdomain -n` 拒绝未授权主机，再限制443与CONNECT，然后拒绝非公网/IPv6；不做IP反查授权，也不先为任意请求做DNS。作业使用代理环境变量方便兼容，但**隔离边界是实际网络拓扑、DNS限制和代理ACL，不是环境变量**。跳转到其他主机必须新CONNECT，会被拒绝。
 - CONNECT只限制目标，不保证HTTPS应用层只读或内容安全；隧道内的请求、命令和数据传输仍须管理员审查。不提供真实业务控制接口/凭证或SSH工具，不得利用允许的目标绕过模拟修复审批。
-- V15在变更前保存确定名称及网络/代理创建开始标记；V16为作业增加独立的提交开始标记，联网/DNS准备失败且尚未提交作业时可跳过不存在的作业，而旧数据保守迁移为已开始。资源创建回执后绑定ID；失败进入待清理状态。从未开始创建的资源可跳过，已开始但回执未知且名称暂时不存在的仍待核对。迟到资源先验证归属并持久化ID再删除，删除代理在删除网络前。作业与网络均清理成功才可记录已清理；作业清理失败时仍尝试撤销网络权限。没有网络成功/清理成功证据，不解除副作用护栏。
+- V15在变更前保存确定名称及网络/代理创建开始标记；V16为作业增加独立的提交开始标记，联网/DNS准备失败且尚未提交作业时可跳过不存在的作业，而旧数据保守迁移为已开始。跳过未提交作业使用同一条件UPDATE原子检查未开始/无ID/待清理，与beginCreate互斥；联网清理先建立CLEANUP_PENDING栅栏再读取创建标记，避免使用旧快照跳过迟到创建。资源创建回执后绑定ID；失败进入待清理状态。从未开始创建的资源可跳过，已开始但回执未知且名称暂时不存在的仍待核对。迟到资源先验证归属并持久化ID再删除，删除代理在删除网络前。作业与网络均清理成功才可记录已清理；作业清理失败时仍尝试撤销网络权限。没有网络成功/清理成功证据，不解除副作用护栏。
 
 一手依据：Docker [网络/DNS](https://docs.docker.com/engine/network/)明确 `--dns=127.0.0.1` 指容器自身；[gateway modes](https://docs.docker.com/engine/network/port-publishing/#gateway-modes)说明isolated桥无宿主地址；Squid [ACL](https://www.squid-cache.org/Doc/config/acl/)说明dstdomain的-n禁止反查。静态hosts与关闭代理DNS共同避免TTL重解析扩大目标，不能只依赖一次解析后又让代理自行解析。
 
 ## 验证
 
-后端全量test（323项，复审修正后）及此前package、前端typecheck/test（30文件102测试）/build通过；Python11项中7通过4项Linux/POSIX条件检查在Windows跳过。新增测试覆盖拒绝未批准目标时不解析DNS、不触Docker；网络/代理创建顺序、固定IPv4与隔离inspect、未知创建清理、网络清理失败不标记作业clean、目标变更重新审批、空配置绑定。所有Docker、DNS、持久化和时间行为为SDK/存储替身；没有创建真实容器/卷/网络、构建镜像、连接真实数据库或关闭业务进程。真实Linux降权、quota、网络/文件隔离及PG迁移并发均未验收。
+后端全量test（326项，复审修正后）及此前package、前端typecheck/test（30文件102测试）/build通过；Python11项中7通过4项Linux/POSIX条件检查在Windows跳过。新增测试覆盖拒绝未批准目标时不解析DNS、不触Docker；网络/代理创建顺序、固定IPv4与隔离inspect、未知创建清理、网络清理失败不标记作业clean、目标变更重新审批、空配置绑定。所有Docker、DNS、持久化和时间行为为SDK/存储替身；没有创建真实容器/卷/网络、构建镜像、连接真实数据库或关闭业务进程。真实Linux降权、quota、网络/文件隔离及PG迁移并发均未验收。

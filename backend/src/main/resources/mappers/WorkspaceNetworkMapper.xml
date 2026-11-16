@@ -20,7 +20,7 @@
     UPDATE workspace_network SET proxy_id=#{id} WHERE operation_id=#{operation} AND (proxy_id IS NULL OR proxy_id=#{id}) AND state IN ('ALLOCATING','CLEANUP_PENDING')
   </update>
   <update id="state">
-    UPDATE workspace_network SET state=#{state},cleanup_attempted_at=CASE WHEN #{state}='CLEANUP_PENDING' THEN clock_timestamp() ELSE cleanup_attempted_at END WHERE operation_id=#{operation} AND state&lt;&gt;'CLEANED'
+    UPDATE workspace_network SET state=#{state},cleanup_attempted_at=CASE WHEN #{state}='CLEANUP_PENDING' THEN clock_timestamp() ELSE cleanup_attempted_at END WHERE operation_id=#{operation} AND state&lt;&gt;'CLEANED' AND (#{state}&lt;&gt;'ACTIVE' OR state='ALLOCATING')
   </update>
   <select id="find" resultType="io.rcagent.workspace.WorkspaceNetworkMapper$Row">
     SELECT <include refid="columns"/> FROM workspace_network WHERE operation_id=#{operation}

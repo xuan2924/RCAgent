@@ -12,7 +12,7 @@ public interface WorkspaceMapper {
     int unsafe(@Param("task") UUID task,@Param("run") UUID run);
     int reserve(@Param("task") UUID task,@Param("run") UUID run,@Param("id") UUID id,@Param("name") String name);
     int beginCreate(@Param("id") UUID id);
-    Optional<Boolean> creationStarted(@Param("id") UUID id);
+    int cleanUnstarted(@Param("id") UUID id);
     int created(@Param("id") UUID id,@Param("container") String container);
     int cleanup(@Param("id") UUID id,@Param("container") String container,@Param("state") String state);
     int finish(@Param("id") UUID id,@Param("task") UUID task,@Param("run") UUID run,@Param("result") String result,@Param("state") String state);
