@@ -33,6 +33,19 @@ class TaskExecutionTest {
         assertThat(leases.state).isEqualTo("FAILED");
         assertThat(leases.failure).isEqualTo("EXECUTION_FAILED");
     }
+    @Test void uncertainRootFailureAndAbsorbedChildFailureBothRequireAttentionInsteadOfPublication() {
+        for(boolean throwRoot:List.of(true,false)) {
+            var leases=new LeaseFake();
+            new TaskExecution(leases,(id,token) -> {
+                leases.replaySafe=false; // Persistent workspace intent remains unresolved.
+                if(throwRoot) throw new IllegalStateException("root failure");
+                // A child may have failed while the parent still returns a report draft.
+            }).execute(UUID.randomUUID());
+            assertThat(leases.state).isEqualTo("NEEDS_ATTENTION");
+            assertThat(leases.failure).isEqualTo("SIDE_EFFECT_UNCERTAIN");
+            assertThat(leases.completedRun).isNull();
+        }
+    }
     @Test void staleHeartbeatSnapshotCannotInterruptAReusedThread() {
         var leases = org.mockito.Mockito.mock(ExecutionStore.class);
         org.mockito.Mockito.when(leases.claim(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> Optional.of(UUID.randomUUID()));
@@ -64,10 +77,14 @@ class TaskExecutionTest {
         assertThat(worker.activeTokens()).isEmpty();
     }
     static class LeaseFake implements ExecutionStore {
-        String state = "QUEUED", failure; boolean valid = true; UUID token;
+        String state = "QUEUED", failure; boolean valid = true, replaySafe = true; UUID token, completedRun;
         public void cancel(UUID id) { state="CANCELLED"; }
         public Optional<UUID> claim(UUID id) { if (!state.equals("QUEUED")) return Optional.empty(); state="RUNNING"; token=UUID.randomUUID(); return Optional.of(token); }
         public boolean heartbeat(UUID id, UUID owner) { return valid && state.equals("RUNNING") && owner.equals(token); }
-        public boolean finish(UUID id, UUID owner, String next, String reason) { if (!heartbeat(id,owner)) return false; state=next; failure=reason; return true; }
+        public boolean finish(UUID id, UUID owner, String next, String reason) {
+            if (!heartbeat(id,owner)) return false;
+            state=replaySafe?next:"NEEDS_ATTENTION"; failure=replaySafe?reason:"SIDE_EFFECT_UNCERTAIN";
+            completedRun=replaySafe && next.equals("COMPLETED")?owner:null; return true;
+        }
     }
 }

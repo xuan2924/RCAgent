@@ -14,6 +14,27 @@ class DockerWorkspaceSessionsTest {
     final WorkspaceSessionStore store=mock(WorkspaceSessionStore.class);
     final DockerClient docker=mock(DockerClient.class,RETURNS_DEEP_STUBS);
     WorkspaceSessionMapper.Session session() { return new WorkspaceSessionMapper.Session(run,task,"READY","rcagent-holder-"+run,"anchor",spec.materialsVolume(),spec.artifactsVolume(),Instant.EPOCH,Instant.EPOCH.plusSeconds(620)); }
+    @Test @SuppressWarnings("unchecked") void allocatesNoCopyVolumesAndSeedsAsUnprivilegedUserBeforeReady() {
+        when(store.reserve(task,run)).thenReturn(new WorkspaceSessionStore.Reserved(session(),true,List.of(new WorkspaceSessionMapper.Material("materials/config","ZGF0YQ==",4,"admin",Instant.EPOCH))));
+        for(boolean material:List.of(true,false)) {
+            String name=material?spec.materialsVolume():spec.artifactsVolume();
+            var volume=mock(com.github.dockerjava.api.command.InspectVolumeResponse.class);
+            when(volume.getName()).thenReturn(name); when(volume.getLabels()).thenReturn(spec.labels()); when(volume.getDriver()).thenReturn("local"); when(volume.getOptions()).thenReturn(spec.volumeOptions(material));
+            when(docker.inspectVolumeCmd(name).exec()).thenThrow(new com.github.dockerjava.api.exception.NotFoundException("absent")).thenReturn(volume);
+        }
+        when(docker.inspectImageCmd("image").exec().getId()).thenReturn("sha256:trusted");
+        var create=mock(com.github.dockerjava.api.command.CreateContainerCmd.class,RETURNS_SELF);
+        when(docker.createContainerCmd("sha256:trusted")).thenReturn(create);
+        var response=mock(com.github.dockerjava.api.command.CreateContainerResponse.class); when(response.getId()).thenReturn("anchor"); when(create.exec()).thenReturn(response);
+        var attach=mock(com.github.dockerjava.api.command.AttachContainerCmd.class,RETURNS_SELF); when(docker.attachContainerCmd("anchor")).thenReturn(attach);
+        doAnswer(call -> { com.github.dockerjava.api.async.ResultCallback<com.github.dockerjava.api.model.Frame> callback=call.getArgument(0);
+            callback.onNext(new com.github.dockerjava.api.model.Frame(com.github.dockerjava.api.model.StreamType.STDOUT,"RCAGENT_WORKSPACE_READY".getBytes(java.nio.charset.StandardCharsets.UTF_8))); callback.onComplete(); return callback;
+        }).when(attach).exec(any(com.github.dockerjava.api.async.ResultCallback.class));
+        try(var sessions=new DockerWorkspaceSessions(store,() -> docker,"image",new ObjectMapper())) { sessions.ensure(task,run,() -> {}); }
+        verify(create).withUser("65532:65532");
+        verify(create).withHostConfig(argThat(host -> java.util.Arrays.stream(host.getBinds()).allMatch(bind -> Boolean.TRUE.equals(bind.getNoCopy()))));
+        verify(store).anchor(run,"anchor"); verify(store).state(run,"READY");
+    }
     @Test void readySessionWithWrongOwnerFailsClosedWithoutAllocation() {
         when(store.reserve(task,run)).thenReturn(new WorkspaceSessionStore.Reserved(session(),false,List.of()));
         when(docker.inspectContainerCmd("anchor").exec().getConfig().getLabels()).thenReturn(Map.of("io.rcagent.owner","someone-else"));

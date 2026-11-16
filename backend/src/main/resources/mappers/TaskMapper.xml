@@ -64,8 +64,9 @@
     SELECT id FROM diagnosis_task WHERE id=#{id} AND lease_token=#{token} AND status IN ('RUNNING','WAITING_APPROVAL') FOR UPDATE
   </select>
   <update id="finish">
-    UPDATE diagnosis_task SET status=#{status},failure=#{failure,jdbcType=VARCHAR},
-      completed_run=CASE WHEN #{status}='COMPLETED' THEN #{token} ELSE NULL END,lease_token=NULL,lease_until=NULL
+    UPDATE diagnosis_task SET status=CASE WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' ELSE #{status} END,
+      failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' ELSE #{failure,jdbcType=VARCHAR} END,
+      completed_run=CASE WHEN replay_safe AND #{status}='COMPLETED' THEN #{token} ELSE NULL END,lease_token=NULL,lease_until=NULL
     WHERE id=#{id} AND lease_token=#{token} AND status IN ('RUNNING','WAITING_APPROVAL')
       AND (#{status}&lt;&gt;'COMPLETED' OR status='RUNNING') AND lease_until&gt;clock_timestamp()
       AND started_at&gt;clock_timestamp() - (#{timeoutSeconds} * interval '1 second')

@@ -140,7 +140,11 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
                 if(!("/"+row.containerName()).equals(actual.getName())) return false;
                 calls.call(deadline,() -> requireContainer(docker,actual.getId(),new WorkspaceContainerSpec(row.taskId(),row.runId()),row.id()));
                 calls.call(deadline,() -> { docker.removeContainerCmd(actual.getId()).withForce(true).withRemoveVolumes(false).exec(); return null; });
-            } catch(com.github.dockerjava.api.exception.NotFoundException absent) { id=row.containerId(); }
+            } catch(com.github.dockerjava.api.exception.NotFoundException absent) {
+                // A timed-out create may still complete later. Absence is not proof of non-creation without a bound ID.
+                if(row.containerId()==null) return false;
+                id=row.containerId();
+            }
             resources.cleaned(row.id(),id); return true;
         } catch(RuntimeException failure) { log.warn("Registered workspace resource cleanup pending for {}",row.id()); return false; }
         finally {
@@ -150,10 +154,7 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
     }
     private static void requireVolume(DockerClient docker,WorkspaceContainerSpec spec,boolean material) {
         String name=material?spec.materialsVolume():spec.artifactsVolume();
-        var actual=docker.inspectVolumeCmd(name).exec();
-        spec.requireOwnership(actual.getLabels());
-        if(!name.equals(actual.getName()) || !"local".equals(actual.getDriver()) || !spec.volumeOptions(material).equals(actual.getOptions()))
-            throw failure("WORKSPACE_VOLUME_POLICY_MISMATCH");
+        spec.requireVolume(docker.inspectVolumeCmd(name).exec(),material);
     }
     private static InspectContainerResponse requireContainer(DockerClient docker,String id,WorkspaceContainerSpec spec,UUID operation) {
         var actual=docker.inspectContainerCmd(id).exec();

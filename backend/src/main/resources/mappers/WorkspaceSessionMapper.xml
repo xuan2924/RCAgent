@@ -21,14 +21,15 @@
     UPDATE workspace_session SET anchor_id=#{id} WHERE run_id=#{run} AND state='ALLOCATING' AND anchor_id IS NULL
   </update>
   <update id="state">
-    UPDATE workspace_session SET state=#{state} WHERE run_id=#{run} AND state&lt;&gt;'CLEANED'
+    UPDATE workspace_session SET state=#{state},cleanup_attempted_at=CASE WHEN #{state}='CLEANUP_PENDING' THEN clock_timestamp() ELSE cleanup_attempted_at END
+    WHERE run_id=#{run} AND state&lt;&gt;'CLEANED'
   </update>
   <select id="expired" resultType="io.rcagent.workspace.WorkspaceSessionMapper$Session">
     SELECT s.run_id,s.task_id,s.state,s.anchor_name,s.anchor_id,s.materials_volume,s.artifacts_volume,s.created_at,s.expires_at
     FROM workspace_session s JOIN diagnosis_task t ON t.id=s.task_id
     WHERE s.state&lt;&gt;'CLEANED' AND (s.expires_at&lt;=clock_timestamp() OR t.lease_token IS DISTINCT FROM s.run_id
       OR t.status NOT IN ('RUNNING','WAITING_APPROVAL') OR t.lease_until&lt;=clock_timestamp())
-    ORDER BY s.created_at LIMIT 2
+    ORDER BY COALESCE(s.cleanup_attempted_at,s.created_at),s.run_id LIMIT 2
   </select>
   <select id="list" resultType="io.rcagent.workspace.WorkspaceSessionMapper$Session">
     SELECT <include refid="columns"/> FROM workspace_session WHERE task_id=#{task} ORDER BY created_at DESC LIMIT 10

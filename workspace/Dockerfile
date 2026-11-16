@@ -3,6 +3,7 @@ FROM python:3.13-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends coreutils util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /opt/rcagent /materials /artifacts \
+    && chown 65532:65532 /materials /artifacts \
     && chmod 0700 /materials /artifacts
 COPY files.py seed.py /opt/rcagent/
 RUN chmod 0555 /opt/rcagent/files.py /opt/rcagent/seed.py

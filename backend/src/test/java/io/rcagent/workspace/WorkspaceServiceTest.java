@@ -33,6 +33,19 @@ class WorkspaceServiceTest {
         order.verify(journal).finish(eq(task),eq(run),any(),any());
         assertThat(result.source()).isEqualTo("WORKSPACE"); assertThat(result.hasObservations()).isFalse();
     }
+    @Test void failingOldestCleanupDoesNotStarveLaterExpiredSessions() {
+        UUID later=UUID.randomUUID();
+        var first=new WorkspaceSessionMapper.Session(run,task,"READY","holder-1","id1","m1","a1",Instant.EPOCH,Instant.EPOCH);
+        var second=new WorkspaceSessionMapper.Session(later,task,"READY","holder-2","id2","m2","a2",Instant.EPOCH,Instant.EPOCH);
+        var rotation=new java.util.ArrayDeque<>(List.of(first,second));
+        when(store.expired()).thenAnswer(call -> List.copyOf(rotation));
+        when(store.find(task,run)).thenReturn(Optional.of(first)); when(store.find(task,later)).thenReturn(Optional.of(second));
+        doAnswer(call -> { UUID attempted=call.getArgument(0); var row=rotation.stream().filter(value -> value.runId().equals(attempted)).findFirst().orElseThrow(); rotation.remove(row); rotation.addLast(row); return null; })
+            .when(store).state(any(),eq("CLEANUP_PENDING"));
+        when(sessions.cleanup(first)).thenReturn(false); when(sessions.cleanup(second)).thenReturn(true);
+        var service=service(true); service.cleanupExpired(); service.cleanupExpired();
+        verify(sessions).cleanup(first); verify(sessions).cleanup(second);
+    }
     @Test void autoCannotBypassWorkspaceConfirmation() {
         assertThat(new ToolPolicy(Map.of("workspace",ToolPolicy.Decision.AUTO),120).decision("workspace")).isEqualTo(ToolPolicy.Decision.CONFIRM);
         assertThat(ToolPolicy.defaults().decision("workspace")).isEqualTo(ToolPolicy.Decision.DENY);

@@ -45,9 +45,12 @@ public class WorkspaceService {
     }
     public void cleanup(UUID task,UUID run) {
         if(settings.enabled()) {
+            var session=store.find(task,run);
+            if(session.isEmpty() || session.get().state().equals("CLEANED")) return;
+            store.state(run,"CLEANUP_PENDING");
             var pending=operations.pendingCleanup(task,run);
             if(pending.isPresent() && !executor.cleanupRegistered(pending.get())) return;
-            store.find(task,run).filter(session -> !session.state().equals("CLEANED")).ifPresent(sessions::cleanup);
+            sessions.cleanup(session.get());
         }
     }
     public void cleanupExpired() {

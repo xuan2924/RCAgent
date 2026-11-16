@@ -43,7 +43,7 @@ public final class DockerWorkspaceSessions implements AutoCloseable {
             var arguments=new ArrayList<String>();
             for(var material:reserved.materials()) arguments.add(json.writeValueAsString(Map.of("path",material.path(),"base64",material.contentBase64())));
             var holder=spec.offlineJob().withCapAdd(new Capability[0]).withBinds(
-                new Bind(spec.materialsVolume(),new Volume("/materials"),AccessMode.rw),new Bind(spec.artifactsVolume(),new Volume("/artifacts"),AccessMode.rw));
+                new Bind(spec.materialsVolume(),new Volume("/materials"),AccessMode.rw,SELContext.none,true),new Bind(spec.artifactsVolume(),new Volume("/artifacts"),AccessMode.rw,SELContext.none,true));
             var labels=new HashMap<>(spec.labels()); labels.put("io.rcagent.role","mount-holder");
             String imageId=calls.call(deadline,() -> client.inspectImageCmd(image).exec().getId());
             active.run();
@@ -94,7 +94,9 @@ public final class DockerWorkspaceSessions implements AutoCloseable {
                     spec.requireOwnership(actual.getConfig().getLabels());
                     if(!"mount-holder".equals(actual.getConfig().getLabels().get("io.rcagent.role")) || !actual.getName().equals("/"+session.anchorName())) throw WorkspaceSessionStore.failure();
                     docker.removeContainerCmd(actual.getId()).withForce(true).withRemoveVolumes(false).exec();
-                } catch(NotFoundException absent) { /* Exact registered resource already absent. */ }
+                } catch(NotFoundException absent) {
+                    if(session.anchorId()==null) throw WorkspaceSessionStore.failure(); // An uncertain create can still arrive late.
+                }
                 return null;
             });
             removeVolume(client,spec,true,deadline); removeVolume(client,spec,false,deadline);
@@ -116,9 +118,7 @@ public final class DockerWorkspaceSessions implements AutoCloseable {
         throw WorkspaceSessionStore.failure();
     }
     private static void checkVolume(DockerClient client,WorkspaceContainerSpec spec,boolean material) {
-        var volume=client.inspectVolumeCmd(material?spec.materialsVolume():spec.artifactsVolume()).exec();
-        spec.requireOwnership(volume.getLabels());
-        if(!"local".equals(volume.getDriver()) || !spec.volumeOptions(material).equals(volume.getOptions())) throw WorkspaceSessionStore.failure();
+        spec.requireVolume(client.inspectVolumeCmd(material?spec.materialsVolume():spec.artifactsVolume()).exec(),material);
     }
     private static void checkAnchor(DockerClient client,WorkspaceSessionMapper.Session session,WorkspaceContainerSpec spec) {
         if(session.anchorId()==null) throw WorkspaceSessionStore.failure();

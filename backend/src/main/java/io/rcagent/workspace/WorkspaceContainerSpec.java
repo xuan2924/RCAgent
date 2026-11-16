@@ -22,6 +22,11 @@ public final class WorkspaceContainerSpec {
         if (actualLabels == null || !labels().entrySet().stream().allMatch(entry -> entry.getValue().equals(actualLabels.get(entry.getKey()))))
             throw new BusinessException("WORKSPACE_OWNER_MISMATCH", "资源归属未获确认，禁止使用或清理", HttpStatus.CONFLICT);
     }
+    public void requireVolume(com.github.dockerjava.api.command.InspectVolumeResponse volume,boolean materials) {
+        requireOwnership(volume.getLabels());
+        if(!(materials?materialsVolume():artifactsVolume()).equals(volume.getName()) || !"local".equals(volume.getDriver()) || !volumeOptions(materials).equals(volume.getOptions()))
+            throw new BusinessException("WORKSPACE_VOLUME_POLICY_MISMATCH", "工作区卷身份、驱动或配额不匹配", HttpStatus.CONFLICT);
+    }
     public HostConfig offlineJob() {
         return HostConfig.newHostConfig().withReadonlyRootfs(true).withPrivileged(false).withPublishAllPorts(false)
             .withMemory(MEMORY_BYTES).withMemorySwap(MEMORY_BYTES).withNanoCPUs(500_000_000L).withPidsLimit(64L)
@@ -31,8 +36,8 @@ public final class WorkspaceContainerSpec {
             .withCapAdd(Capability.KILL, Capability.SETUID, Capability.SETGID, Capability.SETPCAP)
             .withTmpFs(Map.of("/tmp", "rw,noexec,nosuid,nodev,size=16m,mode=1777"))
             .withLogConfig(new LogConfig(LogConfig.LoggingType.NONE))
-            .withBinds(new Bind(materialsVolume(), new Volume("/materials"), AccessMode.ro),
-                new Bind(artifactsVolume(), new Volume("/artifacts"), AccessMode.rw));
+            .withBinds(new Bind(materialsVolume(), new Volume("/materials"), AccessMode.ro, SELContext.none, true),
+                new Bind(artifactsVolume(), new Volume("/artifacts"), AccessMode.rw, SELContext.none, true));
     }
     public List<String> command(String helperRequest, int seconds) {
         if (seconds < 1 || seconds > 30 || helperRequest == null || helperRequest.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 96 * 1024)
