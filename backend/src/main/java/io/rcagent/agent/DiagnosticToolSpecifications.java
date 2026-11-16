@@ -13,9 +13,9 @@ final class DiagnosticToolSpecifications {
     static List<ToolSpecification> allowed(Set<String> names) { return all().stream().filter(spec -> names.contains(spec.name())).toList(); }
     static List<ToolSpecification> all() {
         return List.of(
-            tool("workspace", "隔离材料与脚本分析。kind=READ/WRITE/LIST/SHELL，path为materials或artifacts相对路径。WRITE/SHELL的input为文本或命令，seconds可选1至30。始终人工确认；默认禁用且禁止联网/宿主机/SSH。生成脚本不代表获准执行。",
+            tool("workspace", "隔离材料与脚本分析。kind=READ/WRITE/LIST/SHELL，path为materials或artifacts相对路径。WRITE/SHELL的input为文本或命令，seconds可选1至30。始终按完整参数人工确认；默认禁用、离线。仅SHELL可选networkTarget，必须为部署白名单内精确小写域名:443，审批后只经限目标CONNECT代理；不允许宿主机/SSH。生成脚本不代表获准执行。",
                 JsonObjectSchema.builder().addEnumProperty("kind", List.of("READ", "WRITE", "LIST", "SHELL")).addStringProperty("path")
-                    .addStringProperty("input").addIntegerProperty("seconds").required("kind", "path").additionalProperties(false).build()),
+                    .addStringProperty("input").addIntegerProperty("seconds").addStringProperty("networkTarget").required("kind", "path").additionalProperties(false).build()),
             tool("query_logs", "查询任务服务日志；keyword可选，offset分页。保留就绪与覆盖信息。",
                 JsonObjectSchema.builder().addStringProperty("keyword").addIntegerProperty("offset").additionalProperties(false).build()),
             tool("query_metrics", "查询任务服务指标。必须明确指标name和kind（GAUGE或COUNTER）。返回RAW样本，不把计数器值当作速率。",

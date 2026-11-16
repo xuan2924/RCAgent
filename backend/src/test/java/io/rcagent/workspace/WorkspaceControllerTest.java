@@ -22,6 +22,7 @@ class WorkspaceControllerTest {
     @MockitoBean WorkspaceProperties settings;
     @MockitoBean WorkspaceMaterials materials;
     @MockitoBean WorkspaceMapper operations;
+    @MockitoBean WorkspaceNetworkMapper networks;
     @MockitoBean WorkspaceSessionMapper sessions;
     @MockitoBean WorkspaceService workspace;
     @MockitoBean TaskService tasks;

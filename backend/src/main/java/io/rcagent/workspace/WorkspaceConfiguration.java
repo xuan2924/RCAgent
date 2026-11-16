@@ -8,8 +8,11 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 @Configuration
 @EnableConfigurationProperties(WorkspaceProperties.class)
 public class WorkspaceConfiguration {
-    @Bean(destroyMethod="close") DockerWorkspaceExecutor workspaceExecutor(WorkspaceProperties properties,MyBatisWorkspaceJournal journal,ObjectMapper json) {
-        return new DockerWorkspaceExecutor(new WorkspaceDockerClientFactory(properties.daemon()),journal,properties.image(),json);
+    @Bean(destroyMethod="close") DockerWorkspaceExecutor workspaceExecutor(WorkspaceProperties properties,MyBatisWorkspaceJournal journal,ObjectMapper json,DockerWorkspaceNetwork network) {
+        return new DockerWorkspaceExecutor(new WorkspaceDockerClientFactory(properties.daemon()),journal,properties.image(),json,network);
+    }
+    @Bean(destroyMethod="close") DockerWorkspaceNetwork workspaceNetwork(WorkspaceProperties properties,WorkspaceNetworkMapper mapper) {
+        return new DockerWorkspaceNetwork(mapper,new WorkspaceNetworkPolicy(properties.networkTargets()),new WorkspaceDockerClientFactory(properties.daemon()),properties.proxyImage());
     }
     @Bean(destroyMethod="close") DockerWorkspaceSessions workspaceSessions(WorkspaceProperties properties,WorkspaceSessionStore store,ObjectMapper json) {
         return new DockerWorkspaceSessions(store,new WorkspaceDockerClientFactory(properties.daemon()),properties.image(),json);

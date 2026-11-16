@@ -15,7 +15,7 @@ class WorkspaceServiceTest {
     final DockerWorkspaceSessions sessions=mock(DockerWorkspaceSessions.class);
     final DockerWorkspaceExecutor executor=mock(DockerWorkspaceExecutor.class);
     final WorkspaceSessionStore store=mock(WorkspaceSessionStore.class);
-    WorkspaceService service(boolean enabled) { return new WorkspaceService(new WorkspaceProperties(enabled,"unix:///var/run/docker.sock","trusted"),journal,store,sessions,executor,new ObjectMapper(),mock(WorkspaceMapper.class)); }
+    WorkspaceService service(boolean enabled) { return new WorkspaceService(new WorkspaceProperties(enabled,"unix:///var/run/docker.sock","trusted"),journal,store,sessions,executor,new ObjectMapper(),mock(WorkspaceMapper.class),mock(DockerWorkspaceNetwork.class)); }
     final TaskView scope=new TaskView(task,"symptom","orders",Instant.EPOCH,Instant.EPOCH.plusSeconds(60),"RUNNING","admin",Instant.EPOCH,null);
     @Test void disabledDoesNotTouchDockerOrPersistentSideEffectState() {
         var tool=service(false).wrap(task,run,(task,call,active) -> { throw new AssertionError(); });
@@ -45,6 +45,25 @@ class WorkspaceServiceTest {
         when(sessions.cleanup(first)).thenReturn(false); when(sessions.cleanup(second)).thenReturn(true);
         var service=service(true); service.cleanupExpired(); service.cleanupExpired();
         verify(sessions).cleanup(first); verify(sessions).cleanup(second);
+    }
+    @Test void oneCleanedOperationCannotReleaseVolumesWhileAnotherRemainsPending() {
+        var mapper=mock(WorkspaceMapper.class); var networks=mock(DockerWorkspaceNetwork.class);
+        var session=new WorkspaceSessionMapper.Session(run,task,"CLEANUP_PENDING","holder","holder-id","materials","artifacts",Instant.EPOCH,Instant.EPOCH);
+        when(store.find(task,run)).thenReturn(Optional.of(session));
+        UUID first=UUID.randomUUID(),second=UUID.randomUUID();
+        var firstRow=new WorkspaceMapper.Row(first,task,run,"SHELL","artifacts","{}","UNCERTAIN","rcagent-job-"+first,"first-id","PENDING",null,Instant.EPOCH,null);
+        var secondRow=new WorkspaceMapper.Row(second,task,run,"SHELL","artifacts","{}","UNCERTAIN","rcagent-job-"+second,null,"PENDING",null,Instant.EPOCH,null);
+        when(mapper.pendingCleanup(task,run)).thenReturn(Optional.of(firstRow),Optional.of(secondRow));
+        when(executor.cleanupRegistered(firstRow)).thenReturn(true);
+        var service=new WorkspaceService(new WorkspaceProperties(true,"unix:///var/run/docker.sock","trusted"),journal,store,sessions,executor,new ObjectMapper(),mapper,networks);
+        service.cleanup(task,run);
+        verify(mapper).cleanup(first,"first-id","PENDING"); verify(sessions,never()).cleanup(any());
+    }
+    @Test void syntacticallyValidButUnlistedNetworkTargetIsRejectedBeforeAnyIntentOrResource() {
+        var tools=service(true).wrap(task,run,(task,call,active) -> { throw new AssertionError(); });
+        assertThatThrownBy(() -> tools.execute(scope,new DiagnosticModel.Call("call","workspace","{\"kind\":\"SHELL\",\"path\":\"artifacts\",\"input\":\"printf ok\",\"networkTarget\":\"docs.example.org:443\"}"),() -> {}))
+            .extracting("code").isEqualTo("WORKSPACE_NETWORK_DENIED");
+        verifyNoInteractions(journal,sessions,executor);
     }
     @Test void autoCannotBypassWorkspaceConfirmation() {
         assertThat(new ToolPolicy(Map.of("workspace",ToolPolicy.Decision.AUTO),120).decision("workspace")).isEqualTo(ToolPolicy.Decision.CONFIRM);

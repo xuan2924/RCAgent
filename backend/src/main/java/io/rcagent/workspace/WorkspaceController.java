@@ -16,7 +16,7 @@ public class WorkspaceController {
     public record Confirmation(boolean confirmed) {}
     public record Operation(UUID id,UUID runId,String kind,String path,String request,String state,String cleanupState,String result,Instant createdAt) {}
     public record Session(UUID runId,String state,Instant expiresAt) {}
-    public record View(boolean enabled,boolean materialsFrozen,List<WorkspaceMaterials.View> materials,List<Operation> operations,List<Session> sessions) {}
+    public record View(boolean enabled,boolean materialsFrozen,List<WorkspaceMaterials.View> materials,List<Operation> operations,List<Session> sessions,Set<String> networkTargets,List<WorkspaceNetworkMapper.Row> networks) {}
     private final WorkspaceProperties settings;
     private final WorkspaceMaterials materials;
     private final WorkspaceMapper operations;
@@ -24,14 +24,15 @@ public class WorkspaceController {
     private final WorkspaceService workspace;
     private final TaskService tasks;
     private final AgentMapper audit;
-    public WorkspaceController(WorkspaceProperties settings,WorkspaceMaterials materials,WorkspaceMapper operations,WorkspaceSessionMapper sessions,WorkspaceService workspace,TaskService tasks,AgentMapper audit) {
-        this.settings=settings; this.materials=materials; this.operations=operations; this.sessions=sessions; this.workspace=workspace; this.tasks=tasks; this.audit=audit;
+    private final WorkspaceNetworkMapper networks;
+    public WorkspaceController(WorkspaceProperties settings,WorkspaceMaterials materials,WorkspaceMapper operations,WorkspaceSessionMapper sessions,WorkspaceService workspace,TaskService tasks,AgentMapper audit,WorkspaceNetworkMapper networks) {
+        this.settings=settings; this.materials=materials; this.operations=operations; this.sessions=sessions; this.workspace=workspace; this.tasks=tasks; this.audit=audit; this.networks=networks;
     }
     @GetMapping public View view(@PathVariable UUID task) {
         tasks.get(task);
         return new View(settings.enabled(),sessions.hasSession(task),materials.list(task),operations.list(task).stream().map(row -> new Operation(
             row.id(),row.runId(),row.kind(),row.path(),row.request(),row.state(),row.cleanupState(),row.result(),row.createdAt())).toList(),
-            sessions.list(task).stream().map(row -> new Session(row.runId(),row.state(),row.expiresAt())).toList());
+            sessions.list(task).stream().map(row -> new Session(row.runId(),row.state(),row.expiresAt())).toList(),settings.networkTargets(),networks.list(task));
     }
     @PostMapping("/materials") public void importText(@PathVariable UUID task,@RequestBody Import input,Principal principal) {
         if(!input.confirmed()) throw denied();

@@ -54,6 +54,15 @@ class ApprovalGateTest {
         assertThatThrownBy(() -> new ToolPolicy(Map.of("host_shell", ToolPolicy.Decision.CONFIRM), 120)).isInstanceOf(IllegalArgumentException.class);
         assertThat(requested).hasValue(0);
     }
+    @Test void workspaceTargetChangeRequiresDistinctExactParameterApprovalEvenWithAutoConfigured() {
+        var gate=new ApprovalGate(new ToolPolicy(Map.of("workspace",ToolPolicy.Decision.AUTO),120),store,new ObjectMapper(),paused::incrementAndGet);
+        String arguments="{\"kind\":\"SHELL\",\"path\":\"artifacts\",\"input\":\"printf ok\",\"networkTarget\":\"docs.example.org:443\"}";
+        gate.authorize(task,run,new DiagnosticModel.Call("one","workspace",arguments),() -> {});
+        String first=storedFingerprint;
+        gate.authorize(task,run,new DiagnosticModel.Call("two","workspace",arguments.replace("docs.example.org","other.example.org")),() -> {});
+        assertThat(requested).hasValue(2); assertThat(storedFingerprint).isNotEqualTo(first);
+        assertThat(storedParameters).contains("other.example.org:443");
+    }
     @Test void interruptingTheWaitCannotGrantPermission() {
         var gate = new ApprovalGate(new ToolPolicy(Map.of("query_logs", ToolPolicy.Decision.CONFIRM), 120), store, new ObjectMapper(),
             () -> { throw new InterruptedException("cancelled"); });

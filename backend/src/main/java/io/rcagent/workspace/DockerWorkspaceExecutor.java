@@ -20,10 +20,15 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
     private final WorkspaceResourceJournal resources;
     private final String image;
     private final ObjectMapper json;
+    private final DockerWorkspaceNetwork networks;
     private final Semaphore permits=new Semaphore(2);
     private final WorkspaceDockerCalls calls=new WorkspaceDockerCalls();
     public void close() { calls.close(); }
     public DockerWorkspaceExecutor(Supplier<DockerClient> clients,WorkspaceResourceJournal resources,String image,ObjectMapper json) {
+        this(clients,resources,image,json,null);
+    }
+    public DockerWorkspaceExecutor(Supplier<DockerClient> clients,WorkspaceResourceJournal resources,String image,ObjectMapper json,DockerWorkspaceNetwork networks) {
+        this.networks=networks;
         this.clients=Objects.requireNonNull(clients); this.resources=Objects.requireNonNull(resources);
         if(image==null || image.isBlank()) throw new IllegalArgumentException("Workspace image required");
         this.image=image; this.json=json;
@@ -32,7 +37,7 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
         active.run();
         if(!permits.tryAcquire()) throw failure("WORKSPACE_BUSY");
         var spec=new WorkspaceContainerSpec(task,run);
-        String name="rcagent-job-"+operation, id=null;
+        String name="rcagent-job-"+operation, id=null, networkMode="none";
         var labels=new HashMap<>(spec.labels()); labels.put("io.rcagent.operation",operation.toString());
         var output=new WorkspaceOutput(WorkspaceContainerSpec.OUTPUT_BYTES);
         boolean cleaned=false, incomplete=false;
@@ -42,6 +47,15 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
             String encoded=json.writeValueAsString(request.helperRequest());
             // Reservation records the exact name before creation, including an uncertain creation response.
             resources.reserve(task,run,operation,name);
+            var host=spec.offlineJob();
+            var environment=new ArrayList<>(List.of("PATH=/usr/local/bin:/usr/bin:/bin","HOME=/tmp","LANG=C.UTF-8"));
+            if(request.networkTarget()!=null) {
+                if(networks==null) throw failure("WORKSPACE_NETWORK_UNAVAILABLE");
+                var lease=networks.open(task,run,operation,request.networkTarget(),active);
+                networkMode=lease.networkId(); host.withNetworkMode(networkMode).withDns("127.0.0.1");
+                environment.addAll(List.of("HTTP_PROXY="+lease.proxyUrl(),"HTTPS_PROXY="+lease.proxyUrl(),"http_proxy="+lease.proxyUrl(),"https_proxy="+lease.proxyUrl(),"NO_PROXY=","no_proxy="));
+            }
+            final String jobNetwork=networkMode;
             long setupDeadline=WorkspaceDockerCalls.deadline(10);
             final DockerClient client=calls.call(setupDeadline,clients::get);
             docker=client;
@@ -49,15 +63,15 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
             String imageId=calls.call(setupDeadline,() -> client.inspectImageCmd(image).exec().getId());
             if(imageId==null || !imageId.startsWith("sha256:")) throw failure("WORKSPACE_IMAGE_INVALID");
             active.run();
-            id=calls.call(setupDeadline,() -> client.createContainerCmd(imageId).withName(name).withLabels(labels).withHostConfig(spec.offlineJob())
+            id=calls.call(setupDeadline,() -> client.createContainerCmd(imageId).withName(name).withLabels(labels).withHostConfig(host)
                 .withUser("0:0").withWorkingDir("/artifacts").withTty(false).withAttachStdout(true).withAttachStderr(true)
                 .withStdinOpen(false).withEntrypoint(spec.command(encoded,request.seconds())).withCmd(List.of())
-                .withEnv("PATH=/usr/local/bin:/usr/bin:/bin","HOME=/tmp","LANG=C.UTF-8").exec().getId());
+                .withEnv(environment).exec().getId());
             if(id==null || id.isBlank()) throw failure("WORKSPACE_CREATE_UNCERTAIN");
             resources.created(operation,id);
             // Creation may auto-create missing named volumes. Recheck exact quotas/options before any untrusted process starts.
             final String container=id;
-            calls.call(setupDeadline,() -> { requireVolume(client,spec,true); requireVolume(client,spec,false); return requireContainer(client,container,spec,operation); });
+            calls.call(setupDeadline,() -> { requireVolume(client,spec,true); requireVolume(client,spec,false); return requireContainer(client,container,spec,operation,jobNetwork); });
             var stream=new ResultCallback.Adapter<Frame>() {
                 @Override public void onNext(Frame frame) {
                     output.append(frame.getStreamType()==StreamType.STDERR,frame.getPayload());
@@ -100,17 +114,20 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
             boolean interrupted=Thread.interrupted();
             try {
                 if(docker!=null && id!=null) {
-                    final DockerClient cleanupClient=docker; final String container=id;
+                    final DockerClient cleanupClient=docker; final String container=id, cleanupNetwork=networkMode;
                     calls.call(WorkspaceDockerCalls.deadline(3),() -> {
-                        requireContainer(cleanupClient,container,spec,operation);
+                        requireContainer(cleanupClient,container,spec,operation,cleanupNetwork);
                         cleanupClient.removeContainerCmd(container).withForce(true).withRemoveVolumes(false).exec(); return null;
                     });
-                    resources.cleaned(operation,id); cleaned=true;
+                    cleaned=true;
                 }
             } catch(Exception cleanup) {
                 log.warn("Workspace cleanup pending for {} ({})",operation,cleanup.getClass().getSimpleName());
             }
-            try { if(!cleaned) resources.cleanupPending(operation,id); }
+            try {
+                if(networks!=null && !networks.cleanup(operation)) cleaned=false;
+                if(cleaned) resources.cleaned(operation,id); else resources.cleanupPending(operation,id);
+            }
             finally {
                 if(docker!=null) try {
                     final DockerClient closing=docker;
@@ -138,7 +155,7 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
                 var actual=calls.call(deadline,() -> docker.inspectContainerCmd(row.containerId()==null?row.containerName():row.containerId()).exec());
                 id=actual.getId();
                 if(!("/"+row.containerName()).equals(actual.getName())) return false;
-                calls.call(deadline,() -> requireContainer(docker,actual.getId(),new WorkspaceContainerSpec(row.taskId(),row.runId()),row.id()));
+                calls.call(deadline,() -> requireContainer(docker,actual.getId(),new WorkspaceContainerSpec(row.taskId(),row.runId()),row.id(),networks==null?"none":networks.expectedNetwork(row.id())));
                 if(row.containerId()==null) resources.created(row.id(),actual.getId());
                 calls.call(deadline,() -> { docker.removeContainerCmd(actual.getId()).withForce(true).withRemoveVolumes(false).exec(); return null; });
             } catch(com.github.dockerjava.api.exception.NotFoundException absent) {
@@ -146,6 +163,7 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
                 if(row.containerId()==null) return false;
                 id=row.containerId();
             }
+            if(networks!=null && !networks.cleanup(row.id())) return false;
             resources.cleaned(row.id(),id); return true;
         } catch(RuntimeException failure) { log.warn("Registered workspace resource cleanup pending for {}",row.id()); return false; }
         finally {
@@ -157,13 +175,13 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
         String name=material?spec.materialsVolume():spec.artifactsVolume();
         spec.requireVolume(docker.inspectVolumeCmd(name).exec(),material);
     }
-    private static InspectContainerResponse requireContainer(DockerClient docker,String id,WorkspaceContainerSpec spec,UUID operation) {
+    private static InspectContainerResponse requireContainer(DockerClient docker,String id,WorkspaceContainerSpec spec,UUID operation,String network) {
         var actual=docker.inspectContainerCmd(id).exec();
         if(!id.equals(actual.getId()) || actual.getConfig()==null) throw failure("WORKSPACE_OWNER_MISMATCH");
         spec.requireOwnership(actual.getConfig().getLabels());
         if(!operation.toString().equals(actual.getConfig().getLabels().get("io.rcagent.operation"))) throw failure("WORKSPACE_OWNER_MISMATCH");
         var host=actual.getHostConfig();
-        if(host==null || !"none".equals(host.getNetworkMode()) || !Boolean.TRUE.equals(host.getReadonlyRootfs())
+        if(host==null || !Objects.equals(network,host.getNetworkMode()) || !Boolean.TRUE.equals(host.getReadonlyRootfs())
             || Boolean.TRUE.equals(host.getPrivileged()) || !Objects.equals(host.getMemory(),WorkspaceContainerSpec.MEMORY_BYTES)
             || !Objects.equals(host.getMemorySwap(),WorkspaceContainerSpec.MEMORY_BYTES) || !Objects.equals(host.getPidsLimit(),64L)
             || !Objects.equals(host.getNanoCPUs(),500_000_000L) || Boolean.TRUE.equals(host.getPublishAllPorts())
@@ -172,6 +190,7 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
             || host.getCapDrop()==null || !Set.of(host.getCapDrop()).equals(Set.of(Capability.ALL))
             || host.getCapAdd()==null || !Set.of(host.getCapAdd()).equals(Set.of(Capability.KILL,Capability.SETUID,Capability.SETGID,Capability.SETPCAP)))
             throw failure("WORKSPACE_CONTAINER_POLICY_MISMATCH");
+        if(!"none".equals(network) && !Arrays.equals(host.getDns(),new String[]{"127.0.0.1"})) throw failure("WORKSPACE_DNS_POLICY_MISMATCH");
         var binds=host.getBinds();
         if(binds==null || binds.length!=2 || !new HashSet<>(Arrays.asList(binds)).equals(new HashSet<>(Arrays.asList(spec.offlineJob().getBinds()))))
             throw failure("WORKSPACE_MOUNT_POLICY_MISMATCH");

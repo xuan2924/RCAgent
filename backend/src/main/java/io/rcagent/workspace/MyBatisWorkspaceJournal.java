@@ -23,7 +23,7 @@ public class MyBatisWorkspaceJournal implements WorkspaceResourceJournal {
     @Transactional public void prepare(UUID task,UUID run,UUID operation,WorkspaceOperation request) {
         active(task,run);
         if(mapper.unsafe(task,run)!=1) throw failure("LEASE_LOST");
-        mapper.prepare(operation,task,run,request.kind().name(),request.path().value(),ObservationRedaction.redact(encode(request.helperRequest())));
+        mapper.prepare(operation,task,run,request.kind().name(),request.path().value(),ObservationRedaction.redact(encode(request.auditRequest())));
         leases.event(task,run,"WORKSPACE_PREPARED",operation+" "+request.kind()+" "+request.path().value()+"；副作用未确认完成前不可自动恢复");
     }
     @Transactional public void reserve(UUID task,UUID run,UUID operation,String name) {

@@ -2,6 +2,8 @@ import { api, json } from './client'
 export interface WorkspaceOperation { id: string; runId: string; kind: string; path: string; request: string; state: string; cleanupState: string; result: string | null; createdAt: string }
 export interface WorkspaceView {
   enabled: boolean; materialsFrozen: boolean
+  networkTargets: string[]
+  networks: { operationId: string; runId: string; target: string; pinnedIpv4: string; networkName: string; networkId: string | null; proxyName: string; proxyId: string | null; state: string }[]
   materials: { path: string; bytes: number; actor: string; importedAt: string }[]
   operations: WorkspaceOperation[]
   sessions: { runId: string; state: string; expiresAt: string }[]

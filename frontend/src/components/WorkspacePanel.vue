@@ -20,7 +20,7 @@ function download(operation: WorkspaceOperation) {
 <template>
   <section class="panel detail" aria-label="隔离诊断工作区">
     <h2>隔离诊断工作区</h2>
-    <p class="help">仅本任务材料与临时产物，不访问宿主目录、Docker Socket、SSH或真实业务命令。所有 Agent 工作区调用须显式审批；当前执行通道禁用网络。</p>
+    <p class="help">仅本任务材料与临时产物，不访问宿主目录、Docker Socket、SSH或真实业务命令。所有 Agent 工作区调用须显式审批；默认离线。仅SHELL可携带精确networkTarget，在部署白名单与本次参数审批均允许时，经单目标代理访问公网443，不允许直连或内网。</p>
     <p v-if="query.isPending.value" role="status">正在读取工作区…</p>
     <p v-else-if="query.error.value" role="alert" class="error">{{ query.error.value.message }} <Button variant="outline" @click="query.refetch()">重试</Button></p>
     <template v-else-if="query.data.value">
@@ -43,6 +43,15 @@ function download(operation: WorkspaceOperation) {
         <PendingButton v-if="session.state !== 'CLEANED' && !['QUEUED', 'RUNNING', 'WAITING_APPROVAL'].includes(status)" :pending="cleanup.isPending.value || !cleanupConsent" reason="须显式确认清理；不允许清理活动诊断" @click="cleanup.mutate(session.runId)">重试清理</PendingButton>
       </article>
       <p v-if="cleanup.error.value" role="alert" class="error">{{ cleanup.error.value.message }}</p>
+      <h3>按目标联网</h3>
+      <p class="help">部署允许目标：{{ query.data.value.networkTargets.join('、') || '无（全部离线）' }}。白名单不是执行授权；命令、路径、时限或目标变化均须重新审批。CONNECT隧道不限制目标内的应用操作，审批前须检查完整命令。</p>
+      <p v-if="!query.data.value.networks.length" class="notice">暂无联网资源登记。</p>
+      <details v-for="network in query.data.value.networks" :key="network.operationId" class="log-record">
+        <summary>{{ network.target }} · {{ network.state }}</summary>
+        <p>运行 {{ network.runId }} · 操作 {{ network.operationId }} · 固定公网IPv4 {{ network.pinnedIpv4 }}</p>
+        <p>网络 {{ network.networkName }} · {{ network.networkId || '创建回执未绑定' }}</p>
+        <p>代理 {{ network.proxyName }} · {{ network.proxyId || '创建回执未绑定' }}</p>
+      </details>
       <h3>操作记录与保留产物</h3>
       <p class="help">显示最近50条授权后操作。产物卷是临时的；需要保留时让Agent在结束前READ具体产物，已读快照随审计持久化（最多4096字节，截断明确标注）。下载不会执行脚本。</p>
       <p v-if="!query.data.value.operations.length" class="notice">暂无已执行工作区操作。</p>

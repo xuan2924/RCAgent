@@ -36,7 +36,9 @@ class DockerWorkspaceExecutorTest {
         var inspection=mock(InspectContainerResponse.class,RETURNS_DEEP_STUBS);
         when(inspection.getId()).thenReturn("job-id");
         var labels=new HashMap<>(spec.labels()); labels.put("io.rcagent.operation",operation.toString());
-        when(inspection.getConfig().getLabels()).thenReturn(labels); when(inspection.getHostConfig()).thenReturn(spec.offlineJob());
+        var host=new java.util.concurrent.atomic.AtomicReference<HostConfig>();
+        when(create.withHostConfig(any())).thenAnswer(call -> { host.set(call.getArgument(0)); return create; });
+        when(inspection.getConfig().getLabels()).thenReturn(labels); when(inspection.getHostConfig()).thenAnswer(call -> host.get());
         when(inspection.getState().getRunning()).thenReturn(false); when(inspection.getState().getExitCodeLong()).thenReturn(0L);
         when(docker.inspectContainerCmd("job-id").exec()).thenReturn(inspection);
         var attach=mock(AttachContainerCmd.class,RETURNS_SELF); when(docker.attachContainerCmd("job-id")).thenReturn(attach);
@@ -56,6 +58,20 @@ class DockerWorkspaceExecutorTest {
         verify(journal).created(operation,"job-id"); verify(journal).cleaned(operation,"job-id");
         verify(docker.removeContainerCmd("job-id").withForce(true).withRemoveVolumes(false)).exec();
         verify(docker).close();
+    }
+    @Test void networkJobRequiresPinnedProxyAndBothCleanupPlanesBeforePublishingClean() {
+        job("ok".getBytes(StandardCharsets.UTF_8));
+        var networks=mock(DockerWorkspaceNetwork.class);
+        when(networks.open(eq(task),eq(run),eq(operation),eq("docs.example.org:443"),any())).thenReturn(new DockerWorkspaceNetwork.Lease("network-id","http://172.30.0.2:3128"));
+        when(networks.cleanup(operation)).thenReturn(false);
+        try(var executor=new DockerWorkspaceExecutor(() -> docker,journal,"trusted-image",new ObjectMapper(),networks)) {
+            var connected=new WorkspaceOperation(WorkspaceOperation.Kind.SHELL,new WorkspacePath("artifacts"),"printf ok",1,"docs.example.org:443");
+            var result=executor.execute(task,run,operation,connected,() -> {});
+            assertThat(result.termination()).isEqualTo("EXITED"); assertThat(result.cleaned()).isFalse();
+        }
+        verify(docker.createContainerCmd("sha256:trusted")).withHostConfig(argThat(host -> "network-id".equals(host.getNetworkMode()) && Arrays.equals(host.getDns(),new String[]{"127.0.0.1"})));
+        verify(docker.createContainerCmd("sha256:trusted")).withEnv(argThat((List<String> env) -> env.contains("HTTPS_PROXY=http://172.30.0.2:3128")));
+        verify(journal).cleanupPending(operation,"job-id"); verify(journal,never()).cleaned(any(),any());
     }
     @Test void overflowKillsTheJobAndNeverPublishesUnlimitedOutput() {
         job(new byte[9000]);
