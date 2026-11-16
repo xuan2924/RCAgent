@@ -30,7 +30,7 @@ it('shows real zero duration, errors, and missing-parent warnings', async () => 
   vi.mocked(queryTrace).mockResolvedValue({ ...empty, state: 'READY', completeness: 'INCOMPLETE', missingParentIds: ['0000000000000002'], warnings: ['MISSING_PARENT'], nodes: [{ span: { traceId: empty.traceId, spanId: '0000000000000001', parentSpanId: '0000000000000002', service: 'orders', instance: 'one', name: 'checkout', kind: 'SERVER', start: empty.start, end: empty.start, status: 'ERROR', statusMessage: 'timeout', attributes: {} }, conflictingVariants: [], depth: 0, offsetMillis: 0, durationMillis: 0, warnings: ['MISSING_PARENT'] }] })
   const wrapper = await search()
   expect(wrapper.text()).toContain('当前结果未包含父 Span'); expect(wrapper.findAll('td')[4]!.text()).toBe('0')
-  expect(wrapper.find('.badge').text()).toBe('ERROR'); wrapper.unmount()
+  expect(wrapper.find('[data-slot="status-badge"]').text()).toBe('ERROR'); wrapper.unmount()
 })
 it('does not interpret an empty detail as healthy', async () => {
   vi.mocked(queryTrace).mockResolvedValue(empty)
@@ -42,7 +42,7 @@ it('keeps sampling boundaries visible for empty search and detail responses', as
   vi.mocked(queryTrace).mockResolvedValue({ ...empty, traceCoverage })
   for (const direct of [false, true]) {
     const wrapper = await search(direct)
-    expect(wrapper.find('.log-results').text()).toContain(traceCoverage.notice)
+    expect(wrapper.find('[aria-live="polite"]').text()).toContain(traceCoverage.notice)
     wrapper.unmount()
   }
 })

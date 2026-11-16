@@ -21,4 +21,4 @@ const option = computed<EChartsOption>(() => ({
   series: [{ name: props.series.identity.name, type: 'line', connectNulls: false, smooth: false, showSymbol: true, data: metricChartPoints(props.series, props.aggregation, props.bucketSeconds) }],
 }))
 </script>
-<template><VChart class="metric-chart" :option="option" :init-options="{ renderer: 'svg' }" autoresize /></template>
+<template><VChart data-chart class="h-[var(--chart-height)] w-full bg-muted border border-border-subtle rounded-[0.675rem] p-2 m-[0.5rem_0]" :option="option" :init-options="{ renderer: 'svg' }" autoresize /></template>
