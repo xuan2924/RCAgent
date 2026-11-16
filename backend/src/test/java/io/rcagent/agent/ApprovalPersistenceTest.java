@@ -29,12 +29,15 @@ class ApprovalPersistenceTest {
     }
     @Test void sqlScopesDecisionAndConsumptionAndNeverReplaysWaitingRecovery() throws Exception {
         var config = new Configuration(); config.getTypeHandlerRegistry().register(UuidTypeHandler.class);
-        for (String path : List.of("mappers/ApprovalMapper.xml", "mappers/TaskMapper.xml")) {
+        for (String path : List.of("mappers/ApprovalMapper.xml", "mappers/TaskMapper.xml", "mappers/AgentMapper.xml")) {
             try (var input = getClass().getClassLoader().getResourceAsStream(path)) { new XMLMapperBuilder(input, config, path, config.getSqlFragments()).parse(); }
         }
+        String active = config.getMappedStatement("io.rcagent.agent.AgentMapper.active").getBoundSql(Map.of("lock", false)).getSql();
+        assertThat(active).contains("status IN ('RUNNING','WAITING_APPROVAL')", "lease_token=?",
+            "lease_until>clock_timestamp()", "started_at>clock_timestamp()");
         for (String name : List.of("decide", "consume")) {
             String sql = config.getMappedStatement("io.rcagent.agent.ApprovalMapper." + name).getBoundSql(Map.of()).getSql();
-            assertThat(sql).contains("a.task_id=?", "a.id=?", "a.fingerprint=?", "a.expires_at>clock_timestamp()", "t.lease_token=a.run_id", "t.lease_until>clock_timestamp()");
+            assertThat(sql).contains("a.task_id=?", "a.id=?", "a.fingerprint=?", "a.expires_at>clock_timestamp()", "t.lease_token=a.run_id", "t.lease_until>clock_timestamp()", "t.status IN ('RUNNING','WAITING_APPROVAL')");
             assertThat(sql).contains(name.equals("consume") ? "a.state='APPROVED'" : "a.state='PENDING'");
         }
         String recovery = config.getMappedStatement("io.rcagent.task.TaskMapper.recover").getBoundSql(Map.of()).getSql();
