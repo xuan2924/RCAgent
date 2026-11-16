@@ -1,6 +1,11 @@
 @import 'tailwindcss';
 
 @theme {
+  --shadow-subtle: 0 1px 2px 0 rgba(15, 23, 42, 0.03), 0 1px 3px 0 rgba(15, 23, 42, 0.04);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px -2px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --shadow-card-hover: 0 2px 4px rgba(15, 23, 42, 0.05), 0 12px 24px -4px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-focus: 0 0 0 3px rgba(79, 70, 229, 0.15);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --color-primary: #4f46e5;
   --color-primary-hover: #4338ca;
   --color-foreground: #0f172a;
@@ -24,12 +29,12 @@
   --color-info: #0369a1;
   --color-info-subtle: #f0f9ff;
   --color-info-border: #bae6fd;
-  --color-neutral: #475569;
-  --color-neutral-subtle: #f1f5f9;
-  --color-neutral-border: #cbd5e1;
+  --color-neutral: var(--color-secondary);
+  --color-neutral-subtle: var(--color-muted-surface);
+  --color-neutral-border: var(--color-input-border);
   --color-selected: #eef2ff;
   --color-badge: #3730a3;
-  --color-badge-subtle: #eef2ff;
+  --color-badge-subtle: var(--color-selected);
   --color-badge-border: #e0e7ff;
   --color-evidence: #0d9488;
   --color-evidence-subtle: #f0fdfa;
@@ -67,11 +72,6 @@
   --topology-arrow-size: 8px;
   --topology-edge-width: 1.5px;
 
-  --shadow-subtle: 0 1px 2px 0 rgba(15, 23, 42, 0.03), 0 1px 3px 0 rgba(15, 23, 42, 0.04);
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px -2px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.8);
-  --shadow-card-hover: 0 2px 4px rgba(15, 23, 42, 0.05), 0 12px 24px -4px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --shadow-focus: 0 0 0 3px rgba(79, 70, 229, 0.15);
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
   font-family: var(--font-sans);
   color: var(--color-foreground);
@@ -207,18 +207,6 @@
 
   nav a:hover svg {
     color: var(--color-foreground);
-  }
-
-  nav a.router-link-active {
-    color: var(--color-primary);
-    background: var(--color-selected);
-    border-color: var(--color-badge-border);
-    font-weight: 600;
-    box-shadow: 0 1px 2px rgba(79, 70, 229, 0.06);
-  }
-
-  nav a.router-link-active svg {
-    color: var(--color-primary);
   }
 
   form {
@@ -400,83 +388,6 @@
   }
 
   /* App Shell & Fixed 100vh Independent Scrolling */
-  .app-shell {
-    display: grid;
-    grid-template-columns: 236px minmax(0, 1fr);
-    height: 100vh;
-    overflow: hidden;
-  }
-
-  .sidebar {
-    background: rgba(255, 255, 255, 0.92);
-    backdrop-filter: blur(16px);
-    border-right: 1px solid var(--color-border);
-    padding: 1.15rem 0.85rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    height: 100vh;
-    overflow-y: auto;
-    flex-shrink: 0;
-  }
-
-  .brand {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    font-size: 1.0625rem;
-    font-weight: 700;
-    letter-spacing: -0.025em;
-    color: var(--color-foreground);
-    padding: 0.35rem 0.6rem;
-    border-radius: 0.5rem;
-    transition: background-color 0.2s var(--ease-out-expo);
-  }
-
-  .brand:hover {
-    color: var(--color-foreground);
-    background: var(--color-muted-surface);
-  }
-
-  .brand svg {
-    color: var(--color-primary);
-    flex-shrink: 0;
-  }
-
-  .brand span {
-    font-size: 0.625rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-primary);
-    background: var(--color-badge-subtle);
-    border: 1px solid var(--color-badge-border);
-    padding: 0.1rem 0.4rem;
-    border-radius: 9999px;
-    margin-left: auto;
-  }
-
-  .sidebar > .help {
-    padding: 0 0.6rem;
-    margin: -0.15rem 0 0.35rem;
-    font-size: 0.725rem;
-    color: var(--color-tertiary);
-  }
-
-  .account {
-    margin-top: auto;
-    padding: 0.6rem 0.75rem;
-    background: var(--color-muted);
-    border: 1px solid var(--color-border-subtle);
-    border-radius: 0.625rem;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    font-size: 0.78125rem;
-    font-weight: 500;
-    color: var(--color-secondary);
-  }
 
   /* Main Workspace Canvas (Independent Scroll) */
   main {
@@ -537,11 +448,7 @@
   }
 
   .bento-grid > .bento-span-12 { grid-column: span 12; }
-  .bento-grid > .bento-span-8 { grid-column: span 8; }
-  .bento-grid > .bento-span-7 { grid-column: span 7; }
   .bento-grid > .bento-span-6 { grid-column: span 6; }
-  .bento-grid > .bento-span-5 { grid-column: span 5; }
-  .bento-grid > .bento-span-4 { grid-column: span 4; }
 
   .role-bento-grid {
     display: grid;
@@ -759,96 +666,6 @@
   }
 
   /* Unified Date Range Picker + Quick Pills */
-  .time-picker-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem;
-    max-width: 100%;
-  }
-
-  .time-quick-group {
-    display: inline-flex;
-    align-items: center;
-    background: var(--color-muted-surface);
-    border: 1px solid var(--color-border);
-    border-radius: 0.45rem;
-    padding: 2px;
-    height: 34px;
-  }
-
-  .time-quick-btn {
-    border: none;
-    background: transparent;
-    color: var(--color-secondary);
-    font-size: 0.75rem;
-    font-weight: 500;
-    padding: 0 0.55rem;
-    height: 28px;
-    border-radius: 0.35rem;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: all 0.15s ease;
-  }
-
-  .time-quick-btn:hover {
-    color: var(--color-foreground);
-  }
-
-  .time-quick-btn-active {
-    background: var(--color-surface);
-    color: var(--color-primary);
-    font-weight: 600;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-  }
-
-  .time-inputs-inline {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem;
-    background: var(--color-surface);
-    border: 1px solid var(--color-input-border);
-    border-radius: 0.45rem;
-    padding: 0 0.45rem;
-    min-height: 34px;
-    max-width: 100%;
-  }
-
-  .time-inputs-inline:focus-within {
-    border-color: var(--color-primary);
-    box-shadow: var(--shadow-focus);
-  }
-
-  .time-inputs-inline label {
-    flex-direction: row;
-    align-items: center;
-    gap: 0.25rem;
-    margin: 0;
-    font-size: 0.725rem;
-    color: var(--color-tertiary);
-  }
-
-  .time-inputs-inline input[type='datetime-local'] {
-    border: none;
-    box-shadow: none;
-    padding: 0 0.2rem;
-    min-height: 28px;
-    height: 28px;
-    font-size: 0.78125rem;
-    width: auto;
-    background: transparent;
-  }
-
-  .time-inputs-inline input[type='datetime-local']:focus {
-    box-shadow: none;
-  }
-
-  .time-sep {
-    color: var(--color-tertiary);
-    font-size: 0.75rem;
-    user-select: none;
-  }
 
   /* Secondary Tabs (AgentConfigurationView) */
   .config-tabs-list {
@@ -1142,28 +959,6 @@
   }
 
   /* HelpTip Icon Trigger */
-  .help-tip-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    border-radius: 9999px;
-    border: 1px solid var(--color-border);
-    background: var(--color-muted);
-    color: var(--color-tertiary);
-    cursor: help;
-    padding: 0;
-    vertical-align: middle;
-    transition: all 0.15s ease;
-  }
-
-  .help-tip-btn:hover,
-  .help-tip-btn:focus-visible {
-    color: var(--color-primary);
-    border-color: var(--color-primary);
-    background: var(--color-badge-subtle);
-  }
 
   /* Status Alerts, Notices & Semantic Subtle Badges */
   .error {
@@ -1222,38 +1017,6 @@
     letter-spacing: 0.01em;
     white-space: nowrap;
     line-height: 1.35;
-  }
-
-  .badge-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 9999px;
-    background: currentColor;
-    flex-shrink: 0;
-  }
-
-  .badge-danger {
-    color: var(--color-danger);
-    background: var(--color-danger-subtle);
-    border-color: var(--color-danger-border);
-  }
-
-  .badge-success {
-    color: var(--color-success);
-    background: var(--color-success-subtle);
-    border-color: var(--color-success-border);
-  }
-
-  .badge-warning {
-    color: var(--color-warning);
-    background: var(--color-warning-subtle);
-    border-color: var(--color-warning-border);
-  }
-
-  .badge-info {
-    color: var(--color-info);
-    background: var(--color-info-subtle);
-    border-color: var(--color-info-border);
   }
 
   .badge-neutral {
@@ -1627,30 +1390,12 @@
   @media (max-width: 1100px) {
     main { padding: 1.25rem; }
     .workspace { grid-template-columns: 1fr; }
-    .bento-grid > .bento-span-8,
-    .bento-grid > .bento-span-7,
-    .bento-grid > .bento-span-6,
-    .bento-grid > .bento-span-5,
-    .bento-grid > .bento-span-4 {
+    .bento-grid > .bento-span-6 {
       grid-column: span 12;
     }
   }
 
   @media (max-width: 650px) {
-    .app-shell {
-      grid-template-columns: 1fr;
-      height: auto;
-      overflow: visible;
-    }
-    .sidebar {
-      position: static;
-      height: auto;
-      border-right: none;
-      border-bottom: 1px solid var(--color-border);
-      padding: 0.85rem;
-    }
-    .sidebar > .help { display: none; }
-    .account { margin-top: 0; }
     main {
       height: auto;
       overflow-y: visible;

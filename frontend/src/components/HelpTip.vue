@@ -7,7 +7,7 @@ defineProps<{ text: string; label?: string }>()
   <TooltipProvider :delay-duration="150">
     <TooltipRoot>
       <TooltipTrigger as-child>
-        <button type="button" class="help-tip-btn" :aria-label="label || text" :title="text">
+        <button type="button" class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full border border-border bg-muted text-tertiary cursor-help p-0 align-middle [transition:all_0.15s_ease] [&:hover]:text-primary [&:hover]:border-primary [&:hover]:bg-badge-subtle [&:focus-visible]:text-primary [&:focus-visible]:border-primary [&:focus-visible]:bg-badge-subtle" :aria-label="label || text" :title="text">
           <CircleHelp :size="12" aria-hidden="true" />
         </button>
       </TooltipTrigger>
