@@ -1,0 +1,37 @@
+package io.rcagent.knowledge;
+
+import io.rcagent.auth.SecurityConfig;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
+
+@WebMvcTest(controllers=EmbeddingController.class, properties={"rcagent.auth.username=admin",
+    "rcagent.auth.password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
+@Import(SecurityConfig.class)
+class EmbeddingControllerTest {
+    @Autowired MockMvc mvc;
+    @MockitoBean EmbeddingService service;
+    @Test void indexingRequiresSessionCsrfAndUsesAuthenticatedActor() throws Exception {
+        mvc.perform(get("/api/knowledge/embedding")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/knowledge/embedding/index-next").with(user("admin").roles("ADMIN"))
+            .contentType("application/json").content("{\"version\":1,\"confirmed\":true}")).andExpect(status().isForbidden());
+        verifyNoInteractions(service);
+        mvc.perform(post("/api/knowledge/embedding/index-next").with(user("real-admin").roles("ADMIN")).with(csrf())
+            .contentType("application/json").content("{\"version\":1,\"confirmed\":true,\"actor\":\"spoofed\"}")).andExpect(status().isOk());
+        verify(service).indexNext(1,true,"real-admin");
+    }
+    @Test void statusPublishesAvailabilityNotCredentials() throws Exception {
+        var settings=new EmbeddingSettings(1,false,"embedding",2,0.2,"hash");
+        when(service.status()).thenReturn(new EmbeddingService.Status(settings,false,false,new EmbeddingMapper.Counts(0,0,0,0)));
+        mvc.perform(get("/api/knowledge/embedding").with(user("admin").roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.keyConfigured").value(false))
+            .andExpect(jsonPath("$.apiKey").doesNotExist()).andExpect(jsonPath("$.settings.apiKey").doesNotExist());
+    }
+}

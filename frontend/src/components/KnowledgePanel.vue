@@ -15,9 +15,9 @@ const save = useMutation({ mutationFn: () => {
   const input = { ...form.value }
   return editing.value ? knowledge.update(editing.value, input) : knowledge.create(input)
 },
-  onSuccess: () => { reset(); void client.invalidateQueries({ queryKey: ['knowledge'] }) } })
+  onSuccess: () => { reset(); void client.invalidateQueries({ queryKey: ['knowledge'] }); void client.invalidateQueries({ queryKey: ['embedding'] }) } })
 const remove = useMutation({ mutationFn: (entry: KnowledgeEntry) => knowledge.remove(entry.id, entry.version, consent.value[`${entry.id}:${entry.version}`] === true),
-  onSuccess: () => { consent.value = {}; void client.invalidateQueries({ queryKey: ['knowledge'] }) } })
+  onSuccess: () => { consent.value = {}; void client.invalidateQueries({ queryKey: ['knowledge'] }); void client.invalidateQueries({ queryKey: ['embedding'] }) } })
 function reset() { editing.value = ''; form.value = blank() }
 function edit(entry: KnowledgeEntry) { editing.value = entry.id; form.value = { title: entry.title, content: entry.content, source: entry.source, version: entry.version, confirmed: false } }
 function search() {

@@ -7,7 +7,7 @@ const props = defineProps<{ taskId: string; runId: string }>()
 const title = ref(''), confirmed = ref(false), client = useQueryClient()
 watch(() => [title.value, props.taskId, props.runId], () => { confirmed.value = false }, { flush: 'sync' })
 const save = useMutation({ mutationFn: () => knowledge.report(props.taskId, props.runId, title.value, confirmed.value),
-  onSuccess: () => { confirmed.value = false; void client.invalidateQueries({ queryKey: ['knowledge'] }) } })
+  onSuccess: () => { confirmed.value = false; void client.invalidateQueries({ queryKey: ['knowledge'] }); void client.invalidateQueries({ queryKey: ['embedding'] }) } })
 </script>
 <template>
   <details class="log-record"><summary>将此已发布报告显式入库</summary>

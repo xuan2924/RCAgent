@@ -54,6 +54,10 @@ mybatis:
     local-cache-scope: statement
     default-statement-timeout: 5
 rcagent:
+  embedding:
+    base-url: ${RCAGENT_EMBEDDING_BASE_URL:}
+    api-key: ${RCAGENT_EMBEDDING_API_KEY:}
+    space-id: ${RCAGENT_EMBEDDING_SPACE_ID:default}
   model:
     api-key: ${RCAGENT_MODEL_API_KEY:}
     base-url: ${RCAGENT_MODEL_BASE_URL:https://api.deepseek.com}

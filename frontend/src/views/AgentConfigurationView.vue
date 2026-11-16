@@ -6,6 +6,7 @@ import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 import ToolPolicyForm from '../components/ToolPolicyForm.vue'
 import KnowledgePanel from '../components/KnowledgePanel.vue'
+import EmbeddingPanel from '../components/EmbeddingPanel.vue'
 const client = useQueryClient(), form = ref<AgentSettings>(), saved = ref(false)
 const roleLabels = { LOGS: '日志角色', METRICS: '指标角色', TRACES: '链路角色' }
 const queryTools = ['query_logs', 'query_metrics', 'search_traces', 'get_trace', 'query_topology', 'search_knowledge']
@@ -54,4 +55,5 @@ const save = useMutation({ mutationFn: () => agent.configure(form.value!), onMut
   </form>
   <ToolPolicyForm />
   <KnowledgePanel />
+  <EmbeddingPanel />
 </template>
