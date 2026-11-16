@@ -21,6 +21,17 @@ class HttpMockControlTest {
         }
     }
     @SuppressWarnings("unchecked")
+    @Test void nullSnapshotIsARecognizableUnavailableFailure() {
+        var client=mock(HttpClient.class);
+        HttpResponse<byte[]> reply=mock(HttpResponse.class);
+        when(reply.statusCode()).thenReturn(200);
+        when(reply.body()).thenReturn("null".getBytes(StandardCharsets.UTF_8));
+        doReturn(CompletableFuture.completedFuture(reply)).when(client).sendAsync(any(HttpRequest.class),any(HttpResponse.BodyHandler.class));
+        var control=new HttpMockControl(new RemediationProperties("http://mock-source:8091/","x".repeat(32)),json,() -> client);
+        assertThatThrownBy(control::snapshot).isInstanceOf(io.rcagent.common.BusinessException.class)
+            .extracting("code").isEqualTo("MOCK_CONTROL_UNAVAILABLE");
+    }
+    @SuppressWarnings("unchecked")
     @Test void onlyFixedNormalPhaseEndpointIsCalledAndReplyIdentityIsChecked() throws Exception {
         var client=mock(HttpClient.class);
         HttpResponse<byte[]> reply=mock(HttpResponse.class);

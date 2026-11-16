@@ -41,7 +41,9 @@ public final class HttpMockControl implements MockControl {
         try {
             var response=send("api/mock/state",null);
             if(response.statusCode()!=200) throw failure("MOCK_CONTROL_UNAVAILABLE");
-            return json.readValue(response.body(),State.class);
+            var state=json.readValue(response.body(),State.class);
+            if(state==null) throw failure("MOCK_CONTROL_UNAVAILABLE");
+            return state;
         } catch(Exception e) { throw failure("MOCK_CONTROL_UNAVAILABLE"); }
     }
     public Result restore(UUID requestId,UUID epoch,long revision) {
