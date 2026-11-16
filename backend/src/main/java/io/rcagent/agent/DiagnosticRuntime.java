@@ -62,7 +62,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
             if (turn == null || encode(turn).length() > limits.responseCharacters()) throw failure("AGENT_RESPONSE_LIMIT");
             if (turn.calls().isEmpty()) {
                 // A report cannot substitute for actually querying the data source.
-                if (context.evidence().snapshot().values().stream().noneMatch(result -> !result.source().equals("ROLE_SUMMARIES"))) throw failure("AGENT_NO_QUERY");
+                if (context.evidence().snapshot().values().stream().noneMatch(result -> !Set.of("ROLE_SUMMARIES", "KNOWLEDGE").contains(result.source()))) throw failure("AGENT_NO_QUERY");
                 DiagnosticReport report;
                 try { report = json.readValue(turn.content() == null ? "" : turn.content(), DiagnosticReport.class); }
                 catch (JsonProcessingException e) { throw failure("AGENT_REPORT_INVALID"); }

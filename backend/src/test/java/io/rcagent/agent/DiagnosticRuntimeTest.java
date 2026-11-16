@@ -110,6 +110,16 @@ class DiagnosticRuntimeTest {
             .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("REPORT_REFERENCE_INVALID");
         assertThat(journal.saved).isNull();
     }
+    @Test void knowledgeReferencesCannotReplaceAnActualObservationQuery() {
+        var step = new java.util.concurrent.atomic.AtomicInteger();
+        DiagnosticModel model = (messages, limits) -> step.getAndIncrement() == 0
+            ? new DiagnosticModel.Turn(null, List.of(new DiagnosticModel.Call("knowledge", "search_knowledge", "{\"query\":\"timeout\"}")))
+            : new DiagnosticModel.Turn("{}", List.of());
+        assertThatThrownBy(() -> new DiagnosticRuntime(model, (scope, call, active) ->
+            new DiagnosticTools.Result("KNOWLEDGE", "historical reference", false, Set.of()), journal, json, AgentLimits.defaults(), "diagnose").execute(task, run))
+            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("AGENT_NO_QUERY");
+        assertThat(journal.saved).isNull();
+    }
     @Test void modelCannotFinishWithoutQuerying() {
         assertThatThrownBy(() -> new DiagnosticRuntime((context, limits) -> new DiagnosticModel.Turn("{}", List.of()),
             tools(), journal, json, AgentLimits.defaults(), "diagnose").execute(task, run))

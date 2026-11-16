@@ -5,9 +5,10 @@ import { agent, type AgentSettings } from '../api/agent'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 import ToolPolicyForm from '../components/ToolPolicyForm.vue'
+import KnowledgePanel from '../components/KnowledgePanel.vue'
 const client = useQueryClient(), form = ref<AgentSettings>(), saved = ref(false)
 const roleLabels = { LOGS: '日志角色', METRICS: '指标角色', TRACES: '链路角色' }
-const queryTools = ['query_logs', 'query_metrics', 'search_traces', 'get_trace', 'query_topology']
+const queryTools = ['query_logs', 'query_metrics', 'search_traces', 'get_trace', 'query_topology', 'search_knowledge']
 const query = useQuery({ queryKey: ['agent-configuration'], queryFn: agent.configuration })
 watch(query.data, value => { if (value && !form.value) form.value = structuredClone(toRaw(value.settings)) }, { immediate: true })
 const save = useMutation({ mutationFn: () => agent.configure(form.value!), onMutate: () => { saved.value = false },
@@ -52,4 +53,5 @@ const save = useMutation({ mutationFn: () => agent.configure(form.value!), onMut
     <PendingButton :pending="save.isPending.value" reason="正在保存配置" type="submit">保存配置</PendingButton>
   </form>
   <ToolPolicyForm />
+  <KnowledgePanel />
 </template>

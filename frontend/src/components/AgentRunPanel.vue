@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { FileSearch } from 'lucide-vue-next'
 import { agent, subscribeRun, evidenceNavigation, type RunEvent, type StreamState } from '../api/agent'
 import Button from './ui/button/Button.vue'
+import ReportKnowledgeImport from './ReportKnowledgeImport.vue'
 const props = defineProps<{ taskId: string; status: string }>()
 const client = useQueryClient()
 const state = ref<StreamState>('closed'), selectedRun = ref(''), reconnect = ref(0)
@@ -106,6 +107,7 @@ const streamLabels = { connecting: '正在连接事件流', connected: '事件�
     <template v-else>
       <span class="badge">{{ report.data.value.report.verdict === 'CANDIDATES' ? '候选原因' : '证据不足，无法确定' }}</span>
       <p>{{ report.data.value.report.summary }}</p>
+      <ReportKnowledgeImport v-if="report.data.value.runId" :key="report.data.value.runId" :task-id="taskId" :run-id="report.data.value.runId" />
       <Button v-if="report.data.value.runId" variant="outline" @click="selectedRun = report.data.value.runId">查看报告引用的证据</Button>
       <h3>受影响服务</h3><p>{{ report.data.value.report.affectedServices.join('、') || '暂无观测支持的服务' }}</p>
       <h3>候选原因</h3>

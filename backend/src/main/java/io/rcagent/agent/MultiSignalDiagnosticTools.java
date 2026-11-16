@@ -9,13 +9,11 @@ import io.rcagent.telemetry.*;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /** Reuses the same observed data contracts as the UI; model arguments cannot expand task scope. */
 @Component
-@Primary
 public class MultiSignalDiagnosticTools implements DiagnosticTools {
     private final LogDiagnosticTools logs;
     private final MetricQueries metrics;

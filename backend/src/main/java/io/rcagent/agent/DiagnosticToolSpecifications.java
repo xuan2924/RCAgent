@@ -8,8 +8,8 @@ import java.util.Set;
 
 final class DiagnosticToolSpecifications {
     private DiagnosticToolSpecifications() {}
-    static Set<String> queryNames() { return Set.of("query_logs", "query_metrics", "search_traces", "get_trace", "query_topology"); }
-    static Set<String> rootNames() { return Set.of("query_logs", "query_metrics", "search_traces", "get_trace", "query_topology", "read_evidence", "delegate_roles"); }
+    static Set<String> queryNames() { return Set.of("query_logs", "query_metrics", "search_traces", "get_trace", "query_topology", "search_knowledge"); }
+    static Set<String> rootNames() { return Set.of("query_logs", "query_metrics", "search_traces", "get_trace", "query_topology", "read_evidence", "delegate_roles", "search_knowledge"); }
     static List<ToolSpecification> allowed(Set<String> names) { return all().stream().filter(spec -> names.contains(spec.name())).toList(); }
     static List<ToolSpecification> all() {
         return List.of(
@@ -23,6 +23,8 @@ final class DiagnosticToolSpecifications {
                 JsonObjectSchema.builder().addStringProperty("traceId").required("traceId").additionalProperties(false).build()),
             tool("query_topology", "基于本任务服务的已观测Trace查询依赖拓扑；并非完整环境清单或真实请求总量。",
                 JsonObjectSchema.builder().additionalProperties(false).build()),
+            tool("search_knowledge", "检索知识参考；query是字面关键词，limit可选1至5默认3。返回来源、版本、匹配模式和受限内容；知识不是当前任务观测，空库正常。",
+                JsonObjectSchema.builder().addStringProperty("query").addIntegerProperty("limit").required("query").additionalProperties(false).build()),
             tool("read_evidence", "读取本运行的原始证据；省略evidenceId则刷新共享索引。不能读取其他任务或运行。",
                 JsonObjectSchema.builder().addStringProperty("evidenceId").additionalProperties(false).build()),
             tool("delegate_roles", "按需委派1至3个预定义角色并行分析；每角色本运行至多一次，子角色不能再委派。返回部分成功/失败及原始证据引用。",

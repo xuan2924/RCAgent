@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.knowledge.KnowledgeMapper">
+  <sql id="columns">id,title,content,source,version,report_task,report_run,created_by,updated_by,created_at,updated_at</sql>
+  <select id="search" resultType="io.rcagent.knowledge.KnowledgeMapper$Row">
+    SELECT <include refid="columns"/> FROM knowledge_entry
+    WHERE POSITION(LOWER(#{query}) IN LOWER(title || E'\n' || content || E'\n' || source))&gt;0
+    ORDER BY updated_at DESC,id DESC LIMIT #{limit} OFFSET #{offset}
+  </select>
+  <select id="find" resultType="io.rcagent.knowledge.KnowledgeMapper$Row">
+    SELECT <include refid="columns"/> FROM knowledge_entry WHERE id=#{id}
+  </select>
+  <insert id="insert">
+    INSERT INTO knowledge_entry(id,title,content,source,report_task,report_run,created_by,updated_by)
+    VALUES(#{id},#{title},#{content},#{source},#{task,jdbcType=OTHER},#{run,jdbcType=OTHER},#{actor},#{actor})
+  </insert>
+  <update id="update">
+    UPDATE knowledge_entry SET title=#{title},content=#{content},source=#{source},version=version+1,updated_by=#{actor},updated_at=clock_timestamp()
+    WHERE id=#{id} AND version=#{version}
+  </update>
+  <delete id="delete">DELETE FROM knowledge_entry WHERE id=#{id} AND version=#{version}</delete>
+  <insert id="audit">INSERT INTO knowledge_audit(entry_id,version,action,actor,source) VALUES(#{id},#{version},#{action},#{actor},#{source})</insert>
+</mapper>
