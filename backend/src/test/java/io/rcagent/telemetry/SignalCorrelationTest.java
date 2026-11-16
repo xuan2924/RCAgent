@@ -33,6 +33,14 @@ class SignalCorrelationTest {
         assertThat(result.timeContextState()).isEqualTo("NO_DATA");
         verifyNoInteractions(metrics);
     }
+    @Test void suppliedNonCanonicalTraceIdsFailRatherThanReturningUnlinkedContext() {
+        var logs = mock(LogStore.class); var metrics = mock(MetricStore.class);
+        var correlation = service(logs, metrics);
+        for (String id : List.of("", "00000000000000000000000000000000", "ABCDEF0123456789ABCDEF0123456789AB", "abc", "g123456789abcdef0123456789abcdef"))
+            assertThatThrownBy(() -> correlation.query(new CorrelationQuery("orders", null, id, START, START.plusSeconds(60), null, MetricKind.GAUGE)))
+                .isInstanceOf(io.rcagent.common.BusinessException.class).extracting("code").isEqualTo("INVALID_QUERY");
+        verifyNoInteractions(logs, metrics);
+    }
     @Test void invalidOrSubMillisecondWindowsFailBeforeAnySignalRead() {
         var logs=mock(LogStore.class); var metrics=mock(MetricStore.class);
         var correlation=service(logs,metrics);

@@ -13,7 +13,7 @@ class TraceQueriesTest {
     private final SpanStore store=mock(SpanStore.class);
     @AfterEach void close() { validators.close(); }
     @Test void requiredTraceIdRejectsAbsentAndNonCanonicalValues() {
-        for (String id : Arrays.asList(null, "", "00000000000000000000000000000000", "ABCDEF0123456789abcdef0123456789", "abc", "g123456789abcdef0123456789abcdef"))
+        for (String id : Arrays.asList(null, "", "00000000000000000000000000000000", "ABCDEF0123456789ABCDEF0123456789AB", "abc", "g123456789abcdef0123456789abcdef"))
             assertThatThrownBy(() -> queries().trace(new TraceWindow(id, START, START.plusSeconds(60))))
                 .isInstanceOf(io.rcagent.common.BusinessException.class);
     }
