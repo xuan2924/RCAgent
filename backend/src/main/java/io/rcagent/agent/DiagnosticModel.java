@@ -1,0 +1,16 @@
+package io.rcagent.agent;
+
+import java.util.List;
+
+/** Model protocol adapter; no persistence, permissions or runtime ownership. */
+public interface DiagnosticModel {
+    record Message(String role, String callId, String name, String content, List<Call> calls) {
+        public Message { calls = List.copyOf(calls); }
+        public static Message text(String role, String text) { return new Message(role, null, null, text, List.of()); }
+    }
+    record Call(String id, String name, String arguments) {}
+    record Turn(String content, List<Call> calls) {
+        public Turn { calls = List.copyOf(calls); }
+    }
+    Turn chat(List<Message> context, AgentLimits limits);
+}

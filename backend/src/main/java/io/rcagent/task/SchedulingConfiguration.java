@@ -1,8 +1,5 @@
 package io.rcagent.task;
 
-import io.rcagent.common.BusinessException;
-import org.springframework.http.HttpStatus;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.*;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -28,10 +25,5 @@ public class SchedulingConfiguration {
     @Bean DefaultErrorHandler taskKafkaErrors() {
         // Infrastructure errors must never be silently acknowledged after exhausted retries.
         return new DefaultErrorHandler(new FixedBackOff(3000, FixedBackOff.UNLIMITED_ATTEMPTS));
-    }
-    @Bean @ConditionalOnMissingBean(DiagnosticExecutor.class)
-    DiagnosticExecutor unavailableExecutor() {
-        // Explicit refusal, not a fake diagnosis. Ticket 12 supplies the real model runtime.
-        return (id, token) -> { throw new BusinessException("DIAGNOSTICS_NOT_CONFIGURED", "诊断模型运行时尚未配置", HttpStatus.SERVICE_UNAVAILABLE); };
     }
 }

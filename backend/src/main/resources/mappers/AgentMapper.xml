@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.agent.AgentMapper">
+  <select id="active" resultType="java.util.UUID">
+    SELECT id FROM diagnosis_task WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING'
+      AND lease_until&gt;clock_timestamp() AND started_at&gt;clock_timestamp() - (#{timeout} * interval '1 second')
+    <if test="lock">FOR UPDATE</if>
+  </select>
+  <insert id="event">
+    INSERT INTO agent_event(task_id,run_id,type,summary) VALUES(#{task},#{run},#{type},#{summary})
+  </insert>
+  <insert id="evidence">
+    INSERT INTO agent_evidence(id,task_id,run_id,source,content,has_observations)
+    VALUES(#{id},#{task},#{run},#{source},#{content},#{observed})
+  </insert>
+  <insert id="report">
+    INSERT INTO agent_report(task_id,run_id,content) VALUES(#{task},#{run},#{content})
+  </insert>
+  <select id="events" resultType="io.rcagent.agent.AgentMapper$Event">
+    SELECT id,run_id,type,summary,created_at FROM agent_event WHERE task_id=#{task} AND id&gt;#{after} ORDER BY id LIMIT 100
+  </select>
+  <select id="evidenceList" resultType="io.rcagent.agent.AgentMapper$Evidence">
+    SELECT id,run_id,source,content,has_observations,created_at FROM agent_evidence
+    WHERE task_id=#{task} AND run_id=#{run} ORDER BY created_at,id LIMIT 64
+  </select>
+  <select id="finalReport" resultType="io.rcagent.agent.AgentMapper$PublishedReport">
+    SELECT r.run_id,r.content FROM agent_report r JOIN diagnosis_task t ON t.id=r.task_id AND t.completed_run=r.run_id
+    WHERE t.id=#{task} AND t.status='COMPLETED'
+  </select>
+  <select id="configuration" resultType="java.lang.String">SELECT content FROM agent_configuration WHERE id=1</select>
+  <insert id="configure">
+    INSERT INTO agent_configuration(id,content) VALUES(1,#{content}) ON CONFLICT(id) DO UPDATE SET content=EXCLUDED.content
+  </insert>
+</mapper>

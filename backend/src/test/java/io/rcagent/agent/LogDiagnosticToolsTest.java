@@ -1,0 +1,43 @@
+package io.rcagent.agent;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.rcagent.common.BusinessException;
+import io.rcagent.task.TaskView;
+import io.rcagent.telemetry.*;
+import java.time.Instant;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class LogDiagnosticToolsTest {
+    private final LogQueries logs = mock(LogQueries.class);
+    private final ReadinessChecks readiness = mock(ReadinessChecks.class);
+    private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
+    private final LogDiagnosticTools tools = new LogDiagnosticTools(logs, readiness, json);
+    private final TaskView task = new TaskView(UUID.randomUUID(), "timeout", "orders", Instant.parse("2026-01-01T00:00:00.000001Z"),
+        Instant.parse("2026-01-01T00:01:00.999999Z"), "RUNNING", "admin", Instant.EPOCH, null);
+    @Test void rejectsScopeOverrideBeforeAnyQueries() {
+        assertThatThrownBy(() -> tools.execute(task, new DiagnosticModel.Call("id", "query_logs", "{\"service\":\"payments\"}"), () -> {}))
+            .isInstanceOf(BusinessException.class);
+        verifyNoInteractions(readiness, logs);
+    }
+    @Test void noDataCarriesReadinessAndInwardRoundedScopeNotHealth() throws Exception {
+        var target = new DataReadiness.Target("orders", Instant.parse("2026-01-01T00:00:00.001Z"), Instant.parse("2026-01-01T00:01:00.999Z"),
+            Set.of(DataReadiness.Signal.LOGS), null);
+        when(readiness.await(any(), any(), any())).thenReturn(new DataReadiness.Result(DataReadiness.State.INSUFFICIENT_DATA, target,
+            3, 2000, Map.of(DataReadiness.Signal.LOGS, DataReadiness.Availability.NOT_OBSERVED)));
+        when(logs.query(any())).thenReturn(new LogQueries.Page(List.of(), false, null, "NO_DATA"));
+        var result = tools.execute(task, new DiagnosticModel.Call("id", "query_logs", "{\"keyword\":\"timeout\"}"), () -> {});
+        assertThat(result.hasObservations()).isFalse();
+        assertThat(result.services()).isEmpty();
+        var body = json.readTree(result.content());
+        assertThat(body.get("readiness").asText()).isEqualTo("INSUFFICIENT_DATA");
+        assertThat(body.get("queryState").asText()).isEqualTo("NO_DATA");
+        var query = ArgumentCaptor.forClass(LogQuery.class); verify(logs).query(query.capture());
+        assertThat(query.getValue().start()).isEqualTo(target.start());
+        assertThat(query.getValue().end()).isEqualTo(target.end());
+        assertThat(query.getValue().service()).isEqualTo("orders");
+    }
+}

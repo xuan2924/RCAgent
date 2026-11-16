@@ -1,0 +1,101 @@
+package io.rcagent.agent;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.rcagent.common.BusinessException;
+import io.rcagent.task.TaskView;
+import java.time.Instant;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import static org.assertj.core.api.Assertions.*;
+
+class DiagnosticRuntimeTest {
+    private final UUID task = UUID.randomUUID(), run = UUID.randomUUID();
+    private final ObjectMapper json = new ObjectMapper();
+    private final Journal journal = new Journal();
+    private final DiagnosticModel.Call query = new DiagnosticModel.Call("call1", "query_logs", "{}");
+    private DiagnosticTools tools() {
+        return (scope, call, control) -> new DiagnosticTools.Result("logs", "connection wait timeout", true, Set.of("orders"));
+    }
+    private DiagnosticReport report(UUID id) {
+        return new DiagnosticReport(DiagnosticReport.Verdict.CANDIDATES, "需要进一步检查", List.of("orders"),
+            List.of(new DiagnosticReport.Hypothesis("连接压力", List.of(id))),
+            List.of(new DiagnosticReport.Observation("连接等待超时", List.of(id))),
+            List.of("覆盖未知"), List.of("相关不是因果"), List.of(new DiagnosticReport.Recommendation("检查配置", "避免直接重启")));
+    }
+    @Test void queriesThenReturnsOnlyCurrentRunEvidenceReferences() {
+        DiagnosticModel model = (context, limits) -> {
+            if (journal.evidenceId == null) return new DiagnosticModel.Turn(null, List.of(query));
+            assertThat(context.getLast().content()).contains(journal.evidenceId.toString());
+            try { return new DiagnosticModel.Turn(json.writeValueAsString(report(journal.evidenceId)), List.of()); }
+            catch (java.io.IOException e) { throw new AssertionError(e); }
+        };
+        new DiagnosticRuntime(model, tools(), journal, json, AgentLimits.defaults(), "diagnose").execute(task, run);
+        assertThat(journal.saved).isNotNull();
+        assertThat(journal.events).contains("TOOL_STARTED", "REPORT_DRAFT");
+    }
+    @Test void repeatedToolsCannotExceedBudget() {
+        DiagnosticModel model = (context, limits) -> new DiagnosticModel.Turn(null, List.of(query));
+        assertThatThrownBy(() -> new DiagnosticRuntime(model, tools(), journal, json,
+            new AgentLimits(8, 1, 60000, 16000), "diagnose").execute(task, run))
+            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("AGENT_TOOL_BUDGET");
+        assertThat(journal.evidenceWrites).isEqualTo(1);
+        assertThat(journal.saved).isNull();
+    }
+    @Test void cancellationAfterModelPreventsToolDispatch() {
+        DiagnosticModel model = (context, limits) -> { journal.cancelled = true; return new DiagnosticModel.Turn(null, List.of(query)); };
+        assertThatThrownBy(() -> new DiagnosticRuntime(model, (scope, call, control) -> {
+            throw new AssertionError("Cancelled tool must not run");
+        }, journal, json, AgentLimits.defaults(), "diagnose").execute(task, run)).isInstanceOf(BusinessException.class);
+        assertThat(journal.evidenceWrites).isZero();
+    }
+    @Test void contextAndResponseBudgetsFailWithoutPublishing() {
+        DiagnosticModel unused = (context, limits) -> { throw new AssertionError("Context must be checked before model call"); };
+        assertThatThrownBy(() -> new DiagnosticRuntime(unused, tools(), journal, json,
+            new AgentLimits(2, 2, 1000, 1000), "x".repeat(1001)).execute(task, run))
+            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("AGENT_CONTEXT_LIMIT");
+        DiagnosticModel large = (context, limits) -> new DiagnosticModel.Turn("x".repeat(1001), List.of());
+        assertThatThrownBy(() -> new DiagnosticRuntime(large, tools(), journal, json,
+            new AgentLimits(2, 2, 10000, 1000), "diagnose").execute(task, run))
+            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("AGENT_RESPONSE_LIMIT");
+        assertThat(journal.saved).isNull();
+    }
+    @Test void roundBudgetDoesNotSilentlyProduceAnInsufficientReport() {
+        assertThatThrownBy(() -> new DiagnosticRuntime((context, limits) -> new DiagnosticModel.Turn(null, List.of(query)),
+            tools(), journal, json, new AgentLimits(1, 2, 60000, 16000), "diagnose").execute(task, run))
+            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("AGENT_ROUND_BUDGET");
+        assertThat(journal.saved).isNull();
+    }
+    @Test void otherRunReferenceIsRejectedBeforeSavingReport() {
+        DiagnosticModel model = (context, limits) -> {
+            if (journal.evidenceId == null) return new DiagnosticModel.Turn(null, List.of(query));
+            try { return new DiagnosticModel.Turn(json.writeValueAsString(report(UUID.randomUUID())), List.of()); }
+            catch (java.io.IOException e) { throw new AssertionError(e); }
+        };
+        assertThatThrownBy(() -> new DiagnosticRuntime(model, tools(), journal, json, AgentLimits.defaults(), "diagnose").execute(task, run))
+            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("REPORT_REFERENCE_INVALID");
+        assertThat(journal.saved).isNull();
+    }
+    @Test void modelCannotFinishWithoutQuerying() {
+        assertThatThrownBy(() -> new DiagnosticRuntime((context, limits) -> new DiagnosticModel.Turn("{}", List.of()),
+            tools(), journal, json, AgentLimits.defaults(), "diagnose").execute(task, run))
+            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("AGENT_NO_QUERY");
+    }
+    private static class Journal implements AgentJournal {
+        UUID evidenceId;
+        int evidenceWrites;
+        boolean cancelled;
+        DiagnosticReport saved;
+        List<String> events = new ArrayList<>();
+        public TaskView checkActive(UUID task, UUID run) {
+            if (cancelled) throw new BusinessException("LEASE_LOST", "inactive", HttpStatus.CONFLICT);
+            return new TaskView(task, "timeout", "orders", Instant.parse("2026-01-01T00:00:00Z"),
+                Instant.parse("2026-01-01T00:01:00Z"), "RUNNING", "admin", Instant.EPOCH, null);
+        }
+        public void event(UUID task, UUID run, String type, String summary) { checkActive(task, run); events.add(type); }
+        public UUID evidence(UUID task, UUID run, DiagnosticTools.Result result) {
+            checkActive(task, run); evidenceWrites++; evidenceId = UUID.randomUUID(); return evidenceId;
+        }
+        public void report(UUID task, UUID run, DiagnosticReport report) { checkActive(task, run); saved = report; }
+    }
+}

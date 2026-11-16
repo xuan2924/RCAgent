@@ -1,0 +1,30 @@
+package io.rcagent.agent;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.rcagent.common.BusinessException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+@Service
+public class AgentConfigurationService {
+    private final AgentMapper mapper;
+    private final ObjectMapper json;
+    private final ModelProperties secrets;
+    public record View(AgentSettings settings, boolean keyConfigured) {}
+    public AgentConfigurationService(AgentMapper mapper, ObjectMapper json, ModelProperties secrets) {
+        this.mapper = mapper; this.json = json; this.secrets = secrets;
+    }
+    public AgentSettings settings() {
+        return mapper.configuration().map(content -> {
+            try { return json.readValue(content, AgentSettings.class); }
+            catch (JsonProcessingException e) { throw new BusinessException("AGENT_CONFIG_INVALID", "持久化模型配置无效", HttpStatus.INTERNAL_SERVER_ERROR); }
+        }).orElseGet(AgentSettings::defaults);
+    }
+    public View view() { return new View(settings(), secrets.apiKey() != null && !secrets.apiKey().isBlank()); }
+    public View update(AgentSettings settings) {
+        try { mapper.configure(json.writeValueAsString(settings)); }
+        catch (JsonProcessingException e) { throw new BusinessException("AGENT_CONFIG_INVALID", "模型配置无效", HttpStatus.BAD_REQUEST); }
+        return view();
+    }
+}

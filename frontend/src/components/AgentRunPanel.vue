@@ -1,0 +1,86 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { FileSearch } from 'lucide-vue-next'
+import { agent, subscribeRun, type RunEvent, type StreamState } from '../api/agent'
+import Button from './ui/button/Button.vue'
+const props = defineProps<{ taskId: string; status: string }>()
+const client = useQueryClient()
+const state = ref<StreamState>('closed'), selectedRun = ref('')
+const report = useQuery({ queryKey: ['report', () => props.taskId], queryFn: () => agent.report(props.taskId), refetchInterval: 3000 })
+const events = useQuery({ queryKey: ['run-events', () => props.taskId], queryFn: async () => {
+  const result: RunEvent[] = []
+  let cursor = '0'
+  // Server bounds runs and calls; cap rendered history rather than unbounded DOM growth.
+  for (let page = 0; page < 20; page++) {
+    const batch = await agent.events(props.taskId, cursor); result.push(...batch)
+    if (batch.length < 100) break
+    cursor = batch.at(-1)!.id
+  }
+  return result
+} })
+const evidence = useQuery({ queryKey: ['run-evidence', () => props.taskId, selectedRun],
+  queryFn: () => agent.evidence(props.taskId, selectedRun.value), enabled: () => !!selectedRun.value })
+watch(() => props.taskId, () => { selectedRun.value = '' })
+watch([() => props.taskId, () => props.status], ([id, status], _, cleanup) => {
+  if (!['QUEUED', 'RUNNING', 'WAITING_APPROVAL'].includes(status)) { state.value = 'closed'; void events.refetch(); void report.refetch(); return }
+  if (typeof EventSource === 'undefined') return
+  const close = subscribeRun(id, event => {
+    client.setQueryData<RunEvent[]>(['run-events', id], old => {
+      const list = old ?? []
+      return list.some(item => item.id === event.id) ? list : [...list, event].sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1).slice(-2000)
+    })
+    if (event.type === 'EVIDENCE_SAVED') void evidence.refetch()
+    if (event.type === 'REPORT_DRAFT') void report.refetch()
+  }, value => { state.value = value }, () => {
+    void events.refetch(); void report.refetch(); void client.invalidateQueries({ queryKey: ['task', id] })
+  })
+  cleanup(close)
+}, { immediate: true })
+const streamLabels = { connecting: '正在连接事件流', connected: '事件流已连接', reconnecting: '连接中断，正在重连；任务状态以服务器为准', closed: '事件流未连接；以下为持久化记录' }
+</script>
+<template>
+  <section class="panel log-results" aria-label="诊断运行记录">
+    <div class="section-heading"><h2>执行记录与证据</h2><span class="badge">{{ streamLabels[state] }}</span></div>
+    <p class="help">仅展示工具与证据摘要，不展示模型内部思考。点击运行记录可查看该次运行的证据。</p>
+    <p v-if="events.isPending.value" role="status">正在读取运行记录…</p>
+    <p v-else-if="events.error.value" class="error" role="alert">{{ events.error.value.message }} <Button variant="outline" @click="events.refetch()">重试</Button></p>
+    <div v-else-if="!events.data.value?.length" class="empty"><FileSearch aria-hidden="true" /><p>暂无运行记录。任务开始后将在此显示查询与证据。</p></div>
+    <ol v-else class="task-list">
+      <li v-for="event in events.data.value" :key="event.id" class="log-record">
+        <time>{{ event.createdAt }}</time> <span class="badge">{{ event.type }}</span>
+        <p>{{ event.summary }}</p>
+        <Button variant="outline" @click="selectedRun = event.runId">查看此运行证据</Button>
+      </li>
+    </ol>
+    <template v-if="selectedRun">
+      <h3>运行 {{ selectedRun }}</h3>
+      <p v-if="evidence.isPending.value" role="status">正在读取证据…</p>
+      <p v-else-if="evidence.error.value" class="error" role="alert">{{ evidence.error.value.message }} <Button variant="outline" @click="evidence.refetch()">重试</Button></p>
+      <p v-else-if="!evidence.data.value?.length" class="notice">此运行尚无已保存证据。</p>
+      <details v-for="item in evidence.data.value" :id="`evidence-${item.id}`" :key="item.id" class="log-record">
+        <summary>{{ item.source }} · {{ item.id }} · {{ item.hasObservations ? '有观测，覆盖未知' : '未获得观测' }}</summary>
+        <pre class="evidence-message">{{ item.content }}</pre>
+      </details>
+    </template>
+  </section>
+  <section class="panel log-results" aria-label="诊断报告">
+    <h2>诊断报告</h2><p class="help">任务成功完成后发布。引用仅说明依据，不能单独证明因果。</p>
+    <p v-if="report.isPending.value" role="status">正在读取报告…</p>
+    <p v-else-if="report.error.value" class="error" role="alert">{{ report.error.value.message }} <Button variant="outline" @click="report.refetch()">重试</Button></p>
+    <p v-else-if="!report.data.value?.report" class="notice">尚无已发布报告；任务未完成、取消或失败均不代表服务健康。</p>
+    <template v-else>
+      <span class="badge">{{ report.data.value.report.verdict === 'CANDIDATES' ? '候选原因' : '证据不足，无法确定' }}</span>
+      <p>{{ report.data.value.report.summary }}</p>
+      <Button v-if="report.data.value.runId" variant="outline" @click="selectedRun = report.data.value.runId">查看报告引用的证据</Button>
+      <h3>受影响服务</h3><p>{{ report.data.value.report.affectedServices.join('、') || '暂无观测支持的服务' }}</p>
+      <h3>候选原因</h3>
+      <ul><li v-for="(cause, i) in report.data.value.report.causes" :key="i">{{ cause.description }}<p class="help">依据：{{ cause.evidenceIds.join('、') }}</p></li></ul>
+      <h3>关键观测</h3>
+      <ul><li v-for="(observation, i) in report.data.value.report.observations" :key="i">{{ observation.description }}<p class="help">引用：{{ observation.evidenceIds.join('、') }}</p></li></ul>
+      <h3>数据缺失与不确定性</h3>
+      <ul><li v-for="(item, i) in [...report.data.value.report.missingData, ...report.data.value.report.uncertainties]" :key="i">{{ item }}</li></ul>
+      <h3>建议与风险</h3><ul><li v-for="(item, i) in report.data.value.report.recommendations" :key="i">{{ item.action }}<p class="help">风险：{{ item.risk }}</p></li></ul>
+    </template>
+  </section>
+</template>

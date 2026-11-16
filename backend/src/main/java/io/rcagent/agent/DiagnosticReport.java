@@ -1,0 +1,100 @@
+package io.rcagent.agent;
+
+import io.rcagent.common.BusinessException;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+
+/** Structured output; reference validation is not a proof of causality. */
+public record DiagnosticReport(Verdict verdict, String summary, List<String> affectedServices,
+                               List<Hypothesis> causes, List<Observation> observations,
+                               List<String> missingData, List<String> uncertainties,
+                               List<Recommendation> recommendations) {
+    public enum Verdict { CANDIDATES, INSUFFICIENT_EVIDENCE }
+
+    public DiagnosticReport {
+        if (verdict == null) throw invalid();
+        summary = text(summary);
+        affectedServices = texts(affectedServices);
+        causes = bounded(causes);
+        observations = bounded(observations);
+        missingData = texts(missingData);
+        uncertainties = texts(uncertainties);
+        recommendations = bounded(recommendations);
+        if (verdict == Verdict.CANDIDATES && causes.isEmpty()) throw invalid();
+        if (verdict == Verdict.INSUFFICIENT_EVIDENCE && (!causes.isEmpty() || missingData.isEmpty())) throw invalid();
+    }
+
+    public record Hypothesis(String description, List<UUID> evidenceIds) {
+        public Hypothesis {
+            description = text(description);
+            evidenceIds = references(evidenceIds);
+        }
+    }
+
+    public record Observation(String description, List<UUID> evidenceIds) {
+        public Observation {
+            description = text(description);
+            evidenceIds = references(evidenceIds);
+        }
+    }
+
+    public record Recommendation(String action, String risk) {
+        public Recommendation {
+            action = text(action);
+            risk = text(risk);
+        }
+    }
+
+    /** The map contains only this run's persisted evidence; true means actual observations exist. */
+    public void validate(Map<UUID, Boolean> currentRunEvidence, Set<String> observedServices) {
+        if (!observedServices.containsAll(affectedServices)) {
+            throw failure("REPORT_SERVICE_INVALID", "报告包含未获观测支持的服务");
+        }
+        for (Observation observation : observations) checkReferences(observation.evidenceIds(), currentRunEvidence);
+        for (Hypothesis cause : causes) {
+            checkReferences(cause.evidenceIds(), currentRunEvidence);
+            if (cause.evidenceIds().stream().noneMatch(id -> Boolean.TRUE.equals(currentRunEvidence.get(id)))) {
+                throw failure("REPORT_SUPPORT_MISSING", "候选原因不能仅引用空查询结果");
+            }
+        }
+    }
+
+    private static void checkReferences(List<UUID> ids, Map<UUID, Boolean> evidence) {
+        if (!evidence.keySet().containsAll(ids)) {
+            throw failure("REPORT_REFERENCE_INVALID", "证据引用不属于当前运行");
+        }
+    }
+
+    private static List<UUID> references(List<UUID> values) {
+        var result = bounded(values);
+        if (result.isEmpty()) throw invalid();
+        return result;
+    }
+
+    private static String text(String value) {
+        if (value == null || value.isBlank() || value.length() > 2000) throw invalid();
+        return value;
+    }
+
+    private static List<String> texts(List<String> values) {
+        var result = bounded(values);
+        result.forEach(DiagnosticReport::text);
+        return result;
+    }
+
+    private static <T> List<T> bounded(List<T> values) {
+        if (values == null || values.size() > 50 || values.stream().anyMatch(value -> value == null)) throw invalid();
+        return List.copyOf(values);
+    }
+
+    private static BusinessException invalid() {
+        return failure("REPORT_INVALID", "报告结构缺失或超过限制");
+    }
+
+    private static BusinessException failure(String code, String message) {
+        return new BusinessException(code, message, HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+}

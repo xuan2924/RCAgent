@@ -1,0 +1,54 @@
+package io.rcagent.agent;
+
+import io.rcagent.common.BusinessException;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.*;
+
+class DiagnosticReportTest {
+    private final UUID evidence = UUID.randomUUID();
+    private DiagnosticReport report(DiagnosticReport.Verdict verdict, List<DiagnosticReport.Hypothesis> causes,
+                                    List<DiagnosticReport.Observation> observations, List<String> missing) {
+        return new DiagnosticReport(verdict, "请求失败，需要继续检查", List.of("orders"), causes, observations,
+            missing, List.of("相关不等于因果"), List.of(new DiagnosticReport.Recommendation("检查连接池配置", "不要直接重启服务")));
+    }
+    private DiagnosticReport candidate(UUID id) {
+        return report(DiagnosticReport.Verdict.CANDIDATES,
+            List.of(new DiagnosticReport.Hypothesis("连接池压力", List.of(id))),
+            List.of(new DiagnosticReport.Observation("查询发现连接等待超时", List.of(id))), List.of("观测覆盖未知"));
+    }
+    @Test void acceptsCurrentRunEvidenceWithoutClaimingCausalVerification() {
+        assertThatCode(() -> candidate(evidence).validate(Map.of(evidence, true), Set.of("orders"))).doesNotThrowAnyException();
+    }
+    @Test void rejectsUnknownOrOtherRunReferences() {
+        assertThatThrownBy(() -> candidate(UUID.randomUUID()).validate(Map.of(evidence, true), Set.of("orders")))
+            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("REPORT_REFERENCE_INVALID");
+    }
+    @Test void emptyQueryCanExplainInsufficiencyButCannotSupportACause() {
+        var insufficient = report(DiagnosticReport.Verdict.INSUFFICIENT_EVIDENCE, List.of(),
+            List.of(new DiagnosticReport.Observation("指定窗口没有返回日志", List.of(evidence))), List.of("窗口内日志缺失"));
+        assertThatCode(() -> insufficient.validate(Map.of(evidence, false), Set.of("orders"))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> candidate(evidence).validate(Map.of(evidence, false), Set.of("orders")))
+            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("REPORT_SUPPORT_MISSING");
+    }
+    @Test void cannotInventAnAffectedService() {
+        assertThatThrownBy(() -> candidate(evidence).validate(Map.of(evidence, true), Set.of("payments")))
+            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("REPORT_SERVICE_INVALID");
+    }
+    @Test void rejectsMalformedOrUnboundedReports() {
+        assertThatThrownBy(() -> report(null, List.of(), List.of(), List.of())).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> report(DiagnosticReport.Verdict.CANDIDATES, List.of(), List.of(), List.of()))
+            .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> new DiagnosticReport.Observation("x".repeat(2001), List.of(evidence)))
+            .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> new DiagnosticReport.Hypothesis("推测", List.of())).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> new DiagnosticReport.Recommendation("操作", " ")).isInstanceOf(BusinessException.class);
+    }
+    @Test void copiesListsAndAllowsExplicitUnableToDetermine() {
+        var missing = new ArrayList<>(List.of("尚无可查询证据"));
+        var report = report(DiagnosticReport.Verdict.INSUFFICIENT_EVIDENCE, List.of(), List.of(), missing);
+        missing.clear();
+        assertThat(report.missingData()).containsExactly("尚无可查询证据");
+        assertThatCode(() -> report.validate(Map.of(), Set.of("orders"))).doesNotThrowAnyException();
+    }
+}

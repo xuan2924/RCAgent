@@ -61,7 +61,8 @@
       AND started_at&gt;now() - (#{timeoutSeconds} * interval '1 second')
   </update>
   <update id="finish">
-    UPDATE diagnosis_task SET status=#{status},failure=#{failure,jdbcType=VARCHAR},lease_token=NULL,lease_until=NULL
+    UPDATE diagnosis_task SET status=#{status},failure=#{failure,jdbcType=VARCHAR},
+      completed_run=CASE WHEN #{status}='COMPLETED' THEN #{token} ELSE NULL END,lease_token=NULL,lease_until=NULL
     WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING' AND lease_until&gt;now()
       AND started_at&gt;now() - (#{timeoutSeconds} * interval '1 second')
   </update>
