@@ -22,7 +22,9 @@ it('loads a linked Trace using its exact window without rounding the query to th
   await router.push({ path: '/traces', query: { traceId: empty.traceId, start, end } }); await router.isReady()
   vi.mocked(queryTrace).mockResolvedValue(empty)
   const wrapper = mount(TracesView, { global: { stubs: { TraceChart: true }, plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
-  await flushPromises(); expect(queryTrace).toHaveBeenCalledWith({ traceId: empty.traceId, start, end }); wrapper.unmount()
+  await flushPromises(); expect(queryTrace).toHaveBeenCalledWith({ traceId: empty.traceId, start, end })
+  await wrapper.find('form').trigger('submit'); await flushPromises()
+  expect(queryTrace).toHaveBeenLastCalledWith({ traceId: empty.traceId, start, end }); wrapper.unmount()
 })
 it('shows real zero duration, errors, and missing-parent warnings', async () => {
   vi.mocked(queryTrace).mockResolvedValue({ ...empty, state: 'READY', completeness: 'INCOMPLETE', missingParentIds: ['0000000000000002'], warnings: ['MISSING_PARENT'], nodes: [{ span: { traceId: empty.traceId, spanId: '0000000000000001', parentSpanId: '0000000000000002', service: 'orders', instance: 'one', name: 'checkout', kind: 'SERVER', start: empty.start, end: empty.start, status: 'ERROR', statusMessage: 'timeout', attributes: {} }, conflictingVariants: [], depth: 0, offsetMillis: 0, durationMillis: 0, warnings: ['MISSING_PARENT'] }] })

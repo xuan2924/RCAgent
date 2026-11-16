@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { useObservationQuery, queryText, localInputTime, correlationLocation } from '../observation-navigation'
+import { useObservationQuery, queryText, useObservationWindow, correlationLocation } from '../observation-navigation'
 import { useQuery } from '@tanstack/vue-query'
 import { Workflow, Search } from 'lucide-vue-next'
 import { queryTrace, queryTraces, traceWarning, type TraceWindow, type TraceSearch } from '../api/traces'
@@ -14,14 +14,19 @@ import HelpTip from '../components/HelpTip.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 
 const service = ref(''), instance = ref(''), keyword = ref(''), traceId = ref(''), start = ref(''), end = ref(''), validation = ref('')
+const timeWindow = useObservationWindow(start, end)
 const submitted = ref<TraceSearch | null>(null), selected = ref<TraceWindow | null>(null)
 const matches = useQuery({ queryKey: ['traces', submitted], queryFn: () => queryTraces(submitted.value!), enabled: computed(() => submitted.value !== null) })
 const trace = useQuery({ queryKey: ['trace', selected], queryFn: () => queryTrace(selected.value!), enabled: computed(() => selected.value !== null) })
 const pending = computed(() => matches.isFetching.value || trace.isFetching.value)
 
 watch(useObservationQuery(), query => {
-  traceId.value = queryText(query.traceId); start.value = localInputTime(query.start); end.value = localInputTime(query.end)
+  traceId.value = queryText(query.traceId); timeWindow.restore(query.start, query.end)
   service.value = queryText(query.service); instance.value = queryText(query.instance)
+  validation.value = ''
+  if ((query.start || query.end) && !timeWindow.resolve()) {
+    submitted.value = null; selected.value = null; validation.value = '时间范围须递增且不超过 24 小时'; return
+  }
   submitted.value = !traceId.value && service.value && queryText(query.start) && queryText(query.end)
     ? { service: service.value, instance: instance.value || undefined, start: queryText(query.start), end: queryText(query.end) } : null
   selected.value = traceId.value && queryText(query.start) && queryText(query.end) ? { traceId: traceId.value, start: queryText(query.start), end: queryText(query.end) } : null
@@ -43,13 +48,12 @@ function quickSearchService(svc: string) {
 }
 
 function search() {
-  const from = Date.parse(start.value), to = Date.parse(end.value)
+  const window = timeWindow.resolve()
   validation.value = ''
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 86400000) {
+  if (!window) {
     validation.value = '时间范围须递增且不超过 24 小时'
     return
   }
-  const window = { start: new Date(from).toISOString(), end: new Date(to).toISOString() }
   if (traceId.value) {
     submitted.value = null
     const next = { ...window, traceId: traceId.value }

@@ -6,7 +6,7 @@ import { Network, Search } from 'lucide-vue-next'
 import { queryCorrelation, queryTopology, relationLabels, type CorrelationQuery } from '../api/evidence'
 import type { MetricKind } from '../api/metrics'
 import { traceWarning } from '../api/traces'
-import { useObservationQuery, queryText, localInputTime } from '../observation-navigation'
+import { useObservationQuery, queryText, useObservationWindow } from '../observation-navigation'
 import TopologyChart from '../components/TopologyChart.vue'
 import TraceCoverageNotice from '../components/TraceCoverageNotice.vue'
 import Button from '../components/ui/button/Button.vue'
@@ -16,6 +16,7 @@ import HelpTip from '../components/HelpTip.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 
 const service = ref(''), instance = ref(''), traceId = ref(''), metricName = ref(''), start = ref(''), end = ref(''), validation = ref('')
+const timeWindow = useObservationWindow(start, end)
 const windowNotice = ref('')
 const metricKind = ref<MetricKind>('GAUGE'), submitted = ref<CorrelationQuery | null>(null)
 const topologyScope = computed(() => submitted.value ? { service: submitted.value.service, instance: submitted.value.instance, start: submitted.value.start, end: submitted.value.end } : null)
@@ -27,9 +28,11 @@ watch(useObservationQuery(), query => {
   windowNotice.value = query.windowRounded === '1' ? '原窗口含纳秒边界，关联窗口已向外对齐至毫秒；这是时间上下文，不是更精确的因果范围。' : ''
   service.value = queryText(query.service); instance.value = queryText(query.instance); traceId.value = queryText(query.traceId)
   metricName.value = queryText(query.metricName); metricKind.value = query.metricKind === 'COUNTER' ? 'COUNTER' : 'GAUGE'
-  start.value = localInputTime(query.start); end.value = localInputTime(query.end)
+  timeWindow.restore(query.start, query.end)
   if (Date.parse(queryText(query.end)) - Date.parse(queryText(query.start)) > 86400000) {
     submitted.value = null; validation.value = '对齐后的窗口超过 24 小时，请调整范围；未自动截去观测。'
+  } else if (!timeWindow.resolve() && (query.start || query.end)) {
+    submitted.value = null; validation.value = '时间范围须递增且不超过 24 小时'
   } else if (service.value && queryText(query.start) && queryText(query.end)) submitted.value = { service: service.value, instance: instance.value, traceId: traceId.value || undefined, metricName: metricName.value || undefined, metricKind: metricKind.value, start: queryText(query.start), end: queryText(query.end) }
   else submitted.value = null
 }, { immediate: true })
@@ -50,9 +53,9 @@ function quickInspect(svc: string, metric = '') {
 }
 
 function search() {
-  const from = Date.parse(start.value), to = Date.parse(end.value)
+  const window = timeWindow.resolve()
   validation.value = ''
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 86400000) {
+  if (!window) {
     validation.value = '时间范围须递增且不超过 24 小时'
     return
   }
@@ -62,8 +65,7 @@ function search() {
     traceId: traceId.value || undefined,
     metricName: metricName.value || undefined,
     metricKind: metricKind.value,
-    start: new Date(from).toISOString(),
-    end: new Date(to).toISOString(),
+    ...window,
   }
   if (JSON.stringify(next) === JSON.stringify(submitted.value)) { void evidence.refetch(); void topology.refetch() }
   else submitted.value = next
@@ -72,7 +74,7 @@ function search() {
 function inspect(target: string) {
   if (!submitted.value) return
   validation.value = ''; service.value = target; instance.value = ''
-  start.value = localInputTime(submitted.value.start); end.value = localInputTime(submitted.value.end)
+  timeWindow.restore(submitted.value.start, submitted.value.end)
   submitted.value = { ...submitted.value, service: target, instance: undefined }
 }
 

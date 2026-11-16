@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { useObservationQuery, queryText, localInputTime } from '../observation-navigation'
+import { useObservationQuery, queryText, useObservationWindow } from '../observation-navigation'
 import { useQuery } from '@tanstack/vue-query'
 import { FileSearch, Search } from 'lucide-vue-next'
 import { queryLogs, type LogQuery } from '../api/logs'
@@ -11,6 +11,7 @@ import HelpTip from '../components/HelpTip.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 
 const service = ref(''), instance = ref(''), start = ref(''), end = ref(''), keyword = ref(''), validation = ref('')
+const timeWindow = useObservationWindow(start, end)
 const submitted = ref<LogQuery | null>(null)
 const query = useQuery({
   queryKey: ['logs', submitted],
@@ -34,19 +35,16 @@ function quickQuery(svc: string, kw = '') {
 }
 
 function search() {
-  const prior = submitted.value
-  const from = Date.parse(prior && start.value === localInputTime(prior.start) ? prior.start : start.value)
-  const to = Date.parse(prior && end.value === localInputTime(prior.end) ? prior.end : end.value)
+  const window = timeWindow.resolve()
   validation.value = ''
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 86400000) {
+  if (!window) {
     validation.value = '时间范围须递增且不超过 24 小时'
     return
   }
   const next = {
     service: service.value,
     instance: instance.value,
-    start: new Date(from).toISOString(),
-    end: new Date(to).toISOString(),
+    ...window,
     keyword: keyword.value,
     offset: 0,
   }
@@ -61,7 +59,7 @@ function page(offset: number) {
 watch(useObservationQuery(), scope => {
   submitted.value = null
   service.value = queryText(scope.service); instance.value = queryText(scope.instance)
-  start.value = localInputTime(scope.start); end.value = localInputTime(scope.end)
+  timeWindow.restore(scope.start, scope.end)
   keyword.value = queryText(scope.keyword); validation.value = ''
   if (!scope.service && !scope.start && !scope.end) return
   if (!/^[a-zA-Z0-9._:-]{1,128}$/.test(service.value)) { validation.value = '证据导航中的服务无效'; return }
