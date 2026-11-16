@@ -19,8 +19,10 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
         "rcagent.ingestion.token=test-ingestion-token-at-least-32-characters","rcagent.ingestion.previous-token=",
         "rcagent.auth.username=admin","rcagent.auth.password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
 @Import({SecurityConfig.class,AlertSecurity.class,AlertSecurityTest.Probe.class})
+@org.springframework.test.context.ActiveProfiles("alert-security-probe")
 class AlertSecurityTest {
     @Autowired MockMvc mvc;
+    @org.springframework.context.annotation.Profile("alert-security-probe")
     @RestController static class Probe {
         @PostMapping("/api/alerts/webhook") ResponseEntity<Void> receive() { return ResponseEntity.noContent().build(); }
     }
