@@ -8,7 +8,7 @@
 | --- | --- |
 | `ALERT_WEBHOOK_TOKEN` | 空则关闭接入；32–1000 位允许的 Bearer 字符 |
 | `ALERT_WEBHOOK_PREVIOUS_TOKEN` | 可选旧凭证；必须同时有当前凭证 |
-| `ALERT_SOURCE` | `primary`；1–64 位字母、数字、`.`、`_`、`:`、`-` |
+| `ALERT_SOURCE_ID` | `primary`；1–64 位字母、数字、`.`、`_`、`:`、`-` |
 | `ALERT_COOLDOWN_SECONDS` | 300；0–86400 秒 |
 | `ALERT_WINDOW_SECONDS` | 900；60–86400 秒 |
 
