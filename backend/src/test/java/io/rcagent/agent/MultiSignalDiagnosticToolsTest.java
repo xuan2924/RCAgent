@@ -72,6 +72,34 @@ class MultiSignalDiagnosticToolsTest {
         assertThatThrownBy(() -> tools.execute(task, new DiagnosticModel.Call("1", "get_trace", "{\"traceId\":\"" + id + "\"}"), () -> {}))
             .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("AGENT_SCOPE_DENIED");
     }
+    @Test void retainedTopologyEdgeAndIssueReferencesSurviveCandidateListTruncation() {
+        var candidates = java.util.stream.IntStream.rangeClosed(1, 32).mapToObj(value -> String.format("%032x", value)).toList();
+        String edgeTrace = candidates.get(30), issueTrace = candidates.get(31);
+        var graph = new ServiceTopology.Result(List.of(new ServiceTopology.Node("orders", List.of("instance1"), 2, 1, 0)),
+            List.of(new ServiceTopology.Edge("orders", "database", 1, 1, List.of(new ServiceTopology.Example(edgeTrace, "1111111111111111", "2222222222222222")), false)),
+            List.of(new ServiceTopology.Issue(issueTrace, List.of("MISSING_PARENT"), List.of("3333333333333333"))),
+            List.of(), candidates, false, "INCOMPLETE", "READY", start, end, "CLICKHOUSE");
+        when(topology.query(eq("orders"), isNull(), eq(start), eq(end), any())).thenReturn(graph);
+        var result = tools.execute(task, new DiagnosticModel.Call("1", "query_topology", "{}"), () -> {});
+        assertThat(result.traceIds()).contains(edgeTrace, issueTrace);
+        assertThat(result.content()).contains("\"agentViewTruncated\":true");
+        var evidence = UUID.randomUUID();
+        var report = new DiagnosticReport(DiagnosticReport.Verdict.INSUFFICIENT_EVIDENCE, "缺少因果依据", List.of(), List.of(), List.of(),
+            List.of("采样覆盖未知"), List.of(), List.of(), List.of(),
+            List.of(new DiagnosticReport.RelatedTrace(edgeTrace, List.of(evidence)), new DiagnosticReport.RelatedTrace(issueTrace, List.of(evidence))));
+        assertThatCode(() -> report.validate(Map.of(evidence, result.hasObservations()), result.services(), Map.of(evidence, result.traceIds()))).doesNotThrowAnyException();
+    }
+    @Test void conflictingVariantCanAnchorTaskServiceWithoutResolvingAmbiguity() {
+        String id = "0123456789abcdef0123456789abcdef";
+        var canonical = new TraceSpan(id, "0123456789abcdef", null, "payments", "instance1", "query", SpanKind.SERVER, start, end, SpanStatus.OK, "", Map.of());
+        var alternative = new TraceSpan(id, "0123456789abcdef", null, "orders", "instance2", "query", SpanKind.SERVER, start, end, SpanStatus.ERROR, "", Map.of());
+        when(traces.trace(any())).thenReturn(new TraceView(id, "READY", "INCOMPLETE",
+            List.of(new TraceView.Node(canonical, List.of(alternative), 0, 0, 60000, List.of("CONFLICTING_SPAN"))),
+            List.of(), List.of("CONFLICTING_SPAN"), false, start, end, "CLICKHOUSE"));
+        var result = tools.execute(task, new DiagnosticModel.Call("1", "get_trace", "{\"traceId\":\"" + id + "\"}"), () -> {});
+        assertThat(result.services()).containsExactlyInAnyOrder("payments", "orders");
+        assertThat(result.content()).contains("CONFLICTING_SPAN", "INCOMPLETE");
+    }
     @Test void cancellationBetweenTopologyQueriesStopsSpanFetch() {
         var store = mock(SpanStore.class);
         var cancelled = new java.util.concurrent.atomic.AtomicBoolean();

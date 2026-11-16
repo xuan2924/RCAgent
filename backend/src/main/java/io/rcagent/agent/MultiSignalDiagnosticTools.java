@@ -79,7 +79,8 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 active.run();
                 var result = traces.trace(new TraceWindow(traceId, start, end));
                 // Cross-service spans are allowed only when this observed trace is anchored in the task service.
-                if (!result.nodes().isEmpty() && result.nodes().stream().noneMatch(node -> node.span().service().equals(task.service())))
+                if (!result.nodes().isEmpty() && result.nodes().stream().noneMatch(node -> node.span().service().equals(task.service())
+                        || node.conflictingVariants().stream().anyMatch(variant -> variant.service().equals(task.service()))))
                     throw new BusinessException("AGENT_SCOPE_DENIED", "调用链不包含任务服务，拒绝跨范围读取", HttpStatus.FORBIDDEN);
                 observed = result; hasObservations = !result.nodes().isEmpty();
                 if (hasObservations) traceIds.add(traceId);
@@ -103,8 +104,22 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
         if (projection.has("nodes")) for (var node : projection.get("nodes")) {
             var service = node.has("span") ? node.path("span").path("service") : node.path("service");
             if (service.isTextual()) services.add(service.textValue());
+            for (var variant : node.path("conflictingVariants")) {
+                var alternativeService = variant.path("service");
+                if (alternativeService.isTextual()) services.add(alternativeService.textValue());
+            }
         }
         if (projection.has("candidateTraceIds")) for (var id : projection.get("candidateTraceIds")) traceIds.add(id.asText());
+        for (var edge : projection.path("edges")) {
+            if (edge.path("source").isTextual()) services.add(edge.path("source").textValue());
+            if (edge.path("target").isTextual()) services.add(edge.path("target").textValue());
+            for (var example : edge.path("examples")) {
+                if (example.path("traceId").isTextual()) traceIds.add(example.path("traceId").textValue());
+            }
+        }
+        for (var issue : projection.path("issues")) {
+            if (issue.path("traceId").isTextual()) traceIds.add(issue.path("traceId").textValue());
+        }
         var envelope = new LinkedHashMap<String, Object>();
         envelope.put("service", task.service()); envelope.put("start", start.toString()); envelope.put("end", end.toString());
         envelope.put("readiness", availability.state()); envelope.put("timeRounding", "INWARD_MILLISECONDS");

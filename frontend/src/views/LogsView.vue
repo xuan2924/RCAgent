@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useObservationQuery, queryText, localInputTime } from '../observation-navigation'
 import { useQuery } from '@tanstack/vue-query'
 import { FileSearch } from 'lucide-vue-next'
 import { queryLogs, type LogQuery } from '../api/logs'
@@ -17,6 +18,15 @@ function search() {
   else submitted.value = next
 }
 function page(offset: number) { if (submitted.value) submitted.value = { ...submitted.value, offset } }
+watch(useObservationQuery(), scope => {
+  submitted.value = null
+  service.value = queryText(scope.service); instance.value = queryText(scope.instance)
+  start.value = localInputTime(scope.start); end.value = localInputTime(scope.end)
+  keyword.value = queryText(scope.keyword); validation.value = ''
+  if (!scope.service && !scope.start && !scope.end) return
+  if (!/^[a-zA-Z0-9._:-]{1,128}$/.test(service.value)) { validation.value = '证据导航中的服务无效'; return }
+  search()
+}, { immediate: true })
 </script>
 <template>
   <header><h1>日志查询</h1><p class="help">读取已接入的数据。空结果不代表系统正常，也可能是入库尚未完成或关联标识缺失。</p></header>

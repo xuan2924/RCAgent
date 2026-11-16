@@ -1,6 +1,7 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { createRouter, createMemoryHistory } from 'vue-router'
 import LogsView from './LogsView.vue'
 import { queryLogs } from '../api/logs'
 vi.mock('../api/logs', () => ({ queryLogs: vi.fn() }))
@@ -14,6 +15,18 @@ async function search() {
   await wrapper.find('form').trigger('submit'); await flushPromises()
   return wrapper
 }
+it('loads the saved evidence service and UTC window from navigation', async () => {
+  vi.mocked(queryLogs).mockResolvedValue({ rows: [], hasMore: false, nextOffset: null, state: 'NO_DATA' })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/logs', component: LogsView }] })
+  await router.push({ path: '/logs', query: { service: 'orders', start: '2026-01-01T00:00:00.123Z', end: '2026-01-01T00:01:00.456Z' } })
+  const wrapper = mount(LogsView, { global: { plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
+  await flushPromises()
+  expect(queryLogs).toHaveBeenCalledWith(expect.objectContaining({ service: 'orders', start: '2026-01-01T00:00:00.123Z', end: '2026-01-01T00:01:00.456Z', offset: 0 }))
+  expect(wrapper.find('input').element.value).toBe('orders')
+  await router.push({ path: '/logs', query: { service: 'orders', start: 'invalid', end: '2026-01-01T00:01:00.456Z' } }); await flushPromises()
+  expect(queryLogs).toHaveBeenCalledTimes(1); expect(wrapper.text()).toContain('时间范围须递增')
+  wrapper.unmount()
+})
 it('renders stored messages as text with missing correlation clearly marked', async () => {
   vi.mocked(queryLogs).mockResolvedValue({ rows: [{ eventId: 'id', timestamp: '1970-01-01T00:00:00Z', service: 'orders', instance: 'one', severity: 'INFO', message: '<script>untrusted()</script>', traceId: null, spanId: null }], hasMore: false, nextOffset: null, state: 'READY' })
   const wrapper = await search()
