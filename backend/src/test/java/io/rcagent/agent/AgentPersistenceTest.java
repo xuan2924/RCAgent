@@ -27,7 +27,9 @@ class AgentPersistenceTest {
         String report = configuration.getMappedStatement("io.rcagent.agent.AgentMapper.finalReport").getBoundSql(params).getSql();
         assertThat(report).contains("t.completed_run=r.run_id", "t.status='COMPLETED'");
         String finish = configuration.getMappedStatement("io.rcagent.task.TaskMapper.finish").getBoundSql(Map.of()).getSql();
-        assertThat(finish).contains("completed_run=CASE", "lease_token=?", "status='RUNNING'");
+        assertThat(finish).contains("completed_run=CASE", "lease_token=?", "status='RUNNING'", "lease_until>clock_timestamp()", "started_at>clock_timestamp()");
+        String lock = configuration.getMappedStatement("io.rcagent.task.TaskMapper.lockExecution").getBoundSql(Map.of()).getSql();
+        assertThat(lock).contains("FOR UPDATE", "lease_token=?");
     }
     @Test void leaseLostWhileWaitingForLockPreventsEvidenceAndEventWrites() {
         UUID task = UUID.randomUUID(), run = UUID.randomUUID();

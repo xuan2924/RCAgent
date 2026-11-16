@@ -6,9 +6,14 @@ import { agent, subscribeRun, type RunEvent, type StreamState } from '../api/age
 import Button from './ui/button/Button.vue'
 const props = defineProps<{ taskId: string; status: string }>()
 const client = useQueryClient()
-const state = ref<StreamState>('closed'), selectedRun = ref('')
+const state = ref<StreamState>('closed'), selectedRun = ref(''), reconnect = ref(0)
 const report = useQuery({ queryKey: ['report', () => props.taskId], queryFn: () => agent.report(props.taskId), refetchInterval: 3000 })
-const events = useQuery({ queryKey: ['run-events', () => props.taskId], queryFn: async () => {
+const events = useQuery({ queryKey: ['run-events', () => props.taskId],
+  structuralSharing: (previous, incoming) => {
+    const byId = new Map<string, RunEvent>()
+    for (const event of [...((previous as RunEvent[] | undefined) ?? []), ...(incoming as RunEvent[])]) byId.set(event.id, event)
+    return [...byId.values()].sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1).slice(-2000)
+  }, queryFn: async () => {
   const result: RunEvent[] = []
   let cursor = '0'
   // Server bounds runs and calls; cap rendered history rather than unbounded DOM growth.
@@ -22,7 +27,7 @@ const events = useQuery({ queryKey: ['run-events', () => props.taskId], queryFn:
 const evidence = useQuery({ queryKey: ['run-evidence', () => props.taskId, selectedRun],
   queryFn: () => agent.evidence(props.taskId, selectedRun.value), enabled: () => !!selectedRun.value })
 watch(() => props.taskId, () => { selectedRun.value = '' })
-watch([() => props.taskId, () => props.status], ([id, status], _, cleanup) => {
+watch([() => props.taskId, () => props.status, reconnect], ([id, status], _, cleanup) => {
   if (!['QUEUED', 'RUNNING', 'WAITING_APPROVAL'].includes(status)) { state.value = 'closed'; void events.refetch(); void report.refetch(); return }
   if (typeof EventSource === 'undefined') return
   const close = subscribeRun(id, event => {
@@ -37,11 +42,12 @@ watch([() => props.taskId, () => props.status], ([id, status], _, cleanup) => {
   })
   cleanup(close)
 }, { immediate: true })
-const streamLabels = { connecting: '正在连接事件流', connected: '事件流已连接', reconnecting: '连接中断，正在重连；任务状态以服务器为准', closed: '事件流未连接；以下为持久化记录' }
+const streamLabels = { connecting: '正在连接事件流', connected: '事件流已连接', reconnecting: '连接中断，正在重连；任务状态以服务器为准', failed: '事件连接失败；请检查登录状态后重试', closed: '事件流未连接；以下为持久化记录' }
 </script>
 <template>
   <section class="panel log-results" aria-label="诊断运行记录">
     <div class="section-heading"><h2>执行记录与证据</h2><span class="badge">{{ streamLabels[state] }}</span></div>
+    <Button v-if="state === 'failed'" variant="outline" @click="reconnect++">重新连接事件流</Button>
     <p class="help">仅展示工具与证据摘要，不展示模型内部思考。点击运行记录可查看该次运行的证据。</p>
     <p v-if="events.isPending.value" role="status">正在读取运行记录…</p>
     <p v-else-if="events.error.value" class="error" role="alert">{{ events.error.value.message }} <Button variant="outline" @click="events.refetch()">重试</Button></p>

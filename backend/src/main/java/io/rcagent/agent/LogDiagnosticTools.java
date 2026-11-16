@@ -3,6 +3,7 @@ package io.rcagent.agent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.rcagent.common.BusinessException;
+import io.rcagent.common.ObservationRedaction;
 import io.rcagent.task.TaskView;
 import io.rcagent.telemetry.*;
 import java.time.temporal.ChronoUnit;
@@ -54,17 +55,18 @@ public class LogDiagnosticTools implements DiagnosticTools {
         var rows = new ArrayList<>(page.rows().stream().map(entry -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("eventId", entry.eventId()); row.put("timestamp", entry.timestamp().toString());
-            row.put("service", entry.service()); row.put("instance", entry.instance()); row.put("severity", entry.severity());
+            row.put("service", entry.service()); row.put("instance", ObservationRedaction.redact(entry.instance())); row.put("severity", entry.severity());
             row.put("traceId", entry.traceId()); row.put("spanId", entry.spanId());
-            row.put("message", entry.message().substring(0, Math.min(3000, entry.message().length())));
-            row.put("messageTruncated", entry.message().length() > 3000);
+            String redacted = ObservationRedaction.redact(entry.message());
+            row.put("message", redacted.substring(0, Math.min(3000, redacted.length())));
+            row.put("messageTruncated", redacted.length() > 3000);
             return row;
         }).toList());
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("service", task.service()); data.put("start", start.toString()); data.put("end", end.toString());
         data.put("timeRounding", "INWARD_MILLISECONDS"); data.put("coverage", "UNKNOWN");
         data.put("readiness", available.state()); data.put("queryState", page.state());
-        data.put("keyword", keyword == null ? "" : keyword); data.put("offset", offset);
+        data.put("keyword", keyword == null ? "" : ObservationRedaction.redact(keyword)); data.put("offset", offset);
         data.put("rows", rows);
         String content;
         do {

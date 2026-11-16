@@ -17,7 +17,7 @@ export const agent = {
   evidence: (id: string, run: string) => api<Evidence[]>(`/tasks/${encodeURIComponent(id)}/evidence?run=${encodeURIComponent(run)}`),
   events: (id: string, after = '0') => api<RunEvent[]>(`/tasks/${encodeURIComponent(id)}/events?after=${encodeURIComponent(after)}`),
 }
-export type StreamState = 'connecting' | 'connected' | 'reconnecting' | 'closed'
+export type StreamState = 'connecting' | 'connected' | 'reconnecting' | 'failed' | 'closed'
 /** Native EventSource handles Last-Event-ID replay. Duplicate deliveries are normal. */
 export function subscribeRun(id: string, receive: (event: RunEvent) => void, state: (state: StreamState) => void,
   reconcile: () => void, after = '0', create = (url: string) => new EventSource(url)) {
@@ -25,7 +25,12 @@ export function subscribeRun(id: string, receive: (event: RunEvent) => void, sta
   state('connecting')
   const source = create(`/api/tasks/${encodeURIComponent(id)}/stream?after=${encodeURIComponent(after)}`)
   source.onopen = () => { if (!closed) { state('connected'); reconcile() } }
-  source.onerror = () => { if (!closed) state('reconnecting') }
+  source.onerror = () => {
+    if (!closed) {
+      state(source.readyState === 2 ? 'failed' : 'reconnecting')
+      if (source.readyState === 2) reconcile()
+    }
+  }
   source.addEventListener('run-event', raw => {
     if (closed) return
     try {

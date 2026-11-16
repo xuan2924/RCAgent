@@ -30,6 +30,27 @@ it('releases the live subscription on unmount without interpreting a disconnect 
   expect(wrapper.text()).toContain('任务状态以服务器为准')
   wrapper.unmount(); expect(close).toHaveBeenCalledOnce(); vi.unstubAllGlobals()
 })
+it('preserves live events when an older history response arrives later', async () => {
+  vi.stubGlobal('EventSource', class {})
+  let resolveHistory!: (value: never[]) => void
+  vi.mocked(agent.events).mockReturnValue(new Promise(resolve => { resolveHistory = resolve }))
+  let receive!: Parameters<typeof subscribeRun>[1]
+  vi.mocked(subscribeRun).mockImplementation((_id, handler) => { receive = handler; return vi.fn() })
+  const wrapper = render('RUNNING'); await flushPromises()
+  receive({ id: '7', runId: 'run2', type: 'EVIDENCE_SAVED', summary: '实时证据不可被旧响应删除', createdAt: 'now' })
+  resolveHistory([]); await flushPromises()
+  expect(wrapper.text()).toContain('实时证据不可被旧响应删除')
+  wrapper.unmount(); vi.unstubAllGlobals()
+})
+it('offers an explicit retry after EventSource permanently closes', async () => {
+  vi.stubGlobal('EventSource', class {})
+  const close = vi.fn()
+  vi.mocked(subscribeRun).mockImplementation((_id, _handler, state) => { state('failed'); return close })
+  const wrapper = render('RUNNING'); await flushPromises()
+  await wrapper.findAll('button').find(button => button.text() === '重新连接事件流')!.trigger('click'); await flushPromises()
+  expect(close).toHaveBeenCalledOnce(); expect(subscribeRun).toHaveBeenCalledTimes(2)
+  wrapper.unmount(); vi.unstubAllGlobals()
+})
 it('renders the published report and loads evidence from its exact run', async () => {
   vi.mocked(agent.report).mockResolvedValue({ state: 'PUBLISHED', runId: 'run2', report: {
     verdict: 'INSUFFICIENT_EVIDENCE', summary: '无法确定', affectedServices: [], causes: [], observations: [],

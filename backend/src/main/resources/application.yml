@@ -54,6 +54,9 @@ mybatis:
     local-cache-scope: statement
     default-statement-timeout: 5
 rcagent:
+  model:
+    api-key: ${RCAGENT_MODEL_API_KEY:}
+    base-url: ${RCAGENT_MODEL_BASE_URL:https://api.deepseek.com}
   readiness:
     maximum-attempts: ${READINESS_MAXIMUM_ATTEMPTS:3}
     interval-millis: ${READINESS_INTERVAL_MILLIS:1000}

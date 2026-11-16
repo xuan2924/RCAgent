@@ -3,6 +3,7 @@ package io.rcagent.agent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.rcagent.common.BusinessException;
+import io.rcagent.common.ObservationRedaction;
 import io.rcagent.task.DiagnosticExecutor;
 import java.util.*;
 import org.springframework.http.HttpStatus;
@@ -34,8 +35,8 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
         active.run();
         var task = journal.checkActive(taskId, runId);
         var messages = new ArrayList<DiagnosticModel.Message>();
-        messages.add(DiagnosticModel.Message.text("system", prompt));
-        messages.add(DiagnosticModel.Message.text("user", encode(Map.of("symptom", task.symptom(),
+        messages.add(DiagnosticModel.Message.text("system", ObservationRedaction.redact(prompt)));
+        messages.add(DiagnosticModel.Message.text("user", encode(Map.of("symptom", ObservationRedaction.redact(task.symptom()),
             "service", task.service(), "start", task.start().toString(), "end", task.end().toString()))));
         Map<UUID, Boolean> evidence = new HashMap<>();
         Set<String> services = new HashSet<>();

@@ -18,6 +18,19 @@ class LogDiagnosticToolsTest {
     private final LogDiagnosticTools tools = new LogDiagnosticTools(logs, readiness, json);
     private final TaskView task = new TaskView(UUID.randomUUID(), "timeout", "orders", Instant.parse("2026-01-01T00:00:00.000001Z"),
         Instant.parse("2026-01-01T00:01:00.999999Z"), "RUNNING", "admin", Instant.EPOCH, null);
+    @Test void redactsRecognizableCredentialsBeforeEvidenceCanReachModelOrPersistence() throws Exception {
+        var target = new DataReadiness.Target("orders", Instant.parse("2026-01-01T00:00:00.001Z"), Instant.parse("2026-01-01T00:01:00.999Z"), Set.of(DataReadiness.Signal.LOGS), null);
+        when(readiness.await(any(), any(), any())).thenReturn(new DataReadiness.Result(DataReadiness.State.OBSERVATIONS_AVAILABLE,
+            target, 1, 0, Map.of(DataReadiness.Signal.LOGS, DataReadiness.Availability.OBSERVED)));
+        var entry = new LogEntry(UUID.randomUUID(), target.start(), "orders", "instance1", "ERROR",
+            "Authorization: Bearer test-credential password=another-secret api_key=third-secret trace_id=0123456789abcdef0123456789abcdef",
+            "0123456789abcdef0123456789abcdef", null);
+        when(logs.query(any())).thenReturn(new LogQueries.Page(List.of(entry), false, null, "READY"));
+        var result = tools.execute(task, new DiagnosticModel.Call("id", "query_logs", "{}"), () -> {});
+        assertThat(result.content()).doesNotContain("test-credential", "another-secret", "third-secret")
+            .contains("[REDACTED]", "0123456789abcdef0123456789abcdef");
+        assertThat(json.readTree(result.content()).get("rows").size()).isEqualTo(1);
+    }
     @Test void rejectsScopeOverrideBeforeAnyQueries() {
         assertThatThrownBy(() -> tools.execute(task, new DiagnosticModel.Call("id", "query_logs", "{\"service\":\"payments\"}"), () -> {}))
             .isInstanceOf(BusinessException.class);

@@ -60,11 +60,14 @@
     WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING' AND lease_until&gt;now()
       AND started_at&gt;now() - (#{timeoutSeconds} * interval '1 second')
   </update>
+  <select id="lockExecution" resultType="java.util.UUID">
+    SELECT id FROM diagnosis_task WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING' FOR UPDATE
+  </select>
   <update id="finish">
     UPDATE diagnosis_task SET status=#{status},failure=#{failure,jdbcType=VARCHAR},
       completed_run=CASE WHEN #{status}='COMPLETED' THEN #{token} ELSE NULL END,lease_token=NULL,lease_until=NULL
-    WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING' AND lease_until&gt;now()
-      AND started_at&gt;now() - (#{timeoutSeconds} * interval '1 second')
+    WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING' AND lease_until&gt;clock_timestamp()
+      AND started_at&gt;clock_timestamp() - (#{timeoutSeconds} * interval '1 second')
   </update>
   <select id="renewActive" resultType="java.util.UUID" affectData="true" flushCache="true">
     UPDATE diagnosis_task SET lease_until=now() + (#{leaseSeconds} * interval '1 second')

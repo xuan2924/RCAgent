@@ -18,8 +18,11 @@ public class MyBatisExecutionStore implements ExecutionStore {
     public boolean heartbeat(UUID id, UUID token) {
         return mapper.heartbeat(id, token, config.leaseSeconds(), config.timeoutSeconds()) == 1;
     }
+    @Transactional
     public boolean finish(UUID id, UUID token, String status, String failure) {
         if (!Set.of("COMPLETED", "FAILED").contains(status)) throw new IllegalArgumentException("Invalid terminal status");
+        // Lock first; the following UPDATE evaluates wall-clock expiry after any lock wait.
+        if (mapper.lockExecution(id, token).isEmpty()) return false;
         return mapper.finish(id, token, status, failure, config.timeoutSeconds()) == 1;
     }
     public void cancel(UUID id) {
