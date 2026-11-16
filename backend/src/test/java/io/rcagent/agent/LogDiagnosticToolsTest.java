@@ -23,11 +23,12 @@ class LogDiagnosticToolsTest {
         when(readiness.await(any(), any(), any())).thenReturn(new DataReadiness.Result(DataReadiness.State.OBSERVATIONS_AVAILABLE,
             target, 1, 0, Map.of(DataReadiness.Signal.LOGS, DataReadiness.Availability.OBSERVED)));
         var entry = new LogEntry(UUID.randomUUID(), target.start(), "orders", "instance1", "ERROR",
-            "Authorization: Bearer test-credential password=another-secret api_key=third-secret trace_id=0123456789abcdef0123456789abcdef",
+            "Authorization: Bearer test-credential password=another-secret api_key=third-secret trace_id=0123456789abcdef0123456789abcdef "
+                + json.writeValueAsString(Map.of("password", "prefix\"credential-tail\\suffix")),
             "0123456789abcdef0123456789abcdef", null);
         when(logs.query(any())).thenReturn(new LogQueries.Page(List.of(entry), false, null, "READY"));
         var result = tools.execute(task, new DiagnosticModel.Call("id", "query_logs", "{}"), () -> {});
-        assertThat(result.content()).doesNotContain("test-credential", "another-secret", "third-secret")
+        assertThat(result.content()).doesNotContain("test-credential", "another-secret", "third-secret", "prefix", "credential-tail", "suffix")
             .contains("[REDACTED]", "0123456789abcdef0123456789abcdef");
         assertThat(json.readTree(result.content()).get("rows").size()).isEqualTo(1);
     }
