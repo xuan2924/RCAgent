@@ -14,10 +14,10 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
     private final ChatModel model;
     private final List<ToolSpecification> specifications;
     public DeepSeekDiagnosticModel(ModelProperties secrets, AgentSettings settings) {
-        this(secrets, settings, DiagnosticToolSpecifications.rootNames());
+        this(secrets, settings, ToolDefinitions.rootNames());
     }
     public DeepSeekDiagnosticModel(ModelProperties secrets, AgentSettings settings, Set<String> allowed) {
-        specifications = DiagnosticToolSpecifications.allowed(allowed);
+        specifications = ToolDefinitions.allowed(allowed);
         if (secrets.apiKey() == null || secrets.apiKey().isBlank()) {
             throw new BusinessException("DIAGNOSTICS_NOT_CONFIGURED", "请通过环境配置模型密钥", HttpStatus.SERVICE_UNAVAILABLE);
         }
@@ -27,7 +27,7 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
             .customParameters(Map.of("thinking", Map.of("type", "disabled"))).build();
     }
     /** Adapter seam for deterministic SDK protocol tests, never a production canned answer. */
-    DeepSeekDiagnosticModel(ChatModel model) { this.model = model; this.specifications = DiagnosticToolSpecifications.all(); }
+    DeepSeekDiagnosticModel(ChatModel model) { this.model = model; this.specifications = ToolDefinitions.all(); }
     public Turn chat(List<Message> context, AgentLimits limits) {
         var messages = new ArrayList<ChatMessage>();
         for (var item : context) {

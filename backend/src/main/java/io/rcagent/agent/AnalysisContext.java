@@ -7,7 +7,7 @@ public record AnalysisContext(RunEvidence evidence, RunBudget budget, Set<String
     public AnalysisContext {
         allowedTools = Set.copyOf(allowedTools);
         if (evidence == null || budget == null || goal == null || goal.length() > 2000
-                || !DiagnosticToolSpecifications.rootNames().containsAll(allowedTools)
+                || !ToolDefinitions.rootNames().containsAll(allowedTools)
                 || child && allowedTools.contains("delegate_roles")) throw new IllegalArgumentException("Invalid analysis context");
     }
 }

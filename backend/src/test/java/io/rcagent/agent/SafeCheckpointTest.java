@@ -51,6 +51,23 @@ class SafeCheckpointTest {
         assertThatThrownBy(() -> journal.resume(task,run)).isInstanceOf(BusinessException.class).extracting("code").isEqualTo("CHECKPOINT_INVALID");
         verify(mapper,never()).restoreEvidence(any(),any(),anyList());
     }
+    @Test void unknownEvidenceCannotBeSavedAsARecoverableQuery() {
+        var journal = journal();
+        assertThatThrownBy(() -> journal.evidence(task, run, new DiagnosticTools.Result("FUTURE_SOURCE", "unknown", true, Set.of()), true))
+            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("CHECKPOINT_INVALID");
+        verify(mapper, never()).checkpoint(any(), any(), any(), anyString());
+    }
+    @Test void unknownOrNonObservationCheckpointSourcesCannotBeAdopted() throws Exception {
+        var journal = journal();
+        when(mapper.resumeFrom(task)).thenReturn(Optional.of(prior));
+        for (String source : List.of("FUTURE_SOURCE", "KNOWLEDGE", "WORKSPACE", "ROLE_SUMMARIES")) {
+            var result = new DiagnosticTools.Result(source, "not a recoverable query", true, Set.of());
+            when(mapper.checkpoints(task, prior)).thenReturn(List.of(new AgentMapper.QueryCheckpoint(UUID.randomUUID(), json.writeValueAsString(result))));
+            assertThatThrownBy(() -> journal.resume(task, run)).isInstanceOf(BusinessException.class)
+                .extracting("code").isEqualTo("CHECKPOINT_INVALID");
+        }
+        verify(mapper, never()).restoreEvidence(any(), any(), anyList());
+    }
     @Test void completedReadOnlyQueryIsCheckpointedButOtherEvidenceIsNot() throws Exception {
         var journal=journal();
         var result=new DiagnosticTools.Result("CLICKHOUSE_LOGS","empty",false,Set.of());

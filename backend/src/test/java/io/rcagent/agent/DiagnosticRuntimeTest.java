@@ -15,7 +15,7 @@ class DiagnosticRuntimeTest {
     private final Journal journal = new Journal();
     private final DiagnosticModel.Call query = new DiagnosticModel.Call("call1", "query_logs", "{}");
     private DiagnosticTools tools() {
-        return (scope, call, control) -> new DiagnosticTools.Result("logs", "connection wait timeout", true, Set.of("orders"));
+        return (scope, call, control) -> new DiagnosticTools.Result("CLICKHOUSE_LOGS", "connection wait timeout", true, Set.of("orders"));
     }
     private DiagnosticReport report(UUID id) {
         return new DiagnosticReport(DiagnosticReport.Verdict.CANDIDATES, "需要进一步检查", List.of("orders"),
@@ -51,7 +51,7 @@ class DiagnosticRuntimeTest {
                 return new DiagnosticModel.Turn(json.writeValueAsString(report), List.of());
             } catch (java.io.IOException e) { throw new AssertionError(e); }
         };
-        new DiagnosticRuntime(model, (scope, call, control) -> new DiagnosticTools.Result(call.name(), "observations", true,
+        new DiagnosticRuntime(model, (scope, call, control) -> new DiagnosticTools.Result(call.name().equals("get_trace") ? "CLICKHOUSE_GET_TRACE" : "CLICKHOUSE_QUERY_METRICS", "observations", true,
             Set.of("orders"), call.name().equals("get_trace") ? Set.of(trace) : Set.of()), journal, json, AgentLimits.defaults(), "diagnose", TestAuthorization.ALLOW).execute(task, run);
         assertThat(journal.evidenceWrites).isEqualTo(2);
         assertThat(journal.saved.causes().getFirst().evidenceIds()).hasSize(2);
@@ -112,7 +112,7 @@ class DiagnosticRuntimeTest {
     }
     @Test void anEmptyLogQueryDoesNotTurnKnowledgeIntoAReportedObservation() {
         var memory = new RunEvidence(task, run);
-        var context = new AnalysisContext(memory, new RunBudget(AgentLimits.defaults()), DiagnosticToolSpecifications.rootNames(), false, "");
+        var context = new AnalysisContext(memory, new RunBudget(AgentLimits.defaults()), ToolDefinitions.rootNames(), false, "");
         var step = new java.util.concurrent.atomic.AtomicInteger();
         DiagnosticModel model = (messages, limits) -> {
             if (step.getAndIncrement() == 0) return new DiagnosticModel.Turn(null, List.of(query,

@@ -20,9 +20,9 @@ public class WorkspaceService {
     public WorkspaceService(WorkspaceProperties settings,MyBatisWorkspaceJournal journal,WorkspaceSessionStore store,DockerWorkspaceSessions sessions,DockerWorkspaceExecutor executor,ObjectMapper json,WorkspaceMapper operations,DockerWorkspaceNetwork networks) {
         this.settings=settings; this.journal=journal; this.store=store; this.sessions=sessions; this.executor=executor; this.json=json; this.operations=operations; this.networks=networks;
     }
-    public DiagnosticTools wrap(UUID task,UUID run,DiagnosticTools delegate) {
+    public DiagnosticTools tool(UUID task,UUID run) {
         return (scope,call,active) -> {
-            if(!call.name().equals("workspace")) return delegate.execute(scope,call,active);
+            if(!call.name().equals("workspace")) throw invalid("AGENT_TOOL_DENIED");
             if(!settings.enabled()) throw invalid("WORKSPACE_DISABLED");
             WorkspaceOperation operation=parse(call.arguments());
             if(operation.networkTarget()!=null) new WorkspaceNetworkPolicy(settings.networkTargets()).requireAllowed(operation.networkTarget());

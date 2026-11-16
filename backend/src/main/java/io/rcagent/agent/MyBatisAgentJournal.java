@@ -43,6 +43,7 @@ public class MyBatisAgentJournal implements AgentJournal {
         return saveEvidence(task, run, result, checkpoint);
     }
     private UUID saveEvidence(UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint) {
+        if (checkpoint && !ToolDefinitions.checkpointSource(result.source())) throw checkpointFailure();
         UUID id = UUID.randomUUID();
         mapper.evidence(id, task, run, result.source(), result.content(), result.hasObservations());
         if (checkpoint) {
@@ -64,7 +65,7 @@ public class MyBatisAgentJournal implements AgentJournal {
             DiagnosticTools.Result result;
             try { result = json.readValue(saved.payload(), DiagnosticTools.Result.class); }
             catch (JsonProcessingException e) { throw checkpointFailure(); }
-            if (result == null) throw checkpointFailure();
+            if (result == null || !ToolDefinitions.checkpointSource(result.source())) throw checkpointFailure();
             UUID id = UUID.randomUUID();
             entries.add(new AgentMapper.Restored(id, result, saved.payload()));
             results.put(id, result);

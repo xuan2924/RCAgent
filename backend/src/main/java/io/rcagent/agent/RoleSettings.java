@@ -5,7 +5,7 @@ import java.util.*;
 public record RoleSettings(String prompt, Set<String> tools, AgentLimits limits) {
     public RoleSettings {
         if (prompt == null || prompt.isBlank() || prompt.length() > 4000 || tools == null || limits == null
-                || !DiagnosticToolSpecifications.queryNames().containsAll(tools)) throw new IllegalArgumentException("Invalid role settings");
+                || !ToolDefinitions.roleConfigurableNames().containsAll(tools)) throw new IllegalArgumentException("Invalid role settings");
         tools = Set.copyOf(tools);
     }
     public static Map<DiagnosticRole, RoleSettings> defaults() {

@@ -30,7 +30,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
     }
 
     public void execute(UUID taskId, UUID runId) {
-        execute(taskId, runId, new AnalysisContext(new RunEvidence(taskId, runId), new RunBudget(limits), DiagnosticToolSpecifications.rootNames(), false, ""));
+        execute(taskId, runId, new AnalysisContext(new RunEvidence(taskId, runId), new RunBudget(limits), ToolDefinitions.rootNames(), false, ""));
     }
     public void execute(UUID taskId, UUID runId, AnalysisContext context) {
         context.evidence().requireOwner(taskId, runId);
@@ -85,7 +85,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 active.run();
                 context.budget().toolCall();
                 authorization.authorize(taskId, runId, call, active);
-                if (call.name().equals("read_evidence")) {
+                if (ToolDefinitions.require(call.name()).handler() == ToolDefinitions.Handler.READ_EVIDENCE) {
                     messages.add(new DiagnosticModel.Message("tool", call.id(), call.name(), readEvidence(call.arguments(), context.evidence()), List.of()));
                     journal.event(taskId, runId, "SHARED_EVIDENCE_READ", "读取当前父运行已保存证据");
                     calls++;
@@ -95,7 +95,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 var result = tools.execute(task, call, active);
                 active.run();
                 if (encode(result).length() > limits.contextCharacters()) throw failure("AGENT_CONTEXT_LIMIT");
-                boolean safeQuery = Set.of("query_logs", "query_metrics", "search_traces", "get_trace", "query_topology").contains(call.name());
+                boolean safeQuery = ToolDefinitions.checkpoint(call.name(), result);
                 UUID id = journal.evidence(taskId, runId, result, safeQuery);
                 context.evidence().saved(id, result);
                 messages.add(new DiagnosticModel.Message("tool", call.id(), call.name(),

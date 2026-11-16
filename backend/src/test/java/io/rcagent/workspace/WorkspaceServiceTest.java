@@ -18,13 +18,13 @@ class WorkspaceServiceTest {
     WorkspaceService service(boolean enabled) { return new WorkspaceService(new WorkspaceProperties(enabled,"unix:///var/run/docker.sock","trusted"),journal,store,sessions,executor,new ObjectMapper(),mock(WorkspaceMapper.class),mock(DockerWorkspaceNetwork.class)); }
     final TaskView scope=new TaskView(task,"symptom","orders",Instant.EPOCH,Instant.EPOCH.plusSeconds(60),"RUNNING","admin",Instant.EPOCH,null);
     @Test void disabledDoesNotTouchDockerOrPersistentSideEffectState() {
-        var tool=service(false).wrap(task,run,(task,call,active) -> { throw new AssertionError(); });
+        var tool=service(false).tool(task,run);
         assertThatThrownBy(() -> tool.execute(scope,new DiagnosticModel.Call("call","workspace","{}"),() -> {})).extracting("code").isEqualTo("WORKSPACE_DISABLED");
         verifyNoInteractions(journal,sessions,executor);
     }
     @Test void recordsUnsafeIntentBeforeAllocatingAndReturnsNonObservationEvidence() {
         when(executor.execute(eq(task),eq(run),any(),any(),any())).thenReturn(new WorkspaceExecutor.Result(0,"test","",false,"EXITED",true));
-        var tools=service(true).wrap(task,run,(task,call,active) -> { throw new AssertionError(); });
+        var tools=service(true).tool(task,run);
         var result=tools.execute(scope,new DiagnosticModel.Call("call","workspace","{\"kind\":\"SHELL\",\"path\":\"artifacts\",\"input\":\"echo test\"}"),() -> {});
         var order=inOrder(journal,sessions,executor);
         order.verify(journal).prepare(eq(task),eq(run),any(),any());
@@ -59,7 +59,7 @@ class WorkspaceServiceTest {
         when(store.find(task,run)).thenReturn(Optional.of(session));
         try(var realExecutor=new DockerWorkspaceExecutor(() -> { throw new AssertionError("job client must not be opened"); },journal,"image",new ObjectMapper(),networks)) {
             var service=new WorkspaceService(new WorkspaceProperties(true,"unix:///var/run/docker.sock","image",Set.of("docs.example.org:443"),"proxy"),journal,store,sessions,realExecutor,new ObjectMapper(),mapper,networks);
-            var tools=service.wrap(task,run,(task,call,active) -> { throw new AssertionError(); });
+            var tools=service.tool(task,run);
             assertThatThrownBy(() -> tools.execute(scope,new DiagnosticModel.Call("call","workspace","{\"kind\":\"SHELL\",\"path\":\"artifacts\",\"input\":\"printf ok\",\"networkTarget\":\"docs.example.org:443\"}"),() -> {})).extracting("code").isEqualTo("WORKSPACE_RESULT_UNCERTAIN");
             service.cleanup(task,run);
         }
@@ -80,7 +80,7 @@ class WorkspaceServiceTest {
         verify(mapper).cleanup(first,"first-id","PENDING"); verify(sessions,never()).cleanup(any());
     }
     @Test void syntacticallyValidButUnlistedNetworkTargetIsRejectedBeforeAnyIntentOrResource() {
-        var tools=service(true).wrap(task,run,(task,call,active) -> { throw new AssertionError(); });
+        var tools=service(true).tool(task,run);
         assertThatThrownBy(() -> tools.execute(scope,new DiagnosticModel.Call("call","workspace","{\"kind\":\"SHELL\",\"path\":\"artifacts\",\"input\":\"printf ok\",\"networkTarget\":\"docs.example.org:443\"}"),() -> {}))
             .extracting("code").isEqualTo("WORKSPACE_NETWORK_DENIED");
         verifyNoInteractions(journal,sessions,executor);

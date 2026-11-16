@@ -6,6 +6,11 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class RunEvidenceTest {
+    @Test void unknownSourcesCannotSatisfyTheObservationQueryRequirement() {
+        var ledger = new RunEvidence(UUID.randomUUID(), UUID.randomUUID());
+        ledger.saved(UUID.randomUUID(), new DiagnosticTools.Result("FUTURE_TOOL", "not classified", true, Set.of("orders")));
+        assertThat(ledger.hasObservationQuery()).isFalse();
+    }
     @Test void rolesCanShareSavedEvidenceButNotAnotherLeaseAttempt() {
         UUID task = UUID.randomUUID(), run = UUID.randomUUID(), evidence = UUID.randomUUID();
         var ledger = new RunEvidence(task, run);

@@ -21,7 +21,7 @@ class RoleDelegationsTest {
     final Map<UUID, String> failures = new ConcurrentHashMap<>();
     final AtomicInteger started = new AtomicInteger(), parentReports = new AtomicInteger(), queries = new AtomicInteger();
     final AgentSettings settings = AgentSettings.defaults();
-    final AnalysisContext parent = new AnalysisContext(new RunEvidence(task, run), new RunBudget(settings.limits()), DiagnosticToolSpecifications.rootNames(), false, "");
+    final AnalysisContext parent = new AnalysisContext(new RunEvidence(task, run), new RunBudget(settings.limits()), ToolDefinitions.rootNames(), false, "");
     final TaskView scope = new TaskView(task, "timeout", "orders", Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-01-01T00:01:00Z"), "RUNNING", "admin", Instant.EPOCH, null);
     final Map<UUID, DiagnosticTools.Result> checkpoints = new ConcurrentHashMap<>();
     final AgentJournal journal = new AgentJournal() {
@@ -45,7 +45,7 @@ class RoleDelegationsTest {
     };
     final DiagnosticTools queryTools = (scope, call, control) -> {
         control.run(); queries.incrementAndGet();
-        return new DiagnosticTools.Result("CLICKHOUSE", call.name() + " observation", true, Set.of("orders"));
+        return new DiagnosticTools.Result(call.name().equals("query_logs") ? "CLICKHOUSE_LOGS" : "CLICKHOUSE_QUERY_METRICS", call.name() + " observation", true, Set.of("orders"));
     };
     @AfterEach void stop() { pool.stop(); }
     void active() { if (cancelled.get()) throw new BusinessException("LEASE_LOST", "cancelled", HttpStatus.CONFLICT); }
@@ -92,7 +92,7 @@ class RoleDelegationsTest {
             UUID observed = parent.evidence().snapshot().entrySet().stream().filter(entry -> entry.getValue().hasObservations()).findFirst().orElseThrow().getKey();
             return report(observed);
         };
-        new DiagnosticRuntime(main, delegation, journal, json, settings.limits(), settings.systemPrompt(), TestAuthorization.ALLOW).execute(task, run, parent);
+        new DiagnosticRuntime(main, new DiagnosticToolDispatcher(queryTools, queryTools, queryTools, queryTools, delegation), journal, json, settings.limits(), settings.systemPrompt(), TestAuthorization.ALLOW).execute(task, run, parent);
         assertThat(parentReports).hasValue(1); assertThat(completed).hasSize(1); assertThat(started).hasValue(1);
         assertThat(parent.evidence().snapshot().values().stream().filter(DiagnosticTools.Result::hasObservations)).hasSize(1);
     }

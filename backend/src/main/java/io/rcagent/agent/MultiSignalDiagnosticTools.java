@@ -15,19 +15,17 @@ import org.springframework.stereotype.Component;
 /** Reuses the same observed data contracts as the UI; model arguments cannot expand task scope. */
 @Component
 public class MultiSignalDiagnosticTools implements DiagnosticTools {
-    private final LogDiagnosticTools logs;
     private final MetricQueries metrics;
     private final TraceQueries traces;
     private final ServiceTopology topology;
     private final ReadinessChecks readiness;
     private final ObjectMapper json;
-    public MultiSignalDiagnosticTools(LogDiagnosticTools logs, MetricQueries metrics, TraceQueries traces,
+    public MultiSignalDiagnosticTools(MetricQueries metrics, TraceQueries traces,
                                      ServiceTopology topology, ReadinessChecks readiness, ObjectMapper json) {
-        this.logs = logs; this.metrics = metrics; this.traces = traces;
+        this.metrics = metrics; this.traces = traces;
         this.topology = topology; this.readiness = readiness; this.json = json;
     }
     public Result execute(TaskView task, DiagnosticModel.Call call, Runnable active) {
-        if ("query_logs".equals(call.name())) return logs.execute(task, call, active);
         JsonNode args;
         try { args = json.readTree(call.arguments()); }
         catch (JsonProcessingException e) { throw invalid(); }
@@ -72,7 +70,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
             case "get_trace" -> {
                 fields(args, Set.of("traceId"));
                 String traceId = required(args, "traceId");
-                if (!traceId.matches("(?!0{32}$)[0-9a-f]{32}")) throw invalid();
+                if (!TraceId.valid(traceId)) throw invalid();
                 availability = await(task.service(), start, end, DataReadiness.Signal.TRACES, null, active);
                 active.run();
                 var result = traces.trace(new TraceWindow(traceId, start, end));
@@ -128,7 +126,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
         try {
             String content = json.writeValueAsString(envelope);
             if (content.length() > 24000) throw new BusinessException("AGENT_TOOL_RESULT_LIMIT", "多信号证据超过上下文限制", HttpStatus.UNPROCESSABLE_ENTITY);
-            return new Result("CLICKHOUSE_" + call.name().toUpperCase(Locale.ROOT), content, hasObservations, services, traceIds);
+            return new Result(ToolDefinitions.require(call.name()).source(), content, hasObservations, services, traceIds);
         } catch (JsonProcessingException e) { throw new BusinessException("TOOL_SERIALIZATION_FAILED", "查询结果无法编码", HttpStatus.INTERNAL_SERVER_ERROR); }
     }
     private DataReadiness.Result await(String service, Instant start, Instant end, DataReadiness.Signal signal,

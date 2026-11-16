@@ -6,21 +6,18 @@ import io.rcagent.common.BusinessException;
 import io.rcagent.knowledge.KnowledgeSearch;
 import io.rcagent.task.TaskView;
 import java.util.*;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 @Component
-@Primary
 public class KnowledgeDiagnosticTools implements DiagnosticTools {
-    private final MultiSignalDiagnosticTools observations;
     private final KnowledgeSearch knowledge;
     private final ObjectMapper json;
-    public KnowledgeDiagnosticTools(MultiSignalDiagnosticTools observations, KnowledgeSearch knowledge, ObjectMapper json) {
-        this.observations = observations; this.knowledge = knowledge; this.json = json;
+    public KnowledgeDiagnosticTools(KnowledgeSearch knowledge, ObjectMapper json) {
+        this.knowledge = knowledge; this.json = json;
     }
     public Result execute(TaskView task, DiagnosticModel.Call call, Runnable active) {
-        if (!call.name().equals("search_knowledge")) return observations.execute(task, call, active);
+        if (!call.name().equals("search_knowledge")) throw invalid();
         active.run();
         try {
             var arguments = json.readTree(call.arguments());

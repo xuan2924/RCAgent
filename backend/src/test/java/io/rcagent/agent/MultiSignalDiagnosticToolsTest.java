@@ -12,13 +12,12 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class MultiSignalDiagnosticToolsTest {
-    private final LogDiagnosticTools logs = mock(LogDiagnosticTools.class);
     private final MetricQueries metrics = mock(MetricQueries.class);
     private final TraceQueries traces = mock(TraceQueries.class);
     private final ServiceTopology topology = mock(ServiceTopology.class);
     private final ReadinessChecks readiness = mock(ReadinessChecks.class);
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
-    private final MultiSignalDiagnosticTools tools = new MultiSignalDiagnosticTools(logs, metrics, traces, topology, readiness, json);
+    private final MultiSignalDiagnosticTools tools = new MultiSignalDiagnosticTools(metrics, traces, topology, readiness, json);
     private final Instant start = Instant.parse("2026-01-01T00:00:00Z"), end = start.plusSeconds(60);
     private final TaskView task = new TaskView(UUID.randomUUID(), "timeout", "orders", start, end, "RUNNING", "admin", start, null);
     @BeforeEach void ready() throws Exception {
@@ -34,7 +33,7 @@ class MultiSignalDiagnosticToolsTest {
         assertThat(content.path("observations").path("state").asText()).isEqualTo("NO_DATA");
         assertThat(content.path("navigation").path("query").path("metricName").asText()).isEqualTo("pool.wait");
         verify(metrics).query(new MetricQuery("orders", "pool.wait", MetricKind.GAUGE, null, start, end, MetricAggregation.RAW, 60, 100));
-        verifyNoInteractions(logs, traces, topology);
+        verifyNoInteractions(traces, topology);
     }
     @Test void toolCannotExpandServiceOrTimeScope() {
         assertThatThrownBy(() -> tools.execute(task, new DiagnosticModel.Call("1", "query_metrics",

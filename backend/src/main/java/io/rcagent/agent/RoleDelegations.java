@@ -17,23 +17,23 @@ public final class RoleDelegations implements DiagnosticTools {
     private final UUID taskId, runId;
     private final AgentSettings settings;
     private final AnalysisContext parent;
-    private final DiagnosticTools queries;
+    private final DiagnosticTools tools;
     private final AgentJournal journal;
     private final ChildExecutions children;
     private final RoleExecutorPool pool;
     private final RoleModelFactory models;
     private final ObjectMapper json;
     private final ToolAuthorization authorization;
-    public RoleDelegations(UUID taskId, UUID runId, AgentSettings settings, AnalysisContext parent, DiagnosticTools queries,
+    public RoleDelegations(UUID taskId, UUID runId, AgentSettings settings, AnalysisContext parent, DiagnosticTools tools,
                            AgentJournal journal, ChildExecutions children, RoleExecutorPool pool, RoleModelFactory models, ObjectMapper json, ToolAuthorization authorization) {
         this.authorization = Objects.requireNonNull(authorization);
         if (parent.child()) throw new IllegalArgumentException("Children cannot coordinate delegation");
         parent.evidence().requireOwner(taskId, runId);
         this.taskId = taskId; this.runId = runId; this.settings = settings; this.parent = parent;
-        this.queries = queries; this.journal = journal; this.children = children; this.pool = pool; this.models = models; this.json = json;
+        this.tools = tools; this.journal = journal; this.children = children; this.pool = pool; this.models = models; this.json = json;
     }
     public Result execute(TaskView task, DiagnosticModel.Call call, Runnable active) {
-        if (!call.name().equals("delegate_roles")) return queries.execute(task, call, active);
+        if (!call.name().equals("delegate_roles")) throw failure("AGENT_TOOL_DENIED");
         if (!task.id().equals(taskId) || !parent.allowedTools().contains("delegate_roles")) throw failure("AGENT_TOOL_DENIED");
         var requests = parse(call.arguments());
         List<Future<Outcome>> pending = new ArrayList<>();
@@ -99,7 +99,7 @@ public final class RoleDelegations implements DiagnosticTools {
             var limits = role.within(settings.limits());
             var model = models.create(request.role(), request.tools());
             String prompt = settings.systemPrompt() + "\n当前为预定义子角色 " + request.role() + "，禁止委派；只使用服务器授予的工具。\n" + role.prompt();
-            new DiagnosticRuntime(model, queries, scoped, json, limits, prompt, authorization).execute(taskId, runId,
+            new DiagnosticRuntime(model, tools, scoped, json, limits, prompt, authorization).execute(taskId, runId,
                 new AnalysisContext(parent.evidence(), parent.budget(), request.tools(), true, request.goal()));
             children.finish(taskId, runId, child, report.get(), null);
             return new Outcome(child, request.role(), "COMPLETED", report.get(), null);

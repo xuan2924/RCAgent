@@ -9,7 +9,8 @@ import org.springframework.context.annotation.Configuration;
 public class AgentRuntimeConfiguration {
     @Bean
     DiagnosticExecutor diagnosticExecutor(AgentConfigurationService configuration, ModelProperties secrets,
-                                         DiagnosticTools tools, AgentJournal journal, ObjectMapper json,
+                                         LogDiagnosticTools logs, MultiSignalDiagnosticTools observations, KnowledgeDiagnosticTools knowledge,
+                                         AgentJournal journal, ObjectMapper json,
                                          ChildExecutions children, RoleExecutorPool roles, ToolPolicyService policies, ApprovalStore approvals,
                                          io.rcagent.workspace.WorkspaceService workspace) {
         return (task, run) -> {
@@ -17,11 +18,16 @@ public class AgentRuntimeConfiguration {
             var settings = configuration.settings();
             var authorization = new ApprovalGate(policies.settings(), approvals, json);
             var model = new DeepSeekDiagnosticModel(secrets, settings);
-            var context = new AnalysisContext(new RunEvidence(task, run), new RunBudget(settings.limits()), DiagnosticToolSpecifications.rootNames(), false, "");
-            var scopedTools = workspace.wrap(task, run, tools);
+            var context = new AnalysisContext(new RunEvidence(task, run), new RunBudget(settings.limits()), ToolDefinitions.rootNames(), false, "");
+            var workspaceTool = workspace.tool(task, run);
+            DiagnosticTools noDelegation = (scope, call, active) -> {
+                throw new io.rcagent.common.BusinessException("AGENT_TOOL_DENIED", "子角色不能委派", org.springframework.http.HttpStatus.FORBIDDEN);
+            };
+            var scopedTools = new DiagnosticToolDispatcher(logs, observations, knowledge, workspaceTool, noDelegation);
             var delegation = new RoleDelegations(task, run, settings, context, scopedTools, journal, children, roles,
                 (role, allowed) -> new DeepSeekDiagnosticModel(secrets, settings, allowed), json, authorization);
-            try { new DiagnosticRuntime(model, delegation, journal, json, settings.limits(), settings.systemPrompt(), authorization).execute(task, run, context); }
+            var tools = new DiagnosticToolDispatcher(logs, observations, knowledge, workspaceTool, delegation);
+            try { new DiagnosticRuntime(model, tools, journal, json, settings.limits(), settings.systemPrompt(), authorization).execute(task, run, context); }
             finally { workspace.cleanup(task, run); }
         };
     }
