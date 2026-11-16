@@ -10,7 +10,9 @@ const service = ref(''), instance = ref(''), start = ref(''), end = ref(''), key
 const submitted = ref<LogQuery | null>(null)
 const query = useQuery({ queryKey: ['logs', submitted], queryFn: () => queryLogs(submitted.value!), enabled: computed(() => submitted.value !== null) })
 function search() {
-  const from = Date.parse(start.value), to = Date.parse(end.value)
+  const prior = submitted.value
+  const from = Date.parse(prior && start.value === localInputTime(prior.start) ? prior.start : start.value)
+  const to = Date.parse(prior && end.value === localInputTime(prior.end) ? prior.end : end.value)
   validation.value = ''
   if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 86400000) { validation.value = '时间范围须递增且不超过 24 小时'; return }
   const next = { service: service.value, instance: instance.value, start: new Date(from).toISOString(), end: new Date(to).toISOString(), keyword: keyword.value, offset: 0 }
@@ -25,7 +27,13 @@ watch(useObservationQuery(), scope => {
   keyword.value = queryText(scope.keyword); validation.value = ''
   if (!scope.service && !scope.start && !scope.end) return
   if (!/^[a-zA-Z0-9._:-]{1,128}$/.test(service.value)) { validation.value = '证据导航中的服务无效'; return }
-  search()
+  const from = queryText(scope.start), to = queryText(scope.end)
+  const lower = Date.parse(from), upper = Date.parse(to)
+  if (!Number.isFinite(lower) || !Number.isFinite(upper) || upper <= lower || upper - lower > 86400000) {
+    validation.value = '时间范围须递增且不超过 24 小时'; return
+  }
+  // Display-only local values lose offsets during DST overlap; never round-trip saved instants through them.
+  submitted.value = { service: service.value, instance: instance.value, start: from, end: to, keyword: keyword.value, offset: 0 }
 }, { immediate: true })
 </script>
 <template>
