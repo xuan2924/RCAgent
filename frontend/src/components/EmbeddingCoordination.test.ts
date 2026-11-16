@@ -1,3 +1,4 @@
+import { createPinia } from 'pinia'
 import { mount, flushPromises } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -6,19 +7,22 @@ import EmbeddingPanel from './EmbeddingPanel.vue'
 const idle = { settings: { version: 1, enabled: true, model: 'embedding', dimensions: 2, minimumScore: 0, providerIdentity: 'space' }, keyConfigured: true, providerMatches: true, executionState: 'IDLE', counts: { pending: 2, indexing: 0, ready: 0, failed: 0 } }
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 afterEach(() => vi.unstubAllGlobals())
-function render(post: (input: Record<string, unknown>) => Promise<Response>, state = idle) {
+function render(post: (input: Record<string, unknown>) => Promise<Response>, state = idle, csrf?: () => Response) {
   const submitted: Record<string, unknown>[] = [], recovered: Record<string, unknown>[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.endsWith('/session/csrf') && csrf) return csrf()
     if (url.endsWith('/session/csrf')) return response({ headerName: 'X-CSRF-TOKEN', token: 'test-csrf' })
     if (url.endsWith('/index-next')) { const input = JSON.parse(String(options?.body)); submitted.push(input); return post(input) }
     if (url.endsWith('/retry-failed')) { recovered.push(JSON.parse(String(options?.body))); state.executionState = 'IDLE'; return new Response(null, { status: 204 }) }
     return response(state)
   }))
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  const wrapper = mount(EmbeddingPanel, { global: { plugins: [[VueQueryPlugin, { queryClient: client }]] } })
+  const pinia = createPinia()
+  const mountPanel = () => mount(EmbeddingPanel, { global: { plugins: [pinia, [VueQueryPlugin, { queryClient: client }]] } })
+  let wrapper = mountPanel()
   const button = (label: string) => wrapper.findAll('button').find(button => button.text() === label)!
   const consent = async () => { await wrapper.findAll('input[type=checkbox]')[2]!.setValue(true) }
-  return { wrapper, submitted, recovered, button, consent, dispose: () => { wrapper.unmount(); client.clear() } }
+  return { get wrapper() { return wrapper }, submitted, recovered, button, consent, remount: () => { wrapper.unmount(); client.clear(); wrapper = mountPanel() }, dispose: () => { wrapper.unmount(); client.clear() } }
 }
 it.each(['NETWORK', 'EMBEDDING_COORDINATION_UNAVAILABLE', 'EMBEDDING_BUSY'])('retries %s and PROCESSING with one request ID; only a new confirmed action advances', async code => {
   let calls = 0
@@ -99,5 +103,52 @@ it('shows a running deployment generation and blocks new generation and recovery
     expect(fixture.button('重排失败或过期条目').attributes('disabled')).toBeDefined()
     expect(fixture.submitted).toHaveLength(0)
     expect(fixture.recovered).toHaveLength(0)
+  } finally { fixture.dispose() }
+})
+
+it.each([[401, 'csrf'], [403, 'csrf'], [401, 'index'], [403, 'index']] as const)('retains an uncertain request through %s at %s and a reauthenticated panel remount', async (httpStatus, boundary) => {
+  let phase: 'network' | 'unauthenticated' | 'authenticated' = 'network'
+  const denied = () => response({ code: 'UNAUTHENTICATED', message: '请重新登录' }, httpStatus)
+  const fixture = render(async () => {
+    if (phase === 'network') throw new TypeError('accepted response lost')
+    if (phase === 'unauthenticated') return denied()
+    return response({ state: 'READY', entryId: 'original-entry' })
+  }, structuredClone(idle), () => phase === 'unauthenticated' && boundary === 'csrf' ? denied() : response({ headerName: 'X-CSRF-TOKEN', token: 'test-csrf' }))
+  try {
+    await flushPromises(); await fixture.consent()
+    await fixture.button('建立下一条索引').trigger('click'); await flushPromises()
+    const original = fixture.submitted[0]
+    phase = 'unauthenticated'
+    await fixture.button('重试同一索引请求').trigger('click'); await flushPromises()
+    expect(fixture.wrapper.text()).toContain('请重新登录')
+    expect(fixture.button('重试同一索引请求')).toBeDefined()
+    phase = 'authenticated'
+    fixture.remount(); await flushPromises()
+    expect(fixture.button('建立下一条索引').attributes('disabled')).toBeDefined()
+    expect(fixture.button('重试同一索引请求')).toBeDefined()
+    await fixture.button('重试同一索引请求').trigger('click'); await flushPromises()
+    expect(fixture.submitted.at(-1)).toEqual(original)
+    expect(fixture.wrapper.text()).toContain('original-entry')
+  } finally { fixture.dispose() }
+})
+it('does not let a late response from an unmounted panel discard a newer explicitly recovered intent', async () => {
+  const state = structuredClone(idle)
+  const resolvers: ((response: Response) => void)[] = []
+  const fixture = render(() => new Promise(resolve => { resolvers.push(resolve) }), state)
+  try {
+    await flushPromises(); await fixture.consent()
+    await fixture.button('建立下一条索引').trigger('click'); await flushPromises()
+    const first = fixture.submitted[0]!
+    state.executionState = 'RETRY_REQUIRED'
+    fixture.remount(); await flushPromises(); await fixture.consent()
+    await fixture.button('重排失败或过期条目').trigger('click'); await flushPromises()
+    await fixture.consent(); await fixture.button('建立下一条索引').trigger('click'); await flushPromises()
+    const second = fixture.submitted[1]!
+    expect(second.requestId).not.toBe(first.requestId)
+    resolvers[0]!(response({ state: 'STALE', entryId: 'old-entry' })); await flushPromises()
+    expect(fixture.wrapper.text()).toContain(String(second.requestId))
+    expect(fixture.button('重试同一索引请求')).toBeDefined()
+    resolvers[1]!(response({ state: 'READY', entryId: 'new-entry' })); await flushPromises()
+    expect(fixture.wrapper.text()).toContain('new-entry')
   } finally { fixture.dispose() }
 })

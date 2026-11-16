@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { storeToRefs } from 'pinia'
+import { useEmbeddingIntent } from '../stores/embedding-intent'
 import { computed, ref, watch } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { BookOpen } from 'lucide-vue-next'
@@ -23,16 +25,16 @@ watch(() => form.value && [form.value.version, form.value.enabled, form.value.mo
 const save = useMutation({ mutationFn: (input: EmbeddingUpdate) => embedding.configure(input),
   onSuccess: result => { client.setQueryData(['embedding'], result) } })
 function refreshed() { consent.value = false; void client.invalidateQueries({ queryKey: ['embedding'] }) }
-// This is a client intent, not a second copy of server generation state. Keep the
-// immutable payload across uncertain responses, including later configuration edits.
-const pendingRequest = ref<EmbeddingIndexRequest>()
+const intent = useEmbeddingIntent()
+const { pendingRequest } = storeToRefs(intent)
 const index = useMutation({ mutationFn: (input: EmbeddingIndexRequest) => embedding.index(input), retry: false,
-  onSuccess: result => { if (result.state !== 'PROCESSING') pendingRequest.value = undefined },
-  onError: error => {
-    if (error instanceof ApiError && error.status > 0 && error.status < 500 && error.code !== 'EMBEDDING_BUSY') pendingRequest.value = undefined
-  }, onSettled: refreshed })
+  onSuccess: (result, input) => { if (result.state !== 'PROCESSING') intent.clear(input.requestId) },
+  // Even a 401/403 on a retry says nothing about the prior accepted request.
+  // Only a definitive response or explicit recovery can release its identity.
+  onSettled: refreshed })
 const retry = useMutation({ mutationFn: (input: EmbeddingConfirmation) => embedding.retry(input), retry: false,
-  onSuccess: () => { pendingRequest.value = undefined; index.reset() }, onSettled: refreshed })
+  onMutate: () => ({ requestId: pendingRequest.value?.requestId }),
+  onSuccess: (_result, _input, context) => { intent.clear(context?.requestId); index.reset() }, onSettled: refreshed })
 const requiresRecovery = computed(() => query.data.value?.executionState === 'RETRY_REQUIRED'
   || ['RETRY_REQUIRED', 'FAILED'].includes(index.data.value?.state ?? '')
   || (index.error.value instanceof ApiError && ['EMBEDDING_RETRY_REQUIRED', 'EMBEDDING_GENERATION_FAILED'].includes(index.error.value.code)))
@@ -42,12 +44,12 @@ const canStart = computed(() => !!consent.value && !!query.data.value?.settings.
 function startIndex() {
   if (!canStart.value || !query.data.value) return
   const input = { version: query.data.value.settings.version, confirmed: true, requestId: crypto.randomUUID() }
-  pendingRequest.value = input
+  pendingRequest.value = { version: input.version, requestId: input.requestId }
   index.mutate(input)
 }
 function repeatIndex() {
   if (!pendingRequest.value || index.isPending.value || retry.isPending.value || requiresRecovery.value) return
-  index.mutate({ ...pendingRequest.value })
+  index.mutate({ ...pendingRequest.value, confirmed: true })
 }
 function recoverIndex() {
   if (!consent.value || !query.data.value || query.data.value.executionState === 'PROCESSING' || index.isPending.value || retry.isPending.value) return
