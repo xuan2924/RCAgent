@@ -29,3 +29,5 @@ python -B -m unittest discover -s workspace -p 'test_*.py' -v
 - 主/子权限及最低人工确认要求；当前未注册任何workspace工具，不存在通过AUTO策略直接执行Shell的路径。
 - 显式目标联网：需完整代理与内部网络边界，尚未实现，不接受任何网络目标授权。
 - 管理员界面与审计。详见`docs/workspace-design.md`，票16仍不能关闭。
+
+基础切片双轴审查记录：`docs/reviews/workspace-foundation.md`。后续新增`WorkspaceOutput`提供stdout/stderr共享的硬字节预算、分帧UTF-8解码和溢出标记，5项回归通过；只是内部原始输出收集器，必须在后续执行器接线时落实溢出终止及发布前脱敏，不能将此视为已经实现Shell输出管理。

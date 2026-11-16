@@ -19,3 +19,4 @@ Execution: claimed
 
 - 15已解决。已核对docker-java官方传输支持、Maven Central的3.7.1版本、Docker资源/none网络/tmpfs卷及代理ACL资料，草案见`docs/workspace-design.md`；已增加Docker SDK依赖及基础契约，**尚未接入生产工作区，也未启动容器**。工作区数据面与可信编排控制面必须分离，不能把Docker Socket暴露给Agent容器；网络授权不能借审批突破已实现隔离边界。资源候选值和待落地安全问题均在草案中标明。
 - 当前完成`WorkspacePath`、`WorkspaceOperation`、`WorkspaceContainerSpec`，固定文件helper和镜像定义。后端全量测试和打包通过（含Java契约5项）；Python路径/拒绝契约5项通过，Linux文件/符号链接/特殊文件3项在Windows明确跳过。生产执行器、审批接线、资源/操作持久化、材料与产物流程、联网授权、UI和清理仍待实现；详见`workspace/README.md`，本票不能关闭。
+- `e509d98...f011520`基础切片双轴审查PASS，见`docs/reviews/workspace-foundation.md`。随后加入stdout/stderr共享字节预算收集器及5项回归（连同基础5项通过）；尚未接入容器终止/脱敏发布，也不在本轮审查范围内。
