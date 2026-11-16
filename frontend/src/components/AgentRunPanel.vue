@@ -82,7 +82,7 @@ const streamLabels = { connecting: '正在连接事件流', connected: '事件�
     <h2>子角色分析</h2><p class="help">独立上下文、共享本运行证据。子角色结论由主 Agent 汇总；角色完成或失败均不是服务健康结论。</p>
     <p v-if="children.isPending.value" role="status">正在读取子角色记录…</p>
     <p v-else-if="children.error.value" class="error" role="alert">{{ children.error.value.message }} <Button variant="outline" @click="children.refetch()">重试</Button></p>
-    <p v-else-if="!children.data.value?.length" class="notice">暂无委派记录；主 Agent 可自主选择直接查询。</p>
+    <div v-else-if="!children.data.value?.length" class="empty"><FileSearch aria-hidden="true" /><p>暂无委派记录；主 Agent 可自主选择直接查询。</p></div>
     <details v-for="child in children.data.value ?? []" :key="child.id" class="log-record">
       <summary>{{ child.role }} · {{ childStates[child.status] }}</summary>
       <p>{{ child.goal }}</p><p class="help">子执行 {{ child.id }} · 父运行 {{ child.runId }}</p>
