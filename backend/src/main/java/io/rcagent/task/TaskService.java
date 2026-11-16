@@ -21,7 +21,7 @@ public class TaskService {
             throw new BusinessException("INVALID_WINDOW", "时间范围须递增且不超过 24 小时", HttpStatus.BAD_REQUEST);
         }
         var task = new TaskView(UUID.randomUUID(), request.symptom(), request.service(), request.start(), request.end(),
-                "QUEUED", administrator, Instant.now(), null);
+                TaskStatus.QUEUED.name(), administrator, Instant.now(), null);
         store.insert(task);
         return task;
     }

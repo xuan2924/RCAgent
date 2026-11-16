@@ -29,7 +29,7 @@ public class TaskExecution {
                 failure = e instanceof BusinessException business ? business.code() : "EXECUTION_FAILED";
             }
             // Persistence failures must escape to Kafka, not be reclassified as diagnosis failures.
-            store.finish(id, token, failure == null ? "COMPLETED" : "FAILED", failure);
+            store.finish(id, token, failure == null ? TaskStatus.COMPLETED.name() : TaskStatus.FAILED.name(), failure);
         } finally {
             handle.close();
             active.remove(token);

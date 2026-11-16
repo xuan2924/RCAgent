@@ -1,5 +1,7 @@
 package io.rcagent.alert;
 
+import io.rcagent.task.TaskStatus;
+
 import io.rcagent.task.TaskView;
 import java.time.*;
 import java.util.*;
@@ -47,7 +49,7 @@ public final class AlertPlanner {
             if (action==AlertTaskPolicy.Action.CREATE) {
                 String symptom="Alertmanager firing: "+(notice.name()==null?"未命名告警":notice.name())+"；详见关联告警上下文";
                 linked=new TaskView(ids.get(),symptom,notice.scope().service(),receivedAt.minus(window),receivedAt,
-                        "QUEUED","system:alertmanager:"+notice.scope().source(),receivedAt,null);
+                        TaskStatus.QUEUED.name(),"system:alertmanager:"+notice.scope().source(),receivedAt,null);
                 created.add(linked); tasks.put(linked.id(),linked);
             } else if (action==AlertTaskPolicy.Action.LINK_EXISTING) linked=candidate;
             if (linked!=null) {

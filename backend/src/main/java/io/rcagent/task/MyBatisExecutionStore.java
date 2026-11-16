@@ -20,7 +20,7 @@ public class MyBatisExecutionStore implements ExecutionStore {
     }
     @Transactional
     public boolean finish(UUID id, UUID token, String status, String failure) {
-        if (!Set.of("COMPLETED", "FAILED").contains(status)) throw new IllegalArgumentException("Invalid terminal status");
+        if (!TaskStatus.fromWire(status).isExecutionOutcome()) throw new IllegalArgumentException("Invalid terminal status");
         // Lock first; the following UPDATE evaluates wall-clock expiry after any lock wait.
         if (mapper.lockExecution(id, token).isEmpty()) return false;
         return mapper.finish(id, token, status, failure, config.timeoutSeconds()) == 1;

@@ -21,6 +21,10 @@ class AlertTaskPolicyTest {
                     .isEqualTo(AlertTaskPolicy.Action.LINK_EXISTING);
         }
     }
+    @Test void unknownTaskStatesDoNotSilentlyAcceptAlertContext() {
+        assertThat(policy.decide("orders", event(AlertLifecycle.Status.FIRING), true, task("FUTURE_STATE"), now.minusSeconds(300), now))
+                .isEqualTo(AlertTaskPolicy.Action.CREATE);
+    }
     @Test void actualTerminalTaskStatusesDoNotKeepMergingForever() {
         for (String status:new String[]{"COMPLETED","FAILED","CANCELLED"}) {
             assertThat(policy.decide("orders",event(AlertLifecycle.Status.FIRING),true,task(status),now.minusSeconds(300),now))
