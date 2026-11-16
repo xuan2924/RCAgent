@@ -22,9 +22,11 @@
 
 ## 用户启用步骤（仅说明，不授权实现者运行）
 
-可信后端需要本地Docker控制权限，数据面容器绝不持有Socket。默认配置关闭、不连接daemon；镜像须由用户先构建。Compose叠加文件显式授予可信后端socket权限：
+可信后端需要本地Docker控制权限，数据面容器绝不持有Socket。叠加配置通过必填WORKSPACE_DOCKER_GID仅给后端增加Socket补充组，支持rootful Linux标准Socket路径；禁止chmod666或切换root来绕过权限。rootless/其他Socket路径需单独适配。默认配置关闭、不连接daemon；镜像须由用户先构建。Compose叠加文件显式授予可信后端socket权限：
 
 ```sh
+# 用户在rootful Linux Docker宿主机取得实际Socket组ID；后端仍为非root UID10001
+export WORKSPACE_DOCKER_GID="$(stat -c '%g' /var/run/docker.sock)"
 docker compose -f compose.yml -f compose.workspace.yml --profile workspace-build build workspace-image workspace-proxy-image
 docker compose -f compose.yml -f compose.workspace.yml up -d --build
 ```

@@ -1,0 +1,54 @@
+"""Compose parsing only: no daemon access, images, services or actual credentials."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class DeploymentContractTest(unittest.TestCase):
+    def render(self, workspace=False, gid=None):
+        env = os.environ.copy()
+        # Do not let inherited real secrets override the placeholder-only env file.
+        for line in (ROOT / '.env.example').read_text(encoding='utf-8').splitlines():
+            if line and not line.startswith('#') and '=' in line:
+                env.pop(line.split('=', 1)[0], None)
+        env.pop('WORKSPACE_DOCKER_GID', None)
+        env.pop('COMPOSE_FILE', None)
+        env.pop('COMPOSE_PROFILES', None)
+        if gid is not None:
+            env['WORKSPACE_DOCKER_GID'] = gid
+        command = ['docker', 'compose', '--env-file', '.env.example', '-f', 'compose.yml']
+        if workspace:
+            command += ['-f', 'compose.workspace.yml', '--profile', 'workspace-build']
+        command += ['--profile', 'observability', '--profile', 'mock', 'config', '--format', 'json']
+        return subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
+
+    def test_core_never_requires_socket_group(self):
+        result = self.render()
+        self.assertEqual(result.returncode, 0, 'Compose parsing failed; raw config suppressed')
+        backend = json.loads(result.stdout)['services']['backend']
+        self.assertNotIn('group_add', backend)
+        self.assertFalse(any(v.get('target') == '/var/run/docker.sock' for v in backend.get('volumes', [])))
+
+    def test_workspace_requires_explicit_gid(self):
+        self.assertNotEqual(self.render(workspace=True).returncode, 0)
+
+    def test_only_trusted_backend_gets_socket_group(self):
+        result = self.render(workspace=True, gid='4242')  # Synthetic group, not a live host permission claim.
+        self.assertEqual(result.returncode, 0, 'Compose parsing failed; raw config suppressed')
+        services = json.loads(result.stdout)['services']
+        self.assertEqual(services['backend']['group_add'], ['4242'])
+        for name, service in services.items():
+            if name != 'backend':
+                self.assertNotIn('group_add', service)
+                self.assertFalse(any(v.get('target') == '/var/run/docker.sock' for v in service.get('volumes', [])))
+        self.assertIn('USER 10001:10001', (ROOT / 'backend/Dockerfile').read_text(encoding='utf-8'))
+        self.assertEqual(services['workspace-image']['profiles'], ['workspace-build'])
+        self.assertEqual(services['workspace-proxy-image']['profiles'], ['workspace-build'])
+
+
+if __name__ == '__main__':
+    unittest.main()

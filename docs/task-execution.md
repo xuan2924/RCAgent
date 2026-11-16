@@ -11,7 +11,7 @@ Kafka acks=all、生产幂等、关闭消费自动提交，监听器完成后按
 ## 状态与竞争
 
 - QUEUED → RUNNING：条件 UPDATE，领取时生成随机 fencing token，增加 attempts。
-- RUNNING / WAITING_APPROVAL → COMPLETED / FAILED：要求活动状态、令牌和未过期租约同时匹配，且执行时间未超限；最终更新若replay_safe=false则改为NEEDS_ATTENTION/SIDE_EFFECT_UNCERTAIN且不发布报告。
+- RUNNING → COMPLETED；RUNNING / WAITING_APPROVAL → FAILED。仍有待批请求时不允许完成；要求令牌和未过期租约同时匹配，且执行时间未超限。最终更新若replay_safe=false则改为NEEDS_ATTENTION/SIDE_EFFECT_UNCERTAIN且不发布报告。
 - QUEUED / RUNNING / WAITING_APPROVAL → CANCELLED：管理员认证及 CSRF 保护的 POST `/api/tasks/{id}/cancel`。重复取消幂等；其他终态返回 409。取消后旧 Worker 不能写入完成状态。
 - RUNNING 租约失效或达到超时：安全阶段回 QUEUED 并同事务产生通知；最多领取 3 次，再失败 RETRY_EXHAUSTED。`replay_safe=false` 的不确定副作用进入 NEEDS_ATTENTION，不重放。
 

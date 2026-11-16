@@ -2,6 +2,9 @@
 # Never pass this socket or backend environment to data-plane containers.
 services:
   backend:
+    # Backend remains UID 10001; only this trusted control plane joins the socket group.
+    group_add:
+      - ${WORKSPACE_DOCKER_GID:?set WORKSPACE_DOCKER_GID to the Linux Docker socket group ID}
     environment:
       WORKSPACE_ENABLED: "true"
       WORKSPACE_DAEMON: unix:///var/run/docker.sock

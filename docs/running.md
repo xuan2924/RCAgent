@@ -27,13 +27,16 @@
 需要包含工作区的完整组合时，先配置 `.env` 中 `RCAGENT_MOCK_CONTROL_URL=http://mock-source:8091/`（仅想启用模拟恢复时），然后由用户执行：
 
 ```sh
+# 在运行rootful Linux Docker daemon的宿主机获取Socket组ID（不是任意填写组号）
+export WORKSPACE_DOCKER_GID="$(stat -c '%g' /var/run/docker.sock)"
+# 或将该数字保存到本地.env的WORKSPACE_DOCKER_GID；不要提交实际环境配置。
 # 仅构建工作区镜像，不启动构建占位服务
 docker compose -f compose.yml -f compose.workspace.yml --profile workspace-build build workspace-image workspace-proxy-image
 # 核心 + 观测 + Mock + 工作区控制面
 docker compose -f compose.yml -f compose.workspace.yml --profile observability --profile mock up -d --build
 ```
 
-工作区叠加文件显式将本地Docker Socket授权给**可信后端**，不进入Agent数据面；不适合不信任多租户宿主。无叠加文件时工作区关闭。`WORKSPACE_NETWORK_TARGETS`默认空；目标白名单不是执行授权，详见[工作区运行说明](workspace-runtime.md)。只需要观测而非Mock时省略mock profile，不要配置Mock控制URL。
+工作区叠加文件仅为**可信后端**挂载本地Docker Socket并通过group_add加入其宿主数值GID，保留UID/GID10001的非root运行。未设置GID则Compose直接拒绝解析；普通root:docker、0660的Socket需要该补充组。禁止chmod666/全局放宽Socket权限或改后端为root来绕过。此命令支持rootful Linux标准Socket路径；rootless或其他Socket位置/权限需用户明确适配，不能套用错误GID。Socket和补充组不进入Agent数据面；不适合不信任多租户宿主。无叠加文件时工作区关闭。`WORKSPACE_NETWORK_TARGETS`默认空；目标白名单不是执行授权，详见[工作区运行说明](workspace-runtime.md)。只需要观测而非Mock时省略mock profile，不要配置Mock控制URL。
 
 `depends_on`只保证指定依赖顺序：后端等待PG/Kafka/ClickHouse健康；Collector等待Kafka健康和backend进程开始；Prometheus、Alertmanager及Mock的启动并不代表链路已就绪。用户应查看 `docker compose ps` 和脱敏日志、登录页面及真实查询结果。backend首次启动负责创建受限Kafka Topic；Collector禁止自动创建OTLP Topic，启动期可能先重试。
 
@@ -100,6 +103,8 @@ mvn -f mock/pom.xml -DskipTests package
 mvn -f examples/java-otel/pom.xml -DskipTests package
 # 在frontend目录：npm ci（需要时）、npm run typecheck、npm test、npm run build
 python -B -m unittest discover -s workspace -p 'test_*.py' -v
+# 仅Compose解析：使用示例凭证及合成GID，不连接daemon
+python -B -m unittest discover -s checks/deployment -p '*_test.py' -v
 ```
 
 本地服务开发命令为backend目录 `mvn spring-boot:run`、frontend目录 `npm run dev`（Vite代理localhost:8080），它们不是单元测试，不由实现者擅自运行。离线性能脚本检查和Collector/Prometheus规则检查见各checks目录；运行负载与真正容器validate必须另获授权。故障处理、验收记录模板及未验证项目见 [acceptance.md](acceptance.md) 和 [validation-v0.md](validation-v0.md)。
