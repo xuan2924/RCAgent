@@ -11,6 +11,7 @@ export const router = createRouter({ history: createWebHistory(), routes: [
   { path: '/unavailable', component: UnavailableView },
   { path: '/logs', component: LogsView },
   { path: '/alerts', component: () => import('./views/AlertsView.vue') },
+  { path: '/knowledge', component: () => import('./views/KnowledgeView.vue') },
   { path: '/configuration', component: () => import('./views/AgentConfigurationView.vue') },
   { path: '/metrics', component: () => import('./views/MetricsView.vue') },
   { path: '/traces', component: () => import('./views/TracesView.vue') },

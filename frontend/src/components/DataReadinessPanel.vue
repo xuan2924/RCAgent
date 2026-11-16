@@ -38,10 +38,11 @@ function submit() {
       <template v-else-if="check.data.value">
         <p><span class="badge">{{ readinessLabel(check.data.value.state) }}</span></p>
         <p class="notice">{{ check.data.value.notice }}</p>
-        <dl><dt>检查窗口 (UTC)</dt><dd>{{ check.data.value.target.start }} 至 {{ check.data.value.target.end }}</dd>
-          <dt>目标</dt><dd>{{ check.data.value.target.service }}<template v-if="check.data.value.target.metric"> / {{ check.data.value.target.metric.name }} / {{ check.data.value.target.metric.kind }}</template></dd>
-          <dt>轮数 / 策略用时</dt><dd>{{ check.data.value.attempts }} / {{ check.data.value.elapsedMillis }} ms</dd>
-          <template v-for="(availability, signal) in check.data.value.observations" :key="signal"><dt>{{ signalLabel(signal) }}</dt><dd>{{ availabilityLabel(availability!) }}</dd></template>
+        <dl>
+          <div class="kv-tile"><dt>检查窗口 (UTC)</dt><dd>{{ check.data.value.target.start }} 至 {{ check.data.value.target.end }}</dd></div>
+          <div class="kv-tile"><dt>目标</dt><dd>{{ check.data.value.target.service }}<template v-if="check.data.value.target.metric"> / {{ check.data.value.target.metric.name }} / {{ check.data.value.target.metric.kind }}</template></dd></div>
+          <div class="kv-tile"><dt>轮数 / 策略用时</dt><dd>{{ check.data.value.attempts }} / {{ check.data.value.elapsedMillis }} ms</dd></div>
+          <div v-for="(availability, signal) in check.data.value.observations" :key="signal" class="kv-tile"><dt>{{ signalLabel(signal) }}</dt><dd>{{ availabilityLabel(availability!) }}</dd></div>
         </dl>
       </template>
       <div v-else class="empty"><Database :size="28" /><p>尚未检查目标窗口，不据此判断有无异常。</p></div>

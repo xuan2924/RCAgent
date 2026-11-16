@@ -65,7 +65,10 @@ const streamLabels = { connecting: '正在连接事件流', connected: '事件�
     <div v-else-if="!events.data.value?.length" class="empty"><FileSearch aria-hidden="true" /><p>暂无运行记录。任务开始后将在此显示查询与证据。</p></div>
     <ol v-else class="task-list">
       <li v-for="event in events.data.value" :key="event.id" class="log-record">
-        <time>{{ event.createdAt }}</time> <span class="badge">{{ event.type }}</span>
+        <div class="section-heading">
+          <time>{{ event.createdAt }}</time>
+          <span class="badge">{{ event.type }}</span>
+        </div>
         <p>{{ event.summary }}</p>
         <Button variant="outline" @click="selectedRun = event.runId">查看此运行证据</Button>
       </li>

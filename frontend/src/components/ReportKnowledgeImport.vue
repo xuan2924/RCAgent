@@ -16,7 +16,7 @@ const save = useMutation({ mutationFn: () => knowledge.report(props.taskId, prop
       <label>知识标题<input v-model="title" required maxlength="200" /></label>
       <label><input v-model="confirmed" type="checkbox" />确认将此报告作为历史知识参考</label>
       <p v-if="save.error.value" role="alert" class="error">{{ save.error.value.message }}</p>
-      <p v-if="save.isSuccess.value" role="status">报告已入库，可在基础配置页管理；不代表根因已被真实环境证实。</p>
+      <p v-if="save.isSuccess.value" role="status">报告已入库，可在基础配置页或知识库中管理；不代表根因已被真实环境证实。</p>
       <PendingButton :pending="save.isPending.value || !confirmed" :reason="!confirmed ? '请先核对报告并勾选确认' : '正在确认报告入库'" type="submit">确认报告入库</PendingButton>
     </form>
   </details>
