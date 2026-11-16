@@ -17,7 +17,7 @@ const editingRole = ref<DiagnosticRole | null>(null)
 const drawerOpen = ref(false)
 
 const roleLabels: Record<DiagnosticRole, string> = { LOGS: '日志角色', METRICS: '指标角色', TRACES: '链路角色' }
-const queryTools = ['query_logs', 'query_metrics', 'search_traces', 'get_trace', 'query_topology', 'search_knowledge', 'grid! grid-cols-[minmax(340px,0.92fr)_minmax(380px,1.08fr)]! gap-[1.15rem]! items-stretch! max-[1100px]:grid-cols-[1fr]!']
+const queryTools = ['query_logs', 'query_metrics', 'search_traces', 'get_trace', 'query_topology', 'search_knowledge', 'workspace']
 const toolIcons: Record<string, string> = {
   query_logs: '🔍',
   query_metrics: '📊',

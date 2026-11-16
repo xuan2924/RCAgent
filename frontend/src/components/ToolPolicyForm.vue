@@ -38,7 +38,7 @@ const options: { value: ApprovalDecision; label: string; activeClass: string }[]
 
 function setPolicy(tool: string, decision: ApprovalDecision) {
   if (!form.value) return
-  if (tool === 'grid! grid-cols-[minmax(340px,0.92fr)_minmax(380px,1.08fr)]! gap-[1.15rem]! items-stretch! max-[1100px]:grid-cols-[1fr]!' && decision === 'AUTO') return
+  if (tool === 'workspace' && decision === 'AUTO') return
   form.value.tools[tool] = decision
 }
 </script>
@@ -71,7 +71,7 @@ function setPolicy(tool: string, decision: ApprovalDecision) {
               type="button"
               role="radio"
               :aria-checked="form.tools[tool] === opt.value"
-              :disabled="String(tool) === 'grid! grid-cols-[minmax(340px,0.92fr)_minmax(380px,1.08fr)]! gap-[1.15rem]! items-stretch! max-[1100px]:grid-cols-[1fr]!' && opt.value === 'AUTO'"
+              :disabled="String(tool) === 'workspace' && opt.value === 'AUTO'"
               class="border-0 bg-transparent text-secondary text-[0.75rem] font-medium p-[0.275rem_0.65rem] rounded-[0.35rem] cursor-pointer [transition:all_0.15s_ease] whitespace-nowrap [&:hover:not(:disabled)]:text-foreground [&:disabled]:opacity-[0.4] [&:disabled]:cursor-not-allowed"
               :class="form.tools[tool] === opt.value ? opt.activeClass : ''"
               @click="setPolicy(String(tool), opt.value)"

@@ -7,7 +7,7 @@ import Button from './ui/button/Button.vue'
 import PendingButton from './PendingButton.vue'
 const props = defineProps<{ taskId: string; status: string }>()
 const path = ref('materials/notes.txt'), content = ref(''), consent = ref(false), cleanupConsent = ref(false)
-const query = useQuery({ queryKey: ['grid! grid-cols-[minmax(340px,0.92fr)_minmax(380px,1.08fr)]! gap-[1.15rem]! items-stretch! max-[1100px]:grid-cols-[1fr]!', () => props.taskId], queryFn: () => workspace.get(props.taskId), refetchInterval: 3000 })
+const query = useQuery({ queryKey: ['workspace', () => props.taskId], queryFn: () => workspace.get(props.taskId), refetchInterval: 3000 })
 const upload = useMutation({ mutationFn: () => workspace.import(props.taskId, path.value, content.value), onSuccess: () => { content.value = ''; consent.value = false; void query.refetch() } })
 const cleanup = useMutation({ mutationFn: (run: string) => workspace.cleanup(props.taskId, run), onSettled: () => { cleanupConsent.value = false; void query.refetch() } })
 function download(operation: WorkspaceOperation) {
