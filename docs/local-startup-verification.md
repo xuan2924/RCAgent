@@ -11,7 +11,7 @@
 
 ## 启动中发现的问题
 
-1. Kafka首次创建的`rcagent_kafka-data`卷挂到镜像中不存在的`/tmp/kraft-combined-logs`目录，目录归root，UID1000无法写入。检查确认仅为本次新建空卷后，通过自动删除的一次性辅助容器将该卷根目录改为1000:1000，随后Kafka健康。未以root运行Kafka，未修改其他项目的卷。**当前Compose在其他全新部署仍需要处理这一初始化权限问题**，此次本地卷修复不是通用部署修复。
+1. Kafka首次创建的`rcagent_kafka-data`卷挂到镜像中不存在的`/tmp/kraft-combined-logs`目录，目录归root，UID1000无法写入。检查确认仅为本次新建空卷后，通过自动删除的一次性辅助容器将该卷根目录改为1000:1000，随后Kafka健康。未以root运行Kafka，未修改其他项目的卷。此次本地卷修复不是通用部署修复。后续第03票已加入一次性卷根目录初始化（见running.md）；该改动的真实空卷验证仍留第16票，本历史记录不作为验证证据。
 2. AlertSecurity/IngestionSecurity由组件扫描注册时，配置Bean与过滤链工厂方法同名，导致BeanDefinitionOverrideException。将过滤链方法明确命名为alertSecurityFilterChain/ingestionSecurityFilterChain，不启用覆盖、不降低认证。新增真实组件扫描/配置后处理测试，先失败后通过；原切片导入测试未覆盖该扫描路径。
 
 ## 本地状态

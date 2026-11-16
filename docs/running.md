@@ -64,6 +64,7 @@ docker compose -f compose.yml -f compose.workspace.yml --profile observability -
 
 - PostgreSQL由Flyway启动时按V1–V16迁移：任务/会话、Outbox、告警、Agent/子角色、审批、知识/向量、模拟动作、查询检查点、恢复观察及工作区账本。业务SQL使用MyBatis；V8要求pgvector扩展能力，使用仓库PG镜像。部署前备份；迁移失败先检查日志/权限/版本，不删除数据或手工跳过校验。
 - ClickHouse初始空卷运行 `deploy/clickhouse/001_logs.sql`、`002_metrics.sql`、`003_spans.sql`。**既有卷不会自动重跑初始化目录**；用户备份后按序通过可信管理员连接应用缺失脚本，检查数据库rcagent中的logs/metrics/spans表。不要把Flyway成功当作ClickHouse升级成功。
+- Kafka启动前由同版本镜像的一次性`kafka-volume-init`以root只设置卷根目录所有者1000:1000，成功退出后broker显式以1000:1000运行；不递归改写文件、不放宽权限、不删除卷。挂载路径及卷名保持原样，已有数据无需搬迁；异常历史文件所有权需管理员单独检查，不自动重写。新卷不再依赖手工修复。
 - Kafka持久卷保留通知和观测Topic；观测/隔离Topic7天、ClickHouse30天TTL异步清理。Prometheus30天/2GB双保留限额；Alertmanager120小时。Collector队列非磁盘持久化，不能据OTLP接受应答保证落库。
 - 卷名归Compose项目。`docker compose down`保留数据，但会停止该项目服务，用户仅在明确维护时使用；**不要使用down -v或全局prune清理开发环境**。工作区只自动清理其精确登记资源；未确认副作用即使清理成功也不自动重放。
 - 升级前记录Git版本、镜像、Compose组合与迁移版本，备份PG/CH及需要保留的观测数据。旧应用回滚不自动撤销新迁移；不兼容回退由用户在隔离恢复环境验证，禁止静默降级业务库。
@@ -108,3 +109,12 @@ python -B -m unittest discover -s checks/deployment -p '*_test.py' -v
 ```
 
 本地服务开发命令为backend目录 `mvn spring-boot:run`、frontend目录 `npm run dev`（Vite代理localhost:8080），它们不是单元测试，不由实现者擅自运行。离线性能脚本检查和Collector/Prometheus规则检查见各checks目录；运行负载与真正容器validate必须另获授权。故障处理、验收记录模板及未验证项目见 [acceptance.md](acceptance.md) 和 [validation-v0.md](validation-v0.md)。
+
+### 第16票：独立空Kafka卷验证（仅另行授权后）
+
+使用独立临时项目名与仅占位符的外部环境文件（不得复用开发项目）。执行
+`docker compose --env-file <test-env> -p <unique-test-project> up -d kafka`，
+检查初始化容器退出码0、broker健康，`exec kafka id`为1000:1000，
+通过Kafka CLI创建专用Topic并写入/读回测试消息。再次重建该项目broker和initializer，
+确认消息仍可读。记录镜像摘要和结果；清理时只对该精确临时项目执行`down -v`。
+静态配置测试不证明镜像内命令、卷权限或消息持久化；本次未执行这些命令。

@@ -15,8 +15,24 @@ services:
       retries: 20
     mem_limit: 1g
     cpus: 1
+  # One-shot ownership of the volume root only; never rewrites existing broker data.
+  kafka-volume-init:
+    image: apache/kafka:4.0.0
+    user: "0:0"
+    entrypoint: [/bin/sh, -ec]
+    command: ["chown 1000:1000 /data"]
+    restart: "no"
+    network_mode: none
+    volumes:
+      - kafka-data:/data
+    mem_limit: 64m
+    cpus: 0.25
   kafka:
     image: apache/kafka:4.0.0
+    user: "1000:1000"
+    depends_on:
+      kafka-volume-init:
+        condition: service_completed_successfully
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller

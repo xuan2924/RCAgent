@@ -26,6 +26,19 @@ class DeploymentContractTest(unittest.TestCase):
         command += ['--profile', 'observability', '--profile', 'mock', 'config', '--format', 'json']
         return subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
 
+    def test_kafka_volume_initialized_before_non_root_broker(self):
+        result = self.render()
+        self.assertEqual(result.returncode, 0, 'Compose parsing failed; raw config suppressed')
+        services = json.loads(result.stdout)['services']
+        broker, initializer = services['kafka'], services['kafka-volume-init']
+        self.assertEqual(broker['user'], '1000:1000')
+        self.assertEqual(broker['depends_on']['kafka-volume-init']['condition'], 'service_completed_successfully')
+        self.assertEqual(initializer['user'], '0:0')
+        self.assertEqual(initializer['restart'], 'no')
+        self.assertEqual(initializer['command'], ['chown 1000:1000 /data'])
+        self.assertEqual(initializer['volumes'][0]['source'], broker['volumes'][0]['source'])
+        self.assertEqual(broker['volumes'][0]['target'], '/tmp/kraft-combined-logs')
+
     def test_core_never_requires_socket_group(self):
         result = self.render()
         self.assertEqual(result.returncode, 0, 'Compose parsing failed; raw config suppressed')
