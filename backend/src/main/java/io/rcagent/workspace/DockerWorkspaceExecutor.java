@@ -14,13 +14,15 @@ import org.slf4j.*;
 import org.springframework.http.HttpStatus;
 
 /** Docker-only adapter; not registered until durable volumes/materials/lifecycle orchestration is supplied. */
-public final class DockerWorkspaceExecutor implements WorkspaceExecutor {
+public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoCloseable {
     private static final Logger log=LoggerFactory.getLogger(DockerWorkspaceExecutor.class);
     private final Supplier<DockerClient> clients;
     private final WorkspaceResourceJournal resources;
     private final String image;
     private final ObjectMapper json;
     private final Semaphore permits=new Semaphore(2);
+    private final WorkspaceDockerCalls calls=new WorkspaceDockerCalls();
+    public void close() { calls.close(); }
     public DockerWorkspaceExecutor(Supplier<DockerClient> clients,WorkspaceResourceJournal resources,String image,ObjectMapper json) {
         this.clients=Objects.requireNonNull(clients); this.resources=Objects.requireNonNull(resources);
         if(image==null || image.isBlank()) throw new IllegalArgumentException("Workspace image required");
@@ -33,51 +35,58 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor {
         String name="rcagent-job-"+operation, id=null;
         var labels=new HashMap<>(spec.labels()); labels.put("io.rcagent.operation",operation.toString());
         var output=new WorkspaceOutput(WorkspaceContainerSpec.OUTPUT_BYTES);
-        boolean cleaned=false;
+        boolean cleaned=false, incomplete=false;
         Integer exit=null; String termination="UNCERTAIN";
         DockerClient docker=null;
         try {
             String encoded=json.writeValueAsString(request.helperRequest());
             // Reservation records the exact name before creation, including an uncertain creation response.
             resources.reserve(task,run,operation,name);
-            docker=clients.get();
-            requireVolume(docker,spec,true); requireVolume(docker,spec,false);
-            String imageId=docker.inspectImageCmd(image).exec().getId();
+            long setupDeadline=WorkspaceDockerCalls.deadline(10);
+            final DockerClient client=calls.call(setupDeadline,clients::get);
+            docker=client;
+            calls.call(setupDeadline,() -> { requireVolume(client,spec,true); requireVolume(client,spec,false); return null; });
+            String imageId=calls.call(setupDeadline,() -> client.inspectImageCmd(image).exec().getId());
             if(imageId==null || !imageId.startsWith("sha256:")) throw failure("WORKSPACE_IMAGE_INVALID");
             active.run();
-            id=docker.createContainerCmd(imageId).withName(name).withLabels(labels).withHostConfig(spec.offlineJob())
+            id=calls.call(setupDeadline,() -> client.createContainerCmd(imageId).withName(name).withLabels(labels).withHostConfig(spec.offlineJob())
                 .withUser("0:0").withWorkingDir("/artifacts").withTty(false).withAttachStdout(true).withAttachStderr(true)
                 .withStdinOpen(false).withEntrypoint(spec.command(encoded,request.seconds())).withCmd(List.of())
-                .withEnv("PATH=/usr/local/bin:/usr/bin:/bin","HOME=/tmp","LANG=C.UTF-8").exec().getId();
+                .withEnv("PATH=/usr/local/bin:/usr/bin:/bin","HOME=/tmp","LANG=C.UTF-8").exec().getId());
             if(id==null || id.isBlank()) throw failure("WORKSPACE_CREATE_UNCERTAIN");
             resources.created(operation,id);
             // Creation may auto-create missing named volumes. Recheck exact quotas/options before any untrusted process starts.
-            requireVolume(docker,spec,true); requireVolume(docker,spec,false);
-            requireContainer(docker,id,spec,operation);
-            try(var stream=new ResultCallback.Adapter<Frame>() {
+            final String container=id;
+            calls.call(setupDeadline,() -> { requireVolume(client,spec,true); requireVolume(client,spec,false); return requireContainer(client,container,spec,operation); });
+            var stream=new ResultCallback.Adapter<Frame>() {
                 @Override public void onNext(Frame frame) {
                     output.append(frame.getStreamType()==StreamType.STDERR,frame.getPayload());
                 }
-            }) {
-                docker.attachContainerCmd(id).withStdOut(true).withStdErr(true).withFollowStream(true).withLogs(false).exec(stream);
+            };
+            try {
+                calls.call(setupDeadline,() -> client.attachContainerCmd(container).withStdOut(true).withStdErr(true).withFollowStream(true).withLogs(false).exec(stream));
                 active.run();
-                docker.startContainerCmd(id).exec();
-                long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(request.seconds());
+                long deadline=WorkspaceDockerCalls.deadline(request.seconds());
+                calls.call(deadline,() -> { client.startContainerCmd(container).exec(); return null; });
                 while(true) {
                     active.run();
                     if(output.overflowed()) { termination="OUTPUT_LIMIT"; break; }
                     if(System.nanoTime()>=deadline) { termination="TIMEOUT"; break; }
-                    var state=docker.inspectContainerCmd(id).exec().getState();
+                    var state=calls.call(deadline,() -> client.inspectContainerCmd(container).exec().getState());
                     if(Boolean.FALSE.equals(state.getRunning())) {
                         Long code=state.getExitCodeLong(); exit=code==null?null:Math.toIntExact(code);
                         termination=Boolean.TRUE.equals(state.getOOMKilled())?"MEMORY_LIMIT":"EXITED";
-                        stream.awaitCompletion(1,TimeUnit.SECONDS);
+                        if(!stream.awaitCompletion(1,TimeUnit.SECONDS)) { incomplete=true; termination="OUTPUT_INCOMPLETE"; }
                         if(output.overflowed()) termination="OUTPUT_LIMIT";
                         break;
                     }
                     if(Thread.currentThread().isInterrupted()) throw new InterruptedException();
                     Thread.sleep(50);
                 }
+            } finally {
+                boolean interrupted=Thread.interrupted();
+                try { calls.call(WorkspaceDockerCalls.deadline(2),() -> { stream.close(); return null; }); }
+                finally { if(interrupted) Thread.currentThread().interrupt(); }
             }
         } catch(InterruptedException interrupted) {
             Thread.currentThread().interrupt(); termination="INTERRUPTED";
@@ -91,8 +100,11 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor {
             boolean interrupted=Thread.interrupted();
             try {
                 if(docker!=null && id!=null) {
-                    requireContainer(docker,id,spec,operation);
-                    docker.removeContainerCmd(id).withForce(true).withRemoveVolumes(false).exec();
+                    final DockerClient cleanupClient=docker; final String container=id;
+                    calls.call(WorkspaceDockerCalls.deadline(3),() -> {
+                        requireContainer(cleanupClient,container,spec,operation);
+                        cleanupClient.removeContainerCmd(container).withForce(true).withRemoveVolumes(false).exec(); return null;
+                    });
                     resources.cleaned(operation,id); cleaned=true;
                 }
             } catch(Exception cleanup) {
@@ -100,13 +112,16 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor {
             }
             try { if(!cleaned) resources.cleanupPending(operation,id); }
             finally {
-                if(docker!=null) try { docker.close(); } catch(java.io.IOException close) { log.warn("Workspace client close failed for {}",operation); }
+                if(docker!=null) try {
+                    final DockerClient closing=docker;
+                    calls.call(WorkspaceDockerCalls.deadline(2),() -> { closing.close(); return null; });
+                } catch(RuntimeException close) { log.warn("Workspace client close pending for {}",operation); }
                 permits.release();
                 if(interrupted) Thread.currentThread().interrupt();
             }
         }
         var captured=output.snapshot();
-        return new Result(exit,ObservationRedaction.redact(captured.stdout()),ObservationRedaction.redact(captured.stderr()),captured.truncated(),termination,cleaned);
+        return new Result(exit,ObservationRedaction.redact(captured.stdout()),ObservationRedaction.redact(captured.stderr()),captured.truncated() || incomplete || !Set.of("EXITED","MEMORY_LIMIT").contains(termination),termination,cleaned);
     }
     private static void requireVolume(DockerClient docker,WorkspaceContainerSpec spec,boolean material) {
         String name=material?spec.materialsVolume():spec.artifactsVolume();

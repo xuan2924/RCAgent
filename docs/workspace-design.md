@@ -25,6 +25,8 @@
 
 新增DockerWorkspaceExecutor：已有配额卷的前/后检查、固定镜像ID与离线容器策略、8192字节双流预算、活跃检查/外部期限/容器内timeout、身份验证后的force-remove与脱敏结果；WorkspaceResourceJournal在Docker create前保留确切名称、返回ID后绑定，清理失败保持pending。MyBatisWorkspaceJournal/V12在操作前持久化replay_safe=false，只有已知结果、清理成功且没有其他未完成/不确定操作时才条件解除；取消或失效租约不能被late finish复活。
 
+适配器复查修正：控制面使用独立最多2线程、无排队的有界调用槽；每次SDK调用至多等待2秒，创建准备总预算10秒，命令deadline从start调用前开始，清理和client/stream关闭各有独立预算。被取消但底层尚未返回的调用仍占原槽，不通过不断补线程逃逸并发上限。生产客户端工厂另设2秒连接、35秒响应、每客户端4连接；本地unix/npipe控制socket不进入作业。输出drain一秒未完成明确OUTPUT_INCOMPLETE/truncated，不当作完整结果或安全完成。
+
 这些类尚未注册为可用Agent执行器：材料/产物持久化、卷/anchor创建与清理重试、授权入口与UI仍需完成。当前不创建任何真实Docker资源，不能把SDK替身测试当作Linux隔离验收。
 
 网络策略新增独立契约：部署精确host:443白名单、每操作目标确认、Squid CONNECT限制及非公网/IPv6拒绝；**仍未启用网络能力**。核对Docker官方端口发布文档后发现仅internal网络仍可达宿主桥地址，应同时要求gateway_mode_ipv4/ipv6=isolated；作业DNS还须禁用/限定，代理双网连接不能扩大作业网络。此策略必须经实际资源创建后检查，不能仅靠HTTP_PROXY变量或ACL字符串宣称隔离完成。

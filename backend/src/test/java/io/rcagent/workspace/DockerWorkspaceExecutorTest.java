@@ -25,6 +25,7 @@ class DockerWorkspaceExecutorTest {
         when(response.getLabels()).thenReturn(spec.labels()); when(response.getOptions()).thenReturn(spec.volumeOptions(material));
         when(docker.inspectVolumeCmd(name).exec()).thenReturn(response);
     }
+    boolean completeStream=true;
     @SuppressWarnings("unchecked")
     void job(byte[] output) {
         volume(true); volume(false);
@@ -41,7 +42,7 @@ class DockerWorkspaceExecutorTest {
         var attach=mock(AttachContainerCmd.class,RETURNS_SELF); when(docker.attachContainerCmd("job-id")).thenReturn(attach);
         doAnswer(invocation -> {
             ResultCallback<Frame> callback=invocation.getArgument(0);
-            callback.onNext(new Frame(StreamType.STDOUT,output)); callback.onComplete(); return callback;
+            callback.onNext(new Frame(StreamType.STDOUT,output)); if(completeStream) callback.onComplete(); return callback;
         }).when(attach).exec(any(ResultCallback.class));
     }
     @Test void boundedOutputIsRedactedAndContainerRemovedOnlyAfterOwnershipCheck() throws Exception {
@@ -60,6 +61,25 @@ class DockerWorkspaceExecutorTest {
         job(new byte[9000]);
         var result=executor().execute(task,run,operation,request,() -> {});
         assertThat(result.truncated()).isTrue(); assertThat(result.termination()).isEqualTo("OUTPUT_LIMIT"); assertThat(result.cleaned()).isTrue();
+    }
+    @Test void incompleteDrainIsVisibleAndCannotBeSavedAsCompleted() {
+        completeStream=false; job("partial".getBytes(StandardCharsets.UTF_8));
+        try(var executor=executor()) {
+            var result=executor.execute(task,run,operation,request,() -> {});
+            assertThat(result.termination()).isEqualTo("OUTPUT_INCOMPLETE"); assertThat(result.truncated()).isTrue(); assertThat(result.cleaned()).isTrue();
+        }
+    }
+    @Test void blockedStartReturnsUncertainWithinCommandAndCleanupBudgets() {
+        job(new byte[0]);
+        var start=docker.startContainerCmd("job-id");
+        doAnswer(invocation -> { new java.util.concurrent.CountDownLatch(1).await(); return null; }).when(start).exec();
+        long began=System.nanoTime();
+        try(var executor=executor()) {
+            var result=executor.execute(task,run,operation,request,() -> {});
+            assertThat(result.termination()).isEqualTo("WORKSPACE_CONTROL_TIMEOUT");
+            assertThat(java.time.Duration.ofNanos(System.nanoTime()-began)).isLessThan(java.time.Duration.ofSeconds(5));
+            assertThat(result.truncated()).isTrue();
+        }
     }
     @Test void volumeMismatchFailsClosedBeforeContainerCreation() {
         volume(true);

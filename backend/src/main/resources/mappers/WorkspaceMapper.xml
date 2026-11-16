@@ -26,10 +26,11 @@
     UPDATE diagnosis_task SET replay_safe=true WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING' AND lease_until&gt;clock_timestamp()
       AND NOT EXISTS(SELECT 1 FROM workspace_operation WHERE task_id=#{task} AND (state IN ('PREPARED','EXECUTING','UNCERTAIN') OR cleanup_state='PENDING'))
   </update>
+  <sql id="columns">id,task_id,run_id,kind,path,request,state,container_name,container_id,cleanup_state,result,created_at,completed_at</sql>
   <select id="find" resultType="io.rcagent.workspace.WorkspaceMapper$Row">
-    SELECT * FROM workspace_operation WHERE task_id=#{task} AND id=#{id}
+    SELECT <include refid="columns"/> FROM workspace_operation WHERE task_id=#{task} AND id=#{id}
   </select>
   <select id="list" resultType="io.rcagent.workspace.WorkspaceMapper$Row">
-    SELECT * FROM workspace_operation WHERE task_id=#{task} ORDER BY created_at DESC,id LIMIT 50
+    SELECT <include refid="columns"/> FROM workspace_operation WHERE task_id=#{task} ORDER BY created_at DESC,id LIMIT 50
   </select>
 </mapper>
