@@ -1,0 +1,43 @@
+package io.rcagent.workspace;
+
+import com.github.dockerjava.api.model.*;
+import io.rcagent.common.BusinessException;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+
+/** Trusted creation policy. This does not connect to Docker or create resources. */
+public final class WorkspaceContainerSpec {
+    public static final long MEMORY_BYTES = 256L * 1024 * 1024;
+    public static final int OUTPUT_BYTES = 8192;
+    private final UUID task, run;
+    public WorkspaceContainerSpec(UUID task, UUID run) { this.task = Objects.requireNonNull(task); this.run = Objects.requireNonNull(run); }
+    public String materialsVolume() { return prefix() + "-materials"; }
+    public String artifactsVolume() { return prefix() + "-artifacts"; }
+    private String prefix() { return "rcagent-workspace-" + task + "-" + run; }
+    public Map<String, String> labels() { return Map.of("io.rcagent.owner", "workspace", "io.rcagent.task", task.toString(), "io.rcagent.run", run.toString()); }
+    public Map<String, String> volumeOptions(boolean materials) {
+        return Map.of("type", "tmpfs", "device", "tmpfs", "o", "size=" + (materials ? "16m" : "64m") + ",uid=65532,gid=65532,mode=0700,nosuid,nodev");
+    }
+    public void requireOwnership(Map<String, String> actualLabels) {
+        if (actualLabels == null || !labels().entrySet().stream().allMatch(entry -> entry.getValue().equals(actualLabels.get(entry.getKey()))))
+            throw new BusinessException("WORKSPACE_OWNER_MISMATCH", "资源归属未获确认，禁止使用或清理", HttpStatus.CONFLICT);
+    }
+    public HostConfig offlineJob() {
+        return HostConfig.newHostConfig().withReadonlyRootfs(true).withPrivileged(false).withPublishAllPorts(false)
+            .withMemory(MEMORY_BYTES).withMemorySwap(MEMORY_BYTES).withNanoCPUs(500_000_000L).withPidsLimit(64L)
+            .withNetworkMode("none").withSecurityOpts(List.of("no-new-privileges"))
+            .withCapDrop(Capability.ALL)
+            // Only timeout/setpriv retains these. The untrusted child drops the entire bounding set before exec.
+            .withCapAdd(Capability.KILL, Capability.SETUID, Capability.SETGID, Capability.SETPCAP)
+            .withTmpFs(Map.of("/tmp", "rw,noexec,nosuid,nodev,size=16m,mode=1777"))
+            .withLogConfig(new LogConfig(LogConfig.LoggingType.NONE))
+            .withBinds(new Bind(materialsVolume(), new Volume("/materials"), AccessMode.ro),
+                new Bind(artifactsVolume(), new Volume("/artifacts"), AccessMode.rw));
+    }
+    public List<String> command(String helperRequest, int seconds) {
+        if (seconds < 1 || seconds > 30 || helperRequest == null || helperRequest.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 96 * 1024)
+            throw new BusinessException("WORKSPACE_INPUT_LIMIT", "工作区操作超过期限或输入限制", HttpStatus.BAD_REQUEST);
+        return List.of("timeout", "--signal=KILL", seconds + "s", "setpriv", "--reuid=65532", "--regid=65532", "--clear-groups",
+            "--inh-caps=-all", "--ambient-caps=-all", "--bounding-set=-all", "--no-new-privs", "python3", "-I", "/opt/rcagent/files.py", helperRequest);
+    }
+}

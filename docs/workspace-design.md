@@ -1,10 +1,10 @@
 # 隔离工作区设计草案（票16，未实现）
 
-本文件记录方案推演和核对来源，不表示能力已经交付，也不授权启动容器。最终实现及验证结果以票16为准。
+本文件记录方案推演和核对来源，不表示能力已经交付，也不授权启动容器。已开始实现路径/操作契约、SDK请求约束与固定文件helper，当前部分进度及验证边界见`workspace/README.md`；生产接线仍缺失，最终以票16验收为准。
 
 ## 已核对的复用入口
 
-- docker-java官方transport文档明确HttpClient5支持Unix Socket、Windows Npipe、stdin attachment，并列为长期支持方案。拟采用docker-java-core与docker-java-transport-httpclient5 **3.7.1**；Maven Central元数据已确认该发布版本存在。理由：成熟Docker API与Socket传输，不自写宿主机命令或Docker HTTP协议。
+- docker-java官方transport文档明确HttpClient5支持Unix Socket、Windows Npipe、stdin attachment，并列为长期支持方案。已加入docker-java-core与docker-java-transport-httpclient5 **3.7.1**；Maven Central元数据已确认该发布版本存在。理由：成熟Docker API与Socket传输，不自写宿主机命令或Docker HTTP协议。
 - Docker官方文档确认CPU/内存默认无约束，必须显式配置；`network=none`仅保留loopback；根文件系统只读与只读材料挂载需要分别设置。
 - Docker local volume支持`type=tmpfs,device=tmpfs,o=size=...`。可以为任务数据设置硬容量，而不是只限制模型文件工具、却允许Shell填满宿主机磁盘。tmpfs并非持久存储；停止/卸载后必须考虑数据丢失。
 - 如支持按目标授权联网，应使用成熟代理ACL（如Squid）配合Docker internal网络，不把`HTTP_PROXY`环境变量本身当作隔离边界。
@@ -13,9 +13,9 @@
 
 1. **控制面/数据面分离**：可信后端通过Docker SDK编排，Agent作业容器永不挂载Docker Socket、宿主机任意目录、SSH密钥或后端凭证；镜像/daemon地址由部署环境控制，不接受模型参数。禁用时不连接daemon，不自动拉取镜像。
 2. **每操作短命容器**：共享仅属于父任务/运行的材料与产物容量受限卷；材料只读、产物可写。每操作结束/超时/输出超限后销毁容器，避免后台子进程跨越命令期限或继承下一次联网授权。可用只执行固定持有命令的可信anchor维持tmpfs卷挂载，结束时统一回收。
-3. **候选资源值**：材料16MiB、产物64MiB；作业256MiB/0.5CPU/64PID，单次最长30秒、模型输出8KiB。必须另外约束并发、临时目录、上传/产物数量及数据库保存的材料体积；这些值尚未写入配置。
+3. **候选资源值**：材料16MiB、产物64MiB；作业256MiB/0.5CPU/64PID，单次最长30秒、模型输出8KiB。必须另外约束并发、临时目录、上传/产物数量及数据库保存的材料体积；这些值已进入请求契约，尚未接入生产配置或真正创建资源。
 4. **路径与工作目录**：模型只提交受限相对POSIX路径；读限材料/产物，写限产物。不可只做字符串前缀判断；固定只读文件helper需逐段dirfd + O_NOFOLLOW，拒绝symlink与穿越。Shell可读镜像自带文件，但不能访问宿主机或其他任务。
-5. **超时不可由作业禁用**：外部Docker期限与容器内固定超时监督双层。考虑使用成熟coreutils `timeout` + `setpriv`，可信监督与低权限作业UID分离，作业去除全部有效/保留能力和新增权限；如监督需要有限SETUID/SETGID/KILL能力，必须只属于固定监督层，不能让模型脚本继承。避免自写高权限通用进程服务器。
+5. **超时不可由作业禁用**：外部Docker期限与容器内固定超时监督双层。考虑使用成熟coreutils `timeout` + `setpriv`，可信监督与低权限作业UID分离，作业去除全部有效/保留能力和新增权限；如监督需要有限SETUID/SETGID/KILL/SETPCAP能力，必须只属于固定监督层，不能让模型脚本继承。避免自写高权限通用进程服务器。
 6. **网络**：默认none。若实现显式目标授权，按操作创建internal网络和无凭证代理，代理再接出网网络；作业只能到代理。代理只允许完整目标主机/端口，并拒绝内网、回环、链路本地、元数据与非公网地址；禁止跳转/隧道扩大目标。部署白名单与审批参数双重限制。CONNECT不保证应用层只读，须明确网络授权风险，不提供真实业务控制接口或SSH。若这部分未实现，不得通过审批假装已启用，票16也不能据此宣称完整完成。
 7. **权限与审计**：新增工作区工具在已有策略上落实能力下限；Shell/写入不能被AUTO配置绕过确认，子角色继续取父权限交集。记录指纹/审批、命令、cwd、受限脱敏输出、退出/终止原因和资源身份；生成脚本不等于执行获批。
 8. **副作用与恢复**：执行前持久化操作记录并标记不可盲重放。多个并行操作的安全标记必须由未完成/不确定操作集合决定，不能一个操作结束就清除另一个的风险。已知完成、超时终止和完成不确定须区分；票17负责安全检查点，不能以新建容器掩盖未知写入。
@@ -36,3 +36,4 @@ Docker SDK适配、工作区操作及所有权记录、卷/容器/代理生命�
 - https://docs.docker.com/engine/storage/tmpfs/
 - https://static.squid-cache.org/Doc/config/http_access/
 - https://wiki.squid-cache.org/SquidFaq/SecurityPitfalls
+- https://man7.org/linux/man-pages/man1/setpriv.1.html（能力集合、降权与失败时不执行程序的语义）
