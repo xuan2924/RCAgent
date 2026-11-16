@@ -1,0 +1,22 @@
+groups:
+  - name: application-error-log-rate
+    interval: 15s
+    rules:
+      # Collector uses UnderscoreEscapingWithoutSuffixes: no automatic _total suffix.
+      # Rate each counter before aggregating instances, so resets do not corrupt the rate.
+      - alert: ErrorLogRateHigh
+        expr: sum by (service_name) (rate(log_error_count{job="otel-applications",service_name!=""}[2m])) > 0.1
+        for: 1m
+        labels:
+          severity: warning
+          signal: logs
+        annotations:
+          summary: ERROR日志速率持续超过0.1次/秒（2分钟统计窗口）
+      - alert: ErrorLogRateHigh
+        expr: sum by (service_name) (rate(log_error_count{job="otel-applications",service_name!=""}[2m])) > 0.5
+        for: 1m
+        labels:
+          severity: critical
+          signal: logs
+        annotations:
+          summary: ERROR日志速率持续超过0.5次/秒（2分钟统计窗口）

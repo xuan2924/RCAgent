@@ -54,6 +54,10 @@ mybatis:
     local-cache-scope: statement
     default-statement-timeout: 5
 rcagent:
+  readiness:
+    maximum-attempts: ${READINESS_MAXIMUM_ATTEMPTS:3}
+    interval-millis: ${READINESS_INTERVAL_MILLIS:1000}
+    retry-budget-millis: ${READINESS_RETRY_BUDGET_MILLIS:30000}
   alerts:
     token: ${ALERT_WEBHOOK_TOKEN:}
     previous-token: ${ALERT_WEBHOOK_PREVIOUS_TOKEN:}

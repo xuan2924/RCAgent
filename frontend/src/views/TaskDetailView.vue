@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { tasks, statusLabel } from '../api/tasks'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
+import DataReadinessPanel from '../components/DataReadinessPanel.vue'
 const route = useRoute(), id = computed(() => String(route.params.id))
 const client = useQueryClient()
 const query = useQuery({ queryKey: ['task', id], queryFn: () => tasks.get(id.value), refetchInterval: 3000 })
@@ -26,4 +27,5 @@ const cancel = useMutation({ mutationFn: () => tasks.cancel(id.value), onSuccess
     <PendingButton v-if="['QUEUED','RUNNING','WAITING_APPROVAL'].includes(query.data.value.status)" :pending="cancel.isPending.value" reason="正在确认取消结果，请等待" @click="cancel.mutate()">取消任务</PendingButton>
     <div class="notice">{{ query.data.value.status === 'QUEUED' ? '此任务尚未执行，目前没有诊断结论或证据报告。' : '暂无报告。' }}</div>
   </section>
+  <DataReadinessPanel v-if="query.data.value && !query.error.value && !query.isPending.value" :key="query.data.value.id" :task-id="query.data.value.id" />
 </template>

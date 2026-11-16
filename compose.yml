@@ -75,6 +75,9 @@ services:
       ALERT_SOURCE_ID: ${ALERT_SOURCE_ID:-primary}
       ALERT_COOLDOWN_SECONDS: ${ALERT_COOLDOWN_SECONDS:-300}
       ALERT_WINDOW_SECONDS: ${ALERT_WINDOW_SECONDS:-900}
+      READINESS_MAXIMUM_ATTEMPTS: ${READINESS_MAXIMUM_ATTEMPTS:-3}
+      READINESS_INTERVAL_MILLIS: ${READINESS_INTERVAL_MILLIS:-1000}
+      READINESS_RETRY_BUDGET_MILLIS: ${READINESS_RETRY_BUDGET_MILLIS:-30000}
       CLICKHOUSE_URL: http://clickhouse:8123/
       CLICKHOUSE_USER: rcagent
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD}
@@ -85,6 +88,7 @@ services:
         condition: service_healthy
       clickhouse:
         condition: service_healthy
+    networks: [default, alerting]
     mem_limit: 768m
     cpus: 1
   otel-collector:
@@ -124,13 +128,36 @@ services:
       - --storage.tsdb.retention.size=2GB
     volumes:
       - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
     ports:
       - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     depends_on:
       - otel-collector
+      - alertmanager
+    networks: [default, alerting]
     mem_limit: 512m
     cpus: 0.5
+  alertmanager:
+    image: prom/alertmanager:v0.35.0
+    profiles: [observability, mock]
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --data.retention=120h
+      - --cluster.listen-address=
+    environment:
+      GOMEMLIMIT: 180MiB
+    volumes:
+      - ./deploy/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    secrets: [alert_webhook_token]
+    networks: [alerting]
+    depends_on:
+      backend:
+        condition: service_started
+    mem_limit: 256m
+    cpus: 0.25
   mock-source:
     build: ./mock
     profiles: [mock]
@@ -160,3 +187,10 @@ volumes:
   kafka-data:
   clickhouse-data:
   prometheus-data:
+  alertmanager-data:
+networks:
+  alerting:
+    internal: true
+secrets:
+  alert_webhook_token:
+    environment: ALERT_WEBHOOK_TOKEN

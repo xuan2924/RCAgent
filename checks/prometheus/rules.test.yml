@@ -1,0 +1,53 @@
+rule_files:
+  - ../../deploy/prometheus/alerts.yml
+evaluation_interval: 15s
+tests:
+  - name: sustained-errors-respect-pending-duration
+    interval: 15s
+    input_series:
+      - series: 'log_error_count{job="otel-applications",service_name="mock-orders",service_instance_id="one"}'
+        values: '0+15x20'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: ErrorLogRateHigh
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ErrorLogRateHigh
+        exp_alerts:
+          - exp_labels: {service_name: mock-orders, severity: warning, signal: logs}
+            exp_annotations: {summary: 'ERROR日志速率持续超过0.1次/秒（2分钟统计窗口）'}
+          - exp_labels: {service_name: mock-orders, severity: critical, signal: logs}
+            exp_annotations: {summary: 'ERROR日志速率持续超过0.5次/秒（2分钟统计窗口）'}
+  - name: zero-and-nonzero-constant-counters-do-not-trigger
+    interval: 15s
+    input_series:
+      - series: 'log_error_count{job="otel-applications",service_name="normal"}'
+        values: '0+0x20'
+      - series: 'log_error_count{job="otel-applications",service_name="recovered"}'
+        values: '1000+0x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ErrorLogRateHigh
+        exp_alerts: []
+  - name: absence-does-not-invent-a-rate-or-a-health-result
+    interval: 15s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ErrorLogRateHigh
+        exp_alerts: []
+  - name: resets-are-accounted-for-before-service-aggregation
+    interval: 15s
+    input_series:
+      - series: 'log_error_count{job="otel-applications",service_name="mock-orders",service_instance_id="one"}'
+        values: '0 15 30 0 15 30 0 15 30 0 15 30 0 15 30'
+      - series: 'log_error_count{job="otel-applications",service_name="mock-orders",service_instance_id="two"}'
+        values: '1000+0x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ErrorLogRateHigh
+        exp_alerts:
+          - exp_labels: {service_name: mock-orders, severity: warning, signal: logs}
+            exp_annotations: {summary: 'ERROR日志速率持续超过0.1次/秒（2分钟统计窗口）'}
+          - exp_labels: {service_name: mock-orders, severity: critical, signal: logs}
+            exp_annotations: {summary: 'ERROR日志速率持续超过0.5次/秒（2分钟统计窗口）'}

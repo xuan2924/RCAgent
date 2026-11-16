@@ -101,6 +101,9 @@ textarea { resize: vertical; }
 .alert-action-column { width: var(--alert-action-width); }
 .alert-service { display: block; color: var(--color-secondary); overflow-wrap: anywhere; margin-top: var(--spacing-compact); }
 .alert-task-link { display: block; margin-top: var(--spacing-compact); }
+.signal-options { display: flex; flex-wrap: wrap; gap: var(--spacing-content); margin-top: var(--spacing-compact); }
+.signal-choice { flex-direction: row; align-items: center; }
+.signal-choice input { width: auto; }
 .evidence-links { display: flex; flex-wrap: wrap; gap: var(--spacing-control); margin-top: var(--spacing-control); }
 .trace-variants { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 .series-labels { overflow-wrap: anywhere; font-size: var(--text-help); }
