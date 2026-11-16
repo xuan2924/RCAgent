@@ -12,6 +12,11 @@ class TraceQueriesTest {
     private final jakarta.validation.ValidatorFactory validators=jakarta.validation.Validation.buildDefaultValidatorFactory();
     private final SpanStore store=mock(SpanStore.class);
     @AfterEach void close() { validators.close(); }
+    @Test void requiredTraceIdRejectsAbsentAndNonCanonicalValues() {
+        for (String id : Arrays.asList(null, "", "00000000000000000000000000000000", "ABCDEF0123456789abcdef0123456789", "abc", "g123456789abcdef0123456789abcdef"))
+            assertThatThrownBy(() -> queries().trace(new TraceWindow(id, START, START.plusSeconds(60))))
+                .isInstanceOf(io.rcagent.common.BusinessException.class);
+    }
     @Test void reconstructsOutOfOrderSpansWithoutClaimingSamplingCompleteness() {
         var root=span(1,null,0,100,SpanStatus.OK); var child=span(2,id(1),10,80,SpanStatus.ERROR);
         when(store.trace(any())).thenReturn(List.of(child,root,child));

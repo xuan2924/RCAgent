@@ -39,7 +39,7 @@ public class SignalCorrelation {
     }
     private String relation(LogEntry log,String target) {
         if (log.traceId()==null) return "UNLINKED";
-        if (!log.traceId().matches("(?!0{32}$)[0-9a-f]{32}")) return "INVALID_TRACE_ID";
+        if (!TraceId.valid(log.traceId())) return "INVALID_TRACE_ID";
         if (target==null) return "HAS_TRACE_ID";
         return log.traceId().equals(target)?"TRACE_ID":"OTHER_TRACE";
     }

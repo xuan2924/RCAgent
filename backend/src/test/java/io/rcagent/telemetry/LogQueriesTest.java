@@ -10,6 +10,23 @@ import static org.mockito.Mockito.*;
 class LogQueriesTest {
     private final jakarta.validation.ValidatorFactory factory=jakarta.validation.Validation.buildDefaultValidatorFactory();
     @AfterEach void close() { factory.close(); }
+    @Test void suppliedInvalidTraceIdsAreErrorsNotEmptyResults() {
+        var transport = mock(ClickHouseTransport.class);
+        when(transport.query(anyString(), anyMap())).thenReturn("");
+        var queries = new LogQueries(new ClickHouseLogs(transport, new ObjectMapper()), factory.getValidator());
+        for (String id : List.of("00000000000000000000000000000000", "", "ABCDEF0123456789abcdef0123456789", "abc", "g123456789abcdef0123456789abcdef")) {
+            assertThatThrownBy(() -> queries.query(new LogQuery("orders", null, Instant.EPOCH,
+                    Instant.EPOCH.plusSeconds(60), null, id, 20, 0)))
+                    .isInstanceOf(io.rcagent.common.BusinessException.class);
+        }
+    }
+    @Test void canonicalTraceIdAndOmittedFilterContinueToQuery() {
+        var transport = mock(ClickHouseTransport.class);
+        when(transport.query(anyString(), anyMap())).thenReturn("");
+        var queries = new LogQueries(new ClickHouseLogs(transport, new ObjectMapper()), factory.getValidator());
+        for (String id : Arrays.asList(null, "0123456789abcdef0123456789abcdef"))
+            assertThat(queries.query(new LogQuery("orders", null, Instant.EPOCH, Instant.EPOCH.plusSeconds(60), null, id, 20, 0)).state()).isEqualTo("NO_DATA");
+    }
     @Test void bindsKeywordRatherThanInterpolatingAndPreservesZeroTimestamp() {
         var transport=mock(ClickHouseTransport.class);
         when(transport.query(anyString(),anyMap())).thenReturn("{\"eventId\":\"00000000-0000-0000-0000-000000000001\",\"timestampMillis\":0,\"service\":\"orders\",\"instance\":\"one\",\"severity\":\"INFO\",\"message\":\"ok\",\"traceId\":null,\"spanId\":null}\n");
