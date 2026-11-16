@@ -16,9 +16,15 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
     private final ObjectMapper json;
     private final AgentLimits limits;
     private final String prompt;
+    private final ToolAuthorization authorization;
 
     public DiagnosticRuntime(DiagnosticModel model, DiagnosticTools tools, AgentJournal journal,
                              ObjectMapper json, AgentLimits limits, String prompt) {
+        this(model, tools, journal, json, limits, prompt, ToolAuthorization.unrestrictedForTests());
+    }
+    public DiagnosticRuntime(DiagnosticModel model, DiagnosticTools tools, AgentJournal journal,
+                             ObjectMapper json, AgentLimits limits, String prompt, ToolAuthorization authorization) {
+        this.authorization = Objects.requireNonNull(authorization);
         this.model = model;
         this.tools = tools;
         this.journal = journal;
@@ -76,6 +82,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 if (!context.allowedTools().contains(call.name())) throw failure("AGENT_TOOL_DENIED");
                 active.run();
                 context.budget().toolCall();
+                authorization.authorize(taskId, runId, call, active);
                 if (call.name().equals("read_evidence")) {
                     messages.add(new DiagnosticModel.Message("tool", call.id(), call.name(), readEvidence(call.arguments(), context.evidence()), List.of()));
                     journal.event(taskId, runId, "SHARED_EVIDENCE_READ", "读取当前父运行已保存证据");

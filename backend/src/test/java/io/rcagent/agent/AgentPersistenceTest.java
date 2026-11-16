@@ -23,7 +23,7 @@ class AgentPersistenceTest {
         }
         var params = Map.of("task", UUID.randomUUID(), "run", UUID.randomUUID(), "timeout", 600, "lock", true);
         String active = configuration.getMappedStatement("io.rcagent.agent.AgentMapper.active").getBoundSql(params).getSql();
-        assertThat(active).contains("FOR UPDATE", "lease_token=?", "status='RUNNING'", "clock_timestamp()");
+        assertThat(active).contains("FOR UPDATE", "lease_token=?", "status IN ('RUNNING','WAITING_APPROVAL')", "clock_timestamp()");
         String report = configuration.getMappedStatement("io.rcagent.agent.AgentMapper.finalReport").getBoundSql(params).getSql();
         assertThat(report).contains("t.completed_run=r.run_id", "t.status='COMPLETED'");
         String finish = configuration.getMappedStatement("io.rcagent.task.TaskMapper.finish").getBoundSql(Map.of()).getSql();

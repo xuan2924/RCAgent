@@ -21,7 +21,7 @@ class ChildPersistenceTest {
         String finish = config.getMappedStatement("io.rcagent.agent.ChildMapper.finish").getBoundSql(Map.of()).getSql();
         assertThat(finish).contains("id=? AND task_id=? AND run_id=? AND status='RUNNING'", "clock_timestamp()").doesNotContain("agent_report");
         String list = config.getMappedStatement("io.rcagent.agent.ChildMapper.list").getBoundSql(Map.of()).getSql();
-        assertThat(list).contains("IS DISTINCT FROM c.run_id", "t.status<>'RUNNING'", "'INTERRUPTED'", "LIMIT 100", "WHERE c.task_id=?");
+        assertThat(list).contains("IS DISTINCT FROM c.run_id", "t.status NOT IN ('RUNNING','WAITING_APPROVAL')", "'INTERRUPTED'", "LIMIT 100", "WHERE c.task_id=?");
     }
     @Test void leaseExpiryWhileAcquiringLockPreventsChildCreationAndCompletion() {
         UUID task = UUID.randomUUID(), run = UUID.randomUUID();

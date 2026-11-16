@@ -65,6 +65,17 @@ class DiagnosticRuntimeTest {
         assertThat(journal.evidenceWrites).isEqualTo(1);
         assertThat(journal.saved).isNull();
     }
+    @Test void authorizationFailurePreventsQueryAndRuntimeLocalToolExecution() {
+        ToolAuthorization rejected = (task, run, call, active) -> { throw new BusinessException("APPROVAL_REJECTED", "rejected", HttpStatus.CONFLICT); };
+        for (String tool : List.of("query_logs", "read_evidence", "delegate_roles")) {
+            assertThatThrownBy(() -> new DiagnosticRuntime((context, limits) -> new DiagnosticModel.Turn(null,
+                List.of(new DiagnosticModel.Call("1", tool, "{}"))), (scope, call, control) -> {
+                    throw new AssertionError("Unapproved operation must not execute");
+                }, journal, json, AgentLimits.defaults(), "diagnose", rejected).execute(task, run))
+                .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("APPROVAL_REJECTED");
+        }
+        assertThat(journal.evidenceWrites).isZero(); assertThat(journal.saved).isNull();
+    }
     @Test void cancellationAfterModelPreventsToolDispatch() {
         DiagnosticModel model = (context, limits) -> { journal.cancelled = true; return new DiagnosticModel.Turn(null, List.of(query)); };
         assertThatThrownBy(() -> new DiagnosticRuntime(model, (scope, call, control) -> {

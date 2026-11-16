@@ -114,6 +114,13 @@ class RoleDelegationsTest {
         assertThat(result.content()).contains("FAILED", "COMPLETED", "AGENT_TOOL_DENIED");
         assertThat(queries).hasValue(1); assertThat(completed).hasSize(1); assertThat(failures).containsValue("AGENT_TOOL_DENIED");
     }
+    @Test void childInheritsTheParentAuthorizationGateRatherThanBypassingApproval() {
+        ToolAuthorization denied = (task, run, call, active) -> { throw new BusinessException("APPROVAL_REJECTED", "denied", HttpStatus.CONFLICT); };
+        var delegation = new RoleDelegations(task, run, settings, parent, queryTools, journal, children, pool,
+            (role, allowed) -> (messages, limits) -> query("query_logs"), json, denied);
+        var result = delegation.execute(scope, request(role("LOGS")), this::active);
+        assertThat(result.content()).contains("APPROVAL_REJECTED"); assertThat(queries).hasValue(0);
+    }
     @Test void unknownAndDuplicateRolesFailBeforeAnyChildStarts() {
         var delegation = coordinator((role, allowed) -> { throw new AssertionError("No model should be created"); });
         assertThatThrownBy(() -> delegation.execute(scope, request(role("ARBITRARY")), this::active)).isInstanceOf(BusinessException.class);

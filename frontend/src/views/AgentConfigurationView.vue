@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { agent, type AgentSettings } from '../api/agent'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
+import ToolPolicyForm from '../components/ToolPolicyForm.vue'
 const client = useQueryClient(), form = ref<AgentSettings>(), saved = ref(false)
 const roleLabels = { LOGS: '日志角色', METRICS: '指标角色', TRACES: '链路角色' }
 const queryTools = ['query_logs', 'query_metrics', 'search_traces', 'get_trace', 'query_topology']
@@ -50,4 +51,5 @@ const save = useMutation({ mutationFn: () => agent.configure(form.value!), onMut
     <p v-if="saved" role="status">配置已保存，下次运行生效。</p>
     <PendingButton :pending="save.isPending.value" reason="正在保存配置" type="submit">保存配置</PendingButton>
   </form>
+  <ToolPolicyForm />
 </template>

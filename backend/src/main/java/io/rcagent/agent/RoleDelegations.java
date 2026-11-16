@@ -23,8 +23,14 @@ public final class RoleDelegations implements DiagnosticTools {
     private final RoleExecutorPool pool;
     private final RoleModelFactory models;
     private final ObjectMapper json;
+    private final ToolAuthorization authorization;
     public RoleDelegations(UUID taskId, UUID runId, AgentSettings settings, AnalysisContext parent, DiagnosticTools queries,
                            AgentJournal journal, ChildExecutions children, RoleExecutorPool pool, RoleModelFactory models, ObjectMapper json) {
+        this(taskId, runId, settings, parent, queries, journal, children, pool, models, json, ToolAuthorization.unrestrictedForTests());
+    }
+    public RoleDelegations(UUID taskId, UUID runId, AgentSettings settings, AnalysisContext parent, DiagnosticTools queries,
+                           AgentJournal journal, ChildExecutions children, RoleExecutorPool pool, RoleModelFactory models, ObjectMapper json, ToolAuthorization authorization) {
+        this.authorization = Objects.requireNonNull(authorization);
         if (parent.child()) throw new IllegalArgumentException("Children cannot coordinate delegation");
         parent.evidence().requireOwner(taskId, runId);
         this.taskId = taskId; this.runId = runId; this.settings = settings; this.parent = parent;
@@ -89,7 +95,7 @@ public final class RoleDelegations implements DiagnosticTools {
             var limits = role.within(settings.limits());
             var model = models.create(request.role(), request.tools());
             String prompt = settings.systemPrompt() + "\n当前为预定义子角色 " + request.role() + "，禁止委派；只使用服务器授予的工具。\n" + role.prompt();
-            new DiagnosticRuntime(model, queries, scoped, json, limits, prompt).execute(taskId, runId,
+            new DiagnosticRuntime(model, queries, scoped, json, limits, prompt, authorization).execute(taskId, runId,
                 new AnalysisContext(parent.evidence(), parent.budget(), request.tools(), true, request.goal()));
             children.finish(taskId, runId, child, report.get(), null);
             return new Outcome(child, request.role(), "COMPLETED", report.get(), null);

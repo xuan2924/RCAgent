@@ -1,0 +1,54 @@
+package io.rcagent.agent;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.*;
+import io.rcagent.common.*;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+
+/** No database transaction spans the wait or the authorized tool execution. */
+public final class ApprovalGate implements ToolAuthorization {
+    @FunctionalInterface interface Pause { void await() throws InterruptedException; }
+    private final ToolPolicy policy;
+    private final ApprovalStore store;
+    private final ObjectMapper canonical;
+    private final Pause pause;
+    public ApprovalGate(ToolPolicy policy, ApprovalStore store, ObjectMapper json) { this(policy, store, json, () -> Thread.sleep(500)); }
+    ApprovalGate(ToolPolicy policy, ApprovalStore store, ObjectMapper json, Pause pause) {
+        this.policy = policy; this.store = store; this.pause = pause;
+        this.canonical = json.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+    }
+    public void authorize(UUID task, UUID run, DiagnosticModel.Call call, Runnable active) {
+        active.run();
+        var decision = policy.decision(call.name());
+        if (decision == ToolPolicy.Decision.DENY) throw failure("AGENT_TOOL_DENIED");
+        if (decision == ToolPolicy.Decision.AUTO) return;
+        String parameters = canonicalParameters(call.arguments());
+        String fingerprint = fingerprint(task, run, call.name(), parameters);
+        UUID approval = store.request(task, run, call.name(), fingerprint, ObservationRedaction.redact(parameters), policy.approvalSeconds());
+        while (true) {
+            if (Thread.currentThread().isInterrupted()) throw failure("AGENT_INTERRUPTED");
+            // consume checks the persisted parent lease and expiry on every iteration.
+            var state = store.consume(task, run, approval, fingerprint);
+            if (state == ApprovalStore.State.CONSUMED) { active.run(); return; }
+            if (state != ApprovalStore.State.PENDING && state != ApprovalStore.State.APPROVED) throw failure("APPROVAL_" + state);
+            try { pause.await(); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); throw failure("AGENT_INTERRUPTED"); }
+        }
+    }
+    String canonicalParameters(String arguments) {
+        try {
+            Object parsed = canonical.readValue(arguments, Object.class);
+            if (!(parsed instanceof Map<?, ?>)) throw failure("AGENT_TOOL_INVALID");
+            return canonical.writeValueAsString(parsed);
+        } catch (JsonProcessingException | IllegalArgumentException e) { throw failure("AGENT_TOOL_INVALID"); }
+    }
+    static String fingerprint(UUID task, UUID run, String tool, String parameters) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest((task + "\n" + run + "\n" + tool + "\n" + parameters).getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) { throw new IllegalStateException("Required SHA-256 unavailable", e); }
+    }
+    private static BusinessException failure(String code) { return new BusinessException(code, "工具操作未获当前运行的有效授权", HttpStatus.CONFLICT); }
+}

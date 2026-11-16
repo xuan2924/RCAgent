@@ -56,23 +56,24 @@
     WHERE id=#{id} AND status='QUEUED' AND attempts &lt; #{maxAttempts}
   </update>
   <update id="heartbeat">
-    UPDATE diagnosis_task SET lease_until=now() + (#{leaseSeconds} * interval '1 second')
-    WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING' AND lease_until&gt;now()
-      AND started_at&gt;now() - (#{timeoutSeconds} * interval '1 second')
+    UPDATE diagnosis_task SET lease_until=clock_timestamp() + (#{leaseSeconds} * interval '1 second')
+    WHERE id=#{id} AND lease_token=#{token} AND status IN ('RUNNING','WAITING_APPROVAL') AND lease_until&gt;clock_timestamp()
+      AND started_at&gt;clock_timestamp() - (#{timeoutSeconds} * interval '1 second')
   </update>
   <select id="lockExecution" resultType="java.util.UUID">
-    SELECT id FROM diagnosis_task WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING' FOR UPDATE
+    SELECT id FROM diagnosis_task WHERE id=#{id} AND lease_token=#{token} AND status IN ('RUNNING','WAITING_APPROVAL') FOR UPDATE
   </select>
   <update id="finish">
     UPDATE diagnosis_task SET status=#{status},failure=#{failure,jdbcType=VARCHAR},
       completed_run=CASE WHEN #{status}='COMPLETED' THEN #{token} ELSE NULL END,lease_token=NULL,lease_until=NULL
-    WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING' AND lease_until&gt;clock_timestamp()
+    WHERE id=#{id} AND lease_token=#{token} AND status IN ('RUNNING','WAITING_APPROVAL')
+      AND (#{status}&lt;&gt;'COMPLETED' OR status='RUNNING') AND lease_until&gt;clock_timestamp()
       AND started_at&gt;clock_timestamp() - (#{timeoutSeconds} * interval '1 second')
   </update>
   <select id="renewActive" resultType="java.util.UUID" affectData="true" flushCache="true">
-    UPDATE diagnosis_task SET lease_until=now() + (#{leaseSeconds} * interval '1 second')
+    UPDATE diagnosis_task SET lease_until=clock_timestamp() + (#{leaseSeconds} * interval '1 second')
     WHERE lease_token IN <foreach collection="tokens" item="token" open="(" separator="," close=")">#{token}</foreach>
-      AND status='RUNNING' AND lease_until&gt;now() AND started_at&gt;now() - (#{timeoutSeconds} * interval '1 second')
+      AND status IN ('RUNNING','WAITING_APPROVAL') AND lease_until&gt;clock_timestamp() AND started_at&gt;clock_timestamp() - (#{timeoutSeconds} * interval '1 second')
     RETURNING lease_token
   </select>
   <update id="cancel">
@@ -82,10 +83,10 @@
   <insert id="recover">
     WITH expired AS (
       UPDATE diagnosis_task SET
-        status=CASE WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' WHEN attempts&gt;=#{maxAttempts} THEN 'FAILED' ELSE 'QUEUED' END,
-        failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' WHEN attempts&gt;=#{maxAttempts} THEN 'RETRY_EXHAUSTED' ELSE 'LEASE_INTERRUPTED' END,
+        status=CASE WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' WHEN status='WAITING_APPROVAL' OR attempts&gt;=#{maxAttempts} THEN 'FAILED' ELSE 'QUEUED' END,
+        failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' WHEN status='WAITING_APPROVAL' THEN 'APPROVAL_INTERRUPTED' WHEN attempts&gt;=#{maxAttempts} THEN 'RETRY_EXHAUSTED' ELSE 'LEASE_INTERRUPTED' END,
         lease_token=NULL,lease_until=NULL
-      WHERE status='RUNNING' AND (lease_until&lt;=now() OR started_at&lt;=now() - (#{timeoutSeconds} * interval '1 second'))
+      WHERE status IN ('RUNNING','WAITING_APPROVAL') AND (lease_until&lt;=clock_timestamp() OR started_at&lt;=clock_timestamp() - (#{timeoutSeconds} * interval '1 second'))
       RETURNING id,status
     ) INSERT INTO task_outbox(id,task_id) SELECT gen_random_uuid(),id FROM expired WHERE status='QUEUED'
   </insert>

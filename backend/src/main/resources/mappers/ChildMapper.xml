@@ -11,7 +11,7 @@
   </update>
   <select id="list" resultType="io.rcagent.agent.ChildMapper$Row">
     SELECT c.id,c.run_id,c.role,c.goal,
-      CASE WHEN c.status='RUNNING' AND (t.lease_token IS DISTINCT FROM c.run_id OR t.status&lt;&gt;'RUNNING'
+      CASE WHEN c.status='RUNNING' AND (t.lease_token IS DISTINCT FROM c.run_id OR t.status NOT IN ('RUNNING','WAITING_APPROVAL')
         OR t.lease_until&lt;=clock_timestamp() OR t.started_at&lt;=clock_timestamp()-(#{timeout} * interval '1 second'))
         THEN 'INTERRUPTED' ELSE c.status END AS status,
       c.report,c.failure,c.created_at,c.completed_at

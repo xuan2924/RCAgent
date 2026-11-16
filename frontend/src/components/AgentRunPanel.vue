@@ -41,8 +41,11 @@ watch([() => props.taskId, () => props.status, reconnect], ([id, status], _, cle
     if (event.type === 'EVIDENCE_SAVED') void evidence.refetch()
     if (event.type === 'REPORT_DRAFT') void report.refetch()
     if (event.type.startsWith('CHILD_')) void children.refetch()
+    if (event.type.startsWith('APPROVAL_')) {
+      void client.invalidateQueries({ queryKey: ['approvals', id] }); void client.invalidateQueries({ queryKey: ['task', id] })
+    }
   }, value => { state.value = value }, () => {
-    void events.refetch(); void report.refetch(); void children.refetch(); void client.invalidateQueries({ queryKey: ['task', id] })
+    void events.refetch(); void report.refetch(); void children.refetch(); void client.invalidateQueries({ queryKey: ['approvals', id] }); void client.invalidateQueries({ queryKey: ['task', id] })
   })
   cleanup(close)
 }, { immediate: true })
