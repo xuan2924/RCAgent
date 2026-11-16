@@ -79,7 +79,12 @@ public class LogDiagnosticTools implements DiagnosticTools {
             rows.removeLast();
         } while (true);
         data.put("returnedRowsOmitted", !page.rows().isEmpty() && rows.isEmpty());
-        return new Result("CLICKHOUSE_LOGS", encode(data), !rows.isEmpty(), rows.isEmpty() ? Set.of() : Set.of(task.service()));
+        data.put("navigation", Map.of("path", "/logs", "query", Map.of("service", task.service(), "start", start.toString(), "end", end.toString())));
+        Set<String> traceIds = new HashSet<>();
+        rows.forEach(row -> {
+            if (row.get("traceId") instanceof String id && id.matches("(?!0{32}$)[0-9a-f]{32}")) traceIds.add(id);
+        });
+        return new Result("CLICKHOUSE_LOGS", encode(data), !rows.isEmpty(), rows.isEmpty() ? Set.of() : Set.of(task.service()), traceIds);
     }
     private String encode(Object value) {
         try { return json.writeValueAsString(value); }

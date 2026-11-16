@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { FileSearch } from 'lucide-vue-next'
-import { agent, subscribeRun, type RunEvent, type StreamState } from '../api/agent'
+import { agent, subscribeRun, evidenceNavigation, type RunEvent, type StreamState } from '../api/agent'
 import Button from './ui/button/Button.vue'
 const props = defineProps<{ taskId: string; status: string }>()
 const client = useQueryClient()
@@ -66,6 +66,7 @@ const streamLabels = { connecting: '正在连接事件流', connected: '事件�
       <p v-else-if="!evidence.data.value?.length" class="notice">此运行尚无已保存证据。</p>
       <details v-for="item in evidence.data.value" :id="`evidence-${item.id}`" :key="item.id" class="log-record">
         <summary>{{ item.source }} · {{ item.id }} · {{ item.hasObservations ? '有观测，覆盖未知' : '未获得观测' }}</summary>
+        <RouterLink v-if="evidenceNavigation(item.content)" :to="evidenceNavigation(item.content)!">查看关联信号与图表</RouterLink>
         <pre class="evidence-message">{{ item.content }}</pre>
       </details>
     </template>
@@ -82,6 +83,10 @@ const streamLabels = { connecting: '正在连接事件流', connected: '事件�
       <h3>受影响服务</h3><p>{{ report.data.value.report.affectedServices.join('、') || '暂无观测支持的服务' }}</p>
       <h3>候选原因</h3>
       <ul><li v-for="(cause, i) in report.data.value.report.causes" :key="i">{{ cause.description }}<p class="help">依据：{{ cause.evidenceIds.join('、') }}</p></li></ul>
+      <h3>疑似故障源</h3>
+      <ul><li v-for="(source, i) in report.data.value.report.suspectedSources ?? []" :key="i">{{ source.service }}<p class="help">依据：{{ source.evidenceIds.join('、') }}</p></li></ul>
+      <h3>关联调用链</h3>
+      <ul><li v-for="(trace, i) in report.data.value.report.relatedTraces ?? []" :key="i">{{ trace.traceId }}<p class="help">依据：{{ trace.evidenceIds.join('、') }}。从报告证据进入对应调用链页面。</p></li></ul>
       <h3>关键观测</h3>
       <ul><li v-for="(observation, i) in report.data.value.report.observations" :key="i">{{ observation.description }}<p class="help">引用：{{ observation.evidenceIds.join('、') }}</p></li></ul>
       <h3>数据缺失与不确定性</h3>

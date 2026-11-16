@@ -20,9 +20,15 @@ public class ServiceTopology {
     private final SpanStore spans;
     public ServiceTopology(TraceQueries traces,SpanStore spans) { this.traces=traces; this.spans=spans; }
     public Result query(String service,String instance,Instant start,Instant end) {
+        return query(service,instance,start,end,() -> {});
+    }
+    public Result query(String service,String instance,Instant start,Instant end,Runnable control) {
+        control.run();
         var candidates=traces.search(new TraceSearch(service,instance,start,end,null,TRACE_LIMIT));
         var ids=candidates.traces().stream().map(TraceMatch::traceId).toList();
+        control.run();
         var found=ids.isEmpty()?List.<TraceSpan>of():spans.select(new SpanSelection(ids,start,end,SPAN_LIMIT));
+        control.run();
         var restrictions=new ArrayList<String>();
         if (candidates.truncated()) restrictions.add("TRACE_SELECTION_TRUNCATED");
         if (found.size()>SPAN_LIMIT) restrictions.add("SPAN_SELECTION_TRUNCATED");

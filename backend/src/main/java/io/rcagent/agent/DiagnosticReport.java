@@ -11,9 +11,15 @@ import org.springframework.http.HttpStatus;
 public record DiagnosticReport(Verdict verdict, String summary, List<String> affectedServices,
                                List<Hypothesis> causes, List<Observation> observations,
                                List<String> missingData, List<String> uncertainties,
-                               List<Recommendation> recommendations) {
+                               List<Recommendation> recommendations, List<SuspectedSource> suspectedSources,
+                               List<RelatedTrace> relatedTraces) {
     public enum Verdict { CANDIDATES, INSUFFICIENT_EVIDENCE }
 
+    public DiagnosticReport(Verdict verdict, String summary, List<String> affectedServices, List<Hypothesis> causes,
+                            List<Observation> observations, List<String> missingData, List<String> uncertainties,
+                            List<Recommendation> recommendations) {
+        this(verdict, summary, affectedServices, causes, observations, missingData, uncertainties, recommendations, List.of(), List.of());
+    }
     public DiagnosticReport {
         if (verdict == null) throw invalid();
         summary = text(summary);
@@ -23,8 +29,10 @@ public record DiagnosticReport(Verdict verdict, String summary, List<String> aff
         missingData = texts(missingData);
         uncertainties = texts(uncertainties);
         recommendations = bounded(recommendations);
+        suspectedSources = suspectedSources == null ? List.of() : bounded(suspectedSources);
+        relatedTraces = relatedTraces == null ? List.of() : bounded(relatedTraces);
         if (verdict == Verdict.CANDIDATES && causes.isEmpty()) throw invalid();
-        if (verdict == Verdict.INSUFFICIENT_EVIDENCE && (!causes.isEmpty() || missingData.isEmpty())) throw invalid();
+        if (verdict == Verdict.INSUFFICIENT_EVIDENCE && (!causes.isEmpty() || !suspectedSources.isEmpty() || missingData.isEmpty())) throw invalid();
     }
 
     public record Hypothesis(String description, List<UUID> evidenceIds) {
@@ -41,6 +49,15 @@ public record DiagnosticReport(Verdict verdict, String summary, List<String> aff
         }
     }
 
+    public record SuspectedSource(String service, List<UUID> evidenceIds) {
+        public SuspectedSource { service = text(service); evidenceIds = references(evidenceIds); }
+    }
+    public record RelatedTrace(String traceId, List<UUID> evidenceIds) {
+        public RelatedTrace {
+            if (traceId == null || !traceId.matches("(?!0{32}$)[0-9a-f]{32}")) throw invalid();
+            evidenceIds = references(evidenceIds);
+        }
+    }
     public record Recommendation(String action, String risk) {
         public Recommendation {
             action = text(action);
@@ -50,6 +67,20 @@ public record DiagnosticReport(Verdict verdict, String summary, List<String> aff
 
     /** The map contains only this run's persisted evidence; true means actual observations exist. */
     public void validate(Map<UUID, Boolean> currentRunEvidence, Set<String> observedServices) {
+        validate(currentRunEvidence, observedServices, Map.of());
+    }
+    public void validate(Map<UUID, Boolean> currentRunEvidence, Set<String> observedServices, Map<UUID, Set<String>> evidenceTraces) {
+        for (var source : suspectedSources) {
+            checkReferences(source.evidenceIds(), currentRunEvidence);
+            if (!observedServices.contains(source.service())) throw failure("REPORT_SERVICE_INVALID", "疑似来源未获观测支持");
+            if (source.evidenceIds().stream().noneMatch(id -> Boolean.TRUE.equals(currentRunEvidence.get(id))))
+                throw failure("REPORT_SUPPORT_MISSING", "疑似来源不能仅引用空查询");
+        }
+        for (var trace : relatedTraces) {
+            checkReferences(trace.evidenceIds(), currentRunEvidence);
+            if (trace.evidenceIds().stream().noneMatch(id -> evidenceTraces.getOrDefault(id, Set.of()).contains(trace.traceId())))
+                throw failure("REPORT_TRACE_INVALID", "调用链标识不在所引证据中");
+        }
         if (!observedServices.containsAll(affectedServices)) {
             throw failure("REPORT_SERVICE_INVALID", "报告包含未获观测支持的服务");
         }

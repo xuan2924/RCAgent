@@ -9,6 +9,8 @@ export interface Report {
   causes: { description: string; evidenceIds: string[] }[]
   observations: { description: string; evidenceIds: string[] }[]
   missingData: string[]; uncertainties: string[]; recommendations: { action: string; risk: string }[]
+  suspectedSources?: { service: string; evidenceIds: string[] }[]
+  relatedTraces?: { traceId: string; evidenceIds: string[] }[]
 }
 export const agent = {
   configuration: () => api<AgentConfiguration>('/configuration/agent'),
@@ -16,6 +18,20 @@ export const agent = {
   report: (id: string) => api<{ state: 'PUBLISHED' | 'NOT_PUBLISHED'; runId: string | null; report: Report | null }>(`/tasks/${encodeURIComponent(id)}/report`),
   evidence: (id: string, run: string) => api<Evidence[]>(`/tasks/${encodeURIComponent(id)}/evidence?run=${encodeURIComponent(run)}`),
   events: (id: string, after = '0') => api<RunEvent[]>(`/tasks/${encodeURIComponent(id)}/events?after=${encodeURIComponent(after)}`),
+}
+export function evidenceNavigation(content: string): { path: string; query: Record<string, string> } | null {
+  try {
+    const navigation = JSON.parse(content).navigation
+    if (!navigation || !['/logs', '/metrics', '/traces', '/evidence'].includes(navigation.path)
+      || !navigation.query || typeof navigation.query !== 'object') return null
+    const query: Record<string, string> = {}
+    for (const key of ['service', 'start', 'end', 'traceId', 'metricName', 'metricKind']) {
+      const value = navigation.query[key]
+      if (typeof value === 'string' && value.length <= 256) query[key] = value
+    }
+    if (!query.start || !query.end) return null
+    return { path: navigation.path, query }
+  } catch { return null }
 }
 export type StreamState = 'connecting' | 'connected' | 'reconnecting' | 'failed' | 'closed'
 /** Native EventSource handles Last-Event-ID replay. Duplicate deliveries are normal. */

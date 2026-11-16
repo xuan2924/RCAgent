@@ -1,5 +1,7 @@
 # 主 Agent 日志诊断
 
+多信号扩展及报告导航见[多信号诊断](multisignal-diagnosis.md)；主Agent现可自主选择日志、指标、Trace与拓扑，不要求日志优先。
+
 ## 配置与执行
 
 部署环境通过 `RCAGENT_MODEL_API_KEY` 提供 DeepSeek 密钥，`RCAGENT_MODEL_BASE_URL` 默认 `https://api.deepseek.com`（仅 HTTPS、不跟随重定向）。空密钥使任务明确失败为 `DIAGNOSTICS_NOT_CONFIGURED`，不会生成替代结论。不要将实际密钥写入文档、命令日志或 Git；`.env.example` 仅提供空值。

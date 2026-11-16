@@ -40,6 +40,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
             "service", task.service(), "start", task.start().toString(), "end", task.end().toString()))));
         Map<UUID, Boolean> evidence = new HashMap<>();
         Set<String> services = new HashSet<>();
+        Map<UUID, Set<String>> evidenceTraces = new HashMap<>();
         Set<String> callIds = new HashSet<>();
         int calls = 0;
         journal.event(taskId, runId, "RUN_STARTED", "开始诊断；覆盖完整性未知");
@@ -56,7 +57,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 try { report = json.readValue(turn.content() == null ? "" : turn.content(), DiagnosticReport.class); }
                 catch (JsonProcessingException e) { throw failure("AGENT_REPORT_INVALID"); }
                 if (report == null) throw failure("AGENT_REPORT_INVALID");
-                report.validate(evidence, services);
+                report.validate(evidence, services, evidenceTraces);
                 journal.report(taskId, runId, report);
                 journal.event(taskId, runId, "REPORT_DRAFT", "报告已保存；最终发布以任务完成为准");
                 return;
@@ -76,6 +77,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 UUID id = journal.evidence(taskId, runId, result);
                 evidence.put(id, result.hasObservations());
                 services.addAll(result.services());
+                evidenceTraces.put(id, result.traceIds());
                 messages.add(new DiagnosticModel.Message("tool", call.id(), call.name(),
                     encode(Map.of("evidenceId", id.toString(), "result", result)), List.of()));
                 calls++;

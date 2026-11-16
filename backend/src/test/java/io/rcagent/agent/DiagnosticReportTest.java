@@ -44,6 +44,17 @@ class DiagnosticReportTest {
         assertThatThrownBy(() -> new DiagnosticReport.Hypothesis("推测", List.of())).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> new DiagnosticReport.Recommendation("操作", " ")).isInstanceOf(BusinessException.class);
     }
+    @Test void traceReferencesMustOccurInTheCitedCurrentRunEvidence() {
+        String trace = "0123456789abcdef0123456789abcdef";
+        var base = candidate(evidence);
+        var report = new DiagnosticReport(base.verdict(), base.summary(), base.affectedServices(), base.causes(), base.observations(),
+            base.missingData(), base.uncertainties(), base.recommendations(),
+            List.of(new DiagnosticReport.SuspectedSource("orders", List.of(evidence))),
+            List.of(new DiagnosticReport.RelatedTrace(trace, List.of(evidence))));
+        assertThatCode(() -> report.validate(Map.of(evidence, true), Set.of("orders"), Map.of(evidence, Set.of(trace)))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> report.validate(Map.of(evidence, true), Set.of("orders"), Map.of()))
+            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("REPORT_TRACE_INVALID");
+    }
     @Test void copiesListsAndAllowsExplicitUnableToDetermine() {
         var missing = new ArrayList<>(List.of("尚无可查询证据"));
         var report = report(DiagnosticReport.Verdict.INSUFFICIENT_EVIDENCE, List.of(), List.of(), missing);

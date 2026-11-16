@@ -10,6 +10,9 @@ public final class ObservationRedaction {
     private static final Pattern COOKIE = Pattern.compile("(?i)(\\b(?:set-cookie|cookie)\\s*:\\s*)[^\\r\\n]+");
     private static final Pattern URL = Pattern.compile("(?i)((?:https?|postgres(?:ql)?|mysql)://)[^/\\s:@]+:[^/\\s@]+@");
     private ObservationRedaction() {}
+    public static boolean isCredentialField(String name) {
+        return FIELD.matcher(name + "=").matches() || name.matches("(?i)(authorization|cookie|set-cookie|x[-_]api[-_]key)");
+    }
     public static String redact(String value) {
         if (value == null) return null;
         String result = PRIVATE_KEY.matcher(value).replaceAll("[REDACTED PRIVATE KEY]");

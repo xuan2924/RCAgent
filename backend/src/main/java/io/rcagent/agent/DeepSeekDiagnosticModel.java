@@ -4,7 +4,6 @@ import dev.langchain4j.agent.tool.*;
 import dev.langchain4j.data.message.*;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
-import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
 import dev.langchain4j.model.openai.OpenAiChatModel;
 import io.rcagent.common.BusinessException;
 import java.time.Duration;
@@ -36,12 +35,8 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
                 default -> throw new IllegalArgumentException("Unknown message role");
             });
         }
-        var tool = ToolSpecification.builder().name("query_logs")
-            .description("查询本任务服务和时间范围的日志；keyword可选，offset用于继续获取分页。返回证据标识和覆盖信息。")
-            .parameters(JsonObjectSchema.builder().addStringProperty("keyword").addIntegerProperty("offset")
-                .additionalProperties(false).build()).build();
         try {
-            var response = model.chat(ChatRequest.builder().messages(messages).toolSpecifications(tool).build()).aiMessage();
+            var response = model.chat(ChatRequest.builder().messages(messages).toolSpecifications(DiagnosticToolSpecifications.all()).build()).aiMessage();
             return new Turn(response.text(), response.toolExecutionRequests().stream()
                 .map(call -> new Call(call.id(), call.name(), call.arguments())).toList());
         } catch (BusinessException e) { throw e; }

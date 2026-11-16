@@ -34,6 +34,29 @@ class DiagnosticRuntimeTest {
         assertThat(journal.saved).isNotNull();
         assertThat(journal.events).contains("TOOL_STARTED", "REPORT_DRAFT");
     }
+    @Test void modelChoosesMultipleSignalsWithoutMandatoryLogFirstAndCanCiteBoth() {
+        String trace = "0123456789abcdef0123456789abcdef";
+        DiagnosticModel model = (context, limits) -> {
+            var results = context.stream().filter(message -> message.role().equals("tool")).toList();
+            if (results.isEmpty()) return new DiagnosticModel.Turn(null, List.of(
+                new DiagnosticModel.Call("metrics", "query_metrics", "{}"), new DiagnosticModel.Call("trace", "get_trace", "{}")));
+            try {
+                var ids = results.stream().map(message -> {
+                    try { return UUID.fromString(json.readTree(message.content()).get("evidenceId").asText()); }
+                    catch (java.io.IOException e) { throw new AssertionError(e); }
+                }).toList();
+                var report = new DiagnosticReport(DiagnosticReport.Verdict.CANDIDATES, "指标与链路显示相关压力", List.of("orders"),
+                    List.of(new DiagnosticReport.Hypothesis("候选压力源", ids)), List.of(), List.of("采样覆盖未知"), List.of("相关不等于因果"), List.of(),
+                    List.of(new DiagnosticReport.SuspectedSource("orders", ids)), List.of(new DiagnosticReport.RelatedTrace(trace, List.of(ids.get(1)))));
+                return new DiagnosticModel.Turn(json.writeValueAsString(report), List.of());
+            } catch (java.io.IOException e) { throw new AssertionError(e); }
+        };
+        new DiagnosticRuntime(model, (scope, call, control) -> new DiagnosticTools.Result(call.name(), "observations", true,
+            Set.of("orders"), call.name().equals("get_trace") ? Set.of(trace) : Set.of()), journal, json, AgentLimits.defaults(), "diagnose").execute(task, run);
+        assertThat(journal.evidenceWrites).isEqualTo(2);
+        assertThat(journal.saved.causes().getFirst().evidenceIds()).hasSize(2);
+        assertThat(journal.saved.relatedTraces().getFirst().traceId()).isEqualTo(trace);
+    }
     @Test void repeatedToolsCannotExceedBudget() {
         DiagnosticModel model = (context, limits) -> new DiagnosticModel.Turn(null, List.of(query));
         assertThatThrownBy(() -> new DiagnosticRuntime(model, tools(), journal, json,

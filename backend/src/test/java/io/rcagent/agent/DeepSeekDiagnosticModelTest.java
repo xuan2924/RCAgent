@@ -31,7 +31,7 @@ class DeepSeekDiagnosticModelTest {
         var request = ArgumentCaptor.forClass(ChatRequest.class);
         verify(sdk).chat(request.capture());
         assertThat(request.getValue().messages().getLast()).isEqualTo(ToolExecutionResultMessage.from("call1", "query_logs", "evidence"));
-        assertThat(request.getValue().toolSpecifications()).extracting("name").containsExactly("query_logs");
+        assertThat(request.getValue().toolSpecifications()).extracting("name").containsExactly("query_logs", "query_metrics", "search_traces", "get_trace", "query_topology");
     }
     @Test void providerErrorIsSanitizedAndNoKeyDisablesDiagnosis() {
         var sdk = mock(ChatModel.class);

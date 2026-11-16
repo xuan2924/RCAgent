@@ -16,7 +16,9 @@ const trace = useQuery({ queryKey: ['trace', selected], queryFn: () => queryTrac
 const pending = computed(() => matches.isFetching.value || trace.isFetching.value)
 watch(useObservationQuery(), query => {
   traceId.value = queryText(query.traceId); start.value = localInputTime(query.start); end.value = localInputTime(query.end)
-  submitted.value = null
+  service.value = queryText(query.service); instance.value = queryText(query.instance)
+  submitted.value = !traceId.value && service.value && queryText(query.start) && queryText(query.end)
+    ? { service: service.value, instance: instance.value || undefined, start: queryText(query.start), end: queryText(query.end) } : null
   selected.value = traceId.value && queryText(query.start) && queryText(query.end) ? { traceId: traceId.value, start: queryText(query.start), end: queryText(query.end) } : null
 }, { immediate: true })
 function search() {

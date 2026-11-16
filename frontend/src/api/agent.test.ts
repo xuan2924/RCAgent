@@ -1,5 +1,11 @@
 import { expect, it, vi } from 'vitest'
-import { subscribeRun } from './agent'
+import { subscribeRun, evidenceNavigation } from './agent'
+it('allows only internal observed-evidence navigation and never propagates credentials', () => {
+  expect(evidenceNavigation(JSON.stringify({ navigation: { path: 'https://untrusted.invalid', query: {} } }))).toBeNull()
+  expect(evidenceNavigation(JSON.stringify({ navigation: { path: '/traces', query: { start: 'start', end: 'end', traceId: 'trace', token: 'secret' } } })))
+    .toEqual({ path: '/traces', query: { start: 'start', end: 'end', traceId: 'trace' } })
+  expect(evidenceNavigation('not-json')).toBeNull()
+})
 it('deduplicates replay, reconciles reconnects, and ignores deliveries after disposal', () => {
   const source = { readyState: 1, onopen: null as null | (() => void), onerror: null as null | (() => void), addEventListener: vi.fn(), close: vi.fn() }
   const receive = vi.fn(), state = vi.fn(), reconcile = vi.fn()
