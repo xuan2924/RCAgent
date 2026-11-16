@@ -2,7 +2,7 @@
 
 ## 已实现边界
 
-只支持`RESTORE_MOCK_OUTPUT`：调用独立Mock源现有`POST /api/mock/phase`，固定设置NORMAL，影响该源后续mock-orders及mock-gateway模拟帧；绝不执行模型建议、脚本、宿主Shell、SSH或真实环境命令。现有工作区策略网络none且不持有控制凭证，未开放能绕过此入口的工具。
+只支持`RESTORE_MOCK_OUTPUT`：调用独立Mock源现有`POST /api/mock/phase`，固定设置NORMAL，影响该源后续mock-orders及mock-gateway模拟帧；绝不执行模型建议、脚本、宿主Shell、SSH或真实环境命令。工作区默认网络none且不持有控制凭证；可选按目标联网仅限批准的公网443，不允许内网Mock控制端点。没有自动执行报告命令或绕过此入口的工具。
 
 新生成报告的建议包含action/risk/target/steps/commandExamples/preconditions/rollback；命令示例不适用时为空数组。旧报告仍可读，缺失字段显示历史缺失，不能被新运行继续发布为完整建议。报告与子报告均只显示文本，不附带命令执行按钮。
 
@@ -28,7 +28,7 @@
 - REJECTED：源明确拒绝或已知未发送，不是已执行。
 - UNCERTAIN：不能判断副作用是否发生；先核对源及动作记录，不盲重放。数据库在HTTP后失联也可能留下EXECUTING，之后按deadline显示不确定。
 
-恢复数据继续走既有Collector/Kafka/ClickHouse/Prometheus路径。观察窗口内的恢复判断由票21另行实现；不能用此票动作状态替代。再次模拟故障必须由用户另行操作；此实现没有故障注入按钮或自动回滚到故障阶段。
+恢复数据继续走既有Collector/Kafka/ClickHouse/Prometheus路径。观察窗口内的恢复判断已由独立观测校验实现（见observation-recovery.md）；不能用动作状态替代。再次模拟故障必须由用户另行操作；此实现没有故障注入按钮或自动回滚到故障阶段。
 
 ## 验证
 

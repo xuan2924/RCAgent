@@ -11,7 +11,7 @@ Kafka acks=all、生产幂等、关闭消费自动提交，监听器完成后按
 ## 状态与竞争
 
 - QUEUED → RUNNING：条件 UPDATE，领取时生成随机 fencing token，增加 attempts。
-- RUNNING → COMPLETED / FAILED：要求状态、令牌和未过期租约同时匹配，且执行时间未超限。
+- RUNNING / WAITING_APPROVAL → COMPLETED / FAILED：要求活动状态、令牌和未过期租约同时匹配，且执行时间未超限；最终更新若replay_safe=false则改为NEEDS_ATTENTION/SIDE_EFFECT_UNCERTAIN且不发布报告。
 - QUEUED / RUNNING / WAITING_APPROVAL → CANCELLED：管理员认证及 CSRF 保护的 POST `/api/tasks/{id}/cancel`。重复取消幂等；其他终态返回 409。取消后旧 Worker 不能写入完成状态。
 - RUNNING 租约失效或达到超时：安全阶段回 QUEUED 并同事务产生通知；最多领取 3 次，再失败 RETRY_EXHAUSTED。`replay_safe=false` 的不确定副作用进入 NEEDS_ATTENTION，不重放。
 
@@ -19,9 +19,9 @@ Kafka acks=all、生产幂等、关闭消费自动提交，监听器完成后按
 
 ## 当前诊断能力边界
 
-02 实现真实通知派发和状态管理，不输出诊断结论。12 的模型运行时接入前，生产执行器明确拒绝运行并返回 `DIAGNOSTICS_NOT_CONFIGURED`，任务 FAILED，不把空执行标记成功。测试执行器仅存在于测试源码。
+生产模型运行时已接入多信号查询、子角色、审批、查询检查点及工作区。仅在未提供模型密钥时明确 `DIAGNOSTICS_NOT_CONFIGURED`、任务FAILED，不把空执行标记成功。测试模型替身仅存在于测试源码；真实效果由用户验收。
 
-前端任务列表每 5 秒、详情每 3 秒重新读取持久化状态，离开页面由 Vue Query 释放订阅。取消只在后端确认后刷新；错误不乐观伪装为已取消。12 后续用持久化 SSE 事件补充实时过程。
+前端任务列表每 5 秒、详情每 3 秒重新读取持久化状态，离开页面由 Vue Query 释放订阅。取消只在后端确认后刷新；错误不乐观伪装为已取消。持久化SSE事件补充实时过程，断线重连按事件ID去重，仍与持久化任务状态对齐。
 
 ## 验证边界
 
