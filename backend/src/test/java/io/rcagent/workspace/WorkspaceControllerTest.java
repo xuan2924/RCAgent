@@ -27,6 +27,18 @@ class WorkspaceControllerTest {
     @MockitoBean WorkspaceService workspace;
     @MockitoBean TaskService tasks;
     @MockitoBean AgentMapper audit;
+    @Test void networkResponseProjectsPublicContractWithoutPersistenceFields() throws Exception {
+        UUID task=UUID.randomUUID(),run=UUID.randomUUID(),operation=UUID.randomUUID();
+        when(networks.list(task)).thenReturn(java.util.List.of(new WorkspaceNetworkMapper.Row(operation,task,run,"docs.example.org:443","8.8.8.8","net","network-id",true,"proxy",null,true,"CLEANUP_PENDING",java.time.Instant.EPOCH)));
+        mvc.perform(get("/api/tasks/"+task+"/workspace").with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.networks[0].target").value("docs.example.org:443"))
+            .andExpect(jsonPath("$.networks[0].operationId").value(operation.toString()))
+            .andExpect(jsonPath("$.networks[0].state").value("CLEANUP_PENDING"))
+            .andExpect(jsonPath("$.networks[0].taskId").doesNotExist())
+            .andExpect(jsonPath("$.networks[0].networkStarted").doesNotExist())
+            .andExpect(jsonPath("$.networks[0].proxyStarted").doesNotExist())
+            .andExpect(jsonPath("$.networks[0].createdAt").doesNotExist());
+    }
     @Test void importRequiresCsrfConfirmationAndUsesAuthenticatedActor() throws Exception {
         UUID task=UUID.randomUUID(); String path="/api/tasks/"+task+"/workspace/materials";
         String input="{\"path\":\"materials/notes.txt\",\"content\":\"data\",\"confirmed\":true,\"actor\":\"spoofed\"}";

@@ -46,6 +46,26 @@ class WorkspaceServiceTest {
         var service=service(true); service.cleanupExpired(); service.cleanupExpired();
         verify(sessions).cleanup(first); verify(sessions).cleanup(second);
     }
+    @Test void dnsPreparationFailureSkipsUnattemptedJobAndAllowsSessionCleanupWithoutClearingUncertainty() {
+        var mapper=mock(WorkspaceMapper.class); var networks=mock(DockerWorkspaceNetwork.class);
+        var operation=new java.util.concurrent.atomic.AtomicReference<UUID>();
+        var cleaned=new java.util.concurrent.atomic.AtomicBoolean();
+        doAnswer(call -> { operation.set(call.getArgument(2)); return null; }).when(journal).reserve(eq(task),eq(run),any(),anyString());
+        doAnswer(call -> { cleaned.set(true); return null; }).when(journal).cleaned(any(),isNull());
+        when(networks.open(eq(task),eq(run),any(),anyString(),any())).thenThrow(new io.rcagent.common.BusinessException("WORKSPACE_NETWORK_DENIED","DNS rejected",org.springframework.http.HttpStatus.FORBIDDEN));
+        when(networks.cleanup(any())).thenReturn(true);
+        when(mapper.pendingCleanup(task,run)).thenAnswer(call -> cleaned.get()?Optional.empty():Optional.of(new WorkspaceMapper.Row(operation.get(),task,run,"SHELL","artifacts","{}","UNCERTAIN","rcagent-job-"+operation.get(),null,"PENDING",null,Instant.EPOCH,null)));
+        var session=new WorkspaceSessionMapper.Session(run,task,"READY","holder","holder-id","materials","artifacts",Instant.EPOCH,Instant.EPOCH);
+        when(store.find(task,run)).thenReturn(Optional.of(session));
+        try(var realExecutor=new DockerWorkspaceExecutor(() -> { throw new AssertionError("job client must not be opened"); },journal,"image",new ObjectMapper(),networks)) {
+            var service=new WorkspaceService(new WorkspaceProperties(true,"unix:///var/run/docker.sock","image",Set.of("docs.example.org:443"),"proxy"),journal,store,sessions,realExecutor,new ObjectMapper(),mapper,networks);
+            var tools=service.wrap(task,run,(task,call,active) -> { throw new AssertionError(); });
+            assertThatThrownBy(() -> tools.execute(scope,new DiagnosticModel.Call("call","workspace","{\"kind\":\"SHELL\",\"path\":\"artifacts\",\"input\":\"printf ok\",\"networkTarget\":\"docs.example.org:443\"}"),() -> {})).extracting("code").isEqualTo("WORKSPACE_RESULT_UNCERTAIN");
+            service.cleanup(task,run);
+        }
+        verify(journal,never()).beginCreate(any()); verify(sessions).cleanup(session);
+        verify(journal).finish(eq(task),eq(run),any(),argThat(result -> !result.cleaned()));
+    }
     @Test void oneCleanedOperationCannotReleaseVolumesWhileAnotherRemainsPending() {
         var mapper=mock(WorkspaceMapper.class); var networks=mock(DockerWorkspaceNetwork.class);
         var session=new WorkspaceSessionMapper.Session(run,task,"CLEANUP_PENDING","holder","holder-id","materials","artifacts",Instant.EPOCH,Instant.EPOCH);

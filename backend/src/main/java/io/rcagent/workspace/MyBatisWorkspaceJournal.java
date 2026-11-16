@@ -30,6 +30,12 @@ public class MyBatisWorkspaceJournal implements WorkspaceResourceJournal {
         active(task,run);
         if(!("rcagent-job-"+operation).equals(name) || mapper.reserve(task,run,operation,name)!=1) throw failure("WORKSPACE_RESERVATION_CONFLICT");
     }
+    @Transactional public void beginCreate(UUID operation) {
+        if(mapper.beginCreate(operation)!=1) throw failure("WORKSPACE_RESERVATION_CONFLICT");
+    }
+    public boolean creationStarted(UUID operation) {
+        return mapper.creationStarted(operation).orElseThrow(() -> failure("WORKSPACE_RESERVATION_CONFLICT"));
+    }
     @Transactional public void created(UUID operation,String containerId) {
         if(containerId==null || containerId.isBlank() || containerId.length()>128 || mapper.created(operation,containerId)!=1)
             throw failure("WORKSPACE_RESOURCE_CONFLICT");

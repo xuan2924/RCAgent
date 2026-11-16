@@ -63,6 +63,7 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
             String imageId=calls.call(setupDeadline,() -> client.inspectImageCmd(image).exec().getId());
             if(imageId==null || !imageId.startsWith("sha256:")) throw failure("WORKSPACE_IMAGE_INVALID");
             active.run();
+            resources.beginCreate(operation);
             id=calls.call(setupDeadline,() -> client.createContainerCmd(imageId).withName(name).withLabels(labels).withHostConfig(host)
                 .withUser("0:0").withWorkingDir("/artifacts").withTty(false).withAttachStdout(true).withAttachStderr(true)
                 .withStdinOpen(false).withEntrypoint(spec.command(encoded,request.seconds())).withCmd(List.of())
@@ -149,6 +150,10 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
         long deadline=WorkspaceDockerCalls.deadline(5);
         DockerClient client=null;
         try {
+            if(!resources.creationStarted(row.id())) {
+                if(row.containerId()!=null || networks!=null && !networks.cleanup(row.id())) return false;
+                resources.cleaned(row.id(),null); return true;
+            }
             client=calls.call(deadline,clients::get); final DockerClient docker=client;
             String id;
             try {

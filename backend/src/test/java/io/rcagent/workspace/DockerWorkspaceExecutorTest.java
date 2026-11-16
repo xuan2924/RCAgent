@@ -73,6 +73,13 @@ class DockerWorkspaceExecutorTest {
         verify(docker.createContainerCmd("sha256:trusted")).withEnv(argThat((List<String> env) -> env.contains("HTTPS_PROXY=http://172.30.0.2:3128")));
         verify(journal).cleanupPending(operation,"job-id"); verify(journal,never()).cleaned(any(),any());
     }
+    @Test void submittedButUnknownJobStillCannotBeCleanedByTemporaryAbsence() {
+        var row=new WorkspaceMapper.Row(operation,task,run,"SHELL","artifacts","{}","UNCERTAIN","rcagent-job-"+operation,null,"PENDING",null,java.time.Instant.EPOCH,null);
+        when(journal.creationStarted(operation)).thenReturn(true);
+        when(docker.inspectContainerCmd(row.containerName()).exec()).thenThrow(new com.github.dockerjava.api.exception.NotFoundException("not yet visible"));
+        try(var executor=executor()) { assertThat(executor.cleanupRegistered(row)).isFalse(); }
+        verify(journal,never()).cleaned(any(),any());
+    }
     @Test void overflowKillsTheJobAndNeverPublishesUnlimitedOutput() {
         job(new byte[9000]);
         var result=executor().execute(task,run,operation,request,() -> {});

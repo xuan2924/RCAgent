@@ -24,6 +24,24 @@ class WorkspaceJournalTest {
         assertThatThrownBy(() -> journal.reserve(task,run,operation,"rcagent-job-"+operation)).isInstanceOf(BusinessException.class);
         verify(mapper,never()).reserve(any(),any(),any(),anyString());
     }
+    @Test void approvedChildCanPrepareAndFinishWhileSiblingWaitsWithoutFalseUnsafeState() {
+        var status=new java.util.concurrent.atomic.AtomicReference<>("WAITING_APPROVAL");
+        var unsafe=new java.util.concurrent.atomic.AtomicBoolean();
+        var outstanding=new HashSet<UUID>();
+        when(leases.active(eq(task),eq(run),eq(600),anyBoolean())).thenAnswer(call -> Set.of("RUNNING","WAITING_APPROVAL").contains(status.get())?Optional.of(task):Optional.empty());
+        when(mapper.unsafe(task,run)).thenAnswer(call -> { unsafe.set(true); return 1; });
+        when(mapper.prepare(any(),eq(task),eq(run),anyString(),anyString(),anyString())).thenAnswer(call -> { outstanding.add(call.getArgument(0)); return 1; });
+        when(mapper.finish(any(),eq(task),eq(run),anyString(),eq("COMPLETED"))).thenAnswer(call -> { outstanding.remove(call.getArgument(0)); return 1; });
+        when(mapper.safe(task,run)).thenAnswer(call -> { if(outstanding.isEmpty()) unsafe.set(false); return 1; });
+        var request=new WorkspaceOperation(WorkspaceOperation.Kind.SHELL,new WorkspacePath("artifacts"),"printf ok",1);
+        // A's approval consumed; B still pending, so the parent remains WAITING_APPROVAL.
+        journal.prepare(task,run,operation,request); assertThat(unsafe).isTrue();
+        journal.finish(task,run,operation,new WorkspaceExecutor.Result(0,"ok","",false,"EXITED",true)); assertThat(unsafe).isFalse();
+        // A starts RUNNING; B requests approval while A is executing.
+        status.set("RUNNING"); UUID next=UUID.randomUUID(); journal.prepare(task,run,next,request);
+        status.set("WAITING_APPROVAL"); journal.finish(task,run,next,new WorkspaceExecutor.Result(0,"ok","",false,"EXITED",true));
+        assertThat(unsafe).isFalse(); assertThat(status).hasValue("WAITING_APPROVAL");
+    }
     @Test void unknownResultOrFailedCleanupDoesNotClearReplayGuard() {
         when(mapper.finish(eq(operation),eq(task),eq(run),anyString(),anyString())).thenReturn(1);
         journal.finish(task,run,operation,new WorkspaceExecutor.Result(0,"","",false,"EXITED",false));
@@ -40,6 +58,8 @@ class WorkspaceJournalTest {
             new org.apache.ibatis.builder.xml.XMLMapperBuilder(stream,configuration,"mappers/WorkspaceMapper.xml",configuration.getSqlFragments()).parse();
         }
         String safe=configuration.getMappedStatement(WorkspaceMapper.class.getName()+".safe").getBoundSql(Map.of("task",task,"run",run)).getSql();
-        assertThat(safe).contains("NOT EXISTS", "'PREPARED','EXECUTING','UNCERTAIN'", "cleanup_state='PENDING'", "lease_token=?", "status='RUNNING'", "lease_until>clock_timestamp()");
+        String unsafe=configuration.getMappedStatement(WorkspaceMapper.class.getName()+".unsafe").getBoundSql(Map.of("task",task,"run",run)).getSql();
+        assertThat(unsafe).contains("status IN ('RUNNING','WAITING_APPROVAL')", "lease_token=?", "lease_until>clock_timestamp()");
+        assertThat(safe).contains("NOT EXISTS", "'PREPARED','EXECUTING','UNCERTAIN'", "cleanup_state='PENDING'", "lease_token=?", "status IN ('RUNNING','WAITING_APPROVAL')", "lease_until>clock_timestamp()");
     }
 }

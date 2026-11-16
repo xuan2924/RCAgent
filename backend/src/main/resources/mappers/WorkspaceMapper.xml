@@ -5,12 +5,18 @@
     INSERT INTO workspace_operation(id,task_id,run_id,kind,path,request) VALUES(#{id},#{task},#{run},#{kind},#{path},#{request})
   </insert>
   <update id="unsafe">
-    UPDATE diagnosis_task SET replay_safe=false WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING' AND lease_until&gt;clock_timestamp()
+    UPDATE diagnosis_task SET replay_safe=false WHERE id=#{task} AND lease_token=#{run} AND status IN ('RUNNING','WAITING_APPROVAL') AND lease_until&gt;clock_timestamp()
   </update>
   <update id="reserve">
     UPDATE workspace_operation SET state='EXECUTING',container_name=#{name},cleanup_state='PENDING'
     WHERE task_id=#{task} AND run_id=#{run} AND id=#{id} AND state='PREPARED' AND container_name IS NULL
   </update>
+  <update id="beginCreate">
+    UPDATE workspace_operation SET creation_started=true WHERE id=#{id} AND state='EXECUTING' AND NOT creation_started AND cleanup_state='PENDING'
+  </update>
+  <select id="creationStarted" resultType="boolean">
+    SELECT creation_started FROM workspace_operation WHERE id=#{id}
+  </select>
   <update id="created">
     UPDATE workspace_operation SET container_id=#{container} WHERE id=#{id} AND state IN ('EXECUTING','UNCERTAIN')
       AND (container_id IS NULL OR container_id=#{container}) AND cleanup_state='PENDING'
@@ -24,7 +30,7 @@
     WHERE id=#{id} AND task_id=#{task} AND run_id=#{run} AND state IN ('PREPARED','EXECUTING')
   </update>
   <update id="safe">
-    UPDATE diagnosis_task SET replay_safe=true WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING' AND lease_until&gt;clock_timestamp()
+    UPDATE diagnosis_task SET replay_safe=true WHERE id=#{task} AND lease_token=#{run} AND status IN ('RUNNING','WAITING_APPROVAL') AND lease_until&gt;clock_timestamp()
       AND NOT EXISTS(SELECT 1 FROM workspace_operation WHERE task_id=#{task} AND (state IN ('PREPARED','EXECUTING','UNCERTAIN') OR cleanup_state='PENDING'))
   </update>
   <sql id="columns">id,task_id,run_id,kind,path,request,state,container_name,container_id,cleanup_state,result,created_at,completed_at</sql>
