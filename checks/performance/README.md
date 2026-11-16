@@ -41,7 +41,9 @@ node checks/performance/load.mjs --execute  # 真正负载：要求授权、项�
 bash checks/performance/environment.sh down
 ```
 
-`up` 拒绝已有同名项目容器、卷或本地构建镜像，创建忽略提交的 `.runs/<run>` 标记。`down` 要求相同RUN ID与标记，仅执行该项目的 `down --volumes --rmi local`，保留共享上游版本镜像，不执行全局 prune。保留 `.env.perf-<run>` 至清理结束，再按本地秘密策略移除。清理不删除结果；不要提交秘密文件。
+Compose子进程清除继承的数据库、管理员、接入、告警及Mock凭证变量，凭证仅从专用文件读取（避免shell优先级覆盖专用凭证）。Docker连接变量保留；模型密钥强制为空。
+
+`up` 对容器/卷/镜像检查命令失败立即拒绝启动，也拒绝已有同名项目容器、卷或本地构建镜像，创建忽略提交的 `.runs/<run>` 标记。`down` 要求相同RUN ID与标记，仅执行该项目的 `down --volumes --rmi local`，保留共享上游版本镜像，不执行全局 prune。保留 `.env.perf-<run>` 至清理结束，再按本地秘密策略移除。清理不删除结果；不要提交秘密文件。
 
 ## 参数与结果
 
@@ -59,6 +61,7 @@ bash checks/performance/environment.sh down
 node --check checks/performance/load.mjs
 node --test checks/performance/load.test.mjs
 bash -n checks/performance/environment.sh
+bash checks/performance/environment.test.sh # Docker命令替身，无服务/无Docker daemon访问
 PERF_RUN=static-check node checks/performance/load.mjs
 ```
 
