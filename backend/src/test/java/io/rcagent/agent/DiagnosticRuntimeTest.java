@@ -147,7 +147,22 @@ class DiagnosticRuntimeTest {
             tools(), journal, json, AgentLimits.defaults(), "diagnose").execute(task, run))
             .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("AGENT_NO_QUERY");
     }
+    @Test void resumesAnalysisFromSavedQueryWithoutReplayingAnyTool() {
+        UUID retained=UUID.randomUUID();
+        journal.recovered=Map.of(retained,new DiagnosticTools.Result("CLICKHOUSE_LOGS","prior observations",true,Set.of("orders")));
+        DiagnosticModel model=(messages,limits) -> {
+            assertThat(messages).anySatisfy(message -> assertThat(message.content()).contains("recoveredEvidenceIndex",retained.toString()));
+            try { return new DiagnosticModel.Turn(json.writeValueAsString(report(retained)),List.of()); }
+            catch(java.io.IOException e) { throw new AssertionError(e); }
+        };
+        new DiagnosticRuntime(model,(scope,call,active) -> { throw new AssertionError("No pending tool may be replayed"); },
+            journal,json,AgentLimits.defaults(),"diagnose").execute(task,run);
+        assertThat(journal.saved).isNotNull();
+        assertThat(journal.evidenceWrites).isZero();
+    }
     private static class Journal implements AgentJournal {
+        Map<UUID,DiagnosticTools.Result> recovered=Map.of();
+        public Map<UUID,DiagnosticTools.Result> resume(UUID task,UUID run) { checkActive(task,run); return recovered; }
         UUID evidenceId;
         int evidenceWrites;
         boolean cancelled;

@@ -3,9 +3,10 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import AgentRunPanel from './AgentRunPanel.vue'
 import { agent, subscribeRun } from '../api/agent'
-vi.mock('../api/agent', () => ({ agent: { report: vi.fn(), events: vi.fn(), evidence: vi.fn(), children: vi.fn() }, subscribeRun: vi.fn() }))
+vi.mock('../api/agent', () => ({ agent: { report: vi.fn(), events: vi.fn(), evidence: vi.fn(), children: vi.fn(), recovery: vi.fn() }, subscribeRun: vi.fn() }))
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(agent.recovery).mockResolvedValue({ attempts: 1, recoveries: 0, maxAttempts: 3, attemptTimeoutSeconds: 600, sourceRun: null, adoptedCheckpoint: null, replaySafe: true, status: 'RUNNING', reason: null })
   vi.mocked(agent.children).mockResolvedValue([])
   vi.mocked(agent.events).mockResolvedValue([])
   vi.mocked(agent.report).mockResolvedValue({ state: 'NOT_PUBLISHED', runId: null, report: null })

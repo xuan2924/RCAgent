@@ -27,6 +27,35 @@
     SELECT r.run_id,r.content FROM agent_report r JOIN diagnosis_task t ON t.id=r.task_id AND t.completed_run=r.run_id
     WHERE t.id=#{task} AND t.status='COMPLETED'
   </select>
+  <select id="checkpoints" resultType="io.rcagent.agent.AgentMapper$QueryCheckpoint">
+    SELECT evidence_id,payload FROM agent_query_checkpoint WHERE task_id=#{task} AND run_id=#{run}
+    ORDER BY created_at DESC,evidence_id DESC LIMIT 64
+  </select>
+  <insert id="checkpoint">
+    INSERT INTO agent_query_checkpoint(evidence_id,task_id,run_id,payload) VALUES(#{id},#{task},#{run},#{payload})
+  </insert>
+  <insert id="restoreEvidence">
+    INSERT INTO agent_evidence(id,task_id,run_id,source,content,has_observations) VALUES
+    <foreach collection="entries" item="entry" separator=",">
+      (#{entry.id},#{task},#{run},#{entry.result.source},#{entry.result.content},#{entry.result.hasObservations})
+    </foreach>
+  </insert>
+  <insert id="restoreCheckpoints">
+    INSERT INTO agent_query_checkpoint(evidence_id,task_id,run_id,payload) VALUES
+    <foreach collection="entries" item="entry" separator=",">
+      (#{entry.id},#{task},#{run},#{entry.payload})
+    </foreach>
+  </insert>
+  <select id="resumeFrom" resultType="java.util.UUID">
+    SELECT resume_from FROM diagnosis_task WHERE id=#{task} AND replay_safe AND checkpoint_used IS NULL
+  </select>
+  <update id="adopted">
+    UPDATE diagnosis_task SET checkpoint_used=#{source}
+    WHERE id=#{task} AND lease_token=#{run} AND resume_from=#{source} AND checkpoint_used IS NULL AND replay_safe
+  </update>
+  <select id="recovery" resultType="io.rcagent.agent.AgentMapper$Recovery">
+    SELECT attempts,resume_from,checkpoint_used,replay_safe,status,failure FROM diagnosis_task WHERE id=#{task}
+  </select>
   <select id="configuration" resultType="java.lang.String">SELECT content FROM agent_configuration WHERE id=1</select>
   <insert id="configure">
     INSERT INTO agent_configuration(id,content) VALUES(1,#{content}) ON CONFLICT(id) DO UPDATE SET content=EXCLUDED.content

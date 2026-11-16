@@ -18,6 +18,16 @@ public interface AgentMapper {
     List<Evidence> evidenceList(@Param("task") UUID task, @Param("run") UUID run);
     record PublishedReport(UUID runId, String content) {}
     Optional<PublishedReport> finalReport(@Param("task") UUID task);
+    record QueryCheckpoint(UUID evidenceId, String payload) {}
+    record Restored(UUID id, DiagnosticTools.Result result, String payload) {}
+    int restoreEvidence(@Param("task") UUID task, @Param("run") UUID run, @Param("entries") List<Restored> entries);
+    int restoreCheckpoints(@Param("task") UUID task, @Param("run") UUID run, @Param("entries") List<Restored> entries);
+    record Recovery(int attempts, UUID resumeFrom, UUID checkpointUsed, boolean replaySafe, String status, String failure) {}
+    List<QueryCheckpoint> checkpoints(@Param("task") UUID task, @Param("run") UUID run);
+    int checkpoint(@Param("id") UUID id, @Param("task") UUID task, @Param("run") UUID run, @Param("payload") String payload);
+    Optional<UUID> resumeFrom(@Param("task") UUID task);
+    int adopted(@Param("task") UUID task, @Param("run") UUID run, @Param("source") UUID source);
+    Optional<Recovery> recovery(@Param("task") UUID task);
     Optional<String> configuration();
     int configure(@Param("content") String content);
 }

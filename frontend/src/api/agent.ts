@@ -22,7 +22,12 @@ export interface Report {
   suspectedSources?: { service: string; evidenceIds: string[] }[]
   relatedTraces?: { traceId: string; evidenceIds: string[] }[]
 }
+export interface Recovery {
+  attempts: number; recoveries: number; maxAttempts: number; attemptTimeoutSeconds: number
+  sourceRun: string | null; adoptedCheckpoint: string | null; replaySafe: boolean; status: string; reason: string | null
+}
 export const agent = {
+  recovery: (id: string) => api<Recovery>(`/tasks/${encodeURIComponent(id)}/recovery`),
   children: (id: string) => api<ChildExecution[]>(`/tasks/${encodeURIComponent(id)}/children`),
   configuration: () => api<AgentConfiguration>('/configuration/agent'),
   configure: (settings: AgentSettings) => api<AgentConfiguration>('/configuration/agent', { ...json(settings), method: 'PUT' }),

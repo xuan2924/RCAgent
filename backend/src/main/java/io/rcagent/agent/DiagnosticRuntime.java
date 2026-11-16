@@ -48,6 +48,12 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
         messages.add(DiagnosticModel.Message.text("system", ObservationRedaction.redact(prompt)));
         messages.add(DiagnosticModel.Message.text("user", encode(Map.of("symptom", ObservationRedaction.redact(task.symptom()),
             "service", task.service(), "start", task.start().toString(), "end", task.end().toString()))));
+        if (!context.child()) {
+            journal.resume(taskId, runId).forEach(context.evidence()::saved);
+            if (!context.evidence().snapshot().isEmpty()) messages.add(DiagnosticModel.Message.text("user", encode(Map.of(
+                "recoveredEvidenceIndex", evidenceIndex(context.evidence()),
+                "notice", "已采用同一任务的安全查询证据；用read_evidence读取内容。观测窗口不变、覆盖未知。未恢复旧对话、审批或未完成调用，不得假定副作用已完成。"))));
+        }
         if (context.child()) messages.add(DiagnosticModel.Message.text("user", encode(Map.of(
             "delegatedGoal", ObservationRedaction.redact(context.goal()), "sharedEvidenceIndex", evidenceIndex(context.evidence())))));
         Set<String> callIds = new HashSet<>();
@@ -93,7 +99,8 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 var result = tools.execute(task, call, active);
                 active.run();
                 if (encode(result).length() > limits.contextCharacters()) throw failure("AGENT_CONTEXT_LIMIT");
-                UUID id = journal.evidence(taskId, runId, result);
+                boolean safeQuery = Set.of("query_logs", "query_metrics", "search_traces", "get_trace", "query_topology").contains(call.name());
+                UUID id = journal.evidence(taskId, runId, result, safeQuery);
                 context.evidence().saved(id, result);
                 messages.add(new DiagnosticModel.Message("tool", call.id(), call.name(),
                     encode(Map.of("evidenceId", id.toString(), "result", result)), List.of()));

@@ -30,6 +30,12 @@ class AgentPersistenceTest {
         assertThat(finish).contains("completed_run=CASE", "lease_token=?", "status='RUNNING'", "lease_until>clock_timestamp()", "started_at>clock_timestamp()");
         String lock = configuration.getMappedStatement("io.rcagent.task.TaskMapper.lockExecution").getBoundSql(Map.of()).getSql();
         assertThat(lock).contains("FOR UPDATE", "lease_token=?");
+        String recover = configuration.getMappedStatement("io.rcagent.task.TaskMapper.recover").getBoundSql(Map.of("maxAttempts",3,"timeoutSeconds",600)).getSql();
+        assertThat(recover).contains("WHEN NOT replay_safe THEN 'NEEDS_ATTENTION'", "status='WAITING_APPROVAL'", "attempts>=?", "resume_from=CASE WHEN replay_safe AND status='RUNNING'", "checkpoint_used IS NULL AND resume_from IS NOT NULL THEN resume_from ELSE lease_token END ELSE NULL END", "checkpoint_used=NULL", "WHERE status IN ('RUNNING','WAITING_APPROVAL')");
+        String source = configuration.getMappedStatement("io.rcagent.agent.AgentMapper.resumeFrom").getBoundSql(params).getSql();
+        assertThat(source).contains("replay_safe", "checkpoint_used IS NULL");
+        String adopted = configuration.getMappedStatement("io.rcagent.agent.AgentMapper.adopted").getBoundSql(params).getSql();
+        assertThat(adopted).contains("lease_token=?", "resume_from=?", "checkpoint_used IS NULL", "replay_safe");
     }
     @Test void leaseLostWhileWaitingForLockPreventsEvidenceAndEventWrites() {
         UUID task = UUID.randomUUID(), run = UUID.randomUUID();

@@ -85,7 +85,9 @@
       UPDATE diagnosis_task SET
         status=CASE WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' WHEN status='WAITING_APPROVAL' OR attempts&gt;=#{maxAttempts} THEN 'FAILED' ELSE 'QUEUED' END,
         failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' WHEN status='WAITING_APPROVAL' THEN 'APPROVAL_INTERRUPTED' WHEN attempts&gt;=#{maxAttempts} THEN 'RETRY_EXHAUSTED' ELSE 'LEASE_INTERRUPTED' END,
-        lease_token=NULL,lease_until=NULL
+        resume_from=CASE WHEN replay_safe AND status='RUNNING' AND attempts&lt;#{maxAttempts}
+          THEN CASE WHEN checkpoint_used IS NULL AND resume_from IS NOT NULL THEN resume_from ELSE lease_token END ELSE NULL END,
+        checkpoint_used=NULL,lease_token=NULL,lease_until=NULL
       WHERE status IN ('RUNNING','WAITING_APPROVAL') AND (lease_until&lt;=clock_timestamp() OR started_at&lt;=clock_timestamp() - (#{timeoutSeconds} * interval '1 second'))
       RETURNING id,status
     ) INSERT INTO task_outbox(id,task_id) SELECT gen_random_uuid(),id FROM expired WHERE status='QUEUED'

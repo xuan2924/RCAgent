@@ -6,6 +6,7 @@ import { agent, subscribeRun, evidenceNavigation, type RunEvent, type StreamStat
 import Button from './ui/button/Button.vue'
 import ReportKnowledgeImport from './ReportKnowledgeImport.vue'
 import RecommendationList from './RecommendationList.vue'
+import RecoveryPanel from './RecoveryPanel.vue'
 const props = defineProps<{ taskId: string; status: string }>()
 const client = useQueryClient()
 const state = ref<StreamState>('closed'), selectedRun = ref(''), reconnect = ref(0)
@@ -54,6 +55,7 @@ watch([() => props.taskId, () => props.status, reconnect], ([id, status], _, cle
 const streamLabels = { connecting: '正在连接事件流', connected: '事件流已连接', reconnecting: '连接中断，正在重连；任务状态以服务器为准', failed: '事件连接失败；请检查登录状态后重试', closed: '事件流未连接；以下为持久化记录' }
 </script>
 <template>
+  <RecoveryPanel :task-id="taskId" @evidence="selectedRun = $event" />
   <section class="panel log-results" aria-label="诊断运行记录">
     <div class="section-heading"><h2>执行记录与证据</h2><span class="badge">{{ streamLabels[state] }}</span></div>
     <Button v-if="state === 'failed'" variant="outline" @click="reconnect++">重新连接事件流</Button>
