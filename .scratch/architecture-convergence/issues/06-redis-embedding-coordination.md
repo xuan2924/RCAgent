@@ -4,12 +4,30 @@
 
 **Blocked by:** 05 — Redis接入采集入口限流。
 
-**Status:** ready-for-agent
+**Status:** claimed
 
-- [ ] 复用既有Redis主依赖实现短期执行协调，明确范围、拥有者标识、TTL、到期及拥有者条件释放规则。
-- [ ] 不预设多管理员；覆盖单管理员并发请求、请求中断、执行超时、协调过期和迟到完成。
-- [ ] PostgreSQL继续保存索引事实并核对知识版本、配置版本与结果归属；Redis不成为结果事实源。
-- [ ] 对现有领取令牌、租约、INDEXING恢复机制逐项说明保留或替代理由；仅在替代方案覆盖同等故障语义时删除，不遗留职责重复的两套互斥。
-- [ ] 处理Redis失败、锁到期而旧调用仍存活及配置变化场景，不能仅凭获得新锁推断旧副作用不存在；明确忙碌、过期与重试的用户语义。
+- [x] 复用既有Redis主依赖实现短期执行协调，明确范围、拥有者标识、TTL、到期及拥有者条件释放规则。
+- [x] 不预设多管理员；覆盖单管理员并发请求、请求中断、执行超时、协调过期和迟到完成。
+- [x] PostgreSQL继续保存索引事实并核对知识版本、配置版本与结果归属；Redis不成为结果事实源。
+- [x] 对现有领取令牌、租约、INDEXING恢复机制逐项说明保留或替代理由；仅在替代方案覆盖同等故障语义时删除，不遗留职责重复的两套互斥。
+- [x] 处理Redis失败、锁到期而旧调用仍存活及配置变化场景，不能仅凭获得新锁推断旧副作用不存在；明确忙碌、过期与重试的用户语义。
 - [ ] 同步接口、界面和回归，防止旧结果覆盖新知识或配置；不隐式启动后台付费批处理。
-- [ ] 若改变既有架构决策则显式记录原因与新保证；真实验证由第16票使用模型测试替身执行，不调用付费模型。
+- [x] 若改变既有架构决策则显式记录原因与新保证；真实验证由第16票使用模型测试替身执行，不调用付费模型。
+
+## Decisions
+
+- 2026-02-23: worker认领；测试边界经supervisor确认。EmbeddingService/Controller公开操作，DB/model/Redis边界替身覆盖并发、过期、迟到、配置修改；不调用付费模型。05完成后实施。
+
+- supervisor批准最小PG请求身份记录及requestId API变更。V17新表必要性：当前向量行不能保存已删除知识、NO_PENDING及历次生成请求的重放结果。旧迁移完全保留。记录上限10000且不自动清理，满时拒绝新ID；自动删除会使旧重试重复付费，后续维护策略须单独明确。
+- Redis复用05主依赖，一个固定Key、随机拥有者、60秒TTL、Lua条件释放；TTL为现有模型30秒超时两倍。进程内仅1在途容量护栏保持到实际返回，不作为持久状态机。
+- PG知识/配置版本、claim_token及60秒发布租约保留，作用为结果fencing；过期INDEXING自动领取取消，改显式retry-failed恢复。请求ledger用于幂等及未知副作用阻断，不后台调度、不续租。Redis过期不代表旧付费调用不存在。
+- 同ID同version重放状态/结果，不推进下一条；同ID不同version拒绝。BUSY未受理不写请求记录。配置变更不删除旧请求事实。API和UI精确契约已发送父级转前端lane，详见knowledge-vectors.md；本worker不修改frontend。
+
+## Answer
+
+- 后端、V17迁移、部署复用及文档/ADR0020已实现。06维持claimed，唯一未勾选项是前端lane契约集成证据；父级获得前端测试证据后再resolve，不以本后端测试冒充界面完成。
+- TDD：必填ID先编译RED→Controller4项GREEN；并发另一标签页测试先失败→本地护栏GREEN；Redis失效/迟到及请求重放测试先RED→协调和PG请求记录GREEN。
+- 最终目标命令 `mvn -f backend/pom.xml -Dtest=EmbeddingServiceTest,EmbeddingControllerTest,EmbeddingPersistenceTest,RedisEmbeddingCoordinationTest,ApplicationWiringTest test`：29项通过；完整 `mvn -f backend/pom.xml test`：342项通过；`mvn -f backend/pom.xml -DskipTests package`通过；deployment静态5项通过；git diff --check通过。
+- 覆盖响应丢失同ID重放、重启替身、同ID版本冲突、不同ID并发、Redis故障/到期、迟到结果、请求中断、显式恢复、SQL条件发布及知识更新/删除替身；真实PG迁移/竞态和Redis Lua原子执行均未验证，留16授权，绝不调用付费模型。
+- 资源：本worker未创建或启动任何容器/镜像/卷，无此类待清理资源；仅当前backend/target构建验证产物和本次临时日志。活跃worktree由父级整合审查后移除，未触碰其他worktree或开发数据。
+- 已读取code-review技能，未擅自启动子代理；父级需按Standards/Spec两轴独立审查03–06，重点检查PG请求事务/fencing、过期恢复及部署镜像空卷权限。10000请求终生上限是明确运营限制，不宣称exactly-once远端费用。

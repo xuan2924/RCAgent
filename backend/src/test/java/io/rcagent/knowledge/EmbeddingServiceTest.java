@@ -10,12 +10,14 @@ import static org.mockito.Mockito.*;
 class EmbeddingServiceTest {
     final EmbeddingMapper mapper=mock(EmbeddingMapper.class);
     final EmbeddingProvider provider=mock(EmbeddingProvider.class);
-    final EmbeddingService service=new EmbeddingService(mapper,provider);
+    final org.springframework.data.redis.core.StringRedisTemplate redis=mock(org.springframework.data.redis.core.StringRedisTemplate.class);
+    final EmbeddingService service=new EmbeddingService(mapper,provider,new RedisEmbeddingCoordination(redis),mock(org.springframework.transaction.PlatformTransactionManager.class));
     final KnowledgeService keyword=mock(KnowledgeService.class);
     final VectorKnowledgeSearch search=new VectorKnowledgeSearch(keyword,mapper,provider,service);
     final EmbeddingSettings settings=new EmbeddingSettings(1,true,"test-embedding",2,0.2,"provider");
     final EmbeddingMapper.Job job=new EmbeddingMapper.Job(UUID.randomUUID(),3,1,"title","content","source");
     @BeforeEach void setup() {
+        when(redis.execute(any(org.springframework.data.redis.core.script.RedisScript.class),anyList(),anyString())).thenReturn(1L);
         when(mapper.settings()).thenReturn(settings);
         when(provider.configured()).thenReturn(true);
         when(provider.identity()).thenReturn("provider");
@@ -48,11 +50,92 @@ class EmbeddingServiceTest {
         verify(provider,never()).embed(any(),any());
         verifyNoInteractions(keyword);
     }
+    @Test void completedRequestIsSavedAndReplayedWithoutClaimingAnotherEntry() {
+        UUID id=UUID.randomUUID();
+        var saved=new java.util.concurrent.atomic.AtomicReference<EmbeddingMapper.Request>();
+        when(mapper.request(id)).thenAnswer(call -> Optional.ofNullable(saved.get()));
+        doAnswer(call -> { saved.set(new EmbeddingMapper.Request(id,1,"PROCESSING",null,false)); return null; })
+            .when(mapper).insertRequest(id,1);
+        when(mapper.finishRequest(eq(id),anyString(),any())).thenAnswer(call -> {
+            saved.set(new EmbeddingMapper.Request(id,1,call.getArgument(1),call.getArgument(2),false)); return 1;
+        });
+        when(mapper.claim(eq(1L),any())).thenReturn(Optional.of(job));
+        when(mapper.complete(eq(job),any(),any())).thenReturn(1);
+        when(provider.embed(any(),any())).thenAnswer(call -> {
+            assertThat(service.indexNext(1,true,"admin",id).state()).isEqualTo("PROCESSING");
+            return new float[]{1,0};
+        });
+        assertThat(service.indexNext(1,true,"admin",id).state()).isEqualTo("READY");
+        assertThat(service.indexNext(1,true,"admin",id).state()).isEqualTo("READY");
+        verify(mapper,times(1)).claim(eq(1L),any());
+        verify(provider,times(1)).embed(any(),any());
+    }
+    @Test void explicitRecoveryNeverStartsPaidCallsAndLiveWorkCannotBeRecovered() {
+        when(mapper.activeRequest()).thenReturn(Optional.of(new EmbeddingMapper.Request(UUID.randomUUID(),1,"PROCESSING",null,false)));
+        assertThat(service.status().executionState()).isEqualTo("PROCESSING");
+        assertThatThrownBy(() -> service.retryFailed(1,true,"admin")).extracting("code").isEqualTo("EMBEDDING_BUSY");
+        when(mapper.activeRequest()).thenReturn(Optional.of(new EmbeddingMapper.Request(UUID.randomUUID(),1,"PROCESSING",null,true)));
+        assertThat(service.status().executionState()).isEqualTo("RETRY_REQUIRED");
+        service.retryFailed(1,true,"admin");
+        verify(mapper).recoverRequests();
+        verify(mapper).retry(1);
+        verify(provider,never()).embed(any(),any());
+    }
+    @Test void interruptionDoesNotPublishAndRecoveryCannotBypassAnAliveLocalCall() {
+        when(mapper.claim(eq(1L),any())).thenReturn(Optional.of(job));
+        when(provider.embed(any(),any())).thenAnswer(call -> {
+            assertThatThrownBy(() -> service.retryFailed(1,true,"admin")).extracting("code").isEqualTo("EMBEDDING_BUSY");
+            Thread.currentThread().interrupt();
+            return new float[]{1,0};
+        });
+        try { assertThat(service.indexNext(1,true,"admin",UUID.randomUUID()).state()).isEqualTo("RETRY_REQUIRED"); }
+        finally { Thread.interrupted(); }
+        verify(mapper,never()).complete(any(),any(),any());
+    }
+    @Test void aLostResponseReplaysTheDurableResultEvenAfterProcessRestartWithoutAdvancingTheQueue() {
+        UUID requestId=UUID.randomUUID();
+        when(mapper.request(requestId)).thenReturn(Optional.of(new EmbeddingMapper.Request(requestId,1,"READY",job.entryId(),false)));
+        assertThat(service.indexNext(1,true,"admin",requestId)).isEqualTo(new EmbeddingService.IndexResult("READY",job.entryId()));
+        var restarted=new EmbeddingService(mapper,provider,new RedisEmbeddingCoordination(redis),mock(org.springframework.transaction.PlatformTransactionManager.class));
+        assertThat(restarted.indexNext(1,true,"admin",requestId).state()).isEqualTo("READY");
+        verify(provider,never()).embed(any(),any());
+        verifyNoInteractions(redis);
+        assertThatThrownBy(() -> restarted.indexNext(2,true,"admin",requestId)).extracting("code").isEqualTo("EMBEDDING_REQUEST_CONFLICT");
+    }
+    @Test void expiredDurableWorkBlocksAnotherPaidCallEvenWhenRedisLockCanBeAcquired() {
+        when(mapper.activeRequest()).thenReturn(Optional.of(new EmbeddingMapper.Request(UUID.randomUUID(),1,"PROCESSING",job.entryId(),true)));
+        assertThatThrownBy(() -> service.indexNext(1,true,"admin",UUID.randomUUID()))
+            .extracting("code").isEqualTo("EMBEDDING_RETRY_REQUIRED");
+        verify(provider,never()).embed(any(),any());
+    }
+    @Test void redisOutageRefusesNewModelCallsAndLostOwnershipDiscardsLateResults() {
+        when(redis.execute(any(org.springframework.data.redis.core.script.RedisScript.class),anyList(),anyString()))
+            .thenThrow(new org.springframework.data.redis.RedisConnectionFailureException("private-host"));
+        assertThatThrownBy(() -> service.indexNext(1,true,"admin",UUID.randomUUID()))
+            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("EMBEDDING_COORDINATION_UNAVAILABLE");
+        verify(provider,never()).embed(any(),any());
+        doReturn(1L,1L,0L,1L).when(redis).execute(any(org.springframework.data.redis.core.script.RedisScript.class),anyList(),anyString());
+        when(mapper.claim(eq(1L),any())).thenReturn(Optional.of(job));
+        when(provider.embed(any(),any())).thenReturn(new float[]{1,0});
+        assertThat(service.indexNext(1,true,"admin",UUID.randomUUID()).state()).isEqualTo("RETRY_REQUIRED");
+        verify(mapper,never()).complete(any(),any(),any());
+    }
+    @Test void anotherTabCannotStartASecondPaidCallWhileTheFirstCallIsAlive() {
+        when(mapper.claim(eq(1L),any())).thenReturn(Optional.of(job));
+        var first=new java.util.concurrent.atomic.AtomicBoolean(true);
+        when(provider.embed(any(),any())).thenAnswer(call -> {
+            if(first.getAndSet(false)) assertThatThrownBy(() -> service.indexNext(1,true,"admin",UUID.randomUUID()))
+                .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("EMBEDDING_BUSY");
+            return new float[]{1,0};
+        });
+        service.indexNext(1,true,"admin",UUID.randomUUID());
+        verify(provider,times(1)).embed(any(),any());
+    }
     @Test void wrongDimensionNonfiniteAndZeroVectorsNeverPublish() {
         when(mapper.claim(eq(1L),any())).thenReturn(Optional.of(job));
         for(float[] invalid:List.of(new float[]{1},new float[]{Float.NaN,1},new float[]{Float.POSITIVE_INFINITY,1},new float[]{0,0})) {
             when(provider.embed(any(),any())).thenReturn(invalid);
-            assertThatThrownBy(() -> service.indexNext(1,true,"admin")).isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> service.indexNext(1,true,"admin",UUID.randomUUID())).isInstanceOf(BusinessException.class);
         }
         verify(mapper,times(4)).fail(eq(job),any());
         verify(mapper,never()).complete(any(),any(),any());
@@ -61,13 +144,13 @@ class EmbeddingServiceTest {
         when(mapper.claim(eq(1L),any())).thenReturn(Optional.of(job));
         when(provider.embed(settings,"title\ncontent\nsource")).thenReturn(new float[]{1,0});
         when(mapper.complete(eq(job),any(),eq("[1.0,0.0]"))).thenReturn(1,0);
-        assertThat(service.indexNext(1,true,"admin").state()).isEqualTo("READY");
-        assertThat(service.indexNext(1,true,"admin").state()).isEqualTo("STALE");
+        assertThat(service.indexNext(1,true,"admin",UUID.randomUUID()).state()).isEqualTo("READY");
+        assertThat(service.indexNext(1,true,"admin",UUID.randomUUID()).state()).isEqualTo("STALE");
     }
     @Test void failedProviderDoesNotLeakItsMessageOrPretendToSucceed() {
         when(mapper.claim(eq(1L),any())).thenReturn(Optional.of(job));
         when(provider.embed(any(),any())).thenThrow(new IllegalStateException("provider-secret"));
-        assertThatThrownBy(() -> service.indexNext(1,true,"admin")).hasMessageNotContaining("provider-secret").hasNoCause();
+        assertThatThrownBy(() -> service.indexNext(1,true,"admin",UUID.randomUUID())).hasMessageNotContaining("provider-secret").hasNoCause();
         verify(mapper).fail(eq(job),any());
     }
     @Test void configurationRequiresConsentAndInvalidatesEveryOldVector() {
@@ -100,7 +183,7 @@ class EmbeddingServiceTest {
         for(Long mutation:Arrays.asList(4L,null)) {
             currentVersion.set(3L);
             when(provider.embed(any(),any())).thenAnswer(call -> { currentVersion.set(mutation); return new float[]{1,0}; });
-            assertThat(service.indexNext(1,true,"admin").state()).isEqualTo("STALE");
+            assertThat(service.indexNext(1,true,"admin",UUID.randomUUID()).state()).isEqualTo("STALE");
         }
     }
     @Test void vectorMatchesRetainSourceVersionScoreSemanticsAndHasMore() {

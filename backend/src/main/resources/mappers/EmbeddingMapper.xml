@@ -1,6 +1,33 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.rcagent.knowledge.EmbeddingMapper">
+  <select id="lockConfiguration" resultType="int">
+    SELECT id FROM embedding_configuration WHERE id=1 FOR UPDATE
+  </select>
+  <select id="request" resultType="io.rcagent.knowledge.EmbeddingMapper$Request">
+    SELECT request_id,configuration_version AS version,state,entry_id,lease_until&lt;=clock_timestamp() AS expired
+    FROM embedding_request WHERE request_id=#{requestId}
+  </select>
+  <select id="activeRequest" resultType="io.rcagent.knowledge.EmbeddingMapper$Request">
+    SELECT request_id,configuration_version AS version,state,entry_id,lease_until&lt;=clock_timestamp() AS expired
+    FROM embedding_request WHERE state='PROCESSING' LIMIT 1
+  </select>
+  <select id="hasIndexing" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM knowledge_vector WHERE state='INDEXING')
+  </select>
+  <select id="requestCount" resultType="long">SELECT count(*) FROM embedding_request</select>
+  <insert id="insertRequest">
+    INSERT INTO embedding_request(request_id,configuration_version,state,lease_until)
+    VALUES(#{requestId},#{version},'PROCESSING',clock_timestamp()+interval '60 seconds')
+  </insert>
+  <update id="finishRequest">
+    UPDATE embedding_request SET state=#{state},entry_id=#{entryId}
+    WHERE request_id=#{requestId} AND state='PROCESSING' AND lease_until&gt;clock_timestamp()
+  </update>
+  <update id="recoverRequests">
+    UPDATE embedding_request SET state='RETRY_REQUIRED'
+    WHERE state='PROCESSING' AND lease_until&lt;=clock_timestamp()
+  </update>
   <select id="settings" resultType="io.rcagent.knowledge.EmbeddingSettings">
     SELECT version,enabled,model,dimensions,minimum_score,provider_identity FROM embedding_configuration WHERE id=1
   </select>
@@ -25,7 +52,7 @@
     WITH candidate AS (
       SELECT v.entry_id FROM knowledge_vector v JOIN embedding_configuration c ON c.id=1
       WHERE c.enabled AND c.version=#{version} AND v.configuration_version=#{version}
-        AND (v.state='PENDING' OR (v.state='INDEXING' AND v.lease_until&lt;clock_timestamp()))
+        AND v.state='PENDING'
       ORDER BY v.updated_at,v.entry_id LIMIT 1 FOR UPDATE OF v SKIP LOCKED
     ), claimed AS (
       UPDATE knowledge_vector v SET state='INDEXING',claim_token=#{token},lease_until=clock_timestamp()+interval '60 seconds',
@@ -53,8 +80,8 @@
       updated_at=clock_timestamp() FROM locked WHERE <include refid="jobFence"/>
   </update>
   <update id="retry">
-    UPDATE knowledge_vector SET state='PENDING',error_code=NULL,updated_at=clock_timestamp()
-    WHERE configuration_version=#{version} AND state='FAILED'
+    UPDATE knowledge_vector SET state='PENDING',error_code=NULL,claim_token=NULL,lease_until=NULL,updated_at=clock_timestamp()
+    WHERE configuration_version=#{version} AND (state='FAILED' OR (state='INDEXING' AND lease_until&lt;=clock_timestamp()))
   </update>
   <select id="nearest" resultType="io.rcagent.knowledge.EmbeddingMapper$Scored" timeout="5">
     WITH eligible AS MATERIALIZED (

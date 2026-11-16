@@ -24,8 +24,14 @@ class EmbeddingControllerTest {
             .contentType("application/json").content("{\"version\":1,\"confirmed\":true}")).andExpect(status().isForbidden());
         verifyNoInteractions(service);
         mvc.perform(post("/api/knowledge/embedding/index-next").with(user("real-admin").roles("ADMIN")).with(csrf())
-            .contentType("application/json").content("{\"version\":1,\"confirmed\":true,\"actor\":\"spoofed\"}")).andExpect(status().isOk());
-        verify(service).indexNext(1,true,"real-admin");
+            .contentType("application/json").content("{\"version\":1,\"confirmed\":true,\"requestId\":\"00000000-0000-0000-0000-000000000001\",\"actor\":\"spoofed\"}")).andExpect(status().isOk());
+        verify(service).indexNext(1,true,"real-admin",java.util.UUID.fromString("00000000-0000-0000-0000-000000000001"));
+    }
+    @Test void generationRequiresStableRequestIdentity() throws Exception {
+        mvc.perform(post("/api/knowledge/embedding/index-next").with(user("admin").roles("ADMIN")).with(csrf())
+            .contentType("application/json").content("{\"version\":1,\"confirmed\":true}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
     }
     @Test void successfulRetryReturnsNoContentRatherThanEmptyJson() throws Exception {
         mvc.perform(post("/api/knowledge/embedding/retry-failed").with(user("admin").roles("ADMIN")).with(csrf())
@@ -35,9 +41,9 @@ class EmbeddingControllerTest {
     }
     @Test void statusPublishesAvailabilityNotCredentials() throws Exception {
         var settings=new EmbeddingSettings(1,false,"embedding",2,0.2,"hash");
-        when(service.status()).thenReturn(new EmbeddingService.Status(settings,false,false,new EmbeddingMapper.Counts(0,0,0,0)));
+        when(service.status()).thenReturn(new EmbeddingService.Status(settings,false,false,new EmbeddingMapper.Counts(0,0,0,0),"IDLE"));
         mvc.perform(get("/api/knowledge/embedding").with(user("admin").roles("ADMIN")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.keyConfigured").value(false))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.keyConfigured").value(false)).andExpect(jsonPath("$.executionState").value("IDLE"))
             .andExpect(jsonPath("$.apiKey").doesNotExist()).andExpect(jsonPath("$.settings.apiKey").doesNotExist());
     }
 }

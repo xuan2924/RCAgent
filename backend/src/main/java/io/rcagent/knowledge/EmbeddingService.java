@@ -9,14 +9,24 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class EmbeddingService {
     public record Update(long version, boolean enabled, String model, int dimensions, double minimumScore, boolean confirmed) {}
-    public record Status(EmbeddingSettings settings, boolean keyConfigured, boolean providerMatches, EmbeddingMapper.Counts counts) {}
+    public record Status(EmbeddingSettings settings, boolean keyConfigured, boolean providerMatches, EmbeddingMapper.Counts counts, String executionState) {}
     public record IndexResult(String state, UUID entryId) {}
+    private final java.util.concurrent.Semaphore generation = new java.util.concurrent.Semaphore(1);
     private final EmbeddingMapper mapper;
     private final EmbeddingProvider provider;
-    public EmbeddingService(EmbeddingMapper mapper, EmbeddingProvider provider) { this.mapper=mapper; this.provider=provider; }
+    private final RedisEmbeddingCoordination coordination;
+    private final org.springframework.transaction.support.TransactionTemplate transactions;
+    public EmbeddingService(EmbeddingMapper mapper, EmbeddingProvider provider, RedisEmbeddingCoordination coordination,
+                            org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        this.mapper=mapper; this.provider=provider; this.coordination=coordination;
+        this.transactions=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        this.transactions.setTimeout(5);
+    }
     public Status status() {
         var settings=mapper.settings();
-        return new Status(settings,provider.configured(),settings.providerIdentity().equals(provider.identity()),mapper.counts(settings.version()));
+        String executionState=mapper.activeRequest().map(r -> r.expired() ? "RETRY_REQUIRED" : "PROCESSING")
+            .orElseGet(() -> mapper.hasIndexing() ? "RETRY_REQUIRED" : "IDLE");
+        return new Status(settings,provider.configured(),settings.providerIdentity().equals(provider.identity()),mapper.counts(settings.version()),executionState);
     }
     @Transactional
     public Status configure(Update input, String actor) {
@@ -32,27 +42,87 @@ public class EmbeddingService {
     @Transactional
     public void retryFailed(long version, boolean consent, String actor) {
         confirmed(consent);
-        if (mapper.settings().version()!=version) throw error("EMBEDDING_CONFIGURATION_CONFLICT");
-        mapper.retry(version); mapper.audit(version,"RETRY_FAILED",actor);
+        if(!generation.tryAcquire()) throw error("EMBEDDING_BUSY");
+        try {
+            mapper.lockConfiguration();
+            if (mapper.settings().version()!=version) throw error("EMBEDDING_CONFIGURATION_CONFLICT");
+            if(mapper.activeRequest().filter(r -> !r.expired()).isPresent()) throw error("EMBEDDING_BUSY");
+            mapper.recoverRequests();
+            mapper.retry(version); mapper.audit(version,"RETRY_FAILED",actor);
+        } finally { generation.release(); }
     }
     // Claim and publication are short SQL operations. Remote inference never runs inside a DB transaction.
-    public IndexResult indexNext(long version, boolean consent, String actor) {
+    public IndexResult indexNext(long version, boolean consent, String actor, UUID requestId) {
         confirmed(consent);
-        var settings=mapper.settings();
-        if (settings.version()!=version) throw error("EMBEDDING_CONFIGURATION_CONFLICT");
-        available(settings);
-        UUID token=UUID.randomUUID();
-        var candidate=mapper.claim(version,token);
-        if (candidate.isEmpty()) return new IndexResult("NO_PENDING",null);
-        var job=candidate.get();
-        mapper.audit(version,"INDEX_NEXT",actor);
+        if(requestId==null) throw new BusinessException("INVALID_REQUEST","需要请求标识",HttpStatus.BAD_REQUEST);
+        var existing=mapper.request(requestId);
+        if(existing.isPresent()) return replay(existing.get(),version);
+        if (!generation.tryAcquire()) throw error("EMBEDDING_BUSY");
+        UUID owner=UUID.randomUUID();
+        boolean acquired=false;
         try {
-            String vector=vector(provider.embed(settings,job.title()+"\n"+job.content()+"\n"+job.source()),settings.dimensions());
-            return new IndexResult(mapper.complete(job,token,vector)==1 ? "READY" : "STALE",job.entryId());
+            acquired=coordination.acquire(owner);
+            if(!acquired) throw error("EMBEDDING_BUSY");
+            return generate(version,actor,requestId,owner);
+        } finally {
+            if(acquired) coordination.release(owner);
+            generation.release();
+        }
+    }
+    private record Admission(EmbeddingMapper.Job job, IndexResult replay) {}
+    private IndexResult replay(EmbeddingMapper.Request request,long version) {
+        if(request.version()!=version) throw error("EMBEDDING_REQUEST_CONFLICT");
+        return new IndexResult(request.state().equals("PROCESSING") && request.expired() ? "RETRY_REQUIRED" : request.state(),request.entryId());
+    }
+    private IndexResult generate(long version,String actor,UUID requestId,UUID owner) {
+        UUID token=UUID.randomUUID();
+        Admission admission=transactions.execute(status -> {
+            mapper.lockConfiguration();
+            var existing=mapper.request(requestId);
+            if(existing.isPresent()) return new Admission(null,replay(existing.get(),version));
+            var settings=mapper.settings();
+            if(settings.version()!=version) throw error("EMBEDDING_CONFIGURATION_CONFLICT");
+            available(settings);
+            mapper.activeRequest().ifPresent(active -> {
+                throw error(active.expired() ? "EMBEDDING_RETRY_REQUIRED" : "EMBEDDING_BUSY");
+            });
+            if(mapper.hasIndexing()) throw error("EMBEDDING_RETRY_REQUIRED");
+            // Retain bounded tombstones: deleting them would make old retries pay again.
+            if(mapper.requestCount()>=10000) throw error("EMBEDDING_REQUEST_HISTORY_FULL");
+            mapper.insertRequest(requestId,version);
+            var candidate=mapper.claim(version,token);
+            if(candidate.isEmpty()) {
+                mapper.finishRequest(requestId,"NO_PENDING",null);
+                return new Admission(null,new IndexResult("NO_PENDING",null));
+            }
+            mapper.audit(version,"INDEX_NEXT",actor);
+            return new Admission(candidate.get(),null);
+        });
+        if(admission.replay()!=null) return admission.replay();
+        var job=admission.job();
+        try {
+            var settings=mapper.settings();
+            if(settings.version()!=version) return finish(requestId,job,token,null,"STALE");
+            if(Thread.currentThread().isInterrupted() || !coordination.owned(owner))
+                return finish(requestId,job,token,null,"RETRY_REQUIRED");
+            String vector=vector(provider.embed(settings,String.join("\n",job.title(),job.content(),job.source())),settings.dimensions());
+            if(Thread.currentThread().isInterrupted() || !coordination.owned(owner))
+                return finish(requestId,job,token,null,"RETRY_REQUIRED");
+            return finish(requestId,job,token,vector,"READY");
         } catch (RuntimeException failure) {
-            mapper.fail(job,token);
+            finish(requestId,job,token,null,"FAILED");
+            if(failure instanceof BusinessException business && business.code().equals("EMBEDDING_COORDINATION_UNAVAILABLE")) throw business;
             throw error("EMBEDDING_GENERATION_FAILED");
         }
+    }
+    private IndexResult finish(UUID requestId,EmbeddingMapper.Job job,UUID token,String vector,String state) {
+        return transactions.execute(status -> {
+            String result=state;
+            if(vector!=null) result=mapper.complete(job,token,vector)==1 ? "READY" : "STALE";
+            else mapper.fail(job,token);
+            mapper.finishRequest(requestId,result,job.entryId());
+            return new IndexResult(result,job.entryId());
+        });
     }
     void available(EmbeddingSettings settings) {
         if (!settings.enabled() || !provider.configured()) throw error("EMBEDDING_NOT_CONFIGURED");

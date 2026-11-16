@@ -12,6 +12,15 @@ public interface EmbeddingMapper {
                   String createdBy, String updatedBy, Instant createdAt, Instant updatedAt, double score) {
         KnowledgeEntry view() { return new KnowledgeEntry(id,title,content,source,version,reportTask,reportRun,createdBy,updatedBy,createdAt,updatedAt); }
     }
+    record Request(UUID requestId,long version,String state,UUID entryId,boolean expired) {}
+    int lockConfiguration();
+    Optional<Request> request(@Param("requestId") UUID requestId);
+    Optional<Request> activeRequest();
+    boolean hasIndexing();
+    long requestCount();
+    void insertRequest(@Param("requestId") UUID requestId,@Param("version") long version);
+    int finishRequest(@Param("requestId") UUID requestId,@Param("state") String state,@Param("entryId") UUID entryId);
+    int recoverRequests();
     EmbeddingSettings settings();
     int configure(@Param("settings") EmbeddingSettings settings, @Param("actor") String actor);
     void invalidateAll(@Param("version") long version);

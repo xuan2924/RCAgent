@@ -20,6 +20,16 @@ class EmbeddingPersistenceTest {
             String sql=config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper."+operation).getBoundSql(Map.of()).getSql();
             assertThat(sql).contains("entry_version=?","configuration_version=?","claim_token=?","lease_until>clock_timestamp()");
         }
+        String claim=config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.claim").getBoundSql(Map.of()).getSql();
+        assertThat(claim).contains("v.state='PENDING'").doesNotContain("v.state='INDEXING'");
+        String finish=config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.finishRequest").getBoundSql(Map.of()).getSql();
+        assertThat(finish).contains("request_id=?", "state='PROCESSING'", "lease_until>clock_timestamp()");
+        String retry=config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.retry").getBoundSql(Map.of()).getSql();
+        assertThat(retry).contains("claim_token=NULL", "lease_until=NULL", "lease_until<=clock_timestamp()");
+        try(var stream=getClass().getClassLoader().getResourceAsStream("db/migration/V17__embedding_request_identity.sql")) {
+            assertThat(new String(stream.readAllBytes(),StandardCharsets.UTF_8))
+                .contains("request_id uuid PRIMARY KEY", "CREATE UNIQUE INDEX", "WHERE state='PROCESSING'");
+        }
         String nearest=config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.nearest").getBoundSql(Map.of()).getSql();
         assertThat(nearest).contains("MATERIALIZED","v.entry_version=k.version","c.version=v.configuration_version","CAST(? AS vector)","LIMIT ?");
         assertThat(config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.claim").isDirtySelect()).isTrue();

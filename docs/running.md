@@ -63,7 +63,7 @@ docker compose -f compose.yml -f compose.workspace.yml --profile observability -
 
 ## 3. 数据与升级
 
-- PostgreSQL由Flyway启动时按V1–V16迁移：任务/会话、Outbox、告警、Agent/子角色、审批、知识/向量、模拟动作、查询检查点、恢复观察及工作区账本。业务SQL使用MyBatis；V8要求pgvector扩展能力，使用仓库PG镜像。部署前备份；迁移失败先检查日志/权限/版本，不删除数据或手工跳过校验。
+- PostgreSQL由Flyway启动时按V1–V17迁移：任务/会话、Outbox、告警、Agent/子角色、审批、知识/向量、模拟动作、查询检查点、恢复观察及工作区账本。业务SQL使用MyBatis；V8要求pgvector扩展能力，使用仓库PG镜像。部署前备份；迁移失败先检查日志/权限/版本，不删除数据或手工跳过校验。
 - ClickHouse初始空卷运行 `deploy/clickhouse/001_logs.sql`、`002_metrics.sql`、`003_spans.sql`。**既有卷不会自动重跑初始化目录**；用户备份后按序通过可信管理员连接应用缺失脚本，检查数据库rcagent中的logs/metrics/spans表。不要把Flyway成功当作ClickHouse升级成功。
 - Kafka启动前由同版本镜像的一次性`kafka-volume-init`以root只设置卷根目录所有者1000:1000，成功退出后broker显式以1000:1000运行；不递归改写文件、不放宽权限、不删除卷。挂载路径及卷名保持原样，已有数据无需搬迁；异常历史文件所有权需管理员单独检查，不自动重写。新卷不再依赖手工修复。
 - Kafka持久卷保留通知和观测Topic；观测/隔离Topic7天、ClickHouse30天TTL异步清理。Prometheus30天/2GB双保留限额；Alertmanager120小时。Collector队列非磁盘持久化，不能据OTLP接受应答保证落库。
