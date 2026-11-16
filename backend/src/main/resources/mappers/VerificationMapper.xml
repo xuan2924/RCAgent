@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.remediation.VerificationMapper">
+  <select id="unregistered" resultType="io.rcagent.remediation.RemediationMapper$Row">
+    SELECT r.* FROM simulated_remediation r LEFT JOIN simulated_verification v ON v.action_id=r.id
+    WHERE r.state='APPLIED' AND v.action_id IS NULL ORDER BY r.confirmed_at,r.id LIMIT 1
+  </select>
+  <insert id="insert">
+    INSERT INTO simulated_verification(action_id,task_id,source_epoch,revision,window_start,window_end,evaluate_after,criteria)
+    VALUES(#{action},#{task},#{epoch},#{revision},#{start},#{end},#{after},#{criteria}) ON CONFLICT DO NOTHING
+  </insert>
+  <select id="claim" resultType="io.rcagent.remediation.VerificationMapper$Row" affectData="true" flushCache="true">
+    UPDATE simulated_verification SET state='CHECKING',claim_token=#{token},claim_until=clock_timestamp()+interval '120 seconds'
+    WHERE action_id IN (SELECT action_id FROM simulated_verification WHERE state='WAITING' AND evaluate_after&lt;=clock_timestamp()
+      ORDER BY evaluate_after,action_id FOR UPDATE SKIP LOCKED LIMIT 1)
+    RETURNING *
+  </select>
+  <update id="finish">
+    UPDATE simulated_verification SET state='COMPLETE',verdict=#{verdict},reason=#{reason},observations=#{observations},checked_at=clock_timestamp(),claim_token=NULL,claim_until=NULL
+    WHERE action_id=#{action} AND state='CHECKING' AND claim_token=#{token} AND claim_until&gt;clock_timestamp()
+  </update>
+  <update id="expire">
+    UPDATE simulated_verification SET state='COMPLETE',verdict='INSUFFICIENT_DATA',reason='CHECK_INTERRUPTED',checked_at=clock_timestamp(),claim_token=NULL,claim_until=NULL
+    WHERE state='CHECKING' AND claim_until&lt;=clock_timestamp()
+  </update>
+  <select id="list" resultType="io.rcagent.remediation.VerificationMapper$Row">
+    SELECT * FROM simulated_verification WHERE task_id=#{task} ORDER BY window_start DESC,action_id LIMIT 50
+  </select>
+</mapper>
