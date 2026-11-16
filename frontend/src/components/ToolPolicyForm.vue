@@ -30,9 +30,9 @@ const toolDescriptions: Record<string, string> = {
 }
 
 const options: { value: ApprovalDecision; label: string; activeClass: string }[] = [
-  { value: 'AUTO', label: '自动允许', activeClass: 'bg-success-subtle! text-success! font-semibold! shadow-[0_1px_2px_rgba(4,120,87,0.12)]!' },
-  { value: 'CONFIRM', label: '人工审批', activeClass: 'bg-warning-subtle! text-warning! font-semibold! shadow-[0_1px_2px_rgba(180,83,9,0.12)]!' },
-  { value: 'DENY', label: '拒绝', activeClass: 'bg-danger-subtle! text-danger! font-semibold! shadow-[0_1px_2px_rgba(190,18,60,0.12)]!' },
+  { value: 'AUTO', label: '自动允许', activeClass: 'bg-success-subtle! text-success! font-semibold! shadow-success-control!' },
+  { value: 'CONFIRM', label: '人工审批', activeClass: 'bg-warning-subtle! text-warning! font-semibold! shadow-warning-control!' },
+  { value: 'DENY', label: '拒绝', activeClass: 'bg-danger-subtle! text-danger! font-semibold! shadow-danger-control!' },
 ]
 
 function setPolicy(tool: string, decision: ApprovalDecision) {
@@ -48,11 +48,11 @@ function setPolicy(tool: string, decision: ApprovalDecision) {
         <h2 class="text-[0.9375rem] font-semibold tracking-[-0.015em] leading-[1.35] text-foreground m-[0_0_0.25rem]">工具审批策略</h2>
         <HelpTip text="仅影响下一次运行。自动允许仍受角色权限、任务范围和预算约束；未实现能力始终拒绝。审批不能授权宿主机命令或任意真实修复。" />
       </div>
-      <span class="inline-flex items-center gap-[0.325rem] rounded-full p-[0.15rem_0.55rem] bg-neutral-subtle text-neutral border border-badge-border text-[0.725rem] font-semibold tracking-[0.01em] whitespace-nowrap leading-[1.35] border-neutral-border">下次运行生效</span>
+      <span class="inline-flex items-center gap-[0.325rem] rounded-full p-[0.15rem_0.55rem] bg-neutral-subtle text-neutral border text-[0.725rem] font-semibold tracking-[0.01em] whitespace-nowrap leading-[1.35] border-neutral-border">下次运行生效</span>
     </div>
-    <p class="m-[0_0_0.65rem] leading-[1.55] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">为每个诊断工具配置执行门禁。workspace 最低要求人工确认；服务端会将任何 AUTO 配置提升为 CONFIRM，且需部署端显式启用隔离执行器。</p>
+    <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">为每个诊断工具配置执行门禁。workspace 最低要求人工确认；服务端会将任何 AUTO 配置提升为 CONFIRM，且需部署端显式启用隔离执行器。</p>
     <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="query.isPending.value" role="status">正在读取策略…</p>
-    <p v-else-if="query.error.value" role="alert" class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere">
+    <p v-else-if="query.error.value" role="alert" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere">
       {{ query.error.value.message }}
       <Button variant="outline" @click="query.refetch()">重试</Button>
     </p>
@@ -60,7 +60,7 @@ function setPolicy(tool: string, decision: ApprovalDecision) {
       <div class="border border-border rounded-[0.675rem] bg-surface overflow-hidden" role="table" aria-label="工具审批策略列表">
         <div v-for="(_, tool) in form.tools" :key="tool" class="flex items-center justify-between gap-4 p-[0.65rem_1rem] [border-bottom:1px_solid_var(--color-border-subtle)] flex-wrap [&:last-child]:[border-bottom:none] [&:hover]:bg-muted" role="row">
           <div class="flex flex-col gap-[0.15rem] min-w-[180px]" role="cell">
-            <div><code class="font-mono text-[0.78125em] bg-muted-surface text-[#1e293b] p-[0.125rem_0.4rem] rounded-[0.325rem] border border-border-subtle">{{ tool }}</code></div>
+            <div><code class="font-mono text-[0.78125em] bg-muted-surface text-code p-[0.125rem_0.4rem] rounded-[0.325rem] border border-border-subtle">{{ tool }}</code></div>
             <span class="text-[0.75rem] text-tertiary">{{ toolDescriptions[String(tool)] ?? '诊断运行时受控工具' }}</span>
           </div>
           <div class="inline-flex items-center bg-muted-surface border border-border rounded-[0.45rem] p-[2px] gap-[2px]" role="radiogroup" :aria-label="`${String(tool)} 审批策略`">
@@ -82,19 +82,19 @@ function setPolicy(tool: string, decision: ApprovalDecision) {
       </div>
 
       <div class="flex flex-row flex-wrap items-end gap-2 flex-[0_1_auto] mt-2">
-        <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary [&:has(>_input[type=checkbox])]:flex-row [&:has(>_input[type=checkbox])]:items-center [&:has(>_input[type=checkbox])]:gap-[0.45rem] [&:has(>_input[type=checkbox])]:font-medium [&:has(>_input[type=checkbox])]:text-secondary [&:has(>_input[type=checkbox])]:cursor-pointer [&:has(>_input[type=checkbox])]:select-none [&:has(>_input[type=checkbox])]:p-[0.3rem_0.6rem] [&:has(>_input[type=checkbox])]:rounded-[0.4375rem] [&:has(>_input[type=checkbox])]:bg-muted [&:has(>_input[type=checkbox])]:border [&:has(>_input[type=checkbox])]:border-border-subtle [&:has(>_input[type=checkbox])]:w-fit [&:has(>_input[type=checkbox])]:[transition:all_0.18s_var(--ease-out-expo)] [&:has(>_input[type=checkbox]):hover]:border-input-border [&:has(>_input[type=checkbox]):hover]:text-foreground [&:has(>_input[type=checkbox]):hover]:bg-muted-surface min-w-[115px] flex-[0_1_140px]">
+        <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
           <span class="flex items-center gap-1">
             审批等待上限（秒）
             <HelpTip text="等待不暂停父任务总超时；取消或失效租约使旧申请不可执行。等待中重启后不会自动重放该次审批。" />
           </span>
-          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary [&:not([type=checkbox])]:bg-surface [&:not([type=checkbox])]:text-foreground [&:not([type=checkbox])]:border [&:not([type=checkbox])]:border-input-border [&:not([type=checkbox])]:rounded-[0.4375rem] [&:not([type=checkbox])]:p-[0.35rem_0.625rem] [&:not([type=checkbox])]:text-[0.8125rem] [&:not([type=checkbox])]:leading-[1.4] [&:not([type=checkbox])]:min-h-[34px] [&:not([type=checkbox])]:w-full [&:not([type=checkbox])]:min-w-0 [&:not([type=checkbox])]:shadow-[0_1px_2px_rgba(15,23,42,0.02)] [&:not([type=checkbox])]:[transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] [&:not([type=checkbox])::placeholder]:text-[#94a3b8] [&:not([type=checkbox]):hover]:border-[#94a3b8] [&:not([type=checkbox]):focus]:border-primary [&:not([type=checkbox]):focus]:shadow-focus [&:not([type=checkbox]):focus]:[outline:none] [&[type=checkbox]]:w-[0.9375rem] [&[type=checkbox]]:h-[0.9375rem] [&[type=checkbox]]:m-0 [&[type=checkbox]]:[accent-color:var(--color-primary)] [&[type=checkbox]]:rounded [&[type=checkbox]]:cursor-pointer [&[type=checkbox]]:shrink-[0]" v-model.number="form.approvalSeconds" type="number" min="5" max="600" required />
+          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model.number="form.approvalSeconds" type="number" min="5" max="600" required />
         </label>
         <div class="inline-flex items-center gap-2 ml-auto h-[34px]">
           <PendingButton :pending="save.isPending.value" reason="正在保存审批策略" type="submit">保存工具策略</PendingButton>
         </div>
       </div>
-      <p v-if="save.error.value" role="alert" class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere">{{ save.error.value.message }}</p>
-      <p v-if="saved" role="status" class="m-[0.5rem_0] leading-[1.5] [&:last-child]:mb-0 bg-evidence-subtle text-[#115e59] p-[0.6rem_0.9rem] [border:1px_solid_#99f6e4] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem]">策略已保存，下次运行生效。</p>
+      <p v-if="save.error.value" role="alert" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere">{{ save.error.value.message }}</p>
+      <p v-if="saved" role="status" class="m-[0.5rem_0] [&:last-child]:mb-0 bg-evidence-subtle text-evidence-text p-[0.6rem_0.9rem] [border:1px_solid_var(--color-evidence-border)] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem]">策略已保存，下次运行生效。</p>
     </form>
   </section>
 </template>

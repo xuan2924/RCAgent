@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DataTable from "../components/ui/DataTable.vue"
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
@@ -69,7 +70,7 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
         <h1 class="text-[1.375rem] font-bold tracking-[-0.025em] leading-[1.25] text-foreground m-[0_0_0.25rem]">告警归档</h1>
         <HelpTip text="通知与调查分开记录。恢复通知不代表服务已获验证恢复，也不会直接结束诊断任务。" />
       </div>
-      <p class="m-[0_0_0.65rem] leading-[1.55] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">汇聚 Alertmanager 告警通知并关联诊断任务；恢复通知不等于服务已验证恢复。</p>
+      <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">汇聚 Alertmanager 告警通知并关联诊断任务；恢复通知不等于服务已验证恢复。</p>
     </div>
   </header>
 
@@ -77,7 +78,7 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
     <button
       type="button"
       class="bg-surface border border-border rounded-[0.675rem] p-[0.85rem_1rem] shadow-subtle flex flex-col gap-1 text-left [transition:all_0.18s_var(--ease-out-expo)] cursor-pointer [&:hover]:border-input-border [&:hover]:shadow-card [&:hover]:[transform:translateY(-1px)]"
-      :class="{ 'border-primary! bg-[#f5f7ff]!': submitted.status === 'FIRING' }"
+      :class="{ 'border-primary! bg-stat-selected!': submitted.status === 'FIRING' }"
       @click="quickFilterStatus('FIRING')"
     >
       <span class="flex items-center justify-between gap-[0.4rem] text-[0.75rem] font-semibold text-secondary">
@@ -100,7 +101,7 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
     <button
       type="button"
       class="bg-surface border border-border rounded-[0.675rem] p-[0.85rem_1rem] shadow-subtle flex flex-col gap-1 text-left [transition:all_0.18s_var(--ease-out-expo)] cursor-pointer [&:hover]:border-input-border [&:hover]:shadow-card [&:hover]:[transform:translateY(-1px)]"
-      :class="{ 'border-primary! bg-[#f5f7ff]!': submitted.status === 'RESOLVED' }"
+      :class="{ 'border-primary! bg-stat-selected!': submitted.status === 'RESOLVED' }"
       @click="quickFilterStatus('RESOLVED')"
     >
       <span class="flex items-center justify-between gap-[0.4rem] text-[0.75rem] font-semibold text-secondary">
@@ -114,12 +115,12 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
     <button
       type="button"
       class="bg-surface border border-border rounded-[0.675rem] p-[0.85rem_1rem] shadow-subtle flex flex-col gap-1 text-left [transition:all_0.18s_var(--ease-out-expo)] cursor-pointer [&:hover]:border-input-border [&:hover]:shadow-card [&:hover]:[transform:translateY(-1px)]"
-      :class="{ 'border-primary! bg-[#f5f7ff]!': !submitted.status }"
+      :class="{ 'border-primary! bg-stat-selected!': !submitted.status }"
       @click="quickFilterStatus('')"
     >
       <span class="flex items-center justify-between gap-[0.4rem] text-[0.75rem] font-semibold text-secondary">
         <span class="flex items-center gap-1.5"><Inbox :size="14" class="text-secondary" aria-hidden="true" />当前页归档</span>
-        <span class="inline-flex items-center gap-[0.325rem] rounded-full p-[0.15rem_0.55rem] bg-neutral-subtle text-neutral border border-badge-border text-[0.725rem] font-semibold tracking-[0.01em] whitespace-nowrap leading-[1.35] border-neutral-border">ALL</span>
+        <span class="inline-flex items-center gap-[0.325rem] rounded-full p-[0.15rem_0.55rem] bg-neutral-subtle text-neutral border text-[0.725rem] font-semibold tracking-[0.01em] whitespace-nowrap leading-[1.35] border-neutral-border">ALL</span>
       </span>
       <span class="text-[1.5rem] font-bold tracking-[-0.03em] leading-[1.2] text-foreground tabular-nums">{{ items.length }}</span>
       <span class="text-[0.725rem] text-tertiary">{{ submitted.service || '全部服务' }}</span>
@@ -133,17 +134,17 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
           <h2 class="text-[0.9375rem] font-semibold tracking-[-0.015em] leading-[1.35] text-foreground m-[0_0_0.25rem]">告警与诊断列表</h2>
           <HelpTip text="留空查看全部服务；列表按首次归档时间倒序，接收时间以本地时区显示。重复事件合并归档，关联任务保持自身执行状态。" />
         </div>
-        <p class="m-[0_0_0.65rem] leading-[1.55] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden m-0">{{ submitted.service || '全部服务' }} / {{ submitted.status ? alertStatusLabel(submitted.status) : '全部通知' }}</p>
+        <p class="[&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden m-0">{{ submitted.service || '全部服务' }} / {{ submitted.status ? alertStatusLabel(submitted.status) : '全部通知' }}</p>
       </div>
 
-      <form class="flex flex-row gap-2 flex-[0_1_auto] [&_>_button]:[align-self:flex-start] [&_>_button]:mt-auto [&_>_span]:[align-self:flex-start] [&_>_span]:mt-auto flex-wrap items-end items-center m-0 flex-none" @submit.prevent="search">
-        <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary [&:has(>_input[type=checkbox])]:flex-row [&:has(>_input[type=checkbox])]:items-center [&:has(>_input[type=checkbox])]:gap-[0.45rem] [&:has(>_input[type=checkbox])]:font-medium [&:has(>_input[type=checkbox])]:text-secondary [&:has(>_input[type=checkbox])]:cursor-pointer [&:has(>_input[type=checkbox])]:select-none [&:has(>_input[type=checkbox])]:p-[0.3rem_0.6rem] [&:has(>_input[type=checkbox])]:rounded-[0.4375rem] [&:has(>_input[type=checkbox])]:bg-muted [&:has(>_input[type=checkbox])]:border [&:has(>_input[type=checkbox])]:border-border-subtle [&:has(>_input[type=checkbox])]:w-fit [&:has(>_input[type=checkbox])]:[transition:all_0.18s_var(--ease-out-expo)] [&:has(>_input[type=checkbox]):hover]:border-input-border [&:has(>_input[type=checkbox]):hover]:text-foreground [&:has(>_input[type=checkbox]):hover]:bg-muted-surface min-w-[130px] flex-[1_1_150px]" style="flex: 0 1 180px; min-width: 150px">
+      <form class="flex flex-row gap-2 [&_>_button]:[align-self:flex-start] [&_>_button]:mt-auto [&_>_span]:[align-self:flex-start] [&_>_span]:mt-auto flex-wrap items-center m-0 flex-none" @submit.prevent="search">
+        <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[130px] flex-[1_1_150px] [flex:0_1_180px]! [min-width:150px]!" >
           <span class="sr-only">关联服务（可选）</span>
-          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary [&:not([type=checkbox])]:bg-surface [&:not([type=checkbox])]:text-foreground [&:not([type=checkbox])]:border [&:not([type=checkbox])]:border-input-border [&:not([type=checkbox])]:rounded-[0.4375rem] [&:not([type=checkbox])]:p-[0.35rem_0.625rem] [&:not([type=checkbox])]:text-[0.8125rem] [&:not([type=checkbox])]:leading-[1.4] [&:not([type=checkbox])]:min-h-[34px] [&:not([type=checkbox])]:w-full [&:not([type=checkbox])]:min-w-0 [&:not([type=checkbox])]:shadow-[0_1px_2px_rgba(15,23,42,0.02)] [&:not([type=checkbox])]:[transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] [&:not([type=checkbox])::placeholder]:text-[#94a3b8] [&:not([type=checkbox]):hover]:border-[#94a3b8] [&:not([type=checkbox]):focus]:border-primary [&:not([type=checkbox]):focus]:shadow-focus [&:not([type=checkbox]):focus]:[outline:none] [&[type=checkbox]]:w-[0.9375rem] [&[type=checkbox]]:h-[0.9375rem] [&[type=checkbox]]:m-0 [&[type=checkbox]]:[accent-color:var(--color-primary)] [&[type=checkbox]]:rounded [&[type=checkbox]]:cursor-pointer [&[type=checkbox]]:shrink-[0]" v-model="service" maxlength="128" placeholder="服务名 (如 order-service)" aria-label="关联服务（可选）" />
+          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="service" maxlength="128" placeholder="服务名 (如 order-service)" aria-label="关联服务（可选）" />
         </label>
-        <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary [&:has(>_input[type=checkbox])]:flex-row [&:has(>_input[type=checkbox])]:items-center [&:has(>_input[type=checkbox])]:gap-[0.45rem] [&:has(>_input[type=checkbox])]:font-medium [&:has(>_input[type=checkbox])]:text-secondary [&:has(>_input[type=checkbox])]:cursor-pointer [&:has(>_input[type=checkbox])]:select-none [&:has(>_input[type=checkbox])]:p-[0.3rem_0.6rem] [&:has(>_input[type=checkbox])]:rounded-[0.4375rem] [&:has(>_input[type=checkbox])]:bg-muted [&:has(>_input[type=checkbox])]:border [&:has(>_input[type=checkbox])]:border-border-subtle [&:has(>_input[type=checkbox])]:w-fit [&:has(>_input[type=checkbox])]:[transition:all_0.18s_var(--ease-out-expo)] [&:has(>_input[type=checkbox]):hover]:border-input-border [&:has(>_input[type=checkbox]):hover]:text-foreground [&:has(>_input[type=checkbox]):hover]:bg-muted-surface min-w-[115px] flex-[0_1_140px]">
+        <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
           <span class="sr-only">告警状态</span>
-          <select class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-[0_1px_2px_rgba(15,23,42,0.02)] [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] [&:hover]:border-[#94a3b8] [&:focus]:border-primary [&:focus]:shadow-focus [&:focus]:[outline:none]" v-model="status" aria-label="告警状态">
+          <select class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] [&:hover]:border-placeholder [&:focus]:border-primary [&:focus]:shadow-focus [&:focus]:[outline:none]" v-model="status" aria-label="告警状态">
             <option value="">全部通知</option>
             <option value="FIRING">触发通知</option>
             <option value="RESOLVED">恢复通知</option>
@@ -158,15 +159,15 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
       </form>
     </div>
 
-    <p v-if="validation" class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere" role="alert">{{ validation }}</p>
+    <p v-if="validation" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere" role="alert">{{ validation }}</p>
     <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="records.isPending.value" role="status">正在读取告警…</p>
     <div v-else-if="records.error.value" class="text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere" role="alert">
       {{ records.error.value.message }}
       <Button variant="outline" @click="records.refetch()">重试</Button>
     </div>
     <template v-else>
-      <p v-if="records.isFetching.value" class="m-[0_0_0.65rem] leading-[1.55] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden" role="status">正在刷新，当前显示上次读取结果。</p>
-      <div v-if="!records.data.value?.items.length" class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary [background:linear-gradient(180deg,rgba(248,250,252,0.6)_0%,rgba(241,245,249,0.4)_100%)] [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-[#94a3b8] [&_svg]:[stroke-width:1.6]">
+      <p v-if="records.isFetching.value" class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden" role="status">正在刷新，当前显示上次读取结果。</p>
+      <div v-if="!records.data.value?.items.length" class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary bg-linear-to-b from-muted/60 to-muted-surface/40 [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-placeholder [&_svg]:[stroke-width:1.6]">
         <Bell :size="28" aria-hidden="true" />
         <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">暂无匹配的告警归档，不表示服务没有异常。</p>
         <div class="flex flex-wrap items-center justify-center gap-[0.4rem] mt-1 text-[0.75rem] text-secondary">
@@ -176,7 +177,7 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
           <Button variant="outline" @click="records.refetch()">刷新归档</Button>
         </div>
       </div>
-      <div v-else class="overflow-x-auto mt-[0.85rem] border border-border rounded-[0.675rem] bg-surface [&_table]:w-full [&_table]:border-collapse [&_table]:table-fixed [&_table]:text-[0.8125rem] [&_table]:tabular-nums [&_caption]:text-left [&_caption]:text-secondary [&_caption]:text-[0.75rem] [&_caption]:p-[0.55rem_0.85rem] [&_caption]:bg-muted [&_caption]:[border-bottom:1px_solid_var(--color-border)] [&_th]:text-left [&_th]:text-[0.725rem] [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-[0.03em] [&_th]:text-secondary [&_th]:bg-muted [&_th]:[border-bottom:1px_solid_var(--color-border)] [&_th]:p-[0.55rem_0.85rem] [&_td]:text-left [&_td]:[border-bottom:1px_solid_var(--color-border-subtle)] [&_td]:p-[0.6rem_0.85rem] [&_td]:wrap-anywhere [&_td]:align-top [&_tbody_tr]:[transition:background-color_0.15s_var(--ease-out-expo)] [&_tbody_tr:hover]:bg-muted [&_tbody_tr:last-child_td]:[border-bottom:none] [&_th:first-child]:w-auto [&_table]:min-w-[var(--alert-table-width)]">
+      <DataTable v-else kind="alert" >
         <table>
           <caption>展开名称查看完整标识；告警状态与诊断状态分别展示。</caption>
           <colgroup>
@@ -204,7 +205,7 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
                     <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">{{ row.name || '未命名告警' }}</p>
                     <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">{{ row.service || '未指定服务' }}</p>
                     <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">来源：{{ row.source }}</p>
-                    <code class="font-mono text-[0.78125em] bg-muted-surface text-[#1e293b] p-[0.125rem_0.4rem] rounded-[0.325rem] border border-border-subtle">{{ row.id }}</code>
+                    <code class="font-mono text-[0.78125em] bg-muted-surface text-code p-[0.125rem_0.4rem] rounded-[0.325rem] border border-border-subtle">{{ row.id }}</code>
                   </div>
                 </details>
                 <small class="block text-tertiary text-[0.725rem] wrap-anywhere mt-[0.2rem]">{{ row.service || '未指定服务' }}</small>
@@ -226,7 +227,7 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
             </tr>
           </tbody>
         </table>
-      </div>
+      </DataTable>
       <div class="flex flex-wrap items-center gap-[0.6rem] mt-[0.85rem]">
         <Button v-if="before" variant="outline" @click="before = undefined">返回最新归档</Button>
         <Button v-if="records.data.value?.hasMore" variant="outline" @click="before = records.data.value.nextCursor ?? undefined">更早的归档</Button>
@@ -238,7 +239,7 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
     <div class="flex items-center justify-between gap-3 mb-[0.65rem] flex-wrap [&_h2]:m-0 [&_h3]:m-0">
       <div>
         <h2 class="text-[0.9375rem] font-semibold tracking-[-0.015em] leading-[1.35] text-foreground m-[0_0_0.25rem]">通知历史</h2>
-        <p class="m-[0_0_0.65rem] leading-[1.55] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">首次分组与接收方随事件保留；重复投递计数不是请求总量，也不是完整 HTTP 投递日志。</p>
+        <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">首次分组与接收方随事件保留；重复投递计数不是请求总量，也不是完整 HTTP 投递日志。</p>
       </div>
       <Button variant="outline" @click="selected = null">关闭详情</Button>
     </div>
@@ -250,8 +251,8 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
     <div v-else-if="detail.data.value" class="wrap-anywhere text-[length:var(--text-help)] text-secondary bg-surface border border-border-subtle rounded-[0.45rem] p-[0.6rem] mt-[0.4rem]">
       <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">当前归档状态：{{ alertStatusLabel(detail.data.value.alert.status) }} / 当前发生时间：{{ time(detail.data.value.alert.startsAt) }}</p>
       <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">来源：{{ detail.data.value.alert.source }} / 服务：{{ detail.data.value.alert.service || '未指定服务' }}</p>
-      <code class="font-mono text-[0.78125em] bg-muted-surface text-[#1e293b] p-[0.125rem_0.4rem] rounded-[0.325rem] border border-border-subtle">{{ selected }}</code>
-      <pre class="font-mono text-[0.78125rem] leading-[1.55] whitespace-pre-wrap wrap-anywhere bg-[#0f172a] text-[#e2e8f0] p-[0.65rem_0.85rem] rounded-[0.45rem] [border:1px_solid_#1e293b] m-[0.45rem_0] overflow-x-auto">{{ JSON.stringify(detail.data.value.labels, null, 2) }}</pre>
+      <code class="font-mono text-[0.78125em] bg-muted-surface text-code p-[0.125rem_0.4rem] rounded-[0.325rem] border border-border-subtle">{{ selected }}</code>
+      <pre class="font-mono text-[0.78125rem] leading-[1.55] whitespace-pre-wrap wrap-anywhere bg-foreground text-border p-[0.65rem_0.85rem] rounded-[0.45rem] [border:1px_solid_var(--color-code)] m-[0.45rem_0] overflow-x-auto">{{ JSON.stringify(detail.data.value.labels, null, 2) }}</pre>
     </div>
     <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="history.isPending.value" role="status">正在读取通知事件…</p>
     <div v-else-if="history.error.value" class="text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere" role="alert">
@@ -259,20 +260,20 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
       <Button variant="outline" @click="history.refetch()">重试通知查询</Button>
     </div>
     <template v-else>
-      <p v-if="history.isFetching.value" class="m-[0_0_0.65rem] leading-[1.55] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden" role="status">正在刷新通知，当前显示上次读取结果。</p>
-      <div v-if="!history.data.value?.items.length" class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary [background:linear-gradient(180deg,rgba(248,250,252,0.6)_0%,rgba(241,245,249,0.4)_100%)] [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-[#94a3b8] [&_svg]:[stroke-width:1.6]">
+      <p v-if="history.isFetching.value" class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden" role="status">正在刷新通知，当前显示上次读取结果。</p>
+      <div v-if="!history.data.value?.items.length" class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary bg-linear-to-b from-muted/60 to-muted-surface/40 [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-placeholder [&_svg]:[stroke-width:1.6]">
         <Bell :size="28" aria-hidden="true" />
         <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">暂无可读取的通知事件。</p>
         <Button variant="outline" @click="history.refetch()">刷新通知</Button>
       </div>
       <ul v-else class="list-none p-0 m-0 flex flex-col gap-2 [&_>_li]:border [&_>_li]:border-border-subtle [&_>_li]:rounded-[0.625rem] [&_>_li]:bg-surface [&_>_li]:[transition:all_0.2s_var(--ease-out-expo)] [&_>_li:hover]:border-input-border [&_>_li:hover]:shadow-subtle [&_>_li:hover]:[transform:translateY(-1px)]">
-        <li v-for="event in history.data.value.items" :key="event.id" class="p-[0.85rem_1rem] m-[0.5rem_0] bg-muted border border-border-subtle rounded-[0.625rem] wrap-anywhere [transition:border-color_0.2s_var(--ease-out-expo),background-color_0.2s_var(--ease-out-expo)] [ol>&]:m-0 [&:hover]:border-border [&_time]:text-secondary [&_time]:text-[length:var(--text-help)] [&_time]:tabular-nums [&_details]:text-secondary [&_details]:text-[length:var(--text-help)] [&_details]:tabular-nums [&_pre]:font-mono [&_pre]:text-[0.78125rem] [&_pre]:leading-[1.55] [&_pre]:whitespace-pre-wrap [&_pre]:wrap-anywhere [&_pre]:bg-[#0f172a] [&_pre]:text-[#e2e8f0] [&_pre]:p-[0.65rem_0.85rem] [&_pre]:rounded-[0.45rem] [&_pre]:[border:1px_solid_#1e293b] [&_pre]:m-[0.45rem_0] [&_pre]:overflow-x-auto">
+        <li v-for="event in history.data.value.items" :key="event.id" class="p-[0.85rem_1rem] m-[0.5rem_0] bg-muted border border-border-subtle rounded-[0.625rem] wrap-anywhere [transition:border-color_0.2s_var(--ease-out-expo),background-color_0.2s_var(--ease-out-expo)] [ol>&]:m-0 [&:hover]:border-border [&_time]:text-secondary [&_time]:text-[length:var(--text-help)] [&_time]:tabular-nums [&_details]:text-secondary [&_details]:text-[length:var(--text-help)] [&_details]:tabular-nums [&_pre]:font-mono [&_pre]:text-[0.78125rem] [&_pre]:leading-[1.55] [&_pre]:whitespace-pre-wrap [&_pre]:wrap-anywhere [&_pre]:bg-foreground [&_pre]:text-border [&_pre]:p-[0.65rem_0.85rem] [&_pre]:rounded-[0.45rem] [&_pre]:[border:1px_solid_var(--color-code)] [&_pre]:m-[0.45rem_0] [&_pre]:overflow-x-auto">
           <StatusBadge :status="event.status" :label="alertStatusLabel(event.status)" />
           <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">发生时间：{{ time(event.startsAt) }} / 通知恢复时间：{{ time(event.endsAt) }}</p>
           <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">已归档投递次数：{{ event.deliveries }} / 最大省略数：{{ event.truncatedAlerts }}</p>
-          <p v-if="event.truncatedAlerts > 0" class="m-[0.5rem_0] leading-[1.5] [&:last-child]:mb-0 bg-evidence-subtle text-[#115e59] p-[0.6rem_0.9rem] [border:1px_solid_#99f6e4] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem]">曾报告省略告警，不能将缺失项视为恢复。</p>
-          <p class="m-[0_0_0.65rem] leading-[1.55] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">省略数仅是发送端报告，不代表所有告警或观测均已完整到达。</p>
-          <pre class="font-mono text-[0.78125rem] leading-[1.55] whitespace-pre-wrap wrap-anywhere bg-[#0f172a] text-[#e2e8f0] p-[0.65rem_0.85rem] rounded-[0.45rem] [border:1px_solid_#1e293b] m-[0.45rem_0] overflow-x-auto">{{ JSON.stringify(event.annotations, null, 2) }}</pre>
+          <p v-if="event.truncatedAlerts > 0" class="m-[0.5rem_0] [&:last-child]:mb-0 bg-evidence-subtle text-evidence-text p-[0.6rem_0.9rem] [border:1px_solid_var(--color-evidence-border)] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem]">曾报告省略告警，不能将缺失项视为恢复。</p>
+          <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">省略数仅是发送端报告，不代表所有告警或观测均已完整到达。</p>
+          <pre class="font-mono text-[0.78125rem] leading-[1.55] whitespace-pre-wrap wrap-anywhere bg-foreground text-border p-[0.65rem_0.85rem] rounded-[0.45rem] [border:1px_solid_var(--color-code)] m-[0.45rem_0] overflow-x-auto">{{ JSON.stringify(event.annotations, null, 2) }}</pre>
           <details class="rounded-[0.45rem] [&_>_summary]:cursor-pointer [&_>_summary]:font-medium [&_>_summary]:text-foreground [&_>_summary]:p-[0.25rem_0] [&_>_summary]:select-none [&_>_summary]:[transition:color_0.18s_var(--ease-out-expo)] [&_>_summary:hover]:text-primary">
             <summary class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary">标识与分组信息</summary>
             <div class="wrap-anywhere text-[length:var(--text-help)] text-secondary bg-surface border border-border-subtle rounded-[0.45rem] p-[0.6rem] mt-[0.4rem]">

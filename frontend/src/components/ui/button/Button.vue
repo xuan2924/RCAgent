@@ -11,9 +11,9 @@ const variants = cva(
     variants: {
       variant: {
         default:
-          'bg-primary text-white shadow-[0_1px_2px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-primary-hover hover:-translate-y-[1px] hover:shadow-[0_4px_12px_rgba(79,70,229,0.28),inset_0_1px_0_rgba(255,255,255,0.25)]',
+          'bg-primary text-white shadow-primary-button hover:bg-primary-hover hover:-translate-y-[1px] hover:shadow-primary-hover',
         outline:
-          'border border-border bg-white/95 text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:bg-muted/80 hover:border-input-border hover:-translate-y-[0.5px] hover:shadow-[0_2px_6px_rgba(15,23,42,0.05)]',
+          'border border-border bg-white/95 text-foreground shadow-outline-button hover:bg-muted/80 hover:border-input-border hover:-translate-y-[0.5px] hover:shadow-outline-hover',
       },
     },
     defaultVariants: { variant: 'default' },

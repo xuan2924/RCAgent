@@ -56,3 +56,11 @@ OTLP 独立 protobuf Kafka Topic 通过官方协议类映射到共享入库边�
 默认两级ERROR日志速率规则由Prometheus计算，Alertmanager复用独立Webhook凭证，在内部告警网络上路由/抑制/去重，不开放宿主管理端口。官方promtool/amtool只做样本与静态检查，不启动服务。就绪策略复用现有查询，按目标窗口/信号有限重试，保留等待、已见观测、数据不足、读取失败及未检查语义；并发2，不新增后台任务队列。
 
 任务详情新增同一设计语言的“观测可见性”区块，以信号事实和实际窗口为主，不展示健康统计或用绿色代表成功；选项为原生可访问控件，操作沿用PendingButton，服务端状态交给Vue Query。就绪结果独立于诊断任务状态，不是完整入库水位；调用方的租约控制与事件持久化仍由运行时负责。见 [规则与就绪说明](alert-rules-readiness.md)、ADR0011。
+
+## Tailwind收敛维护约定（票11）
+
+迁移兼容层已删除。页面布局、控件、状态和响应式只通过Tailwind表达；重复表格框架使用DataTable的default/trace/alert variants，状态用StatusBadge tone，按钮用Button variants。不可恢复.panel/.badge等语义CSS入口，也不在scoped style中复制一套框架。新增同类颜色/字体/阴影必须复用或扩展style.css的唯一@theme；相同颜色只保留一处值，语义别名引用它。
+
+全局CSS白名单：文档字体/前景/背景与字体渲染；box sizing、body默认排版、原生控件字体继承；系统减少动画偏好。除此不含布局或组件选择器。ECharts采用chart-theme.ts从theme读取颜色和几何数值，data-chart只用于拓扑画布局部Tailwind变体。Trace深度缩进是唯一动态style：仅由返回深度（最多12）计算几何位置，不定义颜色或通用布局规则。Reka/ECharts库内部运行时样式不属于自建样式系统。
+
+`npm run check:styles`检查重复Token、全局选择器白名单、Vue style块/静态inline style、旧类和硬编码色值；`npm run build`强制执行它。检查不证明像素一致，独立浏览器仍须验收长名称/ID、缺失与0、禁用原因、650/1100断点及键盘焦点。当前仅离线构建和组件公共行为验证。
