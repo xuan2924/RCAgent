@@ -25,10 +25,6 @@ public final class RoleDelegations implements DiagnosticTools {
     private final ObjectMapper json;
     private final ToolAuthorization authorization;
     public RoleDelegations(UUID taskId, UUID runId, AgentSettings settings, AnalysisContext parent, DiagnosticTools queries,
-                           AgentJournal journal, ChildExecutions children, RoleExecutorPool pool, RoleModelFactory models, ObjectMapper json) {
-        this(taskId, runId, settings, parent, queries, journal, children, pool, models, json, ToolAuthorization.unrestrictedForTests());
-    }
-    public RoleDelegations(UUID taskId, UUID runId, AgentSettings settings, AnalysisContext parent, DiagnosticTools queries,
                            AgentJournal journal, ChildExecutions children, RoleExecutorPool pool, RoleModelFactory models, ObjectMapper json, ToolAuthorization authorization) {
         this.authorization = Objects.requireNonNull(authorization);
         if (parent.child()) throw new IllegalArgumentException("Children cannot coordinate delegation");
@@ -90,6 +86,9 @@ public final class RoleDelegations implements DiagnosticTools {
                 UUID id = journal.evidence(task, run, result, checkpoint);
                 journal.event(task, run, "CHILD_EVIDENCE", request.role() + " " + child + "：" + id);
                 return id;
+            }
+            public Map<UUID, DiagnosticTools.Result> resume(UUID task, UUID run) {
+                throw new UnsupportedOperationException("Child roles share parent evidence; only the root run adopts checkpoints");
             }
             public void report(UUID task, UUID run, DiagnosticReport value) {
                 journal.checkActive(task, run); parent.evidence().validate(value); report.set(value);

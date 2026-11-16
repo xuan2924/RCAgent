@@ -19,10 +19,6 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
     private final ToolAuthorization authorization;
 
     public DiagnosticRuntime(DiagnosticModel model, DiagnosticTools tools, AgentJournal journal,
-                             ObjectMapper json, AgentLimits limits, String prompt) {
-        this(model, tools, journal, json, limits, prompt, ToolAuthorization.unrestrictedForTests());
-    }
-    public DiagnosticRuntime(DiagnosticModel model, DiagnosticTools tools, AgentJournal journal,
                              ObjectMapper json, AgentLimits limits, String prompt, ToolAuthorization authorization) {
         this.authorization = Objects.requireNonNull(authorization);
         this.model = model;

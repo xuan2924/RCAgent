@@ -30,7 +30,7 @@ class DiagnosticRuntimeTest {
             try { return new DiagnosticModel.Turn(json.writeValueAsString(report(journal.evidenceId)), List.of()); }
             catch (java.io.IOException e) { throw new AssertionError(e); }
         };
-        new DiagnosticRuntime(model, tools(), journal, json, AgentLimits.defaults(), "diagnose").execute(task, run);
+        new DiagnosticRuntime(model, tools(), journal, json, AgentLimits.defaults(), "diagnose", TestAuthorization.ALLOW).execute(task, run);
         assertThat(journal.saved).isNotNull();
         assertThat(journal.events).contains("TOOL_STARTED", "REPORT_DRAFT");
     }
@@ -52,7 +52,7 @@ class DiagnosticRuntimeTest {
             } catch (java.io.IOException e) { throw new AssertionError(e); }
         };
         new DiagnosticRuntime(model, (scope, call, control) -> new DiagnosticTools.Result(call.name(), "observations", true,
-            Set.of("orders"), call.name().equals("get_trace") ? Set.of(trace) : Set.of()), journal, json, AgentLimits.defaults(), "diagnose").execute(task, run);
+            Set.of("orders"), call.name().equals("get_trace") ? Set.of(trace) : Set.of()), journal, json, AgentLimits.defaults(), "diagnose", TestAuthorization.ALLOW).execute(task, run);
         assertThat(journal.evidenceWrites).isEqualTo(2);
         assertThat(journal.saved.causes().getFirst().evidenceIds()).hasSize(2);
         assertThat(journal.saved.relatedTraces().getFirst().traceId()).isEqualTo(trace);
@@ -60,7 +60,7 @@ class DiagnosticRuntimeTest {
     @Test void repeatedToolsCannotExceedBudget() {
         DiagnosticModel model = (context, limits) -> new DiagnosticModel.Turn(null, List.of(query));
         assertThatThrownBy(() -> new DiagnosticRuntime(model, tools(), journal, json,
-            new AgentLimits(8, 1, 60000, 16000), "diagnose").execute(task, run))
+            new AgentLimits(8, 1, 60000, 16000), "diagnose", TestAuthorization.ALLOW).execute(task, run))
             .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("AGENT_TOOL_BUDGET");
         assertThat(journal.evidenceWrites).isEqualTo(1);
         assertThat(journal.saved).isNull();
@@ -80,23 +80,23 @@ class DiagnosticRuntimeTest {
         DiagnosticModel model = (context, limits) -> { journal.cancelled = true; return new DiagnosticModel.Turn(null, List.of(query)); };
         assertThatThrownBy(() -> new DiagnosticRuntime(model, (scope, call, control) -> {
             throw new AssertionError("Cancelled tool must not run");
-        }, journal, json, AgentLimits.defaults(), "diagnose").execute(task, run)).isInstanceOf(BusinessException.class);
+        }, journal, json, AgentLimits.defaults(), "diagnose", TestAuthorization.ALLOW).execute(task, run)).isInstanceOf(BusinessException.class);
         assertThat(journal.evidenceWrites).isZero();
     }
     @Test void contextAndResponseBudgetsFailWithoutPublishing() {
         DiagnosticModel unused = (context, limits) -> { throw new AssertionError("Context must be checked before model call"); };
         assertThatThrownBy(() -> new DiagnosticRuntime(unused, tools(), journal, json,
-            new AgentLimits(2, 2, 1000, 1000), "x".repeat(1001)).execute(task, run))
+            new AgentLimits(2, 2, 1000, 1000), "x".repeat(1001), TestAuthorization.ALLOW).execute(task, run))
             .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("AGENT_CONTEXT_LIMIT");
         DiagnosticModel large = (context, limits) -> new DiagnosticModel.Turn("x".repeat(1001), List.of());
         assertThatThrownBy(() -> new DiagnosticRuntime(large, tools(), journal, json,
-            new AgentLimits(2, 2, 10000, 1000), "diagnose").execute(task, run))
+            new AgentLimits(2, 2, 10000, 1000), "diagnose", TestAuthorization.ALLOW).execute(task, run))
             .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("AGENT_RESPONSE_LIMIT");
         assertThat(journal.saved).isNull();
     }
     @Test void roundBudgetDoesNotSilentlyProduceAnInsufficientReport() {
         assertThatThrownBy(() -> new DiagnosticRuntime((context, limits) -> new DiagnosticModel.Turn(null, List.of(query)),
-            tools(), journal, json, new AgentLimits(1, 2, 60000, 16000), "diagnose").execute(task, run))
+            tools(), journal, json, new AgentLimits(1, 2, 60000, 16000), "diagnose", TestAuthorization.ALLOW).execute(task, run))
             .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("AGENT_ROUND_BUDGET");
         assertThat(journal.saved).isNull();
     }
@@ -106,7 +106,7 @@ class DiagnosticRuntimeTest {
             try { return new DiagnosticModel.Turn(json.writeValueAsString(report(UUID.randomUUID())), List.of()); }
             catch (java.io.IOException e) { throw new AssertionError(e); }
         };
-        assertThatThrownBy(() -> new DiagnosticRuntime(model, tools(), journal, json, AgentLimits.defaults(), "diagnose").execute(task, run))
+        assertThatThrownBy(() -> new DiagnosticRuntime(model, tools(), journal, json, AgentLimits.defaults(), "diagnose", TestAuthorization.ALLOW).execute(task, run))
             .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("REPORT_REFERENCE_INVALID");
         assertThat(journal.saved).isNull();
     }
@@ -125,7 +125,7 @@ class DiagnosticRuntimeTest {
         };
         assertThatThrownBy(() -> new DiagnosticRuntime(model, (scope, call, active) -> new DiagnosticTools.Result(
             call.name().equals("search_knowledge") ? "KNOWLEDGE" : "CLICKHOUSE_LOGS", "empty or historical", false, Set.of()),
-            journal, json, AgentLimits.defaults(), "diagnose").execute(task, run, context)).isInstanceOf(BusinessException.class)
+            journal, json, AgentLimits.defaults(), "diagnose", TestAuthorization.ALLOW).execute(task, run, context)).isInstanceOf(BusinessException.class)
             .extracting("code").isEqualTo("REPORT_OBSERVATION_REFERENCE_INVALID");
         UUID emptyQuery = memory.snapshot().entrySet().stream().filter(entry -> entry.getValue().source().equals("CLICKHOUSE_LOGS")).findFirst().orElseThrow().getKey();
         assertThatCode(() -> memory.validate(new DiagnosticReport(DiagnosticReport.Verdict.INSUFFICIENT_EVIDENCE, "没有日志", List.of(), List.of(),
@@ -138,13 +138,13 @@ class DiagnosticRuntimeTest {
             ? new DiagnosticModel.Turn(null, List.of(new DiagnosticModel.Call("knowledge", "search_knowledge", "{\"query\":\"timeout\"}")))
             : new DiagnosticModel.Turn("{}", List.of());
         assertThatThrownBy(() -> new DiagnosticRuntime(model, (scope, call, active) ->
-            new DiagnosticTools.Result("KNOWLEDGE", "historical reference", false, Set.of()), journal, json, AgentLimits.defaults(), "diagnose").execute(task, run))
+            new DiagnosticTools.Result("KNOWLEDGE", "historical reference", false, Set.of()), journal, json, AgentLimits.defaults(), "diagnose", TestAuthorization.ALLOW).execute(task, run))
             .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("AGENT_NO_QUERY");
         assertThat(journal.saved).isNull();
     }
     @Test void modelCannotFinishWithoutQuerying() {
         assertThatThrownBy(() -> new DiagnosticRuntime((context, limits) -> new DiagnosticModel.Turn("{}", List.of()),
-            tools(), journal, json, AgentLimits.defaults(), "diagnose").execute(task, run))
+            tools(), journal, json, AgentLimits.defaults(), "diagnose", TestAuthorization.ALLOW).execute(task, run))
             .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("AGENT_NO_QUERY");
     }
     @Test void resumesAnalysisFromSavedQueryWithoutReplayingAnyTool() {
@@ -156,7 +156,7 @@ class DiagnosticRuntimeTest {
             catch(java.io.IOException e) { throw new AssertionError(e); }
         };
         new DiagnosticRuntime(model,(scope,call,active) -> { throw new AssertionError("No pending tool may be replayed"); },
-            journal,json,AgentLimits.defaults(),"diagnose").execute(task,run);
+            journal,json,AgentLimits.defaults(),"diagnose", TestAuthorization.ALLOW).execute(task,run);
         assertThat(journal.saved).isNotNull();
         assertThat(journal.evidenceWrites).isZero();
     }
@@ -176,6 +176,12 @@ class DiagnosticRuntimeTest {
         public void event(UUID task, UUID run, String type, String summary) { checkActive(task, run); events.add(type); }
         public UUID evidence(UUID task, UUID run, DiagnosticTools.Result result) {
             checkActive(task, run); evidenceWrites++; evidenceId = UUID.randomUUID(); return evidenceId;
+        }
+        final Map<UUID, DiagnosticTools.Result> checkpoints = new HashMap<>();
+        public UUID evidence(UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint) {
+            UUID id = evidence(task, run, result);
+            if (checkpoint) checkpoints.put(id, result);
+            return id;
         }
         public void report(UUID task, UUID run, DiagnosticReport report) { checkActive(task, run); saved = report; }
     }

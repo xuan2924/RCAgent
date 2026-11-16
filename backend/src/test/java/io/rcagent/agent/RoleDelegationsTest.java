@@ -23,10 +23,17 @@ class RoleDelegationsTest {
     final AgentSettings settings = AgentSettings.defaults();
     final AnalysisContext parent = new AnalysisContext(new RunEvidence(task, run), new RunBudget(settings.limits()), DiagnosticToolSpecifications.rootNames(), false, "");
     final TaskView scope = new TaskView(task, "timeout", "orders", Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-01-01T00:01:00Z"), "RUNNING", "admin", Instant.EPOCH, null);
+    final Map<UUID, DiagnosticTools.Result> checkpoints = new ConcurrentHashMap<>();
     final AgentJournal journal = new AgentJournal() {
         public TaskView checkActive(UUID task, UUID run) { active(); return scope; }
         public void event(UUID task, UUID run, String type, String summary) { active(); events.add(type + " " + summary); }
         public UUID evidence(UUID task, UUID run, DiagnosticTools.Result result) { active(); return UUID.randomUUID(); }
+        public UUID evidence(UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint) {
+            UUID id = evidence(task, run, result);
+            if (checkpoint) checkpoints.put(id, result);
+            return id;
+        }
+        public Map<UUID, DiagnosticTools.Result> resume(UUID task, UUID run) { active(); return Map.of(); }
         public void report(UUID task, UUID run, DiagnosticReport report) { active(); parentReports.incrementAndGet(); }
     };
     final ChildExecutions children = new ChildExecutions() {
@@ -42,7 +49,7 @@ class RoleDelegationsTest {
     };
     @AfterEach void stop() { pool.stop(); }
     void active() { if (cancelled.get()) throw new BusinessException("LEASE_LOST", "cancelled", HttpStatus.CONFLICT); }
-    RoleDelegations coordinator(RoleModelFactory models) { return new RoleDelegations(task, run, settings, parent, queryTools, journal, children, pool, models, json); }
+    RoleDelegations coordinator(RoleModelFactory models) { return new RoleDelegations(task, run, settings, parent, queryTools, journal, children, pool, models, json, TestAuthorization.ALLOW); }
     DiagnosticModel.Call request(String roles) { return new DiagnosticModel.Call("delegate", "delegate_roles", "{\"requests\":[" + roles + "]}"); }
     String role(String name) { return "{\"role\":\"" + name + "\",\"goal\":\"检查实际观测\"}"; }
     DiagnosticModel.Turn query(String tool) { return new DiagnosticModel.Turn(null, List.of(new DiagnosticModel.Call("q", tool, "{}"))); }
@@ -85,7 +92,7 @@ class RoleDelegationsTest {
             UUID observed = parent.evidence().snapshot().entrySet().stream().filter(entry -> entry.getValue().hasObservations()).findFirst().orElseThrow().getKey();
             return report(observed);
         };
-        new DiagnosticRuntime(main, delegation, journal, json, settings.limits(), settings.systemPrompt()).execute(task, run, parent);
+        new DiagnosticRuntime(main, delegation, journal, json, settings.limits(), settings.systemPrompt(), TestAuthorization.ALLOW).execute(task, run, parent);
         assertThat(parentReports).hasValue(1); assertThat(completed).hasSize(1); assertThat(started).hasValue(1);
         assertThat(parent.evidence().snapshot().values().stream().filter(DiagnosticTools.Result::hasObservations)).hasSize(1);
     }
@@ -130,7 +137,7 @@ class RoleDelegationsTest {
     @Test void narrowedParentPermissionsDisableRatherThanExpandARole() {
         var narrowed = new AnalysisContext(parent.evidence(), parent.budget(), Set.of("delegate_roles", "query_metrics"), false, "");
         var delegation = new RoleDelegations(task, run, settings, narrowed, queryTools, journal, children, pool,
-            (role, tools) -> { throw new AssertionError("Permission failure must precede model construction"); }, json);
+            (role, tools) -> { throw new AssertionError("Permission failure must precede model construction"); }, json, TestAuthorization.ALLOW);
         assertThatThrownBy(() -> delegation.execute(scope, request(role("LOGS")), this::active)).isInstanceOf(BusinessException.class)
             .extracting("code").isEqualTo("AGENT_ROLE_DISABLED");
         assertThat(started).hasValue(0);
