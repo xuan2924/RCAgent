@@ -21,6 +21,16 @@
 8. **副作用与恢复**：执行前持久化操作记录并标记不可盲重放。多个并行操作的安全标记必须由未完成/不确定操作集合决定，不能一个操作结束就清除另一个的风险。已知完成、超时终止和完成不确定须区分；票17负责安全检查点，不能以新建容器掩盖未知写入。
 9. **生命周期**：导入材料与可保留产物应有MyBatis元数据及大小限制；临时卷不是唯一持久化。清理只根据完整所属标签、任务/运行ID和已登记资源ID执行，检查失败时闭合，禁止按模糊名字删除。清理失败进入可见待处理状态，提供只针对本应用资源的授权重试，不碰开发数据。
 
+## 续作：执行适配器与持久化操作护栏（未接线）
+
+新增DockerWorkspaceExecutor：已有配额卷的前/后检查、固定镜像ID与离线容器策略、8192字节双流预算、活跃检查/外部期限/容器内timeout、身份验证后的force-remove与脱敏结果；WorkspaceResourceJournal在Docker create前保留确切名称、返回ID后绑定，清理失败保持pending。MyBatisWorkspaceJournal/V12在操作前持久化replay_safe=false，只有已知结果、清理成功且没有其他未完成/不确定操作时才条件解除；取消或失效租约不能被late finish复活。
+
+这些类尚未注册为可用Agent执行器：材料/产物持久化、卷/anchor创建与清理重试、授权入口与UI仍需完成。当前不创建任何真实Docker资源，不能把SDK替身测试当作Linux隔离验收。
+
+网络策略新增独立契约：部署精确host:443白名单、每操作目标确认、Squid CONNECT限制及非公网/IPv6拒绝；**仍未启用网络能力**。核对Docker官方端口发布文档后发现仅internal网络仍可达宿主桥地址，应同时要求gateway_mode_ipv4/ipv6=isolated；作业DNS还须禁用/限定，代理双网连接不能扩大作业网络。此策略必须经实际资源创建后检查，不能仅靠HTTP_PROXY变量或ACL字符串宣称隔离完成。
+
+补充一手资料：https://docs.docker.com/engine/network/port-publishing/#gateway-modes 明确isolated模式不给bridge分配地址；https://www.squid-cache.org/Doc/config/http_access/ 给出按顺序匹配ACL语义。
+
 ## 主要待落地项
 
 Docker SDK适配、工作区操作及所有权记录、卷/容器/代理生命周期、固定文件helper及镜像、上传/产物UI、策略最低确认要求、父取消传播、操作结果审计和清理契约。需用SDK/存储边界替身验证；Windows主机不能伪称验证Linux dirfd、symlink或容器隔离。实际容器验收仍需用户另行授权。

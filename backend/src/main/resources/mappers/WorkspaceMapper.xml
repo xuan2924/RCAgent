@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.workspace.WorkspaceMapper">
+  <insert id="prepare">
+    INSERT INTO workspace_operation(id,task_id,run_id,kind,path,request) VALUES(#{id},#{task},#{run},#{kind},#{path},#{request})
+  </insert>
+  <update id="unsafe">
+    UPDATE diagnosis_task SET replay_safe=false WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING' AND lease_until&gt;clock_timestamp()
+  </update>
+  <update id="reserve">
+    UPDATE workspace_operation SET state='EXECUTING',container_name=#{name},cleanup_state='PENDING'
+    WHERE task_id=#{task} AND run_id=#{run} AND id=#{id} AND state='PREPARED' AND container_name IS NULL
+  </update>
+  <update id="created">
+    UPDATE workspace_operation SET container_id=#{container} WHERE id=#{id} AND state='EXECUTING' AND container_id IS NULL AND cleanup_state='PENDING'
+  </update>
+  <update id="cleanup">
+    UPDATE workspace_operation SET cleanup_state=#{state}
+    WHERE id=#{id} AND (container_id=#{container,jdbcType=VARCHAR} OR container_id IS NULL) AND cleanup_state&lt;&gt;'CLEANED'
+  </update>
+  <update id="finish">
+    UPDATE workspace_operation SET state=#{state},result=#{result},completed_at=clock_timestamp()
+    WHERE id=#{id} AND task_id=#{task} AND run_id=#{run} AND state IN ('PREPARED','EXECUTING')
+  </update>
+  <update id="safe">
+    UPDATE diagnosis_task SET replay_safe=true WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING' AND lease_until&gt;clock_timestamp()
+      AND NOT EXISTS(SELECT 1 FROM workspace_operation WHERE task_id=#{task} AND (state IN ('PREPARED','EXECUTING','UNCERTAIN') OR cleanup_state='PENDING'))
+  </update>
+  <select id="find" resultType="io.rcagent.workspace.WorkspaceMapper$Row">
+    SELECT * FROM workspace_operation WHERE task_id=#{task} AND id=#{id}
+  </select>
+  <select id="list" resultType="io.rcagent.workspace.WorkspaceMapper$Row">
+    SELECT * FROM workspace_operation WHERE task_id=#{task} ORDER BY created_at DESC,id LIMIT 50
+  </select>
+</mapper>

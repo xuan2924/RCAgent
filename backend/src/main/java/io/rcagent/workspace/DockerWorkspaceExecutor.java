@@ -1,0 +1,141 @@
+package io.rcagent.workspace;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.dockerjava.api.DockerClient;
+import com.github.dockerjava.api.async.ResultCallback;
+import com.github.dockerjava.api.command.InspectContainerResponse;
+import com.github.dockerjava.api.model.*;
+import io.rcagent.common.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Supplier;
+import org.slf4j.*;
+import org.springframework.http.HttpStatus;
+
+/** Docker-only adapter; not registered until durable volumes/materials/lifecycle orchestration is supplied. */
+public final class DockerWorkspaceExecutor implements WorkspaceExecutor {
+    private static final Logger log=LoggerFactory.getLogger(DockerWorkspaceExecutor.class);
+    private final Supplier<DockerClient> clients;
+    private final WorkspaceResourceJournal resources;
+    private final String image;
+    private final ObjectMapper json;
+    private final Semaphore permits=new Semaphore(2);
+    public DockerWorkspaceExecutor(Supplier<DockerClient> clients,WorkspaceResourceJournal resources,String image,ObjectMapper json) {
+        this.clients=Objects.requireNonNull(clients); this.resources=Objects.requireNonNull(resources);
+        if(image==null || image.isBlank()) throw new IllegalArgumentException("Workspace image required");
+        this.image=image; this.json=json;
+    }
+    public Result execute(UUID task,UUID run,UUID operation,WorkspaceOperation request,Runnable active) {
+        active.run();
+        if(!permits.tryAcquire()) throw failure("WORKSPACE_BUSY");
+        var spec=new WorkspaceContainerSpec(task,run);
+        String name="rcagent-job-"+operation, id=null;
+        var labels=new HashMap<>(spec.labels()); labels.put("io.rcagent.operation",operation.toString());
+        var output=new WorkspaceOutput(WorkspaceContainerSpec.OUTPUT_BYTES);
+        boolean cleaned=false;
+        Integer exit=null; String termination="UNCERTAIN";
+        DockerClient docker=null;
+        try {
+            String encoded=json.writeValueAsString(request.helperRequest());
+            // Reservation records the exact name before creation, including an uncertain creation response.
+            resources.reserve(task,run,operation,name);
+            docker=clients.get();
+            requireVolume(docker,spec,true); requireVolume(docker,spec,false);
+            String imageId=docker.inspectImageCmd(image).exec().getId();
+            if(imageId==null || !imageId.startsWith("sha256:")) throw failure("WORKSPACE_IMAGE_INVALID");
+            active.run();
+            id=docker.createContainerCmd(imageId).withName(name).withLabels(labels).withHostConfig(spec.offlineJob())
+                .withUser("0:0").withWorkingDir("/artifacts").withTty(false).withAttachStdout(true).withAttachStderr(true)
+                .withStdinOpen(false).withEntrypoint(spec.command(encoded,request.seconds())).withCmd(List.of())
+                .withEnv("PATH=/usr/local/bin:/usr/bin:/bin","HOME=/tmp","LANG=C.UTF-8").exec().getId();
+            if(id==null || id.isBlank()) throw failure("WORKSPACE_CREATE_UNCERTAIN");
+            resources.created(operation,id);
+            // Creation may auto-create missing named volumes. Recheck exact quotas/options before any untrusted process starts.
+            requireVolume(docker,spec,true); requireVolume(docker,spec,false);
+            requireContainer(docker,id,spec,operation);
+            try(var stream=new ResultCallback.Adapter<Frame>() {
+                @Override public void onNext(Frame frame) {
+                    output.append(frame.getStreamType()==StreamType.STDERR,frame.getPayload());
+                }
+            }) {
+                docker.attachContainerCmd(id).withStdOut(true).withStdErr(true).withFollowStream(true).withLogs(false).exec(stream);
+                active.run();
+                docker.startContainerCmd(id).exec();
+                long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(request.seconds());
+                while(true) {
+                    active.run();
+                    if(output.overflowed()) { termination="OUTPUT_LIMIT"; break; }
+                    if(System.nanoTime()>=deadline) { termination="TIMEOUT"; break; }
+                    var state=docker.inspectContainerCmd(id).exec().getState();
+                    if(Boolean.FALSE.equals(state.getRunning())) {
+                        Long code=state.getExitCodeLong(); exit=code==null?null:Math.toIntExact(code);
+                        termination=Boolean.TRUE.equals(state.getOOMKilled())?"MEMORY_LIMIT":"EXITED";
+                        stream.awaitCompletion(1,TimeUnit.SECONDS);
+                        if(output.overflowed()) termination="OUTPUT_LIMIT";
+                        break;
+                    }
+                    if(Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                    Thread.sleep(50);
+                }
+            }
+        } catch(InterruptedException interrupted) {
+            Thread.currentThread().interrupt(); termination="INTERRUPTED";
+        } catch(JsonProcessingException invalid) {
+            termination="INPUT_INVALID";
+        } catch(Exception problem) {
+            termination=problem instanceof BusinessException business && business.code().matches("[A-Z0-9_]{1,64}")?business.code():"EXECUTION_UNCERTAIN";
+            log.warn("Workspace operation {} stopped ({})",operation,termination);
+        } finally {
+            // Clearing interruption is limited to bounded cleanup; restore it before returning to the worker.
+            boolean interrupted=Thread.interrupted();
+            try {
+                if(docker!=null && id!=null) {
+                    requireContainer(docker,id,spec,operation);
+                    docker.removeContainerCmd(id).withForce(true).withRemoveVolumes(false).exec();
+                    resources.cleaned(operation,id); cleaned=true;
+                }
+            } catch(Exception cleanup) {
+                log.warn("Workspace cleanup pending for {} ({})",operation,cleanup.getClass().getSimpleName());
+            }
+            try { if(!cleaned) resources.cleanupPending(operation,id); }
+            finally {
+                if(docker!=null) try { docker.close(); } catch(java.io.IOException close) { log.warn("Workspace client close failed for {}",operation); }
+                permits.release();
+                if(interrupted) Thread.currentThread().interrupt();
+            }
+        }
+        var captured=output.snapshot();
+        return new Result(exit,ObservationRedaction.redact(captured.stdout()),ObservationRedaction.redact(captured.stderr()),captured.truncated(),termination,cleaned);
+    }
+    private static void requireVolume(DockerClient docker,WorkspaceContainerSpec spec,boolean material) {
+        String name=material?spec.materialsVolume():spec.artifactsVolume();
+        var actual=docker.inspectVolumeCmd(name).exec();
+        spec.requireOwnership(actual.getLabels());
+        if(!name.equals(actual.getName()) || !"local".equals(actual.getDriver()) || !spec.volumeOptions(material).equals(actual.getOptions()))
+            throw failure("WORKSPACE_VOLUME_POLICY_MISMATCH");
+    }
+    private static InspectContainerResponse requireContainer(DockerClient docker,String id,WorkspaceContainerSpec spec,UUID operation) {
+        var actual=docker.inspectContainerCmd(id).exec();
+        if(!id.equals(actual.getId()) || actual.getConfig()==null) throw failure("WORKSPACE_OWNER_MISMATCH");
+        spec.requireOwnership(actual.getConfig().getLabels());
+        if(!operation.toString().equals(actual.getConfig().getLabels().get("io.rcagent.operation"))) throw failure("WORKSPACE_OWNER_MISMATCH");
+        var host=actual.getHostConfig();
+        if(host==null || !"none".equals(host.getNetworkMode()) || !Boolean.TRUE.equals(host.getReadonlyRootfs())
+            || Boolean.TRUE.equals(host.getPrivileged()) || !Objects.equals(host.getMemory(),WorkspaceContainerSpec.MEMORY_BYTES)
+            || !Objects.equals(host.getMemorySwap(),WorkspaceContainerSpec.MEMORY_BYTES) || !Objects.equals(host.getPidsLimit(),64L)
+            || !Objects.equals(host.getNanoCPUs(),500_000_000L) || Boolean.TRUE.equals(host.getPublishAllPorts())
+            || !Objects.equals(host.getSecurityOpts(),spec.offlineJob().getSecurityOpts())
+            || !Objects.equals(host.getTmpFs(),spec.offlineJob().getTmpFs())
+            || host.getCapDrop()==null || !Set.of(host.getCapDrop()).equals(Set.of(Capability.ALL))
+            || host.getCapAdd()==null || !Set.of(host.getCapAdd()).equals(Set.of(Capability.KILL,Capability.SETUID,Capability.SETGID,Capability.SETPCAP)))
+            throw failure("WORKSPACE_CONTAINER_POLICY_MISMATCH");
+        var binds=host.getBinds();
+        if(binds==null || binds.length!=2 || !new HashSet<>(Arrays.asList(binds)).equals(new HashSet<>(Arrays.asList(spec.offlineJob().getBinds()))))
+            throw failure("WORKSPACE_MOUNT_POLICY_MISMATCH");
+        return actual;
+    }
+    private static BusinessException failure(String code) {
+        return new BusinessException(code,"隔离工作区操作未完成或资源策略不匹配；不执行宿主机命令",HttpStatus.CONFLICT);
+    }
+}
