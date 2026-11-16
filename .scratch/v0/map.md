@@ -29,7 +29,9 @@
 
 - [16 隔离工作区](issues/16-isolated-diagnostic-workspace.md)：材料/产物、主子审批、有界Docker执行与精确目标网络、持久化意图及原子清理；最终修正并行审批与创建清理竞争后双轴完整PASS，见 `docs/reviews/workspace-final.md`。
 
+- [22 部署与验收交接](issues/22-deployment-acceptance-handoff.md)：完整组合/配置/迁移/凭证轮换、验收与排障、验证边界；补齐非root后端Socket组授权，3项部署静态检查通过，最终双轴PASS，见 `docs/reviews/deployment-acceptance-handoff.md`。
+
 ## Fog
 
-- 仅22尚未解决，已认领进行部署/配置/验收整合；全部实现仍不代表真实环境验收已执行。
+- 01–23全部Execution: resolved，无未解决实现票；全部实现交付不代表真实环境验收已执行。
 - 真实模型效果、数据库并发和完整模拟修复由用户验收。
