@@ -14,7 +14,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @EnableConfigurationProperties(IngestionProperties.class)
 public class IngestionSecurity {
     @Bean @Order(1)
-    SecurityFilterChain ingestionSecurity(HttpSecurity http, IngestionProperties config, ObjectMapper json) throws Exception {
+    SecurityFilterChain ingestionSecurityFilterChain(HttpSecurity http, IngestionProperties config, ObjectMapper json) throws Exception {
         return http.securityMatcher("/api/ingest/**")
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .securityContext(s -> s.disable()).requestCache(s -> s.disable()).csrf(s -> s.disable())

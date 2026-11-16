@@ -15,7 +15,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @EnableConfigurationProperties({AlertProperties.class,IngestionProperties.class})
 public class AlertSecurity {
     @Bean @Order(2)
-    SecurityFilterChain alertSecurity(HttpSecurity http,AlertProperties config,IngestionProperties ingestion,ObjectMapper json) throws Exception {
+    SecurityFilterChain alertSecurityFilterChain(HttpSecurity http,AlertProperties config,IngestionProperties ingestion,ObjectMapper json) throws Exception {
         for (String credential:new String[]{config.token(),config.previousToken()}) {
             if (BearerBodyBoundary.matches(credential,ingestion.token()) || BearerBodyBoundary.matches(credential,ingestion.previousToken()))
                 throw new IllegalStateException("Alert and ingestion credentials must be distinct");
