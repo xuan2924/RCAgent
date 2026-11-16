@@ -5,6 +5,7 @@ import { FileSearch } from 'lucide-vue-next'
 import { agent, subscribeRun, evidenceNavigation, type RunEvent, type StreamState } from '../api/agent'
 import Button from './ui/button/Button.vue'
 import ReportKnowledgeImport from './ReportKnowledgeImport.vue'
+import RecommendationList from './RecommendationList.vue'
 const props = defineProps<{ taskId: string; status: string }>()
 const client = useQueryClient()
 const state = ref<StreamState>('closed'), selectedRun = ref(''), reconnect = ref(0)
@@ -95,7 +96,7 @@ const streamLabels = { connecting: '正在连接事件流', connected: '事件�
         <ul><li v-for="(cause, i) in child.report.causes" :key="i">{{ cause.description }}<p class="help">依据：{{ cause.evidenceIds.join('、') }}</p></li></ul>
         <ul><li v-for="(observation, i) in child.report.observations" :key="i">{{ observation.description }}<p class="help">依据：{{ observation.evidenceIds.join('、') }}</p></li></ul>
         <h3>数据缺失与不确定性</h3><ul><li v-for="(item, i) in [...child.report.missingData, ...child.report.uncertainties]" :key="i">{{ item }}</li></ul>
-        <h3>建议与风险</h3><ul><li v-for="(item, i) in child.report.recommendations" :key="i">{{ item.action }}<p class="help">风险：{{ item.risk }}</p></li></ul>
+        <RecommendationList :items="child.report.recommendations" />
       </template>
     </details>
   </section>
@@ -120,7 +121,7 @@ const streamLabels = { connecting: '正在连接事件流', connected: '事件�
       <ul><li v-for="(observation, i) in report.data.value.report.observations" :key="i">{{ observation.description }}<p class="help">引用：{{ observation.evidenceIds.join('、') }}</p></li></ul>
       <h3>数据缺失与不确定性</h3>
       <ul><li v-for="(item, i) in [...report.data.value.report.missingData, ...report.data.value.report.uncertainties]" :key="i">{{ item }}</li></ul>
-      <h3>建议与风险</h3><ul><li v-for="(item, i) in report.data.value.report.recommendations" :key="i">{{ item.action }}<p class="help">风险：{{ item.risk }}</p></li></ul>
+      <RecommendationList :items="report.data.value.report.recommendations" />
     </template>
   </section>
 </template>

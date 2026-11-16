@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.remediation.RemediationMapper">
+  <sql id="columns">id,task_id,run_id,action,target,source_epoch,expected_revision,
+    CASE WHEN state='EXECUTING' AND deadline_at&lt;clock_timestamp() THEN 'UNCERTAIN' ELSE state END AS state,
+    actor,confirmed_at,completed_at,receipt,
+    CASE WHEN state='EXECUTING' AND deadline_at&lt;clock_timestamp() THEN 'INTERRUPTED_OR_PENDING' ELSE failure END AS failure</sql>
+  <select id="find" resultType="io.rcagent.remediation.RemediationMapper$Row">
+    SELECT <include refid="columns"/> FROM simulated_remediation WHERE task_id=#{task} AND id=#{id}
+  </select>
+  <select id="list" resultType="io.rcagent.remediation.RemediationMapper$Row">
+    SELECT <include refid="columns"/> FROM simulated_remediation WHERE task_id=#{task} ORDER BY confirmed_at DESC,id LIMIT 50
+  </select>
+  <insert id="insert">
+    INSERT INTO simulated_remediation(id,task_id,run_id,action,target,source_epoch,expected_revision,state,actor)
+    SELECT #{input.requestId},t.id,#{input.runId},'RESTORE_MOCK_OUTPUT','mock-orders',#{input.sourceEpoch},#{input.expectedRevision},'EXECUTING',#{actor}
+    FROM diagnosis_task t JOIN agent_report r ON r.task_id=t.id AND r.run_id=t.completed_run
+    WHERE t.id=#{task} AND t.status='COMPLETED' AND t.completed_run=#{input.runId} AND t.service IN ('mock-orders','mock-gateway')
+    ON CONFLICT DO NOTHING
+  </insert>
+  <update id="finish">
+    UPDATE simulated_remediation SET state=#{state},receipt=#{receipt,jdbcType=VARCHAR},failure=#{failure,jdbcType=VARCHAR},completed_at=clock_timestamp()
+    WHERE task_id=#{task} AND id=#{id} AND state='EXECUTING'
+  </update>
+</mapper>

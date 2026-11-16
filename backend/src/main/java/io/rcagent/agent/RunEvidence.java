@@ -20,6 +20,7 @@ public final class RunEvidence {
     }
     public boolean hasObservationQuery() { return records.values().stream().anyMatch(RunEvidence::observationQuery); }
     public void validate(DiagnosticReport report) {
+        report.validateRecommendations();
         var snapshot = snapshot();
         Map<UUID, Boolean> observed = new HashMap<>();
         Map<UUID, Set<String>> traces = new HashMap<>();

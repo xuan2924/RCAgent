@@ -6,6 +6,14 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class DiagnosticReportTest {
+    @org.junit.jupiter.api.Test void legacyRecommendationsRemainReadableButNewPublicationRequiresStructure() throws Exception {
+        var json=new com.fasterxml.jackson.databind.ObjectMapper();
+        var legacy=json.readValue("{\"action\":\"inspect\",\"risk\":\"read only\"}",DiagnosticReport.Recommendation.class);
+        assertThat(legacy.structured()).isFalse();
+        var current=new DiagnosticReport.Recommendation("inspect","read only","mock-orders",List.of("review observations"),List.of(),List.of("source is mock"),"no mutation");
+        assertThat(current.structured()).isTrue();
+        assertThat(json.readValue(json.writeValueAsString(current),DiagnosticReport.Recommendation.class)).isEqualTo(current);
+    }
     private final UUID evidence = UUID.randomUUID();
     private DiagnosticReport report(DiagnosticReport.Verdict verdict, List<DiagnosticReport.Hypothesis> causes,
                                     List<DiagnosticReport.Observation> observations, List<String> missing) {

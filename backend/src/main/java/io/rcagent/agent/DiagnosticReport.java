@@ -58,11 +58,24 @@ public record DiagnosticReport(Verdict verdict, String summary, List<String> aff
             evidenceIds = references(evidenceIds);
         }
     }
-    public record Recommendation(String action, String risk) {
+    public record Recommendation(String action, String risk, String target, List<String> steps,
+                                 List<String> commandExamples, List<String> preconditions, String rollback) {
+        /** Legacy persisted reports remain readable; new runtime publication requires structured fields. */
+        public Recommendation(String action, String risk) { this(action,risk,null,null,null,null,null); }
         public Recommendation {
             action = text(action);
             risk = text(risk);
+            target = target == null ? null : text(target);
+            steps = steps == null ? List.of() : texts(steps);
+            commandExamples = commandExamples == null ? List.of() : texts(commandExamples);
+            preconditions = preconditions == null ? List.of() : texts(preconditions);
+            rollback = rollback == null ? null : text(rollback);
         }
+        public boolean structured() { return target != null && !steps.isEmpty() && !preconditions.isEmpty() && rollback != null; }
+    }
+    public void validateRecommendations() {
+        if (recommendations.stream().anyMatch(item -> !item.structured()))
+            throw failure("REPORT_RECOMMENDATION_INCOMPLETE", "新建议必须提供目标、步骤、前置条件和回滚说明；命令示例只作文本展示");
     }
 
     /** The map contains only this run's persisted evidence; true means actual observations exist. */

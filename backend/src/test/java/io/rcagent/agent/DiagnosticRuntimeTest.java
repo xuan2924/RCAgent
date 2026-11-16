@@ -21,7 +21,7 @@ class DiagnosticRuntimeTest {
         return new DiagnosticReport(DiagnosticReport.Verdict.CANDIDATES, "需要进一步检查", List.of("orders"),
             List.of(new DiagnosticReport.Hypothesis("连接压力", List.of(id))),
             List.of(new DiagnosticReport.Observation("连接等待超时", List.of(id))),
-            List.of("覆盖未知"), List.of("相关不是因果"), List.of(new DiagnosticReport.Recommendation("检查配置", "避免直接重启")));
+            List.of("覆盖未知"), List.of("相关不是因果"), List.of(new DiagnosticReport.Recommendation("检查配置", "避免直接重启", "配置", List.of("核对配置"), List.of(), List.of("只读权限"), "无变更，无需回滚")));
     }
     @Test void queriesThenReturnsOnlyCurrentRunEvidenceReferences() {
         DiagnosticModel model = (context, limits) -> {

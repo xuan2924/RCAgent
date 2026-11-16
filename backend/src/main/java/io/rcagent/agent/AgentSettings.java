@@ -27,10 +27,11 @@ public record AgentSettings(String model, String prompt, AgentLimits limits, Map
             "causes":[{"description":"候选原因","evidenceIds":["证据UUID"]}],
             "observations":[{"description":"观测","evidenceIds":["证据UUID"]}],
             "missingData":["数据缺失"],"uncertainties":["不确定性"],
-            "recommendations":[{"action":"建议","risk":"风险"}],
+            "recommendations":[{"action":"建议","risk":"风险","target":"目标服务或组件","steps":["步骤"],"commandExamples":["仅展示、不执行的命令示例；不适用时使用空数组"],"preconditions":["前置条件"],"rollback":"回滚建议或明确不适用原因"}],
             "suspectedSources":[{"service":"疑似故障源服务","evidenceIds":["证据UUID"]}],
             "relatedTraces":[{"traceId":"已观测Trace ID","evidenceIds":["含此Trace的证据UUID"]}]}
             每个文本最多2000字符，每个集合最多50项。原因和观测必须引用本运行证据。
+            建议必须明确目标、步骤、前置条件、风险和回滚；命令示例只是文本，不代表授权执行。模拟修复只能由管理员确认服务器预定义动作，Shell和生成脚本不能绕过此边界。
             候选原因至少有一项非空观测支持；引用有效不证明因果成立。
             证据不足时 verdict=INSUFFICIENT_EVIDENCE，causes和suspectedSources为空，missingData必须说明不足。
             suspectedSources仅列实际观测服务，relatedTraces必须引用包含对应标识的证据。采样、缺失span、agentViewTruncated及覆盖未知必须进入缺失/不确定性，不得扩大确定性。

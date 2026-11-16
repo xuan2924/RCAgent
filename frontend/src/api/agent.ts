@@ -11,11 +11,14 @@ export interface ChildExecution {
 export interface AgentConfiguration { settings: AgentSettings; keyConfigured: boolean }
 export interface RunEvent { id: string; runId: string; type: string; summary: string; createdAt: string }
 export interface Evidence { id: string; runId: string; source: string; content: string; hasObservations: boolean; createdAt: string }
+export interface Recommendation {
+  action: string; risk: string; target?: string | null; steps?: string[]; commandExamples?: string[]; preconditions?: string[]; rollback?: string | null
+}
 export interface Report {
   verdict: 'CANDIDATES' | 'INSUFFICIENT_EVIDENCE'; summary: string; affectedServices: string[]
   causes: { description: string; evidenceIds: string[] }[]
   observations: { description: string; evidenceIds: string[] }[]
-  missingData: string[]; uncertainties: string[]; recommendations: { action: string; risk: string }[]
+  missingData: string[]; uncertainties: string[]; recommendations: Recommendation[]
   suspectedSources?: { service: string; evidenceIds: string[] }[]
   relatedTraces?: { traceId: string; evidenceIds: string[] }[]
 }

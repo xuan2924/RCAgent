@@ -8,6 +8,7 @@ import PendingButton from '../components/PendingButton.vue'
 import DataReadinessPanel from '../components/DataReadinessPanel.vue'
 import AgentRunPanel from '../components/AgentRunPanel.vue'
 import ApprovalPanel from '../components/ApprovalPanel.vue'
+import RemediationPanel from '../components/RemediationPanel.vue'
 const route = useRoute(), id = computed(() => String(route.params.id))
 const client = useQueryClient()
 const query = useQuery({ queryKey: ['task', id], queryFn: () => tasks.get(id.value), refetchInterval: 3000 })
@@ -31,5 +32,6 @@ const cancel = useMutation({ mutationFn: () => tasks.cancel(id.value), onSuccess
   </section>
   <ApprovalPanel v-if="query.data.value && !query.error.value" :key="`approval-${query.data.value.id}`" :task-id="query.data.value.id" :status="query.data.value.status" />
   <AgentRunPanel v-if="query.data.value && !query.error.value" :key="query.data.value.id" :task-id="query.data.value.id" :status="query.data.value.status" />
+  <RemediationPanel v-if="query.data.value?.status === 'COMPLETED' && !query.error.value" :key="`remediation-${query.data.value.id}`" :task-id="query.data.value.id" />
   <DataReadinessPanel v-if="query.data.value && !query.error.value && !query.isPending.value" :key="query.data.value.id" :task-id="query.data.value.id" />
 </template>

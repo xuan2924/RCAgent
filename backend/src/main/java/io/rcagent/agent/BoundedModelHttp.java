@@ -3,13 +3,10 @@ package io.rcagent.agent;
 import dev.langchain4j.http.client.*;
 import dev.langchain4j.http.client.sse.*;
 import io.rcagent.common.BusinessException;
-import java.io.ByteArrayOutputStream;
+import io.rcagent.common.BoundedResponseBody;
 import java.net.URI;
-import java.net.http.HttpResponse;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.List;
 import java.util.concurrent.*;
 import org.springframework.http.HttpStatus;
 
@@ -54,23 +51,8 @@ public final class BoundedModelHttp implements HttpClientBuilder {
             }
         };
     }
-    static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
-        private final CompletableFuture<byte[]> result = new CompletableFuture<>();
-        private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        private Flow.Subscription subscription;
-        public CompletionStage<byte[]> getBody() { return result; }
-        public void onSubscribe(Flow.Subscription subscription) { this.subscription = subscription; subscription.request(1); }
-        public void onNext(List<ByteBuffer> buffers) {
-            for (var buffer : buffers) {
-                if ((long) bytes.size() + buffer.remaining() > 256 * 1024) {
-                    subscription.cancel(); result.completeExceptionally(failure("MODEL_RESPONSE_LIMIT")); return;
-                }
-                byte[] chunk = new byte[buffer.remaining()]; buffer.get(chunk); bytes.writeBytes(chunk);
-            }
-            subscription.request(1);
-        }
-        public void onError(Throwable error) { result.completeExceptionally(error); }
-        public void onComplete() { result.complete(bytes.toByteArray()); }
+    static final class LimitedBody extends BoundedResponseBody {
+        LimitedBody() { super(256 * 1024); }
     }
     private static BusinessException failure(String code) {
         return new BusinessException(code, "模型请求失败或超过资源限制", HttpStatus.BAD_GATEWAY);
