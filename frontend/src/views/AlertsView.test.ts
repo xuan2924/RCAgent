@@ -75,7 +75,7 @@ it('preserves long names and missing fields without exposing null text', async (
   vi.mocked(alerts.list).mockResolvedValue({ items: [{ ...row, name, service: null, taskId: null, taskStatus: null }], hasMore: false, nextCursor: null })
   const wrapper = render(); await flushPromises()
   expect(wrapper.find('details').text()).toContain(name); expect(wrapper.text()).toContain('未指定服务'); expect(wrapper.text()).toContain('未关联任务')
-  expect(wrapper.text()).not.toContain('null'); expect(wrapper.find('summary').classes()).toContain('trace-name')
+  expect(wrapper.text()).not.toContain('null'); expect(wrapper.find('summary').text()).toContain(name)
 })
 it('uses the page cursor and clears it when a new service filter is submitted', async () => {
   vi.mocked(alerts.list).mockResolvedValue({ items: [row], hasMore: true, nextCursor: row.id })

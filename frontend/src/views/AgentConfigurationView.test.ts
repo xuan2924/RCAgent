@@ -34,7 +34,7 @@ it('edits a copy via compact role cards and drawer, saves non-secret settings, a
   await wrapper.find('input').setValue('another-model')
   expect(settings.model).toBe('deepseek-chat')
 
-  const roleCards = wrapper.findAll('.role-card')
+  const roleCards = wrapper.findAll('article[aria-label]')
   expect(roleCards).toHaveLength(3)
   expect(roleCards[0]!.text()).toContain('query_logs')
   expect(roleCards[0]!.text()).toContain('最大 8 轮 · 16 次调用 · 60k 字符上下文')
