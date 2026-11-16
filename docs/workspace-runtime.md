@@ -1,6 +1,6 @@
-# 隔离工作区运行接线（票16进行中）
+# 隔离工作区运行接线
 
-离线生产接线已完成双轴审查，见 `reviews/workspace-offline-runtime.md`。本轮补入按目标联网生产接线，票16保持claimed，待完整范围独立复审；实现测试与真实Linux容器验收分别记录。
+离线生产接线已完成双轴审查，见 `reviews/workspace-offline-runtime.md`。按目标联网生产接线及完整票16已通过双轴审查，见 `reviews/workspace-final.md`；实现测试与真实Linux容器验收分别记录。
 
 ## 离线执行链
 
