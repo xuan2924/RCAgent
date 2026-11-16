@@ -7,6 +7,9 @@ import Button from './ui/button/Button.vue'
 const props = defineProps<{ taskId: string; status: string }>()
 const client = useQueryClient()
 const state = ref<StreamState>('closed'), selectedRun = ref(''), reconnect = ref(0)
+const children = useQuery({ queryKey: ['child-executions', () => props.taskId], queryFn: () => agent.children(props.taskId),
+  refetchInterval: () => ['QUEUED', 'RUNNING', 'WAITING_APPROVAL'].includes(props.status) ? 3000 : false })
+const childStates = { RUNNING: '分析中', COMPLETED: '子分析完成，非最终报告', FAILED: '分析失败', INTERRUPTED: '父运行中断或权限失效' }
 const report = useQuery({ queryKey: ['report', () => props.taskId], queryFn: () => agent.report(props.taskId), refetchInterval: 3000 })
 const events = useQuery({ queryKey: ['run-events', () => props.taskId],
   structuralSharing: (previous, incoming) => {
@@ -28,7 +31,7 @@ const evidence = useQuery({ queryKey: ['run-evidence', () => props.taskId, selec
   queryFn: () => agent.evidence(props.taskId, selectedRun.value), enabled: () => !!selectedRun.value })
 watch(() => props.taskId, () => { selectedRun.value = '' })
 watch([() => props.taskId, () => props.status, reconnect], ([id, status], _, cleanup) => {
-  if (!['QUEUED', 'RUNNING', 'WAITING_APPROVAL'].includes(status)) { state.value = 'closed'; void events.refetch(); void report.refetch(); return }
+  if (!['QUEUED', 'RUNNING', 'WAITING_APPROVAL'].includes(status)) { state.value = 'closed'; void events.refetch(); void report.refetch(); void children.refetch(); return }
   if (typeof EventSource === 'undefined') return
   const close = subscribeRun(id, event => {
     client.setQueryData<RunEvent[]>(['run-events', id], old => {
@@ -37,8 +40,9 @@ watch([() => props.taskId, () => props.status, reconnect], ([id, status], _, cle
     })
     if (event.type === 'EVIDENCE_SAVED') void evidence.refetch()
     if (event.type === 'REPORT_DRAFT') void report.refetch()
+    if (event.type.startsWith('CHILD_')) void children.refetch()
   }, value => { state.value = value }, () => {
-    void events.refetch(); void report.refetch(); void client.invalidateQueries({ queryKey: ['task', id] })
+    void events.refetch(); void report.refetch(); void children.refetch(); void client.invalidateQueries({ queryKey: ['task', id] })
   })
   cleanup(close)
 }, { immediate: true })
@@ -70,6 +74,26 @@ const streamLabels = { connecting: '正在连接事件流', connected: '事件�
         <pre class="evidence-message">{{ item.content }}</pre>
       </details>
     </template>
+  </section>
+  <section class="panel log-results" aria-label="子角色分析">
+    <h2>子角色分析</h2><p class="help">独立上下文、共享本运行证据。子角色结论由主 Agent 汇总；角色完成或失败均不是服务健康结论。</p>
+    <p v-if="children.isPending.value" role="status">正在读取子角色记录…</p>
+    <p v-else-if="children.error.value" class="error" role="alert">{{ children.error.value.message }} <Button variant="outline" @click="children.refetch()">重试</Button></p>
+    <p v-else-if="!children.data.value?.length" class="notice">暂无委派记录；主 Agent 可自主选择直接查询。</p>
+    <details v-for="child in children.data.value ?? []" :key="child.id" class="log-record">
+      <summary>{{ child.role }} · {{ childStates[child.status] }}</summary>
+      <p>{{ child.goal }}</p><p class="help">子执行 {{ child.id }} · 父运行 {{ child.runId }}</p>
+      <time>{{ child.createdAt }}</time><p class="help">结束时间：{{ child.completedAt ?? '暂无' }}</p>
+      <p v-if="child.failure" class="error">失败类型：{{ child.failure }}</p>
+      <Button variant="outline" @click="selectedRun = child.runId">查看共享证据</Button>
+      <template v-if="child.report">
+        <h3>子分析结果（非最终报告）</h3><p>{{ child.report.summary }}</p>
+        <ul><li v-for="(cause, i) in child.report.causes" :key="i">{{ cause.description }}<p class="help">依据：{{ cause.evidenceIds.join('、') }}</p></li></ul>
+        <ul><li v-for="(observation, i) in child.report.observations" :key="i">{{ observation.description }}<p class="help">依据：{{ observation.evidenceIds.join('、') }}</p></li></ul>
+        <h3>数据缺失与不确定性</h3><ul><li v-for="(item, i) in [...child.report.missingData, ...child.report.uncertainties]" :key="i">{{ item }}</li></ul>
+        <h3>建议与风险</h3><ul><li v-for="(item, i) in child.report.recommendations" :key="i">{{ item.action }}<p class="help">风险：{{ item.risk }}</p></li></ul>
+      </template>
+    </details>
   </section>
   <section class="panel log-results" aria-label="诊断报告">
     <h2>诊断报告</h2><p class="help">任务成功完成后发布。引用仅说明依据，不能单独证明因果。</p>

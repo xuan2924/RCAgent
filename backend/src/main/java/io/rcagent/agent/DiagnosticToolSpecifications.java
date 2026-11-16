@@ -2,10 +2,15 @@ package io.rcagent.agent;
 
 import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
+import dev.langchain4j.model.chat.request.json.JsonArraySchema;
 import java.util.List;
+import java.util.Set;
 
 final class DiagnosticToolSpecifications {
     private DiagnosticToolSpecifications() {}
+    static Set<String> queryNames() { return Set.of("query_logs", "query_metrics", "search_traces", "get_trace", "query_topology"); }
+    static Set<String> rootNames() { return Set.of("query_logs", "query_metrics", "search_traces", "get_trace", "query_topology", "read_evidence", "delegate_roles"); }
+    static List<ToolSpecification> allowed(Set<String> names) { return all().stream().filter(spec -> names.contains(spec.name())).toList(); }
     static List<ToolSpecification> all() {
         return List.of(
             tool("query_logs", "查询任务服务日志；keyword可选，offset分页。保留就绪与覆盖信息。",
@@ -17,7 +22,14 @@ final class DiagnosticToolSpecifications {
             tool("get_trace", "重建指定traceId的已观测链路，必须包含本任务服务。保留缺失span与歧义；可查看上下游服务。",
                 JsonObjectSchema.builder().addStringProperty("traceId").required("traceId").additionalProperties(false).build()),
             tool("query_topology", "基于本任务服务的已观测Trace查询依赖拓扑；并非完整环境清单或真实请求总量。",
-                JsonObjectSchema.builder().additionalProperties(false).build())
+                JsonObjectSchema.builder().additionalProperties(false).build()),
+            tool("read_evidence", "读取本运行的原始证据；省略evidenceId则刷新共享索引。不能读取其他任务或运行。",
+                JsonObjectSchema.builder().addStringProperty("evidenceId").additionalProperties(false).build()),
+            tool("delegate_roles", "按需委派1至3个预定义角色并行分析；每角色本运行至多一次，子角色不能再委派。返回部分成功/失败及原始证据引用。",
+                JsonObjectSchema.builder().addProperty("requests", JsonArraySchema.builder().items(
+                    JsonObjectSchema.builder().addEnumProperty("role", List.of("LOGS", "METRICS", "TRACES"))
+                        .addStringProperty("goal").required("role", "goal").additionalProperties(false).build()).build())
+                    .required("requests").additionalProperties(false).build())
         );
     }
     private static ToolSpecification tool(String name, String description, JsonObjectSchema schema) {

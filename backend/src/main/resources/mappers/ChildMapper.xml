@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.agent.ChildMapper">
+  <insert id="begin">
+    INSERT INTO agent_child(id,task_id,run_id,role,goal,status) VALUES(#{id},#{task},#{run},#{role},#{goal},'RUNNING')
+  </insert>
+  <update id="finish">
+    UPDATE agent_child SET status=CASE WHEN #{failure,jdbcType=VARCHAR} IS NULL THEN 'COMPLETED' ELSE 'FAILED' END,
+      report=#{report,jdbcType=VARCHAR},failure=#{failure,jdbcType=VARCHAR},completed_at=clock_timestamp()
+    WHERE id=#{child} AND task_id=#{task} AND run_id=#{run} AND status='RUNNING'
+  </update>
+  <select id="list" resultType="io.rcagent.agent.ChildMapper$Row">
+    SELECT c.id,c.run_id,c.role,c.goal,
+      CASE WHEN c.status='RUNNING' AND (t.lease_token IS DISTINCT FROM c.run_id OR t.status&lt;&gt;'RUNNING'
+        OR t.lease_until&lt;=clock_timestamp() OR t.started_at&lt;=clock_timestamp()-(#{timeout} * interval '1 second'))
+        THEN 'INTERRUPTED' ELSE c.status END AS status,
+      c.report,c.failure,c.created_at,c.completed_at
+    FROM agent_child c JOIN diagnosis_task t ON t.id=c.task_id WHERE c.task_id=#{task}
+    ORDER BY c.created_at,c.id LIMIT 100
+  </select>
+</mapper>

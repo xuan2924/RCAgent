@@ -21,9 +21,13 @@ public class AgentController {
     private final AgentMapper mapper;
     private final ObjectMapper json;
     private final AgentEventStreams streams;
+    private final ChildExecutions children;
     public AgentController(AgentConfigurationService configuration, TaskService tasks, AgentMapper mapper,
-                           ObjectMapper json, AgentEventStreams streams) {
-        this.configuration = configuration; this.tasks = tasks; this.mapper = mapper; this.json = json; this.streams = streams;
+                           ObjectMapper json, AgentEventStreams streams, ChildExecutions children) {
+        this.configuration = configuration; this.tasks = tasks; this.mapper = mapper; this.json = json; this.streams = streams; this.children = children;
+    }
+    @GetMapping("/tasks/{id}/children") public List<ChildExecutions.View> children(@PathVariable UUID id) {
+        tasks.get(id); return children.list(id);
     }
     @GetMapping("/configuration/agent") public AgentConfigurationService.View configuration() { return configuration.view(); }
     @PutMapping("/configuration/agent") public AgentConfigurationService.View configure(@RequestBody AgentSettings settings) { return configuration.update(settings); }

@@ -23,6 +23,7 @@ class AgentControllerTest {
     @MockitoBean TaskService tasks;
     @MockitoBean AgentMapper mapper;
     @MockitoBean AgentEventStreams streams;
+    @MockitoBean ChildExecutions children;
     @Test void requiresLoginAndCsrfForConfigurationChanges() throws Exception {
         mvc.perform(get("/api/configuration/agent")).andExpect(status().isUnauthorized());
         mvc.perform(put("/api/configuration/agent").with(user("admin").roles("ADMIN"))

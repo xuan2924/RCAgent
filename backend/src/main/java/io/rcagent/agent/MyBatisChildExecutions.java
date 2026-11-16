@@ -1,0 +1,53 @@
+package io.rcagent.agent;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.rcagent.common.*;
+import io.rcagent.task.SchedulingProperties;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+@Repository
+public class MyBatisChildExecutions implements ChildExecutions {
+    private final ChildMapper children;
+    private final AgentMapper journal;
+    private final SchedulingProperties scheduling;
+    private final ObjectMapper json;
+    public MyBatisChildExecutions(ChildMapper children, AgentMapper journal, SchedulingProperties scheduling, ObjectMapper json) {
+        this.children = children; this.journal = journal; this.scheduling = scheduling; this.json = json;
+    }
+    @Transactional
+    public UUID begin(UUID task, UUID run, DiagnosticRole role, String goal) {
+        fence(task, run);
+        UUID id = UUID.randomUUID();
+        children.begin(id, task, run, role.name(), ObservationRedaction.redact(goal));
+        journal.event(task, run, "CHILD_STARTED", role + " " + id + "：开始独立分析");
+        return id;
+    }
+    @Transactional
+    public void finish(UUID task, UUID run, UUID child, DiagnosticReport report, String failure) {
+        fence(task, run);
+        if (report == null && failure == null) throw new IllegalArgumentException("Child result missing");
+        String encoded = null;
+        try { if (report != null) encoded = json.writeValueAsString(report); }
+        catch (JsonProcessingException e) { throw invalid(); }
+        if (children.finish(task, run, child, encoded, failure) != 1) throw invalid();
+        journal.event(task, run, failure == null ? "CHILD_COMPLETED" : "CHILD_FAILED", child + (failure == null ? "：分析完成；不是任务最终报告" : "：分析失败 " + failure));
+    }
+    public List<View> list(UUID task) {
+        return children.list(task, scheduling.timeoutSeconds()).stream().map(row -> {
+            DiagnosticReport report = null;
+            try { if (row.report() != null) report = json.readValue(row.report(), DiagnosticReport.class); }
+            catch (JsonProcessingException e) { throw invalid(); }
+            return new View(row.id(), row.runId(), DiagnosticRole.valueOf(row.role()), row.goal(), row.status(), report, row.failure(), row.createdAt(), row.completedAt());
+        }).toList();
+    }
+    private void fence(UUID task, UUID run) {
+        if (Thread.currentThread().isInterrupted() || journal.active(task, run, scheduling.timeoutSeconds(), true).isEmpty()
+                || journal.active(task, run, scheduling.timeoutSeconds(), false).isEmpty())
+            throw new BusinessException("LEASE_LOST", "子角色已失去父任务执行权限", HttpStatus.CONFLICT);
+    }
+    private static BusinessException invalid() { return new BusinessException("CHILD_RESULT_INVALID", "子角色执行记录无法处理", HttpStatus.CONFLICT); }
+}

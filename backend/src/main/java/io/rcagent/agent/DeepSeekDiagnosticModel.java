@@ -12,7 +12,12 @@ import org.springframework.http.HttpStatus;
 
 public final class DeepSeekDiagnosticModel implements DiagnosticModel {
     private final ChatModel model;
+    private final List<ToolSpecification> specifications;
     public DeepSeekDiagnosticModel(ModelProperties secrets, AgentSettings settings) {
+        this(secrets, settings, DiagnosticToolSpecifications.rootNames());
+    }
+    public DeepSeekDiagnosticModel(ModelProperties secrets, AgentSettings settings, Set<String> allowed) {
+        specifications = DiagnosticToolSpecifications.allowed(allowed);
         if (secrets.apiKey() == null || secrets.apiKey().isBlank()) {
             throw new BusinessException("DIAGNOSTICS_NOT_CONFIGURED", "请通过环境配置模型密钥", HttpStatus.SERVICE_UNAVAILABLE);
         }
@@ -22,7 +27,7 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
             .customParameters(Map.of("thinking", Map.of("type", "disabled"))).build();
     }
     /** Adapter seam for deterministic SDK protocol tests, never a production canned answer. */
-    DeepSeekDiagnosticModel(ChatModel model) { this.model = model; }
+    DeepSeekDiagnosticModel(ChatModel model) { this.model = model; this.specifications = DiagnosticToolSpecifications.all(); }
     public Turn chat(List<Message> context, AgentLimits limits) {
         var messages = new ArrayList<ChatMessage>();
         for (var item : context) {
@@ -36,7 +41,7 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
             });
         }
         try {
-            var response = model.chat(ChatRequest.builder().messages(messages).toolSpecifications(DiagnosticToolSpecifications.all()).build()).aiMessage();
+            var response = model.chat(ChatRequest.builder().messages(messages).toolSpecifications(specifications).build()).aiMessage();
             return new Turn(response.text(), response.toolExecutionRequests().stream()
                 .map(call -> new Call(call.id(), call.name(), call.arguments())).toList());
         } catch (BusinessException e) { throw e; }

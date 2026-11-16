@@ -1,6 +1,13 @@
 import { api, json } from './client'
 export interface AgentLimits { rounds: number; toolCalls: number; contextCharacters: number; responseCharacters: number }
-export interface AgentSettings { model: string; prompt: string; limits: AgentLimits }
+export type DiagnosticRole = 'LOGS' | 'METRICS' | 'TRACES'
+export interface RoleSettings { prompt: string; tools: string[]; limits: AgentLimits }
+export interface AgentSettings { model: string; prompt: string; limits: AgentLimits; roles: Record<DiagnosticRole, RoleSettings> }
+export interface ChildExecution {
+  id: string; runId: string; role: DiagnosticRole; goal: string
+  status: 'RUNNING' | 'COMPLETED' | 'FAILED' | 'INTERRUPTED'
+  report: Report | null; failure: string | null; createdAt: string; completedAt: string | null
+}
 export interface AgentConfiguration { settings: AgentSettings; keyConfigured: boolean }
 export interface RunEvent { id: string; runId: string; type: string; summary: string; createdAt: string }
 export interface Evidence { id: string; runId: string; source: string; content: string; hasObservations: boolean; createdAt: string }
@@ -13,6 +20,7 @@ export interface Report {
   relatedTraces?: { traceId: string; evidenceIds: string[] }[]
 }
 export const agent = {
+  children: (id: string) => api<ChildExecution[]>(`/tasks/${encodeURIComponent(id)}/children`),
   configuration: () => api<AgentConfiguration>('/configuration/agent'),
   configure: (settings: AgentSettings) => api<AgentConfiguration>('/configuration/agent', { ...json(settings), method: 'PUT' }),
   report: (id: string) => api<{ state: 'PUBLISHED' | 'NOT_PUBLISHED'; runId: string | null; report: Report | null }>(`/tasks/${encodeURIComponent(id)}/report`),
