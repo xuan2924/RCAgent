@@ -25,3 +25,10 @@
 - 独立审查与自查发现机械迁移错误命中业务字符串workspace：角色工具选项、最低人工审批guard和Vue Query namespace。1c3d626恢复真实标识；新增角色选择→提交和workspace AUTO禁用回归。临时重新引入历史错误进行敏感性验证，两项均RED；恢复后六项GREEN。已扫描全部Vue script中的utilities字符串，除明确的CVA/UI variants外无残留。
 - 将13处复制徽标统一为StatusBadge的tone/dot variants；静态统计徽标不增加圆点，保留原浅色身份。纠正原form.filter-row、button.stat-card限定被误应用于div的间距/鼠标态，并保留ol/ul记录的原边距。
 - 样式检查仅证明入口约束，不证明业务字符串或像素正确；最终仍需父级独立复审及用户浏览器视觉验收。
+
+## Final offline validation and resource ownership
+- 最终集成状态（含02/06/12前端交接与审查修复）：`npm run typecheck`通过，`npm test`35文件135项通过，`npm run build`通过（强制check:styles及typecheck），`git diff --check 873f437 HEAD`通过。
+- 06追加交接：requestId/version仅作为非秘密客户端意图保存在Pinia，跨登录路由保留；不复制服务端索引状态。NETWORK/503/BUSY/PROCESSING/401/403均保留原请求身份；收到确定结果或明确恢复才释放。15项HTTP边界回归覆盖CSRF和index接口认证拒绝、面板卸载重挂、配置版本变化和迟到旧响应。内存意图不跨完整页面重载持久化；未承诺提供方exactly-once。
+- 本次没有创建/运行服务、容器、镜像、卷或业务故障。仅生成本工作树frontend/dist、node_modules测试缓存及7个临时迁移文件；已定向删除dist、.vite、.vite-temp及临时文件，无全局prune。
+- npm ci安装的本工作树node_modules保留供独立复审；活跃worktree保留，由父级整合/审查后统一删除。不触碰开发数据或其他工作树。依赖安装报告4个moderate advisories；未擅自更新锁文件/依赖。
+- 独立复审须基于最新修复提交，而非2393422之前的迁移中间态；浏览器像素/真实Redis、PG、SSE与模型验收均未执行。
