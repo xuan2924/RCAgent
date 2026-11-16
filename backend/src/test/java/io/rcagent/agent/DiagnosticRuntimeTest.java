@@ -110,6 +110,28 @@ class DiagnosticRuntimeTest {
             .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("REPORT_REFERENCE_INVALID");
         assertThat(journal.saved).isNull();
     }
+    @Test void anEmptyLogQueryDoesNotTurnKnowledgeIntoAReportedObservation() {
+        var memory = new RunEvidence(task, run);
+        var context = new AnalysisContext(memory, new RunBudget(AgentLimits.defaults()), DiagnosticToolSpecifications.rootNames(), false, "");
+        var step = new java.util.concurrent.atomic.AtomicInteger();
+        DiagnosticModel model = (messages, limits) -> {
+            if (step.getAndIncrement() == 0) return new DiagnosticModel.Turn(null, List.of(query,
+                new DiagnosticModel.Call("knowledge", "search_knowledge", "{\"query\":\"timeout\"}")));
+            UUID reference = memory.snapshot().entrySet().stream().filter(entry -> entry.getValue().source().equals("KNOWLEDGE")).findFirst().orElseThrow().getKey();
+            var report = new DiagnosticReport(DiagnosticReport.Verdict.INSUFFICIENT_EVIDENCE, "观测不足", List.of(), List.of(),
+                List.of(new DiagnosticReport.Observation("历史案例不应成为当前观测", List.of(reference))), List.of("日志为空"), List.of(), List.of());
+            try { return new DiagnosticModel.Turn(json.writeValueAsString(report), List.of()); }
+            catch (java.io.IOException e) { throw new AssertionError(e); }
+        };
+        assertThatThrownBy(() -> new DiagnosticRuntime(model, (scope, call, active) -> new DiagnosticTools.Result(
+            call.name().equals("search_knowledge") ? "KNOWLEDGE" : "CLICKHOUSE_LOGS", "empty or historical", false, Set.of()),
+            journal, json, AgentLimits.defaults(), "diagnose").execute(task, run, context)).isInstanceOf(BusinessException.class)
+            .extracting("code").isEqualTo("REPORT_OBSERVATION_REFERENCE_INVALID");
+        UUID emptyQuery = memory.snapshot().entrySet().stream().filter(entry -> entry.getValue().source().equals("CLICKHOUSE_LOGS")).findFirst().orElseThrow().getKey();
+        assertThatCode(() -> memory.validate(new DiagnosticReport(DiagnosticReport.Verdict.INSUFFICIENT_EVIDENCE, "没有日志", List.of(), List.of(),
+            List.of(new DiagnosticReport.Observation("查询返回空日志", List.of(emptyQuery))), List.of("覆盖未知"), List.of(), List.of()))).doesNotThrowAnyException();
+        assertThat(journal.saved).isNull();
+    }
     @Test void knowledgeReferencesCannotReplaceAnActualObservationQuery() {
         var step = new java.util.concurrent.atomic.AtomicInteger();
         DiagnosticModel model = (messages, limits) -> step.getAndIncrement() == 0

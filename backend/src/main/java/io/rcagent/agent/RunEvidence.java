@@ -15,6 +15,10 @@ public final class RunEvidence {
     }
     public void saved(UUID id, DiagnosticTools.Result result) { records.put(id, result); }
     public Map<UUID, DiagnosticTools.Result> snapshot() { return Map.copyOf(records); }
+    private static boolean observationQuery(DiagnosticTools.Result result) {
+        return !Set.of("KNOWLEDGE", "ROLE_SUMMARIES").contains(result.source());
+    }
+    public boolean hasObservationQuery() { return records.values().stream().anyMatch(RunEvidence::observationQuery); }
     public void validate(DiagnosticReport report) {
         var snapshot = snapshot();
         Map<UUID, Boolean> observed = new HashMap<>();
@@ -24,5 +28,9 @@ public final class RunEvidence {
             observed.put(id, result.hasObservations()); traces.put(id, result.traceIds()); services.addAll(result.services());
         });
         report.validate(observed, services, traces);
+        for (var observation : report.observations()) {
+            if (observation.evidenceIds().stream().noneMatch(id -> observationQuery(snapshot.get(id))))
+                throw new BusinessException("REPORT_OBSERVATION_REFERENCE_INVALID", "关键观测必须引用当前运行的观测查询，不能仅引用知识或委派摘要", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
     }
 }

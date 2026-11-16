@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { BookOpen } from 'lucide-vue-next'
 import { knowledge, type KnowledgeEntry, type KnowledgeWrite } from '../api/knowledge'
@@ -8,8 +8,13 @@ import PendingButton from './PendingButton.vue'
 const client = useQueryClient(), keyword = ref(''), submitted = ref(''), offset = ref(0), editing = ref('')
 const blank = (): KnowledgeWrite => ({ title: '', content: '', source: '', version: null, confirmed: false })
 const form = ref(blank()), consent = ref<Record<string, boolean>>({})
+watch(() => [editing.value, form.value.title, form.value.content, form.value.source, form.value.version],
+  () => { form.value.confirmed = false }, { flush: 'sync' })
 const query = useQuery({ queryKey: ['knowledge', submitted, offset], queryFn: () => knowledge.list(submitted.value, offset.value) })
-const save = useMutation({ mutationFn: () => editing.value ? knowledge.update(editing.value, form.value) : knowledge.create(form.value),
+const save = useMutation({ mutationFn: () => {
+  const input = { ...form.value }
+  return editing.value ? knowledge.update(editing.value, input) : knowledge.create(input)
+},
   onSuccess: () => { reset(); void client.invalidateQueries({ queryKey: ['knowledge'] }) } })
 const remove = useMutation({ mutationFn: (entry: KnowledgeEntry) => knowledge.remove(entry.id, entry.version, consent.value[`${entry.id}:${entry.version}`] === true),
   onSuccess: () => { consent.value = {}; void client.invalidateQueries({ queryKey: ['knowledge'] }) } })

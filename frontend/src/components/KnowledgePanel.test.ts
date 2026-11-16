@@ -19,6 +19,18 @@ it('empty library is normal and import requires an explicit checked confirmation
   expect(knowledge.create).toHaveBeenCalledWith({ title: '手册', content: '检查步骤', source: 'runbook', version: null, confirmed: true })
   wrapper.unmount()
 })
+it('clears confirmation whenever the locally reviewed payload changes', async () => {
+  vi.mocked(knowledge.list).mockResolvedValue({ entries: [], hasMore: false, nextOffset: null })
+  const wrapper = render(); await flushPromises(); const form = wrapper.find('form')
+  for (const control of [form.findAll('input')[0]!, form.findAll('input')[1]!, form.find('textarea')]) {
+    await form.find('input[type=checkbox]').setValue(true)
+    expect(form.find('button').attributes('disabled')).toBeUndefined()
+    await control.setValue('changed payload')
+    expect(form.find('button').attributes('disabled')).toBeDefined()
+    expect((form.find('input[type=checkbox]').element as HTMLInputElement).checked).toBe(false)
+  }
+  expect(knowledge.create).not.toHaveBeenCalled(); wrapper.unmount()
+})
 it('edits a draft and deletes only the explicitly confirmed displayed version', async () => {
   vi.mocked(knowledge.list).mockResolvedValue({ entries: [entry], hasMore: false, nextOffset: null })
   vi.mocked(knowledge.update).mockResolvedValue({ ...entry, title: '更新手册', version: 2 }); vi.mocked(knowledge.remove).mockResolvedValue(undefined)

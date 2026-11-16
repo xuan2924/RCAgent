@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { knowledge } from '../api/knowledge'
 import PendingButton from './PendingButton.vue'
 const props = defineProps<{ taskId: string; runId: string }>()
 const title = ref(''), confirmed = ref(false), client = useQueryClient()
+watch(() => [title.value, props.taskId, props.runId], () => { confirmed.value = false }, { flush: 'sync' })
 const save = useMutation({ mutationFn: () => knowledge.report(props.taskId, props.runId, title.value, confirmed.value),
   onSuccess: () => { confirmed.value = false; void client.invalidateQueries({ queryKey: ['knowledge'] }) } })
 </script>
