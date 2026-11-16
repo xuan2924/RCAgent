@@ -93,6 +93,7 @@ public final class DockerWorkspaceSessions implements AutoCloseable {
                     var actual=docker.inspectContainerCmd(session.anchorId()==null?session.anchorName():session.anchorId()).exec();
                     spec.requireOwnership(actual.getConfig().getLabels());
                     if(!"mount-holder".equals(actual.getConfig().getLabels().get("io.rcagent.role")) || !actual.getName().equals("/"+session.anchorName())) throw WorkspaceSessionStore.failure();
+                    if(session.anchorId()==null) store.anchor(session.runId(),actual.getId());
                     docker.removeContainerCmd(actual.getId()).withForce(true).withRemoveVolumes(false).exec();
                 } catch(NotFoundException absent) {
                     if(session.anchorId()==null) throw WorkspaceSessionStore.failure(); // An uncertain create can still arrive late.

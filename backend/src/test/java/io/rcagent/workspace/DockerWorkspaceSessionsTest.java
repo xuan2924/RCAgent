@@ -52,6 +52,30 @@ class DockerWorkspaceSessionsTest {
         verify(docker,never()).removeContainerCmd(anyString()); verify(docker,never()).removeVolumeCmd(anyString());
         verify(store,never()).state(run,"CLEANED");
     }
+    @Test void discoveredHolderIdIsBoundBeforeRemovalSoVolumeFailureCanBeRetried() {
+        var pending=new WorkspaceSessionMapper.Session(run,task,"CLEANUP_PENDING","rcagent-holder-"+run,null,spec.materialsVolume(),spec.artifactsVolume(),Instant.EPOCH,Instant.EPOCH);
+        var actual=mock(com.github.dockerjava.api.command.InspectContainerResponse.class,RETURNS_DEEP_STUBS);
+        var labels=new HashMap<>(spec.labels()); labels.put("io.rcagent.role","mount-holder");
+        when(actual.getConfig().getLabels()).thenReturn(labels); when(actual.getId()).thenReturn("late-holder"); when(actual.getName()).thenReturn("/"+pending.anchorName());
+        when(docker.inspectContainerCmd(pending.anchorName()).exec()).thenReturn(actual);
+        when(docker.inspectContainerCmd("late-holder").exec()).thenThrow(new com.github.dockerjava.api.exception.NotFoundException("already removed"));
+        for(boolean material:List.of(true,false)) {
+            String name=material?spec.materialsVolume():spec.artifactsVolume();
+            var volume=mock(com.github.dockerjava.api.command.InspectVolumeResponse.class);
+            when(volume.getName()).thenReturn(name); when(volume.getLabels()).thenReturn(spec.labels()); when(volume.getDriver()).thenReturn("local"); when(volume.getOptions()).thenReturn(spec.volumeOptions(material));
+            when(docker.inspectVolumeCmd(name).exec()).thenReturn(volume);
+        }
+        var remove=docker.removeVolumeCmd(spec.materialsVolume());
+        doThrow(new com.github.dockerjava.api.exception.ConflictException("busy")).doAnswer(call -> null).when(remove).exec();
+        var persisted=new java.util.concurrent.atomic.AtomicReference<String>();
+        doAnswer(call -> { persisted.set(call.getArgument(1)); return null; }).when(store).anchor(eq(run),anyString());
+        try(var sessions=new DockerWorkspaceSessions(store,() -> docker,"image",new ObjectMapper())) {
+            assertThat(sessions.cleanup(pending)).isFalse(); assertThat(persisted.get()).isEqualTo("late-holder");
+            var retry=new WorkspaceSessionMapper.Session(run,task,"CLEANUP_PENDING",pending.anchorName(),persisted.get(),spec.materialsVolume(),spec.artifactsVolume(),Instant.EPOCH,Instant.EPOCH);
+            assertThat(sessions.cleanup(retry)).isTrue();
+        }
+        verify(store).state(run,"CLEANED");
+    }
     @Test void inactiveTaskCannotEvenReserveASessionOrCreateClient() {
         try(var sessions=new DockerWorkspaceSessions(store,() -> { throw new AssertionError(); },"image",new ObjectMapper())) {
             assertThatThrownBy(() -> sessions.ensure(task,run,() -> { throw WorkspaceSessionStore.failure(); })).extracting("code").isEqualTo("WORKSPACE_SESSION_UNAVAILABLE");

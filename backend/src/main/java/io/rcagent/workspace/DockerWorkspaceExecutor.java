@@ -139,6 +139,7 @@ public final class DockerWorkspaceExecutor implements WorkspaceExecutor, AutoClo
                 id=actual.getId();
                 if(!("/"+row.containerName()).equals(actual.getName())) return false;
                 calls.call(deadline,() -> requireContainer(docker,actual.getId(),new WorkspaceContainerSpec(row.taskId(),row.runId()),row.id()));
+                if(row.containerId()==null) resources.created(row.id(),actual.getId());
                 calls.call(deadline,() -> { docker.removeContainerCmd(actual.getId()).withForce(true).withRemoveVolumes(false).exec(); return null; });
             } catch(com.github.dockerjava.api.exception.NotFoundException absent) {
                 // A timed-out create may still complete later. Absence is not proof of non-creation without a bound ID.

@@ -12,7 +12,8 @@
     WHERE task_id=#{task} AND run_id=#{run} AND id=#{id} AND state='PREPARED' AND container_name IS NULL
   </update>
   <update id="created">
-    UPDATE workspace_operation SET container_id=#{container} WHERE id=#{id} AND state='EXECUTING' AND container_id IS NULL AND cleanup_state='PENDING'
+    UPDATE workspace_operation SET container_id=#{container} WHERE id=#{id} AND state IN ('EXECUTING','UNCERTAIN')
+      AND (container_id IS NULL OR container_id=#{container}) AND cleanup_state='PENDING'
   </update>
   <update id="cleanup">
     UPDATE workspace_operation SET cleanup_state=#{state},container_id=COALESCE(container_id,#{container,jdbcType=VARCHAR})

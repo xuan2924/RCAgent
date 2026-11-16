@@ -18,7 +18,8 @@
     SELECT <include refid="columns"/> FROM workspace_session WHERE task_id=#{task} AND run_id=#{run}
   </select>
   <update id="anchor">
-    UPDATE workspace_session SET anchor_id=#{id} WHERE run_id=#{run} AND state='ALLOCATING' AND anchor_id IS NULL
+    UPDATE workspace_session SET anchor_id=#{id} WHERE run_id=#{run} AND state IN ('ALLOCATING','CLEANUP_PENDING')
+      AND (anchor_id IS NULL OR anchor_id=#{id})
   </update>
   <update id="state">
     UPDATE workspace_session SET state=#{state},cleanup_attempted_at=CASE WHEN #{state}='CLEANUP_PENDING' THEN clock_timestamp() ELSE cleanup_attempted_at END
