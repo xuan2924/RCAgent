@@ -1,6 +1,7 @@
 package io.rcagent.telemetry;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.rcagent.common.BearerBodyBoundary;
 import org.springframework.context.annotation.*;
 import org.springframework.core.annotation.Order;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -18,7 +19,9 @@ public class IngestionSecurity {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .securityContext(s -> s.disable()).requestCache(s -> s.disable()).csrf(s -> s.disable())
                 .formLogin(s -> s.disable()).httpBasic(s -> s.disable()).logout(s -> s.disable())
-                .addFilterBefore(new IngestionBoundary(config,json), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new BearerBodyBoundary(config.token(),config.previousToken(),
+                        new BearerBodyBoundary.Budget(512*1024,4,"INVALID_INGESTION_CREDENTIAL","INGESTION_BUSY","BATCH_TOO_LARGE"),json),
+                        UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(a -> a.anyRequest().permitAll()).build();
     }
 }

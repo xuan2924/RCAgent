@@ -1,0 +1,79 @@
+package io.rcagent.alert;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.rcagent.common.BusinessException;
+import io.rcagent.task.TaskView;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.support.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+/** Models transaction serialization in memory, not PostgreSQL locking or commit behaviour. */
+class AlertIngestionTest {
+    private final Instant now=Instant.parse("2026-01-01T00:10:00Z");
+    private AlertIngestion service(AlertStore store,TransactionOperations transactions) {
+        return new AlertIngestion(new AlertNormalizer(new ObjectMapper(),"primary"),
+                new AlertPlanner(new AlertTaskPolicy(Duration.ofMinutes(5)),Duration.ofMinutes(15),UUID::randomUUID),
+                store,transactions,Clock.fixed(now,ZoneOffset.UTC));
+    }
+    private AlertWebhook notification(boolean resolved) {
+        return new AlertWebhook("4","group",resolved?"resolved":"firing","rcagent",Map.of("service_name","orders"),0L,
+                List.of(new AlertWebhook.Alert(resolved?"resolved":"firing",Map.of("alertname","PoolWaiting","service_name","orders"),
+                        Map.of("summary","observed waiting"),now.minusSeconds(60),resolved?now:null,"external")));
+    }
+    @Test void concurrentRetriesProduceOneTaskCandidateUnderTheSerializedTransactionContract() throws Exception {
+        var store=new MemoryStore(); var service=service(store,new SerializedTransactions());
+        var pool=new ThreadPoolExecutor(2,2,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(2));
+        var ready=new CountDownLatch(2); var start=new CountDownLatch(1);
+        Callable<AlertPlan.Receipt> request=() -> { ready.countDown(); if (!start.await(3,TimeUnit.SECONDS)) throw new AssertionError("start timeout"); return service.accept(notification(false)); };
+        try {
+            var first=pool.submit(request); var second=pool.submit(request);
+            assertThat(ready.await(3,TimeUnit.SECONDS)).isTrue(); start.countDown();
+            var one=first.get(3,TimeUnit.SECONDS); var two=second.get(3,TimeUnit.SECONDS);
+            assertThat(one.createdTasks()+two.createdTasks()).isEqualTo(1);
+            assertThat(store.tasks).hasSize(1); assertThat(store.contexts).hasSize(1); assertThat(store.events).hasSize(1);
+        } finally { start.countDown(); pool.shutdownNow(); assertThat(pool.awaitTermination(3,TimeUnit.SECONDS)).isTrue(); }
+    }
+    @Test void resolutionAppendsContextWithoutCompletingTheDiagnosis() {
+        var store=new MemoryStore(); var service=service(store,new SerializedTransactions());
+        service.accept(notification(false)); var resolved=service.accept(notification(true));
+        assertThat(resolved.createdTasks()).isZero(); assertThat(store.contexts).hasSize(2);
+        assertThat(store.alerts.values()).allMatch(alert -> alert.status().equals("RESOLVED"));
+        assertThat(store.tasks.values()).allMatch(task -> task.status().equals("QUEUED"));
+    }
+    @Test void databaseUncertaintyCannotBeReturnedAsAcceptedOrLeakRawFailureDetails() {
+        var store=mock(AlertStore.class);
+        when(store.lockSnapshot(any())).thenThrow(new DataAccessResourceFailureException("sensitive raw detail"));
+        assertThatThrownBy(() -> service(store,new SerializedTransactions()).accept(notification(false)))
+                .isInstanceOfSatisfying(BusinessException.class,failure -> {
+                    assertThat(failure.code()).isEqualTo("ALERT_ARCHIVE_UNAVAILABLE");
+                    assertThat(failure.getMessage()).doesNotContain("sensitive raw detail");
+                });
+        verify(store,never()).persist(any());
+    }
+    private static final class SerializedTransactions implements TransactionOperations {
+        @Override public synchronized <T> T execute(TransactionCallback<T> callback) {
+            return callback.doInTransaction(new SimpleTransactionStatus());
+        }
+    }
+    private static final class MemoryStore implements AlertStore {
+        final Map<String,AlertRows.Archive> alerts=new HashMap<>();
+        final Map<String,AlertRows.Group> groups=new HashMap<>();
+        final Set<String> events=new HashSet<>(),contexts=new HashSet<>();
+        final Map<UUID,TaskView> tasks=new HashMap<>();
+        public AlertPlan.Snapshot lockSnapshot(AlertNormalizer.Batch batch) {
+            return new AlertPlan.Snapshot(new ArrayList<>(alerts.values()),new ArrayList<>(groups.values()),events,new ArrayList<>(tasks.values()));
+        }
+        public void persist(AlertPlan plan) {
+            plan.alerts().forEach(alert -> alerts.put(alert.id(),alert));
+            plan.groups().forEach(group -> groups.put(group.id(),group));
+            plan.events().forEach(event -> events.add(event.id()));
+            plan.contexts().forEach(context -> contexts.add(context.taskId()+":"+context.eventId()));
+            plan.tasks().forEach(task -> tasks.put(task.id(),task));
+        }
+    }
+}

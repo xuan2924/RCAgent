@@ -54,6 +54,12 @@ mybatis:
     local-cache-scope: statement
     default-statement-timeout: 5
 rcagent:
+  alerts:
+    token: ${ALERT_WEBHOOK_TOKEN:}
+    previous-token: ${ALERT_WEBHOOK_PREVIOUS_TOKEN:}
+    source: ${ALERT_SOURCE_ID:primary}
+    cooldown-seconds: ${ALERT_COOLDOWN_SECONDS:300}
+    window-seconds: ${ALERT_WINDOW_SECONDS:900}
   ingestion:
     token: ${INGESTION_TOKEN:}
     previous-token: ${INGESTION_PREVIOUS_TOKEN:}

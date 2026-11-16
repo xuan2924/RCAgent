@@ -47,6 +47,24 @@ class TaskMapperTest {
             verify(connection).prepareStatement(argThat(sql -> !sql.contains(task.symptom())));
         }
     }
+    @Test void bulkCreationKeepsTasksAndOutboxOnTheExistingParameterizedMappings() throws Exception {
+        when(statement.getUpdateCount()).thenReturn(2);
+        UUID second=UUID.randomUUID();
+        Instant time=Instant.parse("2026-01-01T00:00:00Z");
+        var tasks=java.util.List.of(
+                new TaskView(id,"untrusted ' symptom","orders",time,time.plusSeconds(60),"QUEUED","system:alertmanager",time,null),
+                new TaskView(second,"another alert","gateway",time,time.plusSeconds(60),"QUEUED","system:alertmanager",time,null));
+        try (var session=session()) {
+            assertThat(session.getMapper(TaskMapper.class).insertMany(tasks)).isEqualTo(2);
+            assertThat(session.getMapper(TaskMapper.class).enqueueMany(tasks)).isEqualTo(2);
+            verify(statement).setObject(9,second,Types.OTHER);
+            verify(statement).setObject(2,second,Types.OTHER);
+            var sql=org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(connection,times(2)).prepareStatement(sql.capture());
+            assertThat(sql.getAllValues()).noneMatch(value -> value.contains("untrusted ' symptom"));
+            assertThat(sql.getAllValues()).anyMatch(value -> value.contains("task_outbox") && value.contains("gen_random_uuid()"));
+        }
+    }
     @Test void failedLeaseClaimReturnsZeroAndBindsFencingParameters() throws Exception {
         when(statement.getUpdateCount()).thenReturn(0);
         try (var session = session()) {

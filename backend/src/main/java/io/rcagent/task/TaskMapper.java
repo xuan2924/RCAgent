@@ -7,6 +7,9 @@ import java.util.*;
 @Mapper
 public interface TaskMapper {
     int insert(TaskView task);
+    int insertMany(@Param("tasks") List<TaskView> tasks);
+    int enqueueMany(@Param("tasks") List<TaskView> tasks);
+    List<TaskView> lockMany(@Param("ids") Set<UUID> ids);
     int enqueue(@Param("eventId") UUID eventId, @Param("taskId") UUID taskId);
     Optional<TaskView> find(@Param("id") UUID id);
     List<TaskView> list(@Param("before") UUID before, @Param("limit") int limit);

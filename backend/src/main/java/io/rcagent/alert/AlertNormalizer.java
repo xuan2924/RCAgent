@@ -1,0 +1,102 @@
+package io.rcagent.alert;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.rcagent.common.BusinessException;
+import org.springframework.http.HttpStatus;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.time.Instant;
+import java.util.*;
+
+/** Canonical event identity is independent of receiver retries, supplied fingerprints and firing expiry. */
+public final class AlertNormalizer {
+    public record Scope(String id,String source,String service,String labels) {}
+    public record Delivery(String groupKey,String receiver,long truncatedAlerts) {}
+    public record Notice(String key,String alertId,Scope scope,AlertLifecycle.Occurrence occurrence,
+                         String name,String labels,String annotations,Delivery delivery) {}
+    public record Batch(List<Notice> notices,int duplicatesInRequest) {
+        public Batch { notices=List.copyOf(notices); }
+    }
+    private static final Instant MAX_TIME=Instant.parse("2106-01-01T00:00:00Z");
+    private final ObjectMapper json;
+    private final String source;
+    public AlertNormalizer(ObjectMapper json,String source) {
+        if (source==null || !source.matches("[a-zA-Z0-9._:-]{1,64}")) throw new IllegalArgumentException("Invalid alert source identifier");
+        this.json=json; this.source=source;
+    }
+    public Batch normalize(AlertWebhook webhook) {
+        if (webhook==null || !"4".equals(webhook.version()) || webhook.alerts()==null
+                || webhook.alerts().isEmpty() || webhook.alerts().size()>50) throw invalid();
+        status(webhook.status());
+        text(webhook.receiver(),128); text(webhook.groupKey(),4096);
+        var groupLabels=fields(webhook.groupLabels(),32,128,512);
+        long truncated=webhook.truncatedAlerts()==null?0:webhook.truncatedAlerts();
+        if (truncated<0 || truncated>1_000_000) throw invalid();
+        String groupJson=encode(groupLabels);
+        var notices=new LinkedHashMap<String,Notice>();
+        for (var alert:webhook.alerts()) {
+            if (alert==null) throw invalid();
+            var labels=fields(alert.labels(),32,128,512);
+            var annotations=fields(alert.annotations(),16,128,2048);
+            for (var group:groupLabels.entrySet()) {
+                if (!Objects.equals(group.getValue(),labels.get(group.getKey()))) throw invalid();
+            }
+            var state=status(alert.status());
+            time(alert.startsAt());
+            if (state==AlertLifecycle.Status.RESOLVED) time(alert.endsAt());
+            var occurrence=new AlertLifecycle.Occurrence(state,alert.startsAt(),state==AlertLifecycle.Status.RESOLVED?alert.endsAt():null);
+            String labelJson=encode(labels),annotationJson=encode(annotations),service=service(labels);
+            String alertId=digest(List.of(source,labelJson));
+            String groupId=digest(List.of(source,service==null?"":service,groupJson));
+            String key=digest(List.of(alertId,state.name(),alert.startsAt().toString(),
+                    occurrence.endsAt()==null?"":occurrence.endsAt().toString(),annotationJson));
+            notices.putIfAbsent(key,new Notice(key,alertId,new Scope(groupId,source,service,groupJson),occurrence,
+                    labels.get("alertname"),labelJson,annotationJson,new Delivery(webhook.groupKey(),webhook.receiver(),truncated)));
+        }
+        return new Batch(new ArrayList<>(notices.values()),webhook.alerts().size()-notices.size());
+    }
+    private static String service(Map<String,String> labels) {
+        String standard=labels.get("service_name"),legacy=labels.get("service");
+        if (standard!=null && legacy!=null && !standard.equals(legacy)) return null;
+        String service=standard!=null?standard:legacy;
+        return service!=null && service.matches("[a-zA-Z0-9._:-]{1,128}")?service:null;
+    }
+    private static AlertLifecycle.Status status(String value) {
+        if ("firing".equals(value)) return AlertLifecycle.Status.FIRING;
+        if ("resolved".equals(value)) return AlertLifecycle.Status.RESOLVED;
+        throw invalid();
+    }
+    private static Map<String,String> fields(Map<String,String> values,int count,int keyLength,int valueLength) {
+        if (values==null) return Map.of();
+        if (values.size()>count) throw invalid();
+        var canonical=new TreeMap<String,String>();
+        values.forEach((key,value) -> {
+            text(key,keyLength);
+            if (value==null || value.length()>valueLength || !unicode(value)) throw invalid();
+            canonical.put(key,value);
+        });
+        return canonical;
+    }
+    private static void text(String value,int maximum) { if (value==null || value.isBlank() || value.length()>maximum || !unicode(value)) throw invalid(); }
+    private static boolean unicode(String value) {
+        for (int i=0;i<value.length();i++) {
+            char character=value.charAt(i);
+            if (character==0 || Character.isLowSurrogate(character)) return false;
+            if (Character.isHighSurrogate(character)) {
+                if (++i>=value.length() || !Character.isLowSurrogate(value.charAt(i))) return false;
+            }
+        }
+        return true;
+    }
+    private static void time(Instant value) { if (value==null || value.isBefore(Instant.EPOCH) || !value.isBefore(MAX_TIME)) throw invalid(); }
+    private String encode(Object value) {
+        try { return json.writeValueAsString(value); }
+        catch (JsonProcessingException failure) { throw invalid(); }
+    }
+    private String digest(Object value) {
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encode(value).getBytes(StandardCharsets.UTF_8))); }
+        catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException("SHA-256 unavailable",impossible); }
+    }
+    private static BusinessException invalid() { return new BusinessException("INVALID_ALERT_WEBHOOK","告警通知格式、分组、时间或大小无效",HttpStatus.BAD_REQUEST); }
+}

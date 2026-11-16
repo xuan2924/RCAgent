@@ -36,6 +36,11 @@
   --trace-number-width: 7rem;
   --trace-table-width: 58rem;
   --trace-table-height: 30rem;
+  --alert-table-width: 56rem;
+  --alert-status-width: 8rem;
+  --alert-task-width: 9rem;
+  --alert-time-width: 12rem;
+  --alert-action-width: 8rem;
   --topology-node-size: 40px;
   --topology-arrow-size: 8px;
   --topology-edge-width: 1.5px;
@@ -88,6 +93,14 @@ textarea { resize: vertical; }
 .trace-number-column { width: var(--trace-number-width); }
 .trace-name { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .evidence-message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.alert-table table { min-width: var(--alert-table-width); }
+.alert-table th:first-child { width: auto; }
+.alert-status-column { width: var(--alert-status-width); }
+.alert-task-column { width: var(--alert-task-width); }
+.alert-time-column { width: var(--alert-time-width); }
+.alert-action-column { width: var(--alert-action-width); }
+.alert-service { display: block; color: var(--color-secondary); overflow-wrap: anywhere; margin-top: var(--spacing-compact); }
+.alert-task-link { display: block; margin-top: var(--spacing-compact); }
 .evidence-links { display: flex; flex-wrap: wrap; gap: var(--spacing-control); margin-top: var(--spacing-control); }
 .trace-variants { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 .series-labels { overflow-wrap: anywhere; font-size: var(--text-help); }

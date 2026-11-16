@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.alert.AlertReadMapper">
+  <resultMap id="view" type="io.rcagent.alert.AlertView">
+    <constructor>
+      <idArg column="id" javaType="java.lang.String"/>
+      <arg column="source" javaType="java.lang.String"/>
+      <arg column="service" javaType="java.lang.String"/>
+      <arg column="name" javaType="java.lang.String"/>
+      <arg column="status" javaType="java.lang.String"/>
+      <arg column="starts_at_nanos" javaType="java.time.Instant" typeHandler="io.rcagent.alert.AlertInstantTypeHandler"/>
+      <arg column="ends_at_nanos" javaType="java.time.Instant" typeHandler="io.rcagent.alert.AlertInstantTypeHandler"/>
+      <arg column="created_at" javaType="java.time.Instant"/>
+      <arg column="last_received_at" javaType="java.time.Instant"/>
+      <arg column="task_id" javaType="java.util.UUID"/>
+      <arg column="task_status" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+  <resultMap id="event" type="io.rcagent.alert.AlertRows$Event">
+    <constructor>
+      <idArg column="id" javaType="java.lang.String"/>
+      <arg column="alert_id" javaType="java.lang.String"/>
+      <arg column="group_id" javaType="java.lang.String"/>
+      <arg column="status" javaType="java.lang.String"/>
+      <arg column="starts_at_nanos" javaType="java.time.Instant" typeHandler="io.rcagent.alert.AlertInstantTypeHandler"/>
+      <arg column="ends_at_nanos" javaType="java.time.Instant" typeHandler="io.rcagent.alert.AlertInstantTypeHandler"/>
+      <arg column="annotations" javaType="java.lang.String"/>
+      <arg column="group_key" javaType="java.lang.String"/>
+      <arg column="receiver" javaType="java.lang.String"/>
+      <arg column="first_received_at" javaType="java.time.Instant"/>
+      <arg column="last_received_at" javaType="java.time.Instant"/>
+      <arg column="deliveries" javaType="_long"/>
+      <arg column="truncated_alerts" javaType="_long"/>
+    </constructor>
+  </resultMap>
+  <sql id="columns">a.id,a.source,a.service,a.name,a.status,a.starts_at_nanos,a.ends_at_nanos,a.created_at,a.last_received_at,a.task_id,t.status AS task_status</sql>
+  <select id="list" resultMap="view">
+    SELECT <include refid="columns"/> FROM alert_record a LEFT JOIN diagnosis_task t ON t.id=a.task_id
+    WHERE true
+    <if test="service != null">AND a.service=#{service}</if>
+    <if test="status != null">AND a.status=#{status}</if>
+    <if test="before != null">AND (a.created_at,a.id)&lt;(SELECT created_at,id FROM alert_record WHERE id=#{before})</if>
+    ORDER BY a.created_at DESC,a.id DESC LIMIT #{limit}
+  </select>
+  <select id="find" resultMap="view">
+    SELECT <include refid="columns"/> FROM alert_record a LEFT JOIN diagnosis_task t ON t.id=a.task_id WHERE a.id=#{id}
+  </select>
+  <select id="labels" resultType="java.lang.String">SELECT labels FROM alert_record WHERE id=#{id}</select>
+  <select id="events" resultMap="event">
+    SELECT id,alert_id,group_id,status,starts_at_nanos,ends_at_nanos,annotations,group_key,receiver,first_received_at,last_received_at,deliveries,truncated_alerts
+    FROM alert_event WHERE alert_id=#{id}
+    <if test="before != null">
+      AND (first_received_at,id)&lt;(SELECT first_received_at,id FROM alert_event WHERE alert_id=#{id} AND id=#{before})
+    </if>
+    ORDER BY first_received_at DESC,id DESC LIMIT #{limit}
+  </select>
+  <select id="eventCursorExists" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM alert_event WHERE alert_id=#{id} AND id=#{before})
+  </select>
+</mapper>

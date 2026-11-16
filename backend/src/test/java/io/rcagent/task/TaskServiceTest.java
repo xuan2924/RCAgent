@@ -34,6 +34,8 @@ class TaskServiceTest {
     static class MemoryStore implements TaskStore {
         final Map<UUID, TaskView> rows = new LinkedHashMap<>();
         public void insert(TaskView task) { rows.put(task.id(), task); }
+        public void insertMany(List<TaskView> tasks) { tasks.forEach(this::insert); }
+        public List<TaskView> lockMany(Set<UUID> ids) { return ids.stream().map(rows::get).filter(Objects::nonNull).toList(); }
         public Optional<TaskView> find(UUID id) { return Optional.ofNullable(rows.get(id)); }
         public List<TaskView> list(UUID before, int limit) { return rows.values().stream().filter(t -> before == null || t.createdAt().isBefore(rows.get(before).createdAt())).limit(limit).toList(); }
     }

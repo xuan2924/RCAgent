@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.alert.AlertMapper">
+  <resultMap id="archive" type="io.rcagent.alert.AlertRows$Archive">
+    <constructor>
+      <idArg column="id" javaType="java.lang.String"/>
+      <arg column="source" javaType="java.lang.String"/>
+      <arg column="service" javaType="java.lang.String"/>
+      <arg column="name" javaType="java.lang.String"/>
+      <arg column="labels" javaType="java.lang.String"/>
+      <arg column="status" javaType="java.lang.String"/>
+      <arg column="starts_at_nanos" javaType="java.time.Instant" typeHandler="io.rcagent.alert.AlertInstantTypeHandler"/>
+      <arg column="ends_at_nanos" javaType="java.time.Instant" typeHandler="io.rcagent.alert.AlertInstantTypeHandler"/>
+      <arg column="task_id" javaType="java.util.UUID"/>
+      <arg column="created_at" javaType="java.time.Instant"/>
+      <arg column="last_received_at" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+  <resultMap id="group" type="io.rcagent.alert.AlertRows$Group">
+    <constructor>
+      <idArg column="id" javaType="java.lang.String"/>
+      <arg column="source" javaType="java.lang.String"/>
+      <arg column="service" javaType="java.lang.String"/>
+      <arg column="labels" javaType="java.lang.String"/>
+      <arg column="task_id" javaType="java.util.UUID"/>
+      <arg column="last_task_created_at" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+  <select id="lockTimeout" resultType="java.lang.String" flushCache="true" useCache="false">
+    SELECT set_config('lock_timeout','2s',true)
+  </select>
+  <select id="lockGuard" resultType="java.lang.Boolean" flushCache="true" useCache="false">
+    SELECT singleton FROM alert_ingestion_guard WHERE singleton=true FOR UPDATE
+  </select>
+  <select id="archives" resultMap="archive">
+    SELECT id,source,service,name,labels,status,starts_at_nanos,ends_at_nanos,task_id,created_at,last_received_at
+    FROM alert_record WHERE id IN
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+  <select id="groups" resultMap="group">
+    SELECT id,source,service,labels,task_id,last_task_created_at FROM alert_group WHERE id IN
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+  <select id="knownEvents" resultType="java.lang.String">
+    SELECT id FROM alert_event WHERE id IN
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+  <insert id="upsertGroups">
+    INSERT INTO alert_group(id,source,service,labels,task_id,last_task_created_at) VALUES
+    <foreach collection="rows" item="row" separator=",">
+      (#{row.id},#{row.source},#{row.service,jdbcType=VARCHAR},#{row.labels},#{row.taskId,jdbcType=OTHER},#{row.lastTaskCreatedAt,jdbcType=TIMESTAMP})
+    </foreach>
+    ON CONFLICT(id) DO UPDATE SET task_id=EXCLUDED.task_id,last_task_created_at=EXCLUDED.last_task_created_at
+  </insert>
+  <insert id="upsertAlerts">
+    INSERT INTO alert_record(id,source,service,name,labels,status,starts_at_nanos,ends_at_nanos,task_id,created_at,last_received_at) VALUES
+    <foreach collection="rows" item="row" separator=",">
+      (#{row.id},#{row.source},#{row.service,jdbcType=VARCHAR},#{row.name,jdbcType=VARCHAR},#{row.labels},#{row.status},
+       #{row.startsAt,jdbcType=BIGINT,typeHandler=io.rcagent.alert.AlertInstantTypeHandler},#{row.endsAt,jdbcType=BIGINT,typeHandler=io.rcagent.alert.AlertInstantTypeHandler},#{row.taskId,jdbcType=OTHER},#{row.createdAt},#{row.lastReceivedAt})
+    </foreach>
+    ON CONFLICT(id) DO UPDATE SET status=EXCLUDED.status,starts_at_nanos=EXCLUDED.starts_at_nanos,ends_at_nanos=EXCLUDED.ends_at_nanos,
+      task_id=EXCLUDED.task_id,last_received_at=GREATEST(alert_record.last_received_at,EXCLUDED.last_received_at)
+  </insert>
+  <insert id="upsertEvents">
+    INSERT INTO alert_event(id,alert_id,group_id,status,starts_at_nanos,ends_at_nanos,annotations,group_key,receiver,
+      first_received_at,last_received_at,deliveries,truncated_alerts) VALUES
+    <foreach collection="rows" item="row" separator=",">
+      (#{row.id},#{row.alertId},#{row.groupId},#{row.status},#{row.startsAt,jdbcType=BIGINT,typeHandler=io.rcagent.alert.AlertInstantTypeHandler},#{row.endsAt,jdbcType=BIGINT,typeHandler=io.rcagent.alert.AlertInstantTypeHandler},
+       #{row.annotations},#{row.groupKey},#{row.receiver},#{row.firstReceivedAt},#{row.lastReceivedAt},#{row.deliveries},#{row.truncatedAlerts})
+    </foreach>
+    ON CONFLICT(id) DO UPDATE SET deliveries=alert_event.deliveries+1,
+      last_received_at=GREATEST(alert_event.last_received_at,EXCLUDED.last_received_at),
+      truncated_alerts=GREATEST(alert_event.truncated_alerts,EXCLUDED.truncated_alerts)
+  </insert>
+  <insert id="appendContexts">
+    INSERT INTO task_alert_context(task_id,event_id,disposition_at_link,linked_at) VALUES
+    <foreach collection="rows" item="row" separator=",">
+      (#{row.taskId},#{row.eventId},#{row.dispositionAtLink},#{row.linkedAt})
+    </foreach>
+    ON CONFLICT(task_id,event_id) DO NOTHING
+  </insert>
+</mapper>

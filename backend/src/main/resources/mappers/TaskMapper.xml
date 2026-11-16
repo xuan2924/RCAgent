@@ -19,6 +19,21 @@
     INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at)
     VALUES (#{id},#{symptom},#{service},#{start},#{end},#{status},#{createdBy},#{createdAt})
   </insert>
+  <insert id="insertMany">
+    INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at) VALUES
+    <foreach collection="tasks" item="task" separator=",">
+      (#{task.id},#{task.symptom},#{task.service},#{task.start},#{task.end},#{task.status},#{task.createdBy},#{task.createdAt})
+    </foreach>
+  </insert>
+  <insert id="enqueueMany">
+    INSERT INTO task_outbox(id,task_id) VALUES
+    <foreach collection="tasks" item="task" separator=",">(gen_random_uuid(),#{task.id})</foreach>
+  </insert>
+  <select id="lockMany" resultMap="taskView">
+    SELECT <include refid="viewColumns"/> FROM diagnosis_task WHERE id IN
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    ORDER BY id FOR UPDATE
+  </select>
   <insert id="enqueue">
     INSERT INTO task_outbox(id,task_id) VALUES (#{eventId},#{taskId})
   </insert>

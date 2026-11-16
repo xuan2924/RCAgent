@@ -57,6 +57,10 @@ HTTP 日志协议、独立凭证轮换、ClickHouse 初始化/保留策略及查
 
 见 [Mock 源说明](mock-source.md)。用户可通过 `docker compose --profile mock up -d --build` 启用独立模拟源及必要 Collector/Prometheus；额外配置不同于采集凭证的 `MOCK_CONTROL_TOKEN`。只合成 `mock-gateway` / `mock-orders` 的观测，不操作真实业务。阶段切换确认不是模拟恢复验证结论。
 
+## 告警接入与归档
+
+见 [告警接口与关联规则](alert-ingestion.md)。配置独立 `ALERT_WEBHOOK_TOKEN` 后接收 Alertmanager v4 通知；管理员通过侧栏“告警归档”查询状态、通知历史与关联诊断。Flyway V3 增加业务归档、事件与任务上下文，复用任务 Outbox。恢复通知不直接完成诊断，202归档确认不代表数据已就绪。Prometheus 规则及 Alertmanager 完整部署由任务11继续提供。
+
 ## 本地开发及检查
 
 Java 21 / Maven 3.9+ / Node 22.12+，数据库连接通过环境配置。
