@@ -33,7 +33,7 @@ export const agent = {
   configure: (settings: AgentSettings) => api<AgentConfiguration>('/configuration/agent', { ...json(settings), method: 'PUT' }),
   report: (id: string) => api<{ state: 'PUBLISHED' | 'NOT_PUBLISHED'; runId: string | null; report: Report | null }>(`/tasks/${encodeURIComponent(id)}/report`),
   evidence: (id: string, run: string) => api<Evidence[]>(`/tasks/${encodeURIComponent(id)}/evidence?run=${encodeURIComponent(run)}`),
-  events: (id: string, after = '0') => api<RunEvent[]>(`/tasks/${encodeURIComponent(id)}/events?after=${encodeURIComponent(after)}`),
+  events: (id: string, after = '0', signal?: AbortSignal) => api<RunEvent[]>(`/tasks/${encodeURIComponent(id)}/events?after=${encodeURIComponent(after)}`, { signal }),
 }
 export function evidenceNavigation(content: string): { path: string; query: Record<string, string> } | null {
   try {
@@ -50,26 +50,27 @@ export function evidenceNavigation(content: string): { path: string; query: Reco
   } catch { return null }
 }
 export type StreamState = 'connecting' | 'connected' | 'reconnecting' | 'failed' | 'closed'
-/** Native EventSource handles Last-Event-ID replay. Duplicate deliveries are normal. */
+/** Transport only: native EventSource owns Last-Event-ID; the query synchronizer merges replay. */
 export function subscribeRun(id: string, receive: (event: RunEvent) => void, state: (state: StreamState) => void,
   reconcile: () => void, after = '0', create = (url: string) => new EventSource(url)) {
-  let cursor = BigInt(after), closed = false
+  let closed = false, failed = false
   state('connecting')
   const source = create(`/api/tasks/${encodeURIComponent(id)}/stream?after=${encodeURIComponent(after)}`)
-  source.onopen = () => { if (!closed) { state('connected'); reconcile() } }
+  source.onopen = () => { if (!closed && !failed) { state('connected'); reconcile() } }
   source.onerror = () => {
-    if (!closed) {
+    if (!closed && !failed) {
+      failed = source.readyState === 2
       state(source.readyState === 2 ? 'failed' : 'reconnecting')
       if (source.readyState === 2) reconcile()
     }
   }
   source.addEventListener('run-event', raw => {
-    if (closed) return
+    if (closed || failed) return
     try {
       const event = JSON.parse((raw as MessageEvent).data) as RunEvent
-      if (!/^\d+$/.test(event.id) || BigInt(event.id) <= cursor) return
+      if (!/^\d+$/.test(event.id)) return
       if (typeof event.runId !== 'string' || typeof event.type !== 'string' || typeof event.summary !== 'string') return
-      cursor = BigInt(event.id); receive(event)
+      receive(event)
     } catch { state('reconnecting'); reconcile() }
   })
   return () => { if (!closed) { closed = true; source.close(); state('closed') } }

@@ -1,64 +1,31 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { RouterLink } from 'vue-router'
+import { useQuery } from '@tanstack/vue-query'
 import { FileSearch } from 'lucide-vue-next'
-import { agent, subscribeRun, evidenceNavigation, type RunEvent, type StreamState } from '../api/agent'
+import { agent, evidenceNavigation } from '../api/agent'
+import { useRunEventSynchronization } from '../run-event-synchronization'
 import Button from './ui/button/Button.vue'
 import ReportKnowledgeImport from './ReportKnowledgeImport.vue'
 import RecommendationList from './RecommendationList.vue'
 import RecoveryPanel from './RecoveryPanel.vue'
 const props = defineProps<{ taskId: string; status: string }>()
-const client = useQueryClient()
-const state = ref<StreamState>('closed'), selectedRun = ref(''), reconnect = ref(0)
+const selectedRun = ref('')
+const { events, state, reconnect } = useRunEventSynchronization(() => props.taskId, () => props.status)
 const children = useQuery({ queryKey: ['child-executions', () => props.taskId], queryFn: () => agent.children(props.taskId),
   refetchInterval: () => ['QUEUED', 'RUNNING', 'WAITING_APPROVAL'].includes(props.status) ? 3000 : false })
 const childStates = { RUNNING: '分析中', COMPLETED: '子分析完成，非最终报告', FAILED: '分析失败', INTERRUPTED: '父运行中断或权限失效' }
 const report = useQuery({ queryKey: ['report', () => props.taskId], queryFn: () => agent.report(props.taskId), refetchInterval: 3000 })
-const events = useQuery({ queryKey: ['run-events', () => props.taskId],
-  structuralSharing: (previous, incoming) => {
-    const byId = new Map<string, RunEvent>()
-    for (const event of [...((previous as RunEvent[] | undefined) ?? []), ...(incoming as RunEvent[])]) byId.set(event.id, event)
-    return [...byId.values()].sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1).slice(-2000)
-  }, queryFn: async () => {
-  const result: RunEvent[] = []
-  let cursor = '0'
-  // Server bounds runs and calls; cap rendered history rather than unbounded DOM growth.
-  for (let page = 0; page < 20; page++) {
-    const batch = await agent.events(props.taskId, cursor); result.push(...batch)
-    if (batch.length < 100) break
-    cursor = batch.at(-1)!.id
-  }
-  return result
-} })
 const evidence = useQuery({ queryKey: ['run-evidence', () => props.taskId, selectedRun],
   queryFn: () => agent.evidence(props.taskId, selectedRun.value), enabled: () => !!selectedRun.value })
 watch(() => props.taskId, () => { selectedRun.value = '' })
-watch([() => props.taskId, () => props.status, reconnect], ([id, status], _, cleanup) => {
-  if (!['QUEUED', 'RUNNING', 'WAITING_APPROVAL'].includes(status)) { state.value = 'closed'; void events.refetch(); void report.refetch(); void children.refetch(); return }
-  if (typeof EventSource === 'undefined') return
-  const close = subscribeRun(id, event => {
-    client.setQueryData<RunEvent[]>(['run-events', id], old => {
-      const list = old ?? []
-      return list.some(item => item.id === event.id) ? list : [...list, event].sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1).slice(-2000)
-    })
-    if (event.type === 'EVIDENCE_SAVED') void evidence.refetch()
-    if (event.type === 'REPORT_DRAFT') void report.refetch()
-    if (event.type.startsWith('CHILD_')) void children.refetch()
-    if (event.type.startsWith('APPROVAL_')) {
-      void client.invalidateQueries({ queryKey: ['approvals', id] }); void client.invalidateQueries({ queryKey: ['task', id] })
-    }
-  }, value => { state.value = value }, () => {
-    void events.refetch(); void report.refetch(); void children.refetch(); void client.invalidateQueries({ queryKey: ['approvals', id] }); void client.invalidateQueries({ queryKey: ['task', id] })
-  })
-  cleanup(close)
-}, { immediate: true })
 const streamLabels = { connecting: '正在连接事件流', connected: '事件流已连接', reconnecting: '连接中断，正在重连；任务状态以服务器为准', failed: '事件连接失败；请检查登录状态后重试', closed: '事件流未连接；以下为持久化记录' }
 </script>
 <template>
   <RecoveryPanel :task-id="taskId" @evidence="selectedRun = $event" />
   <section class="bg-surface p-[1.15rem_1.25rem] border border-border rounded-panel shadow-card min-w-0 flex flex-col [transition:box-shadow_0.25s_var(--ease-out-expo),border-color_0.25s_var(--ease-out-expo)] mt-[var(--spacing-section)] [.grid>&]:mt-0" aria-label="诊断运行记录">
     <div class="flex items-center justify-between gap-3 mb-[0.65rem] flex-wrap [&_h2]:m-0 [&_h3]:m-0"><h2 class="text-[0.9375rem] font-semibold tracking-[-0.015em] leading-[1.35] text-foreground m-[0_0_0.25rem]">执行记录与证据</h2><span class="inline-flex items-center gap-[0.325rem] rounded-full p-[0.15rem_0.55rem] bg-badge-subtle text-badge border border-badge-border text-[0.725rem] font-semibold tracking-[0.01em] whitespace-nowrap leading-[1.35]">{{ streamLabels[state] }}</span></div>
-    <Button v-if="state === 'failed'" variant="outline" @click="reconnect++">重新连接事件流</Button>
+    <Button v-if="state === 'failed'" variant="outline" @click="reconnect()">重新连接事件流</Button>
     <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">仅展示工具与证据摘要，不展示模型内部思考。点击运行记录可查看该次运行的证据。</p>
     <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="events.isPending.value" role="status">正在读取运行记录…</p>
     <p v-else-if="events.error.value" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere" role="alert">{{ events.error.value.message }} <Button variant="outline" @click="events.refetch()">重试</Button></p>
