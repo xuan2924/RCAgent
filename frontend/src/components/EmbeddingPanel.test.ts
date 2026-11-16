@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import EmbeddingPanel from './EmbeddingPanel.vue'
 import { embedding, type EmbeddingStatus } from '../api/embedding'
 vi.mock('../api/embedding', () => ({ embedding: { status: vi.fn(), configure: vi.fn(), index: vi.fn(), retry: vi.fn() } }))
-const status: EmbeddingStatus = { settings: { version: 1, enabled: true, model: 'independent-embedding', dimensions: 2, minimumScore: 0, providerIdentity: 'space' }, keyConfigured: true, providerMatches: true, counts: { pending: 0, indexing: 0, ready: 0, failed: 0 } }
+const status: EmbeddingStatus = { settings: { version: 1, enabled: true, model: 'independent-embedding', dimensions: 2, minimumScore: 0, providerIdentity: 'space' }, keyConfigured: true, providerMatches: true, executionState: 'IDLE', counts: { pending: 0, indexing: 0, ready: 0, failed: 0 } }
 beforeEach(() => { vi.resetAllMocks(); vi.mocked(embedding.status).mockResolvedValue(structuredClone(status)) })
 function render() { return mount(EmbeddingPanel, { global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }) }]] } }) }
 it('shows zero counts and empty library without exposing a credential field', async () => {
@@ -32,7 +32,7 @@ it('indexes one entry only and clears consent after completion', async () => {
   const confirmation = wrapper.findAll('input[type=checkbox]')[2]
   await confirmation.setValue(true)
   await wrapper.findAll('button').find(button => button.text() === '建立下一条索引')!.trigger('click'); await flushPromises()
-  expect(embedding.index).toHaveBeenCalledExactlyOnceWith({ version: 1, confirmed: true })
+  expect(embedding.index).toHaveBeenCalledExactlyOnceWith({ version: 1, confirmed: true, requestId: expect.any(String) })
   expect(wrapper.text()).toContain('未发布旧结果')
   expect((confirmation.element as HTMLInputElement).checked).toBe(false)
   wrapper.unmount()

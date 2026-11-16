@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { BookOpen } from 'lucide-vue-next'
-import { embedding, type EmbeddingUpdate, type EmbeddingConfirmation } from '../api/embedding'
+import { embedding, type EmbeddingUpdate, type EmbeddingConfirmation, type EmbeddingIndexRequest } from '../api/embedding'
+import { ApiError } from '../api/client'
 import Button from './ui/button/Button.vue'
 import PendingButton from './PendingButton.vue'
 import HelpTip from './HelpTip.vue'
@@ -18,13 +19,46 @@ watch(query.data, value => {
   }
 }, { immediate: true })
 watch(() => form.value && [form.value.version, form.value.enabled, form.value.model, form.value.dimensions, form.value.minimumScore],
-  () => { if (form.value) form.value.confirmed = false }, { flush: 'sync' })
+  () => { if (form.value) form.value.confirmed = false; consent.value = false }, { flush: 'sync' })
 const save = useMutation({ mutationFn: (input: EmbeddingUpdate) => embedding.configure(input),
   onSuccess: result => { client.setQueryData(['embedding'], result) } })
 function refreshed() { consent.value = false; void client.invalidateQueries({ queryKey: ['embedding'] }) }
-const index = useMutation({ mutationFn: (input: EmbeddingConfirmation) => embedding.index(input), onSettled: refreshed })
-const retry = useMutation({ mutationFn: (input: EmbeddingConfirmation) => embedding.retry(input), onSettled: refreshed })
-const states = { READY: '索引已发布', STALE: '条目、配置或租约已变化，未发布旧结果', NO_PENDING: '没有可领取的待索引条目' }
+// This is a client intent, not a second copy of server generation state. Keep the
+// immutable payload across uncertain responses, including later configuration edits.
+const pendingRequest = ref<EmbeddingIndexRequest>()
+const index = useMutation({ mutationFn: (input: EmbeddingIndexRequest) => embedding.index(input), retry: false,
+  onSuccess: result => { if (result.state !== 'PROCESSING') pendingRequest.value = undefined },
+  onError: error => {
+    if (error instanceof ApiError && error.status > 0 && error.status < 500 && error.code !== 'EMBEDDING_BUSY') pendingRequest.value = undefined
+  }, onSettled: refreshed })
+const retry = useMutation({ mutationFn: (input: EmbeddingConfirmation) => embedding.retry(input), retry: false,
+  onSuccess: () => { pendingRequest.value = undefined; index.reset() }, onSettled: refreshed })
+const requiresRecovery = computed(() => query.data.value?.executionState === 'RETRY_REQUIRED'
+  || ['RETRY_REQUIRED', 'FAILED'].includes(index.data.value?.state ?? '')
+  || (index.error.value instanceof ApiError && ['EMBEDDING_RETRY_REQUIRED', 'EMBEDDING_GENERATION_FAILED'].includes(index.error.value.code)))
+const canStart = computed(() => !!consent.value && !!query.data.value?.settings.enabled
+  && query.data.value.executionState === 'IDLE' && !pendingRequest.value && !requiresRecovery.value
+  && !index.isPending.value && !retry.isPending.value)
+function startIndex() {
+  if (!canStart.value || !query.data.value) return
+  const input = { version: query.data.value.settings.version, confirmed: true, requestId: crypto.randomUUID() }
+  pendingRequest.value = input
+  index.mutate(input)
+}
+function repeatIndex() {
+  if (!pendingRequest.value || index.isPending.value || retry.isPending.value || requiresRecovery.value) return
+  index.mutate({ ...pendingRequest.value })
+}
+function recoverIndex() {
+  if (!consent.value || !query.data.value || query.data.value.executionState === 'PROCESSING' || index.isPending.value || retry.isPending.value) return
+  retry.mutate({ version: query.data.value.settings.version, confirmed: true })
+}
+const states = { READY: '索引已发布', STALE: '条目、配置或租约已变化，未发布旧结果', NO_PENDING: '没有可领取的待索引条目', PROCESSING: '同一请求仍在处理中；重试只查询此请求，不推进下一条', RETRY_REQUIRED: '结果不确定，需要显式恢复；不会自动重新调用模型', FAILED: '此请求已失败；重新发送同一请求不会再次调用模型，请显式重排' }
+const executionLabels = { IDLE: '当前没有在途生成请求', PROCESSING: '已有生成请求处理中，不能启动新请求', RETRY_REQUIRED: '请求过期或结果不确定，需要显式恢复' }
+const indexReason = computed(() => pendingRequest.value ? '上一请求结果尚未确认，请重试同一索引请求，不会推进下一条'
+  : requiresRecovery.value ? '请先显式恢复失败或过期请求'
+  : query.data.value?.executionState !== 'IDLE' ? '生成协调状态尚未空闲，请刷新状态'
+  : '须启用已保存配置并确认处理；一次操作完成后需重新确认')
 </script>
 <template>
   <section class="bg-surface p-[1.15rem_1.25rem] border border-border rounded-panel shadow-card min-w-0 flex flex-col [transition:box-shadow_0.25s_var(--ease-out-expo),border-color_0.25s_var(--ease-out-expo)] max-w-full" aria-label="Embedding配置">
@@ -76,11 +110,16 @@ const states = { READY: '索引已发布', STALE: '条目、配置或租约已�
         <div class="flex items-center justify-between gap-3 mb-[0.65rem] flex-wrap [&_h2]:m-0 [&_h3]:m-0">
           <div class="flex items-center gap-2">
             <h3 class="text-[0.875rem] font-semibold tracking-[-0.01em] leading-[1.4] text-foreground m-[0.85rem_0_0.35rem]">向量生成状态监控</h3>
-            <HelpTip text="每次处理一条，单次模型调用最多 30 秒，全局每实例并发 2。处理中断的条目在 60 秒租约过期后可重新领取；失败条目需显式重排。没有后台自动批量调用或无限重试。" />
+            <HelpTip text="每次明确生成只处理一条，部署级生成门禁只允许一个在途请求。模型请求最多 30 秒；60 秒租约过期不自动重放，必须显式恢复。恢复可能仍有旧远端请求执行，不能保证撤销费用；旧结果不能覆盖新结果。没有后台自动付费批处理。" />
           </div>
           <Button variant="outline" @click="query.refetch()">刷新索引状态</Button>
         </div>
 
+        <p role="status" class="text-secondary text-sm mb-3">{{ executionLabels[query.data.value.executionState] ?? '生成协调状态未知，请刷新；暂不允许启动新请求' }}</p>
+        <div v-if="pendingRequest" class="rounded-lg border border-warning-border bg-warning-subtle text-warning p-3 mb-3">
+          <p>请求 {{ pendingRequest.requestId }} 尚未确认结束。网络或协调服务错误不会生成新请求 ID。</p>
+          <PendingButton variant="outline" :pending="index.isPending.value || retry.isPending.value || requiresRecovery" reason="等待当前请求或显式恢复完成" @click="repeatIndex()">重试同一索引请求</PendingButton>
+        </div>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(185px,1fr))] gap-[0.85rem] mb-4">
           <div class="bg-surface border border-border rounded-[0.675rem] p-[0.85rem_1rem] shadow-subtle flex flex-col gap-1 text-left [transition:all_0.18s_var(--ease-out-expo)] cursor-pointer [&:hover]:border-input-border [&:hover]:shadow-card [&:hover]:[transform:translateY(-1px)]">
             <span class="flex items-center justify-between gap-[0.4rem] text-[0.75rem] font-semibold text-secondary"><span>待索引</span><StatusBadge status="WARN" label="PENDING" /></span>
@@ -106,10 +145,10 @@ const states = { READY: '索引已发布', STALE: '条目、配置或租约已�
         </div>
 
         <div class="flex flex-row flex-wrap items-end gap-2 flex-[0_1_auto] mt-2">
-          <label class="flex text-[0.75rem] tracking-[-0.005em] flex-row items-center gap-[0.45rem] font-medium text-secondary cursor-pointer select-none p-[0.3rem_0.6rem] rounded-[0.4375rem] bg-muted border border-border-subtle w-fit [transition:all_0.18s_var(--ease-out-expo)] hover:border-input-border hover:text-foreground hover:bg-muted-surface"><input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary w-[0.9375rem] h-[0.9375rem] m-0 [accent-color:var(--color-primary)] rounded cursor-pointer shrink-[0]" v-model="consent" type="checkbox" />允许将下一条待索引知识发送给独立 Embedding 服务，或将失败条目重排</label>
+          <label class="flex text-[0.75rem] tracking-[-0.005em] flex-row items-center gap-[0.45rem] font-medium text-secondary cursor-pointer select-none p-[0.3rem_0.6rem] rounded-[0.4375rem] bg-muted border border-border-subtle w-fit [transition:all_0.18s_var(--ease-out-expo)] hover:border-input-border hover:text-foreground hover:bg-muted-surface"><input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary w-[0.9375rem] h-[0.9375rem] m-0 [accent-color:var(--color-primary)] rounded cursor-pointer shrink-[0]" v-model="consent" type="checkbox" />允许将下一条待索引知识发送给独立 Embedding 服务，或显式恢复失败和过期条目</label>
           <div class="flex flex-wrap items-center gap-[0.6rem] m-0">
-            <PendingButton variant="outline" :pending="!consent || !query.data.value.settings.enabled || index.isPending.value || retry.isPending.value" reason="须启用已保存配置并确认处理；一次操作完成后需重新确认" @click="index.mutate({ version: query.data.value!.settings.version, confirmed: consent })">建立下一条索引</PendingButton>
-            <PendingButton variant="outline" :pending="!consent || index.isPending.value || retry.isPending.value" reason="请确认重排；等待当前操作完成" @click="retry.mutate({ version: query.data.value!.settings.version, confirmed: consent })">重排失败条目</PendingButton>
+            <PendingButton variant="outline" :pending="!canStart" :reason="indexReason" @click="startIndex()">建立下一条索引</PendingButton>
+            <PendingButton variant="outline" :pending="!consent || query.data.value.executionState === 'PROCESSING' || index.isPending.value || retry.isPending.value" reason="请明确确认恢复；仍在执行的请求不能重排" @click="recoverIndex()">重排失败或过期条目</PendingButton>
           </div>
         </div>
         <p v-if="index.error.value || retry.error.value" role="alert" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere mt-2">{{ index.error.value?.message ?? retry.error.value?.message }}</p>
