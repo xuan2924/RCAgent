@@ -87,12 +87,10 @@ public class EmbeddingService {
                 throw error(active.expired() ? "EMBEDDING_RETRY_REQUIRED" : "EMBEDDING_BUSY");
             });
             if(mapper.hasIndexing()) throw error("EMBEDDING_RETRY_REQUIRED");
-            // Retain bounded tombstones: deleting them would make old retries pay again.
-            if(mapper.requestCount()>=10000) throw error("EMBEDDING_REQUEST_HISTORY_FULL");
             mapper.insertRequest(requestId,version);
             var candidate=mapper.claim(version,token);
             if(candidate.isEmpty()) {
-                mapper.finishRequest(requestId,"NO_PENDING",null);
+                requireRequestCompletion(mapper.finishRequest(requestId,"NO_PENDING",null));
                 return new Admission(null,new IndexResult("NO_PENDING",null));
             }
             mapper.audit(version,"INDEX_NEXT",actor);
@@ -110,6 +108,7 @@ public class EmbeddingService {
                 return finish(requestId,job,token,null,"RETRY_REQUIRED");
             return finish(requestId,job,token,vector,"READY");
         } catch (RuntimeException failure) {
+            if(failure instanceof BusinessException business && business.code().equals("EMBEDDING_RETRY_REQUIRED")) throw business;
             finish(requestId,job,token,null,"FAILED");
             if(failure instanceof BusinessException business && business.code().equals("EMBEDDING_COORDINATION_UNAVAILABLE")) throw business;
             throw error("EMBEDDING_GENERATION_FAILED");
@@ -118,11 +117,17 @@ public class EmbeddingService {
     private IndexResult finish(UUID requestId,EmbeddingMapper.Job job,UUID token,String vector,String state) {
         return transactions.execute(status -> {
             String result=state;
-            if(vector!=null) result=mapper.complete(job,token,vector)==1 ? "READY" : "STALE";
-            else mapper.fail(job,token);
-            mapper.finishRequest(requestId,result,job.entryId());
+            int changed=vector!=null ? mapper.complete(job,token,vector) : mapper.fail(job,token);
+            if(changed==0) result="STALE";
+            else if(changed!=1) throw error("EMBEDDING_RETRY_REQUIRED");
+            // This final, lock-after-wait lease check fences the entire transaction.
+            // A zero-row request update must roll back any preceding vector mutation.
+            requireRequestCompletion(mapper.finishRequest(requestId,result,job.entryId()));
             return new IndexResult(result,job.entryId());
         });
+    }
+    private static void requireRequestCompletion(int changed) {
+        if(changed!=1) throw error("EMBEDDING_RETRY_REQUIRED");
     }
     void available(EmbeddingSettings settings) {
         if (!settings.enabled() || !provider.configured()) throw error("EMBEDDING_NOT_CONFIGURED");

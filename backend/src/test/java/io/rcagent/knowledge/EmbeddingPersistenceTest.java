@@ -23,7 +23,9 @@ class EmbeddingPersistenceTest {
         String claim=config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.claim").getBoundSql(Map.of()).getSql();
         assertThat(claim).contains("v.state='PENDING'").doesNotContain("v.state='INDEXING'");
         String finish=config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.finishRequest").getBoundSql(Map.of()).getSql();
-        assertThat(finish).contains("request_id=?", "state='PROCESSING'", "lease_until>clock_timestamp()");
+        assertThat(finish).contains("request_id=?", "state='PROCESSING'", "locked.lease_until>clock_timestamp()",
+            "WITH locked AS MATERIALIZED", "FOR UPDATE", "FROM locked");
+        assertThat(config.hasStatement("io.rcagent.knowledge.EmbeddingMapper.requestCount")).isFalse();
         String retry=config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.retry").getBoundSql(Map.of()).getSql();
         assertThat(retry).contains("claim_token=NULL", "lease_until=NULL", "lease_until<=clock_timestamp()");
         try(var stream=getClass().getClassLoader().getResourceAsStream("db/migration/V17__embedding_request_identity.sql")) {

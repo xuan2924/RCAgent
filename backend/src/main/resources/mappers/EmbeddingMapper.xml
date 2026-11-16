@@ -15,14 +15,17 @@
   <select id="hasIndexing" resultType="boolean">
     SELECT EXISTS(SELECT 1 FROM knowledge_vector WHERE state='INDEXING')
   </select>
-  <select id="requestCount" resultType="long">SELECT count(*) FROM embedding_request</select>
   <insert id="insertRequest">
     INSERT INTO embedding_request(request_id,configuration_version,state,lease_until)
     VALUES(#{requestId},#{version},'PROCESSING',clock_timestamp()+interval '60 seconds')
   </insert>
   <update id="finishRequest">
-    UPDATE embedding_request SET state=#{state},entry_id=#{entryId}
-    WHERE request_id=#{requestId} AND state='PROCESSING' AND lease_until&gt;clock_timestamp()
+    WITH locked AS MATERIALIZED (
+      SELECT request_id,lease_until FROM embedding_request WHERE request_id=#{requestId} FOR UPDATE
+    )
+    UPDATE embedding_request r SET state=#{state},entry_id=#{entryId}
+    FROM locked WHERE r.request_id=locked.request_id AND r.state='PROCESSING'
+      AND locked.lease_until&gt;clock_timestamp()
   </update>
   <update id="recoverRequests">
     UPDATE embedding_request SET state='RETRY_REQUIRED'

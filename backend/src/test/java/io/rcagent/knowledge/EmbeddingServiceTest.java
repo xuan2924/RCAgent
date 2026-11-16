@@ -11,17 +11,65 @@ class EmbeddingServiceTest {
     final EmbeddingMapper mapper=mock(EmbeddingMapper.class);
     final EmbeddingProvider provider=mock(EmbeddingProvider.class);
     final org.springframework.data.redis.core.StringRedisTemplate redis=mock(org.springframework.data.redis.core.StringRedisTemplate.class);
-    final EmbeddingService service=new EmbeddingService(mapper,provider,new RedisEmbeddingCoordination(redis),mock(org.springframework.transaction.PlatformTransactionManager.class));
+    final org.springframework.transaction.PlatformTransactionManager transactionManager=mock(org.springframework.transaction.PlatformTransactionManager.class);
+    final EmbeddingService service=new EmbeddingService(mapper,provider,new RedisEmbeddingCoordination(redis),transactionManager);
     final KnowledgeService keyword=mock(KnowledgeService.class);
     final VectorKnowledgeSearch search=new VectorKnowledgeSearch(keyword,mapper,provider,service);
     final EmbeddingSettings settings=new EmbeddingSettings(1,true,"test-embedding",2,0.2,"provider");
     final EmbeddingMapper.Job job=new EmbeddingMapper.Job(UUID.randomUUID(),3,1,"title","content","source");
     @BeforeEach void setup() {
+        when(mapper.finishRequest(any(),anyString(),any())).thenReturn(1);
+        when(mapper.fail(any(),any())).thenReturn(1);
+        when(transactionManager.getTransaction(any())).thenAnswer(call -> new org.springframework.transaction.support.SimpleTransactionStatus());
         when(redis.execute(any(org.springframework.data.redis.core.script.RedisScript.class),anyList(),anyString())).thenReturn(1L);
         when(mapper.settings()).thenReturn(settings);
         when(provider.configured()).thenReturn(true);
         when(provider.identity()).thenReturn("provider");
         when(mapper.counts(1)).thenReturn(new EmbeddingMapper.Counts(0,0,0,0));
+    }
+    @Test void expiredRequestFenceRollsBackReadyStaleAndFailurePublicationWithoutSecondFinalization() {
+        when(mapper.claim(eq(1L),any())).thenReturn(Optional.of(job));
+        when(mapper.finishRequest(any(),anyString(),any())).thenReturn(0);
+        for(String outcome:List.of("READY","STALE","FAILED")) {
+            clearInvocations(transactionManager,mapper);
+            when(mapper.complete(any(),any(),any())).thenReturn(outcome.equals("READY") ? 1 : 0);
+            if(outcome.equals("FAILED")) when(provider.embed(any(),any())).thenThrow(new IllegalStateException("synthetic"));
+            else when(provider.embed(any(),any())).thenReturn(new float[]{1,0});
+            assertThatThrownBy(() -> service.indexNext(1,true,"admin",UUID.randomUUID()))
+                .extracting("code").isEqualTo("EMBEDDING_RETRY_REQUIRED");
+            verify(transactionManager,times(1)).rollback(any());
+            verify(transactionManager,times(1)).commit(any()); // Admission only.
+            verify(mapper,times(1)).finishRequest(any(),eq(outcome),eq(job.entryId()));
+        }
+    }
+    @Test void leaseLostWhileWaitingForRequestCompletionRollsBackUncertainResult() {
+        when(mapper.claim(eq(1L),any())).thenReturn(Optional.of(job));
+        when(provider.embed(any(),any())).thenReturn(new float[]{1,0});
+        doReturn(1L,1L,0L,1L).when(redis).execute(any(org.springframework.data.redis.core.script.RedisScript.class),anyList(),anyString());
+        // Boundary substitute for a request-row lock wait crossing its earlier lease deadline.
+        when(mapper.finishRequest(any(),eq("RETRY_REQUIRED"),any())).thenReturn(0);
+        assertThatThrownBy(() -> service.indexNext(1,true,"admin",UUID.randomUUID()))
+            .extracting("code").isEqualTo("EMBEDDING_RETRY_REQUIRED");
+        verify(transactionManager).rollback(any());
+        verify(mapper,times(1)).fail(eq(job),any());
+        verify(mapper,times(1)).finishRequest(any(),eq("RETRY_REQUIRED"),any());
+    }
+    @Test void noPendingAlsoRequiresDurableRequestCompletion() {
+        when(mapper.claim(eq(1L),any())).thenReturn(Optional.empty());
+        when(mapper.finishRequest(any(),eq("NO_PENDING"),isNull())).thenReturn(0);
+        assertThatThrownBy(() -> service.indexNext(1,true,"admin",UUID.randomUUID()))
+            .extracting("code").isEqualTo("EMBEDDING_RETRY_REQUIRED");
+        verify(transactionManager).rollback(any());
+        verify(transactionManager,never()).commit(any());
+        verify(provider,never()).embed(any(),any());
+    }
+    @Test void failedVectorFenceRecordsStaleRatherThanPretendingToMarkFailure() {
+        when(mapper.claim(eq(1L),any())).thenReturn(Optional.of(job));
+        when(mapper.fail(any(),any())).thenReturn(0);
+        when(provider.embed(any(),any())).thenThrow(new IllegalStateException("synthetic"));
+        assertThatThrownBy(() -> service.indexNext(1,true,"admin",UUID.randomUUID()))
+            .extracting("code").isEqualTo("EMBEDDING_GENERATION_FAILED");
+        verify(mapper).finishRequest(any(),eq("STALE"),eq(job.entryId()));
     }
     @Test void unconfiguredModeUsesTheUnchangedKeywordContract() {
         when(mapper.settings()).thenReturn(new EmbeddingSettings(1,false,"test",2,0.2,""));

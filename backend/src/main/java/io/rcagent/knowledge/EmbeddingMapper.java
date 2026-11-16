@@ -17,7 +17,6 @@ public interface EmbeddingMapper {
     Optional<Request> request(@Param("requestId") UUID requestId);
     Optional<Request> activeRequest();
     boolean hasIndexing();
-    long requestCount();
     void insertRequest(@Param("requestId") UUID requestId,@Param("version") long version);
     int finishRequest(@Param("requestId") UUID requestId,@Param("state") String state,@Param("entryId") UUID entryId);
     int recoverRequests();

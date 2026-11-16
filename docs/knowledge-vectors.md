@@ -36,7 +36,7 @@
 - Redis只保存一个部署级Key `rcagent:embedding:generation`，随机UUID拥有者，SET NX PX 60000，释放必须GET匹配后DEL（同一Lua）。TTL为客户端30秒请求期限的两倍，不续租；Redis到期不是允许重放未知付费副作用的依据。
 - 本地1个在途护栏直到调用实际返回才释放，即使Redis到期也不能在同进程重新并发调用。Redis获得失败返回409 `EMBEDDING_BUSY`；连接/脚本失败返回503 `EMBEDDING_COORDINATION_UNAVAILABLE`。模型前后均检查拥有者，发布继续通过PG知识版本、配置版本、claim_token及实时租约fencing。
 - V17新增最小`embedding_request`持久记录，以requestId绑定配置版本和结果。已有knowledge_vector只保存每条知识当前版本，无法保存NO_PENDING、已删除知识或上一条成功请求的重放结果，因此不足以承担HTTP幂等。
-- 请求记录无自动删除（否则旧ID可能再次付费），上限10000；达到上限拒绝新ID，返回409 `EMBEDDING_REQUEST_HISTORY_FULL`，已有ID仍可重放。该保守V0上限需要后续明确维护/归档设计，不支持直接清表重置。配置变化不删除记录，同ID不同version返回409 `EMBEDDING_REQUEST_CONFLICT`。记录不含知识正文、模型向量或秘密。
+- 请求记录无自动删除（否则旧ID可能再次付费）；总存储随显式请求增长，未实施自动保留策略。每行数据有界，使用requestId唯一索引读取，不为请求历史全量计数或设置终生熔断。配置变化不删除记录，同ID不同version返回409 `EMBEDDING_REQUEST_CONFLICT`。记录不含知识正文、模型向量或秘密。
 - GET状态增加`executionState: IDLE | PROCESSING | RETRY_REQUIRED`，来自PG而非Redis。counts仍为当前配置的pending/indexing/ready/failed；配置修改使向量PENDING，但旧PROCESSING请求继续阻止新调用直到结束或显式过期恢复。
 
 `index-next`的200响应为`{state,entryId}`：READY已发布；NO_PENDING无待处理；STALE版本/归属变化未发布；PROCESSING同ID仍在执行；RETRY_REQUIRED过期/不确定；FAILED同ID失败缓存。除PROCESSING外均不可用该ID触发新调用。首次模型失败返回409 `EMBEDDING_GENERATION_FAILED`，同ID再请求读取FAILED；若租约已经过期则读取RETRY_REQUIRED。缺少/非法requestId返回400 INVALID_REQUEST。
@@ -45,3 +45,5 @@
 显式恢复可能遇到旧远端请求仍在执行，不能保证供应商exactly-once或撤销费用；旧结果因token/版本/租约检查不能覆盖新结果。没有后台付费批处理。
 
 第16票需用测试模型验证V17真实PG事务/唯一索引、Redis拥有者条件释放与TTL、进程重启及迟到结果；本票仅离线契约和边界替身，不声称已验证这些真实竞态。
+
+审查修正：请求终结与向量更新必须同一事务提交；请求行锁等待之后重新检查实时租约，终结零行则整笔回滚并返回EMBEDDING_RETRY_REQUIRED，不能出现向量READY但请求仍PROCESSING的半提交。
