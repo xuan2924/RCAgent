@@ -3,16 +3,16 @@ import type { Recommendation } from '../api/agent'
 defineProps<{ items: Recommendation[] }>()
 </script>
 <template>
-  <h3>建议与风险</h3>
-  <p class="help">建议及命令示例仅供核对，不代表执行授权。模拟动作须在独立面板确认。</p>
-  <p v-if="!items.length" class="help">暂无建议。</p>
-  <article v-for="(item, i) in items" :key="i" class="log-record">
-    <h4>{{ item.action }}</h4><p>风险：{{ item.risk }}</p>
-    <p>目标：{{ item.target ?? '历史报告未提供结构化目标' }}</p>
-    <h4>步骤</h4><ol v-if="item.steps?.length"><li v-for="(step, j) in item.steps" :key="j">{{ step }}</li></ol><p v-else class="help">历史报告未提供结构化步骤。</p>
-    <h4>前置条件</h4><ul v-if="item.preconditions?.length"><li v-for="(condition, j) in item.preconditions" :key="j">{{ condition }}</li></ul><p v-else class="help">历史报告未提供前置条件。</p>
-    <details v-if="item.commandExamples?.length"><summary>查看命令示例（不会执行）</summary><pre v-for="(command, j) in item.commandExamples" :key="j" class="evidence-message">{{ command }}</pre></details>
-    <p v-else class="help">没有命令示例；不据此自动生成命令。</p>
-    <p>回滚：{{ item.rollback ?? '历史报告未提供回滚建议' }}</p>
+  <h3 class="text-[0.875rem] font-semibold tracking-[-0.01em] leading-[1.4] text-foreground m-[0.85rem_0_0.35rem]">建议与风险</h3>
+  <p class="m-[0_0_0.65rem] leading-[1.55] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">建议及命令示例仅供核对，不代表执行授权。模拟动作须在独立面板确认。</p>
+  <p v-if="!items.length" class="m-[0_0_0.65rem] leading-[1.55] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">暂无建议。</p>
+  <article v-for="(item, i) in items" :key="i" class="p-[0.85rem_1rem] m-[0.5rem_0] bg-muted border border-border-subtle rounded-[0.625rem] wrap-anywhere [transition:border-color_0.2s_var(--ease-out-expo),background-color_0.2s_var(--ease-out-expo)] [ol>&]:m-0 [&:hover]:border-border [&_time]:text-secondary [&_time]:text-[length:var(--text-help)] [&_time]:tabular-nums [&_details]:text-secondary [&_details]:text-[length:var(--text-help)] [&_details]:tabular-nums [&_pre]:font-mono [&_pre]:text-[0.78125rem] [&_pre]:leading-[1.55] [&_pre]:whitespace-pre-wrap [&_pre]:wrap-anywhere [&_pre]:bg-[#0f172a] [&_pre]:text-[#e2e8f0] [&_pre]:p-[0.65rem_0.85rem] [&_pre]:rounded-[0.45rem] [&_pre]:[border:1px_solid_#1e293b] [&_pre]:m-[0.45rem_0] [&_pre]:overflow-x-auto">
+    <h4 class="text-[0.8125rem] font-semibold text-foreground m-[0.5rem_0_0.25rem]">{{ item.action }}</h4><p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">风险：{{ item.risk }}</p>
+    <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">目标：{{ item.target ?? '历史报告未提供结构化目标' }}</p>
+    <h4 class="text-[0.8125rem] font-semibold text-foreground m-[0.5rem_0_0.25rem]">步骤</h4><ol v-if="item.steps?.length"><li v-for="(step, j) in item.steps" :key="j">{{ step }}</li></ol><p v-else class="m-[0_0_0.65rem] leading-[1.55] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">历史报告未提供结构化步骤。</p>
+    <h4 class="text-[0.8125rem] font-semibold text-foreground m-[0.5rem_0_0.25rem]">前置条件</h4><ul v-if="item.preconditions?.length"><li v-for="(condition, j) in item.preconditions" :key="j">{{ condition }}</li></ul><p v-else class="m-[0_0_0.65rem] leading-[1.55] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">历史报告未提供前置条件。</p>
+    <details class="rounded-[0.45rem] [&_>_summary]:cursor-pointer [&_>_summary]:font-medium [&_>_summary]:text-foreground [&_>_summary]:p-[0.25rem_0] [&_>_summary]:select-none [&_>_summary]:[transition:color_0.18s_var(--ease-out-expo)] [&_>_summary:hover]:text-primary" v-if="item.commandExamples?.length"><summary class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary">查看命令示例（不会执行）</summary><pre v-for="(command, j) in item.commandExamples" :key="j" class="font-mono text-[0.78125rem] leading-[1.55] whitespace-pre-wrap wrap-anywhere bg-[#0f172a] text-[#e2e8f0] p-[0.65rem_0.85rem] rounded-[0.45rem] [border:1px_solid_#1e293b] m-[0.45rem_0] overflow-x-auto [&:is(h3,p)]:font-sans [&:is(h3,p)]:bg-transparent [&:is(h3,p)]:text-inherit [&:is(h3,p)]:p-0 [&:is(h3,p)]:border-0 [&:is(h3,p)]:m-[0_0_0.25rem]">{{ command }}</pre></details>
+    <p v-else class="m-[0_0_0.65rem] leading-[1.55] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">没有命令示例；不据此自动生成命令。</p>
+    <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">回滚：{{ item.rollback ?? '历史报告未提供回滚建议' }}</p>
   </article>
 </template>
