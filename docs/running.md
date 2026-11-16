@@ -4,7 +4,7 @@
 
 ## 1. 环境与秘密
 
-需要Docker Compose v2（支持environment来源的secrets）；工作区另要求Linux Docker Engine 28+。本地构建使用Java21、Maven3.9+、Node22.12+；实际构建镜像版本见下表。复制 `.env.example` 到 `.env`（已忽略），填写独立随机数据库/ClickHouse密码、管理员BCrypt散列，以及32–1000字符的采集Token。观测或Mock组合还须告警Token，Mock须独立控制Token。示例值只是占位符，必须替换。
+需要Docker Compose v2（支持environment来源的secrets）；工作区另要求Linux Docker Engine 28+。本地构建使用Java21、Maven3.9+、Node22.12+；实际构建镜像版本见下表。复制 `.env.example` 到 `.env`（已忽略），填写独立随机数据库/ClickHouse/Redis密码、管理员BCrypt散列，以及32–1000字符的采集Token。观测或Mock组合还须告警Token，Mock须独立控制Token。示例值只是占位符，必须替换。
 
 管理员散列用单引号包围以保留 `$`；使用可信本地BCrypt工具，不在在线网站输入密码。不要 `source .env`、打印完整环境或将密钥作为命令参数。安全检查用 `docker compose config --quiet`，**不要把完整渲染配置写入报告或日志**。
 
@@ -19,7 +19,7 @@
 
 | 组合 | 服务与依赖 | 用户命令 |
 | --- | --- | --- |
-| 核心 | PostgreSQL、Kafka、ClickHouse、backend、frontend | `docker compose up -d --build` |
+| 核心 | PostgreSQL、Kafka、ClickHouse、Redis、backend、frontend | `docker compose up -d --build` |
 | 核心+观测 | 核心+Collector、Prometheus、Alertmanager | `docker compose --profile observability up -d --build` |
 | 核心+Mock完整观测 | 核心+Mock源及必要Collector/Prometheus/Alertmanager | `docker compose --profile mock up -d --build` |
 | 性能 | 单独项目、端口、秘密文件、资源标记，不复用开发数据 | 见 `checks/performance/README.md`，实际负载须单独授权 |
@@ -38,7 +38,7 @@ docker compose -f compose.yml -f compose.workspace.yml --profile observability -
 
 工作区叠加文件仅为**可信后端**挂载本地Docker Socket并通过group_add加入其宿主数值GID，保留UID/GID10001的非root运行。未设置GID则Compose直接拒绝解析；普通root:docker、0660的Socket需要该补充组。禁止chmod666/全局放宽Socket权限或改后端为root来绕过。此命令支持rootful Linux标准Socket路径；rootless或其他Socket位置/权限需用户明确适配，不能套用错误GID。Socket和补充组不进入Agent数据面；不适合不信任多租户宿主。无叠加文件时工作区关闭。`WORKSPACE_NETWORK_TARGETS`默认空；目标白名单不是执行授权，详见[工作区运行说明](workspace-runtime.md)。只需要观测而非Mock时省略mock profile，不要配置Mock控制URL。
 
-`depends_on`只保证指定依赖顺序：后端等待PG/Kafka/ClickHouse健康；Collector等待Kafka健康和backend进程开始；Prometheus、Alertmanager及Mock的启动并不代表链路已就绪。用户应查看 `docker compose ps` 和脱敏日志、登录页面及真实查询结果。backend首次启动负责创建受限Kafka Topic；Collector禁止自动创建OTLP Topic，启动期可能先重试。
+`depends_on`只保证指定依赖顺序：后端等待PG/Kafka/ClickHouse/Redis健康；Collector等待Kafka健康和backend进程开始；Prometheus、Alertmanager及Mock的启动并不代表链路已就绪。用户应查看 `docker compose ps` 和脱敏日志、登录页面及真实查询结果。backend首次启动负责创建受限Kafka Topic；Collector禁止自动创建OTLP Topic，启动期可能先重试。
 
 ### 端口与资源
 
@@ -49,6 +49,7 @@ docker compose -f compose.yml -f compose.workspace.yml --profile observability -
 | 服务 | 镜像/构建 | 内存上限 | CPU配额 |
 | --- | --- | --- | --- |
 | PostgreSQL | pgvector/pgvector:0.8.0-pg17 | 1GiB | 1 |
+| Redis短期协调 | redis:7.4.2-alpine | 128MiB | .25 |
 | Kafka单节点 | apache/kafka:4.0.0 | 1GiB | 1 |
 | ClickHouse | clickhouse/clickhouse-server:25.3.3.42 | 2GiB | 2 |
 | backend | Maven3.9.9/Temurin21构建，Temurin21.0.7_6运行 | 768MiB | 1 |
@@ -58,7 +59,7 @@ docker compose -f compose.yml -f compose.workspace.yml --profile observability -
 | Alertmanager | v0.35.0 | 256MiB | .25 |
 | Mock | 独立Java构建 | 384MiB | .5 |
 
-核心内存上限合计4992MiB，完整Mock组合6656MiB；还需宿主OS、构建、临时工作区/代理/holder及tmpfs余量，不应把总和当作宿主最小可用内存。工作区动态容器配额及并发另见运行说明。版本以当前Compose/Dockerfile/锁文件为准；升级需重新校验，不承诺本地单节点拓扑高可用。
+核心内存上限合计5120MiB，完整Mock组合6784MiB；还需宿主OS、构建、临时工作区/代理/holder及tmpfs余量，不应把总和当作宿主最小可用内存。工作区动态容器配额及并发另见运行说明。版本以当前Compose/Dockerfile/锁文件为准；升级需重新校验，不承诺本地单节点拓扑高可用。
 
 ## 3. 数据与升级
 
@@ -118,3 +119,11 @@ python -B -m unittest discover -s checks/deployment -p '*_test.py' -v
 通过Kafka CLI创建专用Topic并写入/读回测试消息。再次重建该项目broker和initializer，
 确认消息仍可读。记录镜像摘要和结果；清理时只对该精确临时项目执行`down -v`。
 静态配置测试不证明镜像内命令、卷权限或消息持久化；本次未执行这些命令。
+
+### Redis协调部署
+
+Redis仅内网、无宿主端口、无持久卷；64MiB noeviction，容器128MiB，禁RDB/AOF。
+`REDIS_PASSWORD`为独立随机秘密：服务器从Compose secret读取并哈希写入仅本用户可读的tmpfs ACL，
+后端从环境读取；不将明文放入进程参数。轮换需在维护窗口协调Redis与backend，短暂不可用时HTTP采集失败关闭。
+不要把Redis用作PG索引/任务事实库。临时初始化Kafka容器额外64MiB，只启动期间存在。
+第16票需使用独立项目验证Redis鉴权、并发窗口上限及TTL、故障返回503和恢复；不得对开发实例注入故障。

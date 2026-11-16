@@ -61,3 +61,5 @@ COUNTER 只支持 RAW/LAST，其他聚合返回 400。聚合先筛选窗口内�
 统一新增 ECharts 6.1.0 + vue-echarts 8.3.2，SVG renderer，按模块注册；指标页按路由懒加载。后续瀑布图/拓扑复用同一图表库，不再引入第二套。04 初次交付时，指标图表懒加载 chunk 约 565 KiB（gzip 195 KiB），构建有 >500 KiB 提示；如实记录，不通过提高阈值掩盖。未实测加载或渲染性能。
 
 单元测试覆盖零值/非法值、单位和标签隔离、边缘桶、空数据、参数绑定、缺失聚合值拒绝、消费者失败及图表点转换。SQL 聚合使用 ClickHouse 原生函数；替身测试只验证协议/选择/映射，不证明真实 ClickHouse 聚合、FINAL、TTL 或 Kafka 重平衡。组件测试替换图表 renderer，浏览器图形和真实服务集成尚未验证。没有启动容器、故障演练或性能负载。
+
+HTTP入口同时受[Redis三信号预算](log-ingestion.md#redis-http入口预算三信号共用规则)保护：429 INGESTION_RATE_LIMITED与503 INGESTION_COORDINATION_UNAVAILABLE分别表示超限与协调不可用，均未接受新批次。

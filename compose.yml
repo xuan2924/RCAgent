@@ -1,5 +1,20 @@
 name: rcagent
 services:
+  redis:
+    image: redis:7.4.2-alpine
+    user: redis
+    entrypoint: [/bin/sh, /usr/local/bin/start-redis.sh]
+    volumes:
+      - ./deploy/redis/start-redis.sh:/usr/local/bin/start-redis.sh:ro
+    secrets: [redis_password]
+    tmpfs: [/tmp]
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 2s
+      retries: 20
+    mem_limit: 128m
+    cpus: 0.25
   postgres:
     image: pgvector/pgvector:0.8.0-pg17
     environment:
@@ -77,6 +92,10 @@ services:
   backend:
     build: ./backend
     environment:
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      INGESTION_LIMIT_WINDOW_SECONDS: ${INGESTION_LIMIT_WINDOW_SECONDS:-60}
+      INGESTION_LIMIT_REQUESTS: ${INGESTION_LIMIT_REQUESTS:-120}
       DATABASE_URL: jdbc:postgresql://postgres:5432/rcagent
       DATABASE_USER: rcagent
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD}
@@ -112,6 +131,8 @@ services:
       CLICKHOUSE_USER: rcagent
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD}
     depends_on:
+      redis:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       kafka:
@@ -222,5 +243,7 @@ networks:
   alerting:
     internal: true
 secrets:
+  redis_password:
+    environment: REDIS_PASSWORD
   alert_webhook_token:
     environment: ALERT_WEBHOOK_TOKEN

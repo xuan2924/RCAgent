@@ -11,6 +11,15 @@ server:
     include-message: never
     include-stacktrace: never
 spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      connect-timeout: 1s
+      timeout: 1s
+      lettuce:
+        shutdown-timeout: 100ms
   application:
     name: rcagent
   datasource:
@@ -54,6 +63,9 @@ mybatis:
     local-cache-scope: statement
     default-statement-timeout: 5
 rcagent:
+  ingestion-limits:
+    window-seconds: ${INGESTION_LIMIT_WINDOW_SECONDS:60}
+    requests-per-window: ${INGESTION_LIMIT_REQUESTS:120}
   remediation:
     mock-url: ${RCAGENT_MOCK_CONTROL_URL:}
     control-token: ${MOCK_CONTROL_TOKEN:}

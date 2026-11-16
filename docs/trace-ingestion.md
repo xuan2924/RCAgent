@@ -61,3 +61,5 @@ ClickHouse 使用 ReplacingMergeTree + FINAL，键为 `(traceId,spanId,contentHa
 复用 ECharts 6.1.0/vue-echarts 8.3.2，无新增图表依赖。标准堆叠条形图表达起点偏移和耗时，共用图表样式令牌；图表路由懒加载，本轮构建的共享引擎 chunk 约 533 KiB（gzip 183 KiB），保留构建大小提示，未声称实测性能。
 
 确定性测试覆盖纳秒映射、稳定内容身份、乱序/完整结构、缺失父、环、冲突、深链/截断、错误 Span、空数据和存储失败。图表测试只检查传给成熟 renderer 的配置；不伪造 Canvas/浏览器成功。没有启动 Kafka/ClickHouse、真实服务或故障演练，真实 FINAL/TTL、浏览器图形及端到端接入效果仍待授权或用户验收。
+
+HTTP入口同时受[Redis三信号预算](log-ingestion.md#redis-http入口预算三信号共用规则)保护：429 INGESTION_RATE_LIMITED与503 INGESTION_COORDINATION_UNAVAILABLE分别表示超限与协调不可用，均未接受新批次。

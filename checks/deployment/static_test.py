@@ -39,6 +39,21 @@ class DeploymentContractTest(unittest.TestCase):
         self.assertEqual(initializer['volumes'][0]['source'], broker['volumes'][0]['source'])
         self.assertEqual(broker['volumes'][0]['target'], '/tmp/kraft-combined-logs')
 
+    def test_redis_is_private_ephemeral_authenticated_coordination(self):
+        result = self.render()
+        self.assertEqual(result.returncode, 0, 'Compose parsing failed; raw config suppressed')
+        config = json.loads(result.stdout)
+        redis = config['services']['redis']
+        self.assertEqual(redis['image'], 'redis:7.4.2-alpine')
+        self.assertEqual(redis['user'], 'redis')
+        self.assertFalse(redis.get('ports'))
+        self.assertEqual(redis['secrets'][0]['source'], 'redis_password')
+        self.assertEqual(config['secrets']['redis_password']['environment'], 'REDIS_PASSWORD')
+        backend = config['services']['backend']
+        self.assertEqual(backend['depends_on']['redis']['condition'], 'service_healthy')
+        self.assertEqual(backend['environment']['REDIS_HOST'], 'redis')
+        self.assertEqual(backend['environment']['INGESTION_LIMIT_REQUESTS'], '120')
+
     def test_core_never_requires_socket_group(self):
         result = self.render()
         self.assertEqual(result.returncode, 0, 'Compose parsing failed; raw config suppressed')

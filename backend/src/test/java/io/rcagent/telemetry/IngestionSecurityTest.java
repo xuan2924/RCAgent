@@ -15,6 +15,30 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 @Import({SecurityConfig.class, IngestionSecurity.class})
 class IngestionSecurityTest {
     @Autowired MockMvc mvc;
+    @MockitoBean org.springframework.data.redis.core.StringRedisTemplate redis;
+    @org.junit.jupiter.api.BeforeEach void allowIntake() {
+        org.mockito.Mockito.when(redis.execute(org.mockito.ArgumentMatchers.<org.springframework.data.redis.core.script.RedisScript<Long>>any(),
+            org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString())).thenReturn(1L);
+    }
+    @Test void threeSignalsDistinguishRateLimitFromCoordinationOutageAndRecover() throws Exception {
+        for (String signal : new String[]{"logs", "metrics", "spans"}) {
+            org.mockito.Mockito.when(redis.execute(org.mockito.ArgumentMatchers.<org.springframework.data.redis.core.script.RedisScript<Long>>any(),
+                org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(0L).thenThrow(new org.springframework.data.redis.RedisConnectionFailureException("synthetic" )).thenReturn(1L);
+            mvc.perform(post("/api/ingest/"+signal).header("Authorization","Bearer test-ingestion-token-at-least-32-characters")
+                .contentType("application/json").content("[]")).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("INGESTION_RATE_LIMITED")).andExpect(header().exists("Retry-After"));
+            mvc.perform(post("/api/ingest/"+signal).header("Authorization","Bearer test-ingestion-token-at-least-32-characters")
+                .contentType("application/json").content("[]")).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("INGESTION_COORDINATION_UNAVAILABLE"));
+            mvc.perform(post("/api/ingest/"+signal).header("Authorization","Bearer test-ingestion-token-at-least-32-characters")
+                .contentType("application/json").content("[]")).andExpect(status().isAccepted());
+        }
+    }
+    @Test void unauthenticatedRequestsNeverReachRedis() throws Exception {
+        mvc.perform(post("/api/ingest/logs").contentType("application/json").content("[]")).andExpect(status().isUnauthorized());
+        org.mockito.Mockito.verifyNoInteractions(redis);
+    }
     @MockitoBean LogIngestion ingestion;
     @MockitoBean MetricIngestion metrics;
     @MockitoBean SpanIngestion spans;

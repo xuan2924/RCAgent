@@ -49,3 +49,21 @@
 ## 验证边界与资源
 
 单元测试验证凭证隔离、请求大小、日志校验、消息确认/隔离失败、存储错误传播、参数绑定及界面正常/空/失败分支。真实 ClickHouse JSONEachRow、FINAL/TTL、Kafka 重平衡和部署启动尚未执行，不以替身测试代替。未开展负载或故障演练；只清理本次 target/dist/临时审查文件，不动开发数据卷。
+
+## Redis HTTP入口预算（三信号共用规则）
+
+日志、指标、Span各有一个固定Key，身份为已认证的部署级采集凭证（当前/previous共享），
+不使用请求提供的service/IP/Token创建Key。每个信号从第一条请求开始计时，默认60秒120请求，
+单位是HTTP批次而非事件数；非法JSON及后续Kafka失败也消耗已领取预算，不退款。
+固定窗口边界最多允许相邻两窗突发，仍受既有512KiB、4并发及Kafka容量保护。
+Redis Lua一次执行GET/比较/INCR/首次PEXPIRE，达到预算不继续增值；三个Key各自TTL等于窗口。
+`INGESTION_LIMIT_WINDOW_SECONDS` 1–3600，`INGESTION_LIMIT_REQUESTS` 1–100000。
+
+超限返回429 `INGESTION_RATE_LIMITED`，Retry-After为完整窗口秒数（保守退避）；
+Redis超时/不可用/异常结果返回503 `INGESTION_COORDINATION_UNAVAILABLE`，不写Kafka。
+未认证返回401且不访问Redis；本地忙碌仍为429 `INGESTION_BUSY`。
+Redis恢复或Key到期后重新接纳。Redis重启清空短期预算，不能充当持久化事实源。
+此门禁仅HTTP，既有Kafka和OTLP消费确认/重试规则不变，202仍仅表示Kafka确认。
+
+客户端使用Spring Data Redis/Lettuce（Boot依赖管理），连接/命令各1秒超时。
+真实Lua并发与TTL验证由第16票在独立授权环境完成；离线替身只证明适配器调用协议及HTTP语义。
