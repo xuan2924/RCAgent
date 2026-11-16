@@ -27,6 +27,35 @@ public class ClickHouseMetrics implements MetricStore {
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw invalidResponse(); }
     }
     public List<MetricObservation> query(MetricQuery query) {
+        var selection=selection(query);
+        return decode(transport.query(selection.sql(),selection.parameters()));
+    }
+    public List<List<MetricObservation>> queryBatch(List<MetricQuery> queries) {
+        if(queries.isEmpty() || queries.size()>10) throw new IllegalArgumentException("Invalid metric batch size");
+        var parts=new ArrayList<String>();
+        var parameters=new LinkedHashMap<String,String>();
+        for(int i=0;i<queries.size();i++) {
+            var selection=selection(queries.get(i));
+            String sql=selection.sql().replace(" FORMAT JSONEachRow","");
+            for(var entry:selection.parameters().entrySet()) {
+                sql=sql.replace("{"+entry.getKey()+":","{q"+i+"_"+entry.getKey()+":");
+                parameters.put("q"+i+"_"+entry.getKey(),entry.getValue());
+            }
+            parts.add("SELECT "+i+" AS selectionIndex,* FROM ("+sql+")");
+        }
+        String response=transport.query(String.join(" UNION ALL ",parts)+" FORMAT JSONEachRow",parameters);
+        var results=new ArrayList<List<MetricObservation>>();
+        for(int i=0;i<queries.size();i++) results.add(new ArrayList<>());
+        try(var reader=json.readerFor(Row.class).<Row>readValues(response)) {
+            for(var row:reader.readAll()) {
+                if(row.selectionIndex()==null || row.selectionIndex()<0 || row.selectionIndex()>=queries.size()) throw invalidResponse();
+                results.get(row.selectionIndex()).add(observation(row));
+            }
+        } catch(java.io.IOException e) { throw invalidResponse(); }
+        return results.stream().map(List::copyOf).toList();
+    }
+    private record Selection(String sql,Map<String,String> parameters) {}
+    private Selection selection(MetricQuery query) {
         boolean raw=query.aggregation()==MetricAggregation.RAW;
         String aggregate=switch (query.aggregation()) {
             case RAW -> "value";
@@ -42,22 +71,24 @@ public class ClickHouseMetrics implements MetricStore {
                 +"AND timestampMillis>={start:Int64} AND timestampMillis<{end:Int64} AND ({instance:String}='' OR instance={instance:String}) "
                 +(raw?"":"GROUP BY service,instance,name,kind,unit,labelsJson,observedMillis ")
                 +"ORDER BY observedMillis ASC,instance ASC,unit ASC,labelsJson ASC"+(raw?",eventId ASC":"")+" LIMIT {limit:UInt32} FORMAT JSONEachRow";
-        String response=transport.query(sql,Map.of("service",query.service(),"name",query.name(),"kind",query.kind().name(),
+        return new Selection(sql,Map.of("service",query.service(),"name",query.name(),"kind",query.kind().name(),
                 "start",Long.toString(query.start().toEpochMilli()),"end",Long.toString(query.end().toEpochMilli()),
                 "instance",Objects.requireNonNullElse(query.instance(),""),"bucketMillis",Long.toString(query.bucketSeconds()*1000L),"limit",Integer.toString(query.limit()+1)));
+    }
+    private List<MetricObservation> decode(String response) {
         try (var reader=json.readerFor(Row.class).<Row>readValues(response)) {
             var result=new ArrayList<MetricObservation>();
-            for (var row:reader.readAll()) {
-                if (row.observedMillis()==null || row.sampleValue()==null || !Double.isFinite(row.sampleValue()) || row.sampleCount()==null || row.sampleCount()<1
-                        || row.service()==null || row.instance()==null || row.name()==null || row.kind()==null || row.unit()==null || row.labelsJson()==null)
-                    throw invalidResponse();
-                Map<String,String> labels=json.readValue(row.labelsJson(),new TypeReference<>() {});
-                if (labels==null) throw invalidResponse();
-                result.add(new MetricObservation(Instant.ofEpochMilli(row.observedMillis()),new MetricIdentity(row.service(),row.instance(),row.name(),row.kind(),row.unit(),labels),row.sampleValue(),row.sampleCount()));
-            }
+            for (var row:reader.readAll()) result.add(observation(row));
             return List.copyOf(result);
         } catch (java.io.IOException e) { throw invalidResponse(); }
     }
-    private record Row(String service,String instance,String name,MetricKind kind,String unit,String labelsJson,Long observedMillis,Double sampleValue,Long sampleCount) {}
+    private MetricObservation observation(Row row) throws java.io.IOException {
+        if (row.observedMillis()==null || row.sampleValue()==null || !Double.isFinite(row.sampleValue()) || row.sampleCount()==null || row.sampleCount()<1
+                || row.service()==null || row.instance()==null || row.name()==null || row.kind()==null || row.unit()==null || row.labelsJson()==null) throw invalidResponse();
+        Map<String,String> labels=json.readValue(row.labelsJson(),new TypeReference<>() {});
+        if(labels==null) throw invalidResponse();
+        return new MetricObservation(Instant.ofEpochMilli(row.observedMillis()),new MetricIdentity(row.service(),row.instance(),row.name(),row.kind(),row.unit(),labels),row.sampleValue(),row.sampleCount());
+    }
+    private record Row(String service,String instance,String name,MetricKind kind,String unit,String labelsJson,Long observedMillis,Double sampleValue,Long sampleCount,Integer selectionIndex) {}
     private static BusinessException invalidResponse() { return new BusinessException("METRIC_DATA_INVALID","指标数据编码或查询结果无效，不视为空样本或零值",HttpStatus.BAD_GATEWAY); }
 }

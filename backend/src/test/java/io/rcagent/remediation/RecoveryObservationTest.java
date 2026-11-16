@@ -14,7 +14,7 @@ class RecoveryObservationTest {
     MetricQueries queries=mock(MetricQueries.class);
     boolean fault, empty, reset, changed, truncated, late, conflicting;
     RecoveryObservation.Result assess() {
-        doAnswer(invocation -> data(invocation.getArgument(0))).when(queries).query(any());
+        doAnswer(invocation -> ((List<MetricQuery>)invocation.getArgument(0)).stream().map(this::data).toList()).when(queries).queryBatch(anyList());
         return new RecoveryObservation(queries).evaluate(new RecoveryObservation.Scope(epoch,2,start,start.plusSeconds(60),criteria));
     }
     MetricQueries.Result data(MetricQuery query) {
@@ -25,6 +25,7 @@ class RecoveryObservationTest {
         String unit=query.name().equals("db.client.connection.count")||query.name().equals("db.client.connection.max")?"{connection}":"1";
         labels.put("otel_source_unit",unit);
         if (query.name().equals("db.client.connection.count")) labels.put("state","used");
+        labels.put("otel_attribute_keys",OtlpAttributeIdentity.digest(query.name().equals("db.client.connection.count")?List.of("source","state"):List.of("source")));
         var points=new ArrayList<MetricQueries.Point>();
         if (!empty) for (int i=0;i<6;i++) {
             double value=switch(query.name()) {
@@ -44,6 +45,11 @@ class RecoveryObservationTest {
     @Test void healthyObservedRequestsAndPoolRecoverDespiteNonzeroCumulativeErrors() {
         var result=assess(); assertThat(result.verdict()).isEqualTo("SIMULATED_RECOVERED");
         assertThat(result.values()).containsEntry("mock-orders.requests",50d).containsEntry("mock-orders.errorRatio",0d).containsEntry("pool.peakPending",0d);
+    }
+    @Test void loadsEachRevisionOnlyOnceForBothRequestAndPoolAssessment() {
+        assertThat(assess().verdict()).isEqualTo("SIMULATED_RECOVERED");
+        verify(queries,times(1)).queryBatch(argThat(batch -> batch.size()==9 && batch.stream().filter(query -> query.service().equals("mock-orders") && query.name().equals("mock.scenario.revision")).count()==1));
+        verify(queries,never()).query(any());
     }
     @Test void observedPressureIsNotRecovered() { fault=true; assertThat(assess().verdict()).isEqualTo("NOT_RECOVERED"); }
     @Test void missingLateOrTruncatedDataCannotProveRecovery() {

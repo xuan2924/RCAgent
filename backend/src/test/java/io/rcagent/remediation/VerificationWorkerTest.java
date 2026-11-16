@@ -36,6 +36,6 @@ class VerificationWorkerTest {
         when(mapper.claim(any())).thenReturn(List.of(new VerificationMapper.Row(action,task,epoch,2,applied,applied.plusSeconds(60),applied.plusSeconds(80),json.writeValueAsString(config),"CHECKING",null,null,null,null)));
         when(query.evaluate(any())).thenThrow(new IllegalStateException("not to be exposed"));
         new VerificationWorker(mapper,query,config,json).tick();
-        verify(mapper).finish(eq(action),any(),eq("INSUFFICIENT_DATA"),eq("QUERY_OR_CONFIGURATION_FAILED"),eq("{}"));
+        verify(mapper).finish(eq(action),any(),eq("INSUFFICIENT_DATA"),eq("QUERY_FAILED"),eq("{}"));
     }
 }

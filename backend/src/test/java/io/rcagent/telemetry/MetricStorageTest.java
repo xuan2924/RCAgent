@@ -25,6 +25,15 @@ class MetricStorageTest {
         assertThatThrownBy(() -> store.query(new MetricQuery("orders","latency",MetricKind.GAUGE,null,Instant.EPOCH,Instant.ofEpochSecond(60),MetricAggregation.AVG,60,100)))
                 .isInstanceOf(io.rcagent.common.BusinessException.class);
     }
+    @Test void batchUsesOneParameterizedUnionAndKeepsEachSelectionBounded() {
+        var transport=mock(ClickHouseTransport.class);
+        when(transport.query(anyString(),anyMap())).thenReturn("{\"selectionIndex\":1,\"service\":\"orders\",\"instance\":\"one\",\"name\":\"latency\",\"kind\":\"GAUGE\",\"unit\":\"ms\",\"labelsJson\":\"{}\",\"observedMillis\":0,\"sampleValue\":2,\"sampleCount\":1}");
+        var query=new MetricQuery("orders","latency",MetricKind.GAUGE,"one",Instant.EPOCH,Instant.ofEpochSecond(60),MetricAggregation.RAW,1,100);
+        var result=new ClickHouseMetrics(transport,new ObjectMapper()).queryBatch(List.of(query,query));
+        assertThat(result.getFirst()).isEmpty(); assertThat(result.get(1).getFirst().value()).isEqualTo(2);
+        verify(transport,times(1)).query(argThat(sql -> sql.contains("UNION ALL") && sql.contains("{q0_service:String}") && sql.contains("{q1_service:String}")
+            && sql.contains("LIMIT {q0_limit:UInt32}") && sql.contains("LIMIT {q1_limit:UInt32}")),argThat(parameters -> parameters.get("q0_limit").equals("101") && parameters.get("q1_instance").equals("one")));
+    }
     @Test void labelOrderDoesNotChangeStoredSeriesIdentity() throws Exception {
         var transport=mock(ClickHouseTransport.class);
         when(transport.insert(anyString())).thenReturn("");

@@ -47,12 +47,7 @@ final class OtlpValues {
         }
         if (metric && !attributes.isEmpty()) {
             // Normalized display keys are not an injective identity mapping across messages.
-            String originalKeys=encode(attributes.stream().map(KeyValue::getKey).sorted().toList());
-            try {
-                String digest=HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                        .digest(originalKeys.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-                unique(result,"otel_attribute_keys",digest);
-            } catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+            unique(result,"otel_attribute_keys",OtlpAttributeIdentity.digest(attributes.stream().map(KeyValue::getKey).toList()));
         }
         return result;
     }

@@ -16,13 +16,27 @@ public class MetricQueries {
     private final Validator validator;
     public MetricQueries(MetricStore store,Validator validator) { this.store=store; this.validator=validator; }
     public Result query(MetricQuery query) {
+        validate(query);
+        return project(query,store.query(query));
+    }
+    public List<Result> queryBatch(List<MetricQuery> queries) {
+        if (queries==null || queries.isEmpty() || queries.size()>10) throw new BusinessException("INVALID_QUERY_BATCH","批量指标查询上限10组",HttpStatus.BAD_REQUEST);
+        queries.forEach(this::validate);
+        var results=store.queryBatch(List.copyOf(queries));
+        if(results.size()!=queries.size()) throw new BusinessException("METRIC_DATA_INVALID","批量指标查询响应不完整",HttpStatus.BAD_GATEWAY);
+        var projected=new ArrayList<Result>();
+        for(int i=0;i<queries.size();i++) projected.add(project(queries.get(i),results.get(i)));
+        return List.copyOf(projected);
+    }
+    private void validate(MetricQuery query) {
         if (!validator.validate(query).isEmpty() || !TelemetryTime.supported(query.start()) || !TelemetryTime.supportedEnd(query.end())
                 || query.start().getNano()%1000000!=0 || query.end().getNano()%1000000!=0 || !query.start().isBefore(query.end())
                 || Duration.between(query.start(),query.end()).compareTo(Duration.ofHours(24))>0)
             throw new BusinessException("INVALID_QUERY","指标查询须为毫秒精度、递增且最长 24 小时，每次最多 2000 点",HttpStatus.BAD_REQUEST);
         if (query.kind()==MetricKind.COUNTER && !Set.of(MetricAggregation.RAW,MetricAggregation.LAST).contains(query.aggregation()))
             throw new BusinessException("INVALID_AGGREGATION","累计计数仅支持 RAW/LAST；不能直接平均、求和或假造速率",HttpStatus.BAD_REQUEST);
-        var observations=store.query(query);
+    }
+    private Result project(MetricQuery query,List<MetricObservation> observations) {
         var grouped=new LinkedHashMap<MetricIdentity,List<Point>>();
         for (var observation:observations.subList(0,Math.min(query.limit(),observations.size()))) {
             boolean partial=query.aggregation()!=MetricAggregation.RAW && (observation.timestamp().isBefore(query.start())

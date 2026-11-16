@@ -35,7 +35,11 @@ public class VerificationWorker {
                 var criteria=json.readValue(row.criteria(),VerificationProperties.class);
                 result=observations.evaluate(new RecoveryObservation.Scope(row.sourceEpoch(),row.revision(),row.windowStart(),row.windowEnd(),criteria));
             } catch (Exception failure) {
-                result=new RecoveryObservation.Result("INSUFFICIENT_DATA","QUERY_OR_CONFIGURATION_FAILED",Map.of());
+                String code=failure instanceof JsonProcessingException?"CONFIGURATION_INVALID":
+                    failure instanceof io.rcagent.common.BusinessException business && business.code().matches("[A-Z0-9_]{1,64}")
+                        ? business.code():"QUERY_FAILED";
+                log.warn("Simulated verification {} failed ({})",row.actionId(),code);
+                result=new RecoveryObservation.Result("INSUFFICIENT_DATA",code,Map.of());
             }
             mapper.finish(row.actionId(),token,result.verdict(),result.reason(),json.writeValueAsString(result.values()));
         } catch (Exception failure) {

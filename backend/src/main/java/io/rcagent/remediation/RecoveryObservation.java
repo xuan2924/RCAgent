@@ -14,22 +14,35 @@ public class RecoveryObservation {
     public RecoveryObservation(MetricQueries metrics) { this.metrics=metrics; }
     public Result evaluate(Scope scope) {
         try {
+            var selections=List.of(
+                selection(scope,"mock-orders","mock.scenario.revision",MetricKind.GAUGE),
+                selection(scope,"mock-orders","http.server.request.count",MetricKind.COUNTER),
+                selection(scope,"mock-orders","log.error.count",MetricKind.COUNTER),
+                selection(scope,"mock-gateway","mock.scenario.revision",MetricKind.GAUGE),
+                selection(scope,"mock-gateway","http.server.request.count",MetricKind.COUNTER),
+                selection(scope,"mock-gateway","log.error.count",MetricKind.COUNTER),
+                selection(scope,"mock-orders","db.client.connection.pending_requests",MetricKind.GAUGE),
+                selection(scope,"mock-orders","db.client.connection.count",MetricKind.GAUGE),
+                selection(scope,"mock-orders","db.client.connection.max",MetricKind.GAUGE));
+            var batch=metrics.queryBatch(selections);
+            var loaded=new HashMap<String,MetricQueries.Result>();
+            for(int i=0;i<selections.size();i++) loaded.put(selections.get(i).service()+"/"+selections.get(i).name(),batch.get(i));
             var values=new LinkedHashMap<String,Double>();
             for (String service:List.of("mock-orders","mock-gateway")) {
-                var revision=points(scope,service,"mock.scenario.revision",MetricKind.GAUGE,"1",Map.of("source","mock"));
+                var revision=points(loaded,scope,service,"mock.scenario.revision",MetricKind.GAUGE,"1",Map.of("source","mock"));
                 if (revision.values().stream().anyMatch(value -> value!=scope.revision())) return insufficient("SOURCE_REVISION_CHANGED");
-                var requests=points(scope,service,"http.server.request.count",MetricKind.COUNTER,"1",Map.of("source","mock"));
-                var errors=points(scope,service,"log.error.count",MetricKind.COUNTER,"1",Map.of("source","mock"));
+                var requests=points(loaded,scope,service,"http.server.request.count",MetricKind.COUNTER,"1",Map.of("source","mock"));
+                var errors=points(loaded,scope,service,"log.error.count",MetricKind.COUNTER,"1",Map.of("source","mock"));
                 var times=new TreeSet<>(revision.keySet()); times.retainAll(requests.keySet()); times.retainAll(errors.keySet());
                 coverage(scope,times);
                 double count=delta(requests,times), errorCount=delta(errors,times);
                 if (count<=0 || errorCount<0 || errorCount>count) return insufficient("COUNTER_RESET_OR_NO_REQUESTS");
                 values.put(service+".requests",count); values.put(service+".errorRatio",errorCount/count);
             }
-            var revision=points(scope,"mock-orders","mock.scenario.revision",MetricKind.GAUGE,"1",Map.of("source","mock"));
-            var pending=points(scope,"mock-orders","db.client.connection.pending_requests",MetricKind.GAUGE,"1",Map.of("source","mock"));
-            var used=points(scope,"mock-orders","db.client.connection.count",MetricKind.GAUGE,"{connection}",Map.of("source","mock","state","used"));
-            var max=points(scope,"mock-orders","db.client.connection.max",MetricKind.GAUGE,"{connection}",Map.of("source","mock"));
+            var revision=points(loaded,scope,"mock-orders","mock.scenario.revision",MetricKind.GAUGE,"1",Map.of("source","mock"));
+            var pending=points(loaded,scope,"mock-orders","db.client.connection.pending_requests",MetricKind.GAUGE,"1",Map.of("source","mock"));
+            var used=points(loaded,scope,"mock-orders","db.client.connection.count",MetricKind.GAUGE,"{connection}",Map.of("source","mock","state","used"));
+            var max=points(loaded,scope,"mock-orders","db.client.connection.max",MetricKind.GAUGE,"{connection}",Map.of("source","mock"));
             var times=new TreeSet<>(revision.keySet()); times.retainAll(pending.keySet()); times.retainAll(used.keySet()); times.retainAll(max.keySet());
             coverage(scope,times);
             double peakPending=0, peakUtilization=0;
@@ -44,10 +57,14 @@ public class RecoveryObservation {
             return new Result(recovered?"SIMULATED_RECOVERED":"NOT_RECOVERED",recovered?"OBSERVED_REQUESTS_AND_POOL_WITHIN_LIMITS":"OBSERVED_LIMIT_EXCEEDED",Map.copyOf(values));
         } catch (Insufficient missing) { return insufficient(missing.getMessage()); }
     }
-    private NavigableMap<Instant,Double> points(Scope scope,String service,String name,MetricKind kind,String unit,Map<String,String> labels) {
-        var result=metrics.query(new MetricQuery(service,name,kind,service+":"+scope.epoch(),scope.start(),scope.end(),MetricAggregation.RAW,1,2000));
+    private static MetricQuery selection(Scope scope,String service,String name,MetricKind kind) {
+        return new MetricQuery(service,name,kind,service+":"+scope.epoch(),scope.start(),scope.end(),MetricAggregation.RAW,1,2000);
+    }
+    private NavigableMap<Instant,Double> points(Map<String,MetricQueries.Result> loaded,Scope scope,String service,String name,MetricKind kind,String unit,Map<String,String> labels) {
+        var result=loaded.get(service+"/"+name);
         if (result.truncated()) throw new Insufficient("QUERY_TRUNCATED");
         var expectedLabels=new TreeMap<>(labels);
+        expectedLabels.put("otel_attribute_keys",OtlpAttributeIdentity.digest(labels.keySet()));
         expectedLabels.put("otel_metric_type",kind==MetricKind.COUNTER?"sum":"gauge");
         expectedLabels.put("otel_source_unit",unit);
         expectedLabels.put("otel_scope_name","rcagent.mock");
