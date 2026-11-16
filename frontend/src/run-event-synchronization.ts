@@ -1,3 +1,4 @@
+import { isTaskActive } from './api/tasks'
 import { computed, ref, watch } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { agent, subscribeRun, type RunEvent, type StreamState } from './api/agent'
@@ -16,7 +17,7 @@ function mergeEvents(previous: RunEvent[] = [], incoming: RunEvent[] = []) {
 export function useRunEventSynchronization(taskId: () => string, status: () => string) {
   const client = useQueryClient()
   const state = ref<StreamState>('closed'), retry = ref(0)
-  const active = computed(() => ['QUEUED', 'RUNNING', 'WAITING_APPROVAL'].includes(status()))
+  const active = computed(() => isTaskActive(status()))
   const events = useQuery({
     queryKey: ['run-events', taskId],
     structuralSharing: (previous, incoming) => mergeEvents(previous as RunEvent[] | undefined, incoming as RunEvent[]),

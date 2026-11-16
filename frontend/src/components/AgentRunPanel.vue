@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isTaskActive } from '../api/tasks'
 import { ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
@@ -13,7 +14,7 @@ const props = defineProps<{ taskId: string; status: string }>()
 const selectedRun = ref('')
 const { events, state, reconnect } = useRunEventSynchronization(() => props.taskId, () => props.status)
 const children = useQuery({ queryKey: ['child-executions', () => props.taskId], queryFn: () => agent.children(props.taskId),
-  refetchInterval: () => ['QUEUED', 'RUNNING', 'WAITING_APPROVAL'].includes(props.status) ? 3000 : false })
+  refetchInterval: () => isTaskActive(props.status) ? 3000 : false })
 const childStates = { RUNNING: '分析中', COMPLETED: '子分析完成，非最终报告', FAILED: '分析失败', INTERRUPTED: '父运行中断或权限失效' }
 const report = useQuery({ queryKey: ['report', () => props.taskId], queryFn: () => agent.report(props.taskId), refetchInterval: 3000 })
 const evidence = useQuery({ queryKey: ['run-evidence', () => props.taskId, selectedRun],

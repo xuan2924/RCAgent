@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canCancelTask } from '../api/tasks'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
@@ -42,12 +43,12 @@ const cancel = useMutation({ mutationFn: () => tasks.cancel(id.value), onSuccess
       </dl>
       <p v-if="query.data.value.failure" role="alert" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere">{{ query.data.value.failure }}</p>
       <p v-if="cancel.error.value" role="alert" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere">{{ cancel.error.value.message }}</p>
-      <PendingButton v-if="['QUEUED','RUNNING','WAITING_APPROVAL'].includes(query.data.value.status)" :pending="cancel.isPending.value" reason="正在确认取消结果，请等待" @click="cancel.mutate()">取消任务</PendingButton>
+      <PendingButton v-if="canCancelTask(query.data.value.status)" :pending="cancel.isPending.value" reason="正在确认取消结果，请等待" @click="cancel.mutate()">取消任务</PendingButton>
       <div v-if="query.data.value.status === 'QUEUED'" class="bg-evidence-subtle text-evidence-text p-[0.6rem_0.9rem] [border:1px_solid_var(--color-evidence-border)] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem] leading-[1.5] m-[0.5rem_0]">此任务尚未执行，目前没有诊断结论或证据报告。</div>
     </section>
     <WorkspacePanel v-if="query.data.value && !query.error.value" :key="`workspace-${query.data.value.id}`" class="col-span-6 max-[1100px]:col-span-12" :task-id="query.data.value.id" :status="query.data.value.status" />
     <ApprovalPanel v-if="query.data.value && !query.error.value" :key="`approval-${query.data.value.id}`" class="col-span-6 max-[1100px]:col-span-12" :task-id="query.data.value.id" :status="query.data.value.status" />
-    <AgentRunPanel class="col-span-12" v-if="query.data.value && !query.error.value" :key="query.data.value.id" :task-id="query.data.value.id" :status="query.data.value.status" />
+    <AgentRunPanel v-if="query.data.value && !query.error.value" :key="query.data.value.id" :task-id="query.data.value.id" :status="query.data.value.status" />
     <RemediationPanel v-if="query.data.value?.status === 'COMPLETED' && !query.error.value" :key="`remediation-${query.data.value.id}`" class="col-span-6 max-[1100px]:col-span-12" :task-id="query.data.value.id" />
     <VerificationPanel v-if="query.data.value?.status === 'COMPLETED' && !query.error.value" :key="`verification-${query.data.value.id}`" class="col-span-6 max-[1100px]:col-span-12" :task-id="query.data.value.id" />
     <DataReadinessPanel v-if="query.data.value && !query.error.value && !query.isPending.value" :key="query.data.value.id" class="col-span-12" :task-id="query.data.value.id" />

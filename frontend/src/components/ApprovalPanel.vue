@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canDecideTaskApproval } from '../api/tasks'
 import { watch } from 'vue'
 import { FileSearch } from 'lucide-vue-next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
@@ -8,7 +9,7 @@ import PendingButton from './PendingButton.vue'
 const props = defineProps<{ taskId: string; status: string }>()
 const client = useQueryClient()
 const query = useQuery({ queryKey: ['approvals', () => props.taskId], queryFn: () => approvals.list(props.taskId),
-  refetchInterval: () => ['RUNNING', 'WAITING_APPROVAL'].includes(props.status) ? 2000 : false })
+  refetchInterval: () => canDecideTaskApproval(props.status) ? 2000 : false })
 watch(() => props.status, () => { void query.refetch() })
 const decision = useMutation({ mutationFn: ({ item, approve }: { item: Approval; approve: boolean }) => approvals.decide(props.taskId, item.id, item.fingerprint, approve),
   onSettled: () => { void query.refetch(); void client.invalidateQueries({ queryKey: ['task', props.taskId] }) } })
@@ -28,7 +29,7 @@ const labels = { PENDING: '待人工确认', APPROVED: '已批准，尚未消费
       <details class="rounded-[0.45rem] [&_>_summary]:cursor-pointer [&_>_summary]:font-medium [&_>_summary]:text-foreground [&_>_summary]:p-[0.25rem_0] [&_>_summary]:select-none [&_>_summary]:[transition:color_0.18s_var(--ease-out-expo)] [&_>_summary:hover]:text-primary"><summary class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary">查看绑定信息</summary><p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">父运行：{{ item.runId }}</p><p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">参数指纹：{{ item.fingerprint }}</p><p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">申请：{{ item.id }}</p></details>
       <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">申请时间：{{ item.requestedAt }} · 截止时间：{{ item.expiresAt }}</p>
       <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">审批人：{{ item.decidedBy ?? '暂无' }} · 决策时间：{{ item.decidedAt ?? '暂无' }}</p>
-      <div v-if="item.state === 'PENDING' && ['RUNNING', 'WAITING_APPROVAL'].includes(status)" class="flex flex-wrap items-center gap-[0.6rem] mt-[0.85rem]">
+      <div v-if="item.state === 'PENDING' && canDecideTaskApproval(status)" class="flex flex-wrap items-center gap-[0.6rem] mt-[0.85rem]">
         <PendingButton :pending="decision.isPending.value" reason="正在等待服务端确认审批结果" @click="decision.mutate({ item, approve: true })">批准此操作</PendingButton>
         <Button v-if="!decision.isPending.value" variant="outline" @click="decision.mutate({ item, approve: false })">拒绝此操作</Button>
       </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isTaskActive } from '../api/tasks'
 import DataTable from "../components/ui/DataTable.vue"
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -34,7 +35,7 @@ const history = useQuery({
 
 const items = computed(() => records.data.value?.items ?? [])
 const firingCount = computed(() => items.value.filter(i => i.status === 'FIRING').length)
-const activeTaskCount = computed(() => items.value.filter(i => i.taskStatus && ['QUEUED', 'RUNNING', 'WAITING_APPROVAL'].includes(i.taskStatus)).length)
+const activeTaskCount = computed(() => items.value.filter(i => i.taskStatus && isTaskActive(i.taskStatus)).length)
 const resolvedCount = computed(() => items.value.filter(i => i.status === 'RESOLVED').length)
 
 function search() {

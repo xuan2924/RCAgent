@@ -38,3 +38,11 @@ it('handles empty and failed fetches explicitly', async () => {
   vi.mocked(approvals.list).mockRejectedValue(new Error('记录不可读取'))
   const failed = render(); await flushPromises(); expect(failed.text()).toContain('记录不可读取'); expect(failed.text()).toContain('重试'); failed.unmount()
 })
+it.each(['NEEDS_ATTENTION', 'FUTURE_STATE'])('does not authorize pending approvals for task status %s', async status => {
+  vi.mocked(approvals.list).mockResolvedValue([item])
+  const wrapper = render(); await wrapper.setProps({ status }); await flushPromises()
+  expect(wrapper.text()).toContain('待人工确认')
+  expect(wrapper.findAll('button').some(button => button.text() === '批准此操作')).toBe(false)
+  expect(approvals.decide).not.toHaveBeenCalled()
+  wrapper.unmount()
+})

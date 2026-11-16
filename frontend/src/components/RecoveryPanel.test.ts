@@ -21,3 +21,11 @@ it('shows attention reason without a replay button and handles failure', async (
   const failed = render(); await flushPromises()
   expect(failed.text()).toContain('恢复记录不可读'); expect(failed.get('button').text()).toBe('重试'); failed.unmount()
 })
+it('shows an unknown task state as read-only rather than granting recovery', async () => {
+  vi.mocked(agent.recovery).mockResolvedValue({ attempts: 0, recoveries: 0, maxAttempts: 3, attemptTimeoutSeconds: 600, sourceRun: null, adoptedCheckpoint: null, replaySafe: true, status: 'FUTURE_STATE', reason: null })
+  const wrapper = render(); await flushPromises()
+  expect(wrapper.text()).toContain('未知任务状态（FUTURE_STATE）')
+  expect(wrapper.text()).toContain('不授权执行或恢复')
+  expect(wrapper.find('button').exists()).toBe(false)
+  wrapper.unmount()
+})
