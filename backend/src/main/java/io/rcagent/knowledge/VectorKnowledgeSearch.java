@@ -26,13 +26,13 @@ public final class VectorKnowledgeSearch implements KnowledgeSearch {
         String vector=EmbeddingService.vector(provider.embed(settings,query.trim()),settings.dimensions());
         var rows=mapper.nearest(settings.version(),vector,settings.minimumScore(),limit+1);
         // A changed model/dimension must not relabel old results; pending entries must not silently disappear.
-        if(mapper.settings().version()!=settings.version()) throw EmbeddingService.error("EMBEDDING_CONFIGURATION_CONFLICT");
         ready(settings.version());
         return new Result("VECTOR_COSINE",ObservationRedaction.redact(query.trim()),rows.stream().limit(limit)
             .map(row -> new Match(row.view(),Math.max(-1,Math.min(1,row.score())),"余弦相似度[-1,1]；语义接近，不是诊断置信度或当前观测")).toList(),rows.size()>limit);
     }
     private EmbeddingMapper.Counts ready(long version) {
         var counts=mapper.counts(version);
+        if(mapper.settings().version()!=version) throw EmbeddingService.error("EMBEDDING_CONFIGURATION_CONFLICT");
         if(counts.pending()+counts.indexing()+counts.failed()>0) throw EmbeddingService.error("KNOWLEDGE_INDEX_NOT_READY");
         return counts;
     }

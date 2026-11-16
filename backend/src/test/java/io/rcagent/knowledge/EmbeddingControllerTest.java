@@ -27,6 +27,12 @@ class EmbeddingControllerTest {
             .contentType("application/json").content("{\"version\":1,\"confirmed\":true,\"actor\":\"spoofed\"}")).andExpect(status().isOk());
         verify(service).indexNext(1,true,"real-admin");
     }
+    @Test void successfulRetryReturnsNoContentRatherThanEmptyJson() throws Exception {
+        mvc.perform(post("/api/knowledge/embedding/retry-failed").with(user("admin").roles("ADMIN")).with(csrf())
+            .contentType("application/json").content("{\"version\":1,\"confirmed\":true}"))
+            .andExpect(status().isNoContent()).andExpect(content().string(""));
+        verify(service).retryFailed(1,true,"admin");
+    }
     @Test void statusPublishesAvailabilityNotCredentials() throws Exception {
         var settings=new EmbeddingSettings(1,false,"embedding",2,0.2,"hash");
         when(service.status()).thenReturn(new EmbeddingService.Status(settings,false,false,new EmbeddingMapper.Counts(0,0,0,0)));

@@ -16,7 +16,8 @@ public class EmbeddingController {
     @PostMapping("/index-next") public EmbeddingService.IndexResult index(@RequestBody Confirmation input, Principal actor) {
         return service.indexNext(input.version(),input.confirmed(),actor.getName());
     }
-    @PostMapping("/retry-failed") public void retry(@RequestBody Confirmation input, Principal actor) {
+    @PostMapping("/retry-failed") @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void retry(@RequestBody Confirmation input, Principal actor) {
         service.retryFailed(input.version(),input.confirmed(),actor.getName());
     }
 }

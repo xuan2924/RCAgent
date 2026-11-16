@@ -32,6 +32,14 @@ class EmbeddingServiceTest {
         assertThat(search.search("query",3).matches()).isEmpty();
         verify(provider,never()).embed(any(),any());
     }
+    @Test void movingAllVectorsToANewGenerationCannotMasqueradeAsEmptyLibrary() {
+        when(mapper.settings()).thenReturn(settings,new EmbeddingSettings(2,true,"next",2,0.2,"provider"));
+        when(mapper.counts(1)).thenReturn(new EmbeddingMapper.Counts(0,0,0,0));
+        assertThatThrownBy(() -> search.search("q",3)).isInstanceOf(BusinessException.class)
+            .extracting("code").isEqualTo("EMBEDDING_CONFIGURATION_CONFLICT");
+        verify(provider,never()).embed(any(),any());
+        verify(mapper,never()).nearest(anyLong(),anyString(),anyDouble(),anyInt());
+    }
     @Test void pendingOrFailedIndexIsNotSilentlyReportedAsEmpty() {
         for(var counts:List.of(new EmbeddingMapper.Counts(1,0,0,0),new EmbeddingMapper.Counts(0,1,1,0),new EmbeddingMapper.Counts(0,0,1,1))) {
             when(mapper.counts(1)).thenReturn(counts);
@@ -81,7 +89,7 @@ class EmbeddingServiceTest {
         when(mapper.counts(1)).thenReturn(new EmbeddingMapper.Counts(0,0,1,0));
         when(provider.embed(any(),any())).thenReturn(new float[]{1,0});
         when(mapper.nearest(anyLong(),anyString(),anyDouble(),anyInt())).thenReturn(List.of());
-        when(mapper.settings()).thenReturn(settings,new EmbeddingSettings(2,true,"next",2,0.2,"provider"));
+        when(mapper.settings()).thenReturn(settings,settings,new EmbeddingSettings(2,true,"next",2,0.2,"provider"));
         assertThatThrownBy(() -> search.search("q",3)).isInstanceOf(BusinessException.class)
             .extracting("code").isEqualTo("EMBEDDING_CONFIGURATION_CONFLICT");
     }
