@@ -140,7 +140,7 @@ function formatK(chars: number): string {
                     <span aria-hidden="true">{{ toolIcons[tool] ?? '🔧' }}</span>{{ tool }}
                   </span>
                 </template>
-                <span v-else class="inline-flex items-center gap-[0.325rem] rounded-full p-[0.15rem_0.55rem] bg-neutral-subtle text-neutral border text-[0.725rem] font-semibold tracking-[0.01em] whitespace-nowrap leading-[1.35] border-neutral-border">无查询工具（角色停用）</span>
+                <StatusBadge v-else tone="neutral" :dot="false">无查询工具（角色停用）</StatusBadge>
               </div>
               <div class="mt-auto pt-2 [border-top:1px_dashed_var(--color-border)] text-[0.75rem] text-tertiary tabular-nums">
                 最大 {{ role.limits.rounds }} 轮 · {{ role.limits.toolCalls }} 次调用 · {{ formatK(role.limits.contextCharacters) }} 字符上下文 · {{ formatK(role.limits.responseCharacters) }} 响应

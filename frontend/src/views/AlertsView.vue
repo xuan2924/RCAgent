@@ -90,7 +90,7 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
       <span class="text-[0.725rem] text-tertiary">当前列表触发态告警</span>
     </button>
 
-    <div class="bg-surface border border-border rounded-[0.675rem] p-[0.85rem_1rem] shadow-subtle flex flex-col gap-1 text-left [transition:all_0.18s_var(--ease-out-expo)] cursor-pointer [&:hover]:border-input-border [&:hover]:shadow-card [&:hover]:[transform:translateY(-1px)]">
+    <div class="bg-surface border border-border rounded-[0.675rem] p-[0.85rem_1rem] shadow-subtle flex flex-col gap-1 text-left [transition:all_0.18s_var(--ease-out-expo)]">
       <span class="flex items-center justify-between gap-[0.4rem] text-[0.75rem] font-semibold text-secondary">
         <span class="flex items-center gap-1.5"><Activity :size="14" class="text-info" aria-hidden="true" />关联诊断运行中</span>
         <StatusBadge status="RUNNING" label="DIAGNOSING" />
@@ -121,7 +121,7 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
     >
       <span class="flex items-center justify-between gap-[0.4rem] text-[0.75rem] font-semibold text-secondary">
         <span class="flex items-center gap-1.5"><Inbox :size="14" class="text-secondary" aria-hidden="true" />当前页归档</span>
-        <span class="inline-flex items-center gap-[0.325rem] rounded-full p-[0.15rem_0.55rem] bg-neutral-subtle text-neutral border text-[0.725rem] font-semibold tracking-[0.01em] whitespace-nowrap leading-[1.35] border-neutral-border">ALL</span>
+        <StatusBadge tone="neutral" :dot="false">ALL</StatusBadge>
       </span>
       <span class="text-[1.5rem] font-bold tracking-[-0.03em] leading-[1.2] text-foreground tabular-nums">{{ items.length }}</span>
       <span class="text-[0.725rem] text-tertiary">{{ submitted.service || '全部服务' }}</span>
@@ -268,7 +268,7 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
         <Button variant="outline" @click="history.refetch()">刷新通知</Button>
       </div>
       <ul v-else class="list-none p-0 m-0 flex flex-col gap-2 [&_>_li]:border [&_>_li]:border-border-subtle [&_>_li]:rounded-[0.625rem] [&_>_li]:bg-surface [&_>_li]:[transition:all_0.2s_var(--ease-out-expo)] [&_>_li:hover]:border-input-border [&_>_li:hover]:shadow-subtle [&_>_li:hover]:[transform:translateY(-1px)]">
-        <li v-for="event in history.data.value.items" :key="event.id" class="p-[0.85rem_1rem] m-[0.5rem_0] bg-muted border border-border-subtle rounded-[0.625rem] wrap-anywhere [transition:border-color_0.2s_var(--ease-out-expo),background-color_0.2s_var(--ease-out-expo)] [ol>&]:m-0 [&:hover]:border-border [&_time]:text-secondary [&_time]:text-[length:var(--text-help)] [&_time]:tabular-nums [&_details]:text-secondary [&_details]:text-[length:var(--text-help)] [&_details]:tabular-nums [&_pre]:font-mono [&_pre]:text-[0.78125rem] [&_pre]:leading-[1.55] [&_pre]:whitespace-pre-wrap [&_pre]:wrap-anywhere [&_pre]:bg-foreground [&_pre]:text-border [&_pre]:p-[0.65rem_0.85rem] [&_pre]:rounded-[0.45rem] [&_pre]:[border:1px_solid_var(--color-code)] [&_pre]:m-[0.45rem_0] [&_pre]:overflow-x-auto">
+        <li v-for="event in history.data.value.items" :key="event.id" class="p-[0.85rem_1rem] m-[0.5rem_0] bg-muted border border-border-subtle rounded-[0.625rem] wrap-anywhere [transition:border-color_0.2s_var(--ease-out-expo),background-color_0.2s_var(--ease-out-expo)] [:is(ol,ul)>&]:m-0 [&:hover]:border-border [&_time]:text-secondary [&_time]:text-[length:var(--text-help)] [&_time]:tabular-nums [&_details]:text-secondary [&_details]:text-[length:var(--text-help)] [&_details]:tabular-nums [&_pre]:font-mono [&_pre]:text-[0.78125rem] [&_pre]:leading-[1.55] [&_pre]:whitespace-pre-wrap [&_pre]:wrap-anywhere [&_pre]:bg-foreground [&_pre]:text-border [&_pre]:p-[0.65rem_0.85rem] [&_pre]:rounded-[0.45rem] [&_pre]:[border:1px_solid_var(--color-code)] [&_pre]:m-[0.45rem_0] [&_pre]:overflow-x-auto">
           <StatusBadge :status="event.status" :label="alertStatusLabel(event.status)" />
           <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">发生时间：{{ time(event.startsAt) }} / 通知恢复时间：{{ time(event.endsAt) }}</p>
           <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">已归档投递次数：{{ event.deliveries }} / 最大省略数：{{ event.truncatedAlerts }}</p>

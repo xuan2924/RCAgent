@@ -20,3 +20,8 @@
 - 完整32文件107测试通过；build/typecheck/check:styles通过。额外使用Tailwind设计系统核对静态utilities，清理两处原本无样式的旧标记。
 - 静态核对12列跨组件多根节点默认跨度与650/1100断点，保留局部表格固定列、截断和0/缺失行为。未开展浏览器像素/键盘全站手工验收，公共键盘测试有覆盖；不能将此票视为用户视觉最终验收。
 - 无新增依赖；不启动服务/容器。资源清理在最终交付附录记录。
+
+## Review round 1 — corrections
+- 独立审查与自查发现机械迁移错误命中业务字符串workspace：角色工具选项、最低人工审批guard和Vue Query namespace。1c3d626恢复真实标识；新增角色选择→提交和workspace AUTO禁用回归。临时重新引入历史错误进行敏感性验证，两项均RED；恢复后六项GREEN。已扫描全部Vue script中的utilities字符串，除明确的CVA/UI variants外无残留。
+- 将13处复制徽标统一为StatusBadge的tone/dot variants；静态统计徽标不增加圆点，保留原浅色身份。纠正原form.filter-row、button.stat-card限定被误应用于div的间距/鼠标态，并保留ol/ul记录的原边距。
+- 样式检查仅证明入口约束，不证明业务字符串或像素正确；最终仍需父级独立复审及用户浏览器视觉验收。

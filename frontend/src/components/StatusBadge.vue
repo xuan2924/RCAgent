@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { cva } from 'class-variance-authority'
-const props = defineProps<{ status: string; label?: string }>()
+type BadgeTone = 'danger' | 'success' | 'warning' | 'info' | 'neutral' | 'default'
+const props = withDefaults(defineProps<{ status?: string; label?: string; tone?: BadgeTone; dot?: boolean }>(), { status: '', dot: true })
 const badge = cva('inline-flex items-center gap-[0.325rem] rounded-full px-[0.55rem] py-[0.15rem] border text-[0.725rem] font-semibold tracking-[0.01em] whitespace-nowrap leading-[1.35]', {
   variants: { tone: {
     danger: 'text-danger bg-danger-subtle border-danger-border',
@@ -13,6 +14,7 @@ const badge = cva('inline-flex items-center gap-[0.325rem] rounded-full px-[0.55
   } },
 })
 const tone = computed(() => {
+  if (props.tone) return props.tone
   switch (props.status.toUpperCase()) {
     case 'FIRING': case 'FAILED': case 'ERROR': case 'FATAL': case 'CRITICAL': return 'danger'
     case 'RESOLVED': case 'COMPLETED': case 'OK': case 'READY': return 'success'
@@ -25,7 +27,7 @@ const tone = computed(() => {
 </script>
 <template>
   <span :class="badge({ tone })" data-slot="status-badge">
-    <span class="size-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
+    <span v-if="dot" class="size-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
     <slot>{{ label ?? status }}</slot>
   </span>
 </template>

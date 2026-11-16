@@ -101,7 +101,7 @@ function onCreated(id: string) {
         <h2 class="text-[0.9375rem] font-semibold tracking-[-0.015em] leading-[1.35] text-foreground m-[0_0_0.25rem]">诊断任务记录</h2>
         <p class="[&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden m-0">点击任务进入工作台详情查看实时事件流、子智能体证据、调用链与模拟修复。</p>
       </div>
-      <span v-if="query.data.value?.length" class="inline-flex items-center gap-[0.325rem] rounded-full p-[0.15rem_0.55rem] bg-neutral-subtle text-neutral border text-[0.725rem] font-semibold tracking-[0.01em] whitespace-nowrap leading-[1.35] border-neutral-border">共 {{ query.data.value.length }} 条记录</span>
+      <StatusBadge v-if="query.data.value?.length" tone="neutral" :dot="false">共 {{ query.data.value.length }} 条记录</StatusBadge>
     </div>
 
     <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="query.isPending.value" role="status">正在读取任务…</p>

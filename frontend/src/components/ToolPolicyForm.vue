@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StatusBadge from './StatusBadge.vue'
 import { ref, watch, toRaw } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { approvals, type ToolPolicy } from '../api/approvals'
@@ -48,7 +49,7 @@ function setPolicy(tool: string, decision: ApprovalDecision) {
         <h2 class="text-[0.9375rem] font-semibold tracking-[-0.015em] leading-[1.35] text-foreground m-[0_0_0.25rem]">工具审批策略</h2>
         <HelpTip text="仅影响下一次运行。自动允许仍受角色权限、任务范围和预算约束；未实现能力始终拒绝。审批不能授权宿主机命令或任意真实修复。" />
       </div>
-      <span class="inline-flex items-center gap-[0.325rem] rounded-full p-[0.15rem_0.55rem] bg-neutral-subtle text-neutral border text-[0.725rem] font-semibold tracking-[0.01em] whitespace-nowrap leading-[1.35] border-neutral-border">下次运行生效</span>
+      <StatusBadge tone="neutral" :dot="false">下次运行生效</StatusBadge>
     </div>
     <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">为每个诊断工具配置执行门禁。workspace 最低要求人工确认；服务端会将任何 AUTO 配置提升为 CONFIRM，且需部署端显式启用隔离执行器。</p>
     <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="query.isPending.value" role="status">正在读取策略…</p>
@@ -81,7 +82,7 @@ function setPolicy(tool: string, decision: ApprovalDecision) {
         </div>
       </div>
 
-      <div class="flex flex-row flex-wrap items-end gap-2 flex-[0_1_auto] mt-2">
+      <div class="flex flex-row flex-wrap items-end gap-2.5 mt-2">
         <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
           <span class="flex items-center gap-1">
             审批等待上限（秒）

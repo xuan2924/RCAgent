@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StatusBadge from './StatusBadge.vue'
 import { ref, onScopeDispose } from 'vue'
 import { useMutation } from '@tanstack/vue-query'
 import { Database } from 'lucide-vue-next'
@@ -36,7 +37,7 @@ function submit() {
       <p v-if="check.isPending.value" role="status" class="m-[0.5rem_0] [&:last-child]:mb-0 bg-evidence-subtle text-evidence-text p-[0.6rem_0.9rem] [border:1px_solid_var(--color-evidence-border)] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem]">正在查询并按预算等待观测… 不会据等待状态判断服务正常。离开页面只终止浏览器等待，后端仍按自身预算结束。</p>
       <p v-else-if="check.error.value" role="alert" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere">{{ check.error.value.message }} 可再次点击“检查观测”重试。</p>
       <template v-else-if="check.data.value">
-        <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0"><span class="inline-flex items-center gap-[0.325rem] rounded-full p-[0.15rem_0.55rem] bg-badge-subtle text-badge border border-badge-border text-[0.725rem] font-semibold tracking-[0.01em] whitespace-nowrap leading-[1.35]">{{ readinessLabel(check.data.value.state) }}</span></p>
+        <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0"><StatusBadge tone="default" :dot="false">{{ readinessLabel(check.data.value.state) }}</StatusBadge></p>
         <p class="m-[0.5rem_0] [&:last-child]:mb-0 bg-evidence-subtle text-evidence-text p-[0.6rem_0.9rem] [border:1px_solid_var(--color-evidence-border)] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem]">{{ check.data.value.notice }}</p>
         <dl class="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3 m-[0.85rem_0]">
           <div class="p-[0.65rem_0.85rem] bg-muted border border-border-subtle rounded-lg flex flex-col gap-[0.2rem]"><dt class="text-tertiary text-[0.725rem] font-semibold uppercase tracking-[0.03em]">检查窗口 (UTC)</dt><dd class="m-0 text-[0.8125rem] font-medium text-foreground wrap-anywhere whitespace-pre-wrap">{{ check.data.value.target.start }} 至 {{ check.data.value.target.end }}</dd></div>
