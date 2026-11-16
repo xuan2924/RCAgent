@@ -1,0 +1,24 @@
+package io.rcagent.agent;
+
+import io.rcagent.common.BusinessException;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.*;
+
+class RunEvidenceTest {
+    @Test void rolesCanShareSavedEvidenceButNotAnotherLeaseAttempt() {
+        UUID task = UUID.randomUUID(), run = UUID.randomUUID(), evidence = UUID.randomUUID();
+        var ledger = new RunEvidence(task, run);
+        ledger.saved(evidence, new DiagnosticTools.Result("CLICKHOUSE_LOGS", "observed timeout", true, Set.of("orders")));
+        var report = new DiagnosticReport(DiagnosticReport.Verdict.CANDIDATES, "需要继续检查", List.of("orders"),
+            List.of(new DiagnosticReport.Hypothesis("候选压力", List.of(evidence))), List.of(), List.of("覆盖未知"), List.of(), List.of());
+        assertThatCode(() -> ledger.validate(report)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> ledger.requireOwner(task, UUID.randomUUID())).isInstanceOf(BusinessException.class)
+            .extracting("code").isEqualTo("EVIDENCE_RUN_MISMATCH");
+        var otherRun = new RunEvidence(task, UUID.randomUUID());
+        otherRun.saved(UUID.randomUUID(), new DiagnosticTools.Result("CLICKHOUSE_LOGS", "another query", true, Set.of("orders")));
+        assertThatThrownBy(() -> otherRun.validate(report)).isInstanceOf(BusinessException.class)
+            .extracting("code").isEqualTo("REPORT_REFERENCE_INVALID");
+        assertThatThrownBy(() -> ledger.snapshot().clear()).isInstanceOf(UnsupportedOperationException.class);
+    }
+}
