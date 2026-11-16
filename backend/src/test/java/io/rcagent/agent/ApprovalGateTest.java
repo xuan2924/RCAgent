@@ -29,6 +29,16 @@ class ApprovalGateTest {
         assertThat(requested).hasValue(1); assertThat(paused).hasValue(1);
         assertThat(storedParameters).doesNotContain("secret"); assertThat(storedFingerprint).hasSize(64);
     }
+    @Test void displayRedactsDecodedStringsAndCredentialFieldsBeforeJsonSerialization() throws Exception {
+        var json = new ObjectMapper();
+        String arguments = json.writeValueAsString(Map.of("keyword", "password=\"sample-secret\"",
+            "nested", List.of(Map.of("authorization", "custom-secret", "note", "token='nested-secret'")), "password", Map.of("value", "structured-secret")));
+        var gate = gate(ToolPolicy.Decision.CONFIRM);
+        gate.authorize(task, run, call(arguments), () -> {});
+        assertThat(storedParameters).doesNotContain("sample-secret", "custom-secret", "nested-secret", "structured-secret");
+        assertThat(json.readTree(storedParameters).path("password").asText()).isEqualTo("[REDACTED]");
+        assertThat(storedFingerprint).isEqualTo(ApprovalGate.fingerprint(task, run, "query_logs", gate.canonicalParameters(arguments)));
+    }
     @Test void rejectionAndExpiryNeverAuthorizeTheOperation() {
         for (var failure : List.of(ApprovalStore.State.REJECTED, ApprovalStore.State.EXPIRED, ApprovalStore.State.INTERRUPTED)) {
             result = failure; paused.set(0);

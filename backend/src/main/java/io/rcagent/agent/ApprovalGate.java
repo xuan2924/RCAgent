@@ -27,7 +27,7 @@ public final class ApprovalGate implements ToolAuthorization {
         if (decision == ToolPolicy.Decision.AUTO) return;
         String parameters = canonicalParameters(call.arguments());
         String fingerprint = fingerprint(task, run, call.name(), parameters);
-        UUID approval = store.request(task, run, call.name(), fingerprint, ObservationRedaction.redact(parameters), policy.approvalSeconds());
+        UUID approval = store.request(task, run, call.name(), fingerprint, displayParameters(parameters), policy.approvalSeconds());
         while (true) {
             if (Thread.currentThread().isInterrupted()) throw failure("AGENT_INTERRUPTED");
             // consume checks the persisted parent lease and expiry on every iteration.
@@ -44,6 +44,22 @@ public final class ApprovalGate implements ToolAuthorization {
             if (!(parsed instanceof Map<?, ?>)) throw failure("AGENT_TOOL_INVALID");
             return canonical.writeValueAsString(parsed);
         } catch (JsonProcessingException | IllegalArgumentException e) { throw failure("AGENT_TOOL_INVALID"); }
+    }
+    private String displayParameters(String parameters) {
+        try { return canonical.writeValueAsString(redact(canonical.readTree(parameters))); }
+        catch (JsonProcessingException e) { throw failure("AGENT_TOOL_INVALID"); }
+    }
+    private JsonNode redact(JsonNode value) {
+        if (value.isObject()) {
+            var result = canonical.createObjectNode();
+            value.fields().forEachRemaining(field -> result.set(ObservationRedaction.redact(field.getKey()),
+                ObservationRedaction.isCredentialField(field.getKey()) ? canonical.getNodeFactory().textNode("[REDACTED]") : redact(field.getValue())));
+            return result;
+        }
+        if (value.isArray()) {
+            var result = canonical.createArrayNode(); value.forEach(item -> result.add(redact(item))); return result;
+        }
+        return value.isTextual() ? canonical.getNodeFactory().textNode(ObservationRedaction.redact(value.textValue())) : value;
     }
     static String fingerprint(UUID task, UUID run, String tool, String parameters) {
         try {
