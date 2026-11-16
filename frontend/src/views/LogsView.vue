@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isTraceId, traceIdPattern, traceIdMessage } from '../api/trace-id'
 import { ref, computed, watch } from 'vue'
 import { useObservationQuery, queryText, useObservationWindow } from '../observation-navigation'
 import { useQuery } from '@tanstack/vue-query'
@@ -10,7 +11,7 @@ import TimeRangePicker from '../components/TimeRangePicker.vue'
 import HelpTip from '../components/HelpTip.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 
-const service = ref(''), instance = ref(''), start = ref(''), end = ref(''), keyword = ref(''), validation = ref('')
+const service = ref(''), instance = ref(''), start = ref(''), end = ref(''), keyword = ref(''), traceId = ref(''), validation = ref('')
 const timeWindow = useObservationWindow(start, end)
 const submitted = ref<LogQuery | null>(null)
 const query = useQuery({
@@ -37,6 +38,7 @@ function quickQuery(svc: string, kw = '') {
 function search() {
   const window = timeWindow.resolve()
   validation.value = ''
+  if (traceId.value && !isTraceId(traceId.value)) { validation.value = traceIdMessage; return }
   if (!window) {
     validation.value = '时间范围须递增且不超过 24 小时'
     return
@@ -45,7 +47,7 @@ function search() {
     service: service.value,
     instance: instance.value,
     ...window,
-    keyword: keyword.value,
+    keyword: keyword.value, traceId: traceId.value || undefined,
     offset: 0,
   }
   if (JSON.stringify(next) === JSON.stringify(submitted.value)) void query.refetch()
@@ -60,7 +62,8 @@ watch(useObservationQuery(), scope => {
   submitted.value = null
   service.value = queryText(scope.service); instance.value = queryText(scope.instance)
   timeWindow.restore(scope.start, scope.end)
-  keyword.value = queryText(scope.keyword); validation.value = ''
+  keyword.value = queryText(scope.keyword); traceId.value = queryText(scope.traceId); validation.value = ''
+  if (scope.traceId !== undefined && !isTraceId(traceId.value)) { validation.value = traceIdMessage; return }
   if (!scope.service && !scope.start && !scope.end) return
   if (!/^[a-zA-Z0-9._:-]{1,128}$/.test(service.value)) { validation.value = '证据导航中的服务无效'; return }
   const from = queryText(scope.start), to = queryText(scope.end)
@@ -69,7 +72,7 @@ watch(useObservationQuery(), scope => {
     validation.value = '时间范围须递增且不超过 24 小时'; return
   }
   // Display-only local values lose offsets during DST overlap; never round-trip saved instants through them.
-  submitted.value = { service: service.value, instance: instance.value, start: from, end: to, keyword: keyword.value, offset: 0 }
+  submitted.value = { service: service.value, instance: instance.value, start: from, end: to, keyword: keyword.value, traceId: traceId.value || undefined, offset: 0 }
 }, { immediate: true })
 </script>
 <template>
@@ -101,6 +104,10 @@ watch(useObservationQuery(), scope => {
         <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[200px] flex-[2_1_240px]">
           <span>消息关键字（可选）</span>
           <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="keyword" maxlength="256" placeholder="例如 connection acquisition timeout" />
+        </label>
+        <label class="flex flex-col gap-1 min-w-[130px] flex-[1_1_150px] text-xs font-semibold text-secondary">
+          <span>Trace ID（可选）</span>
+          <input v-model="traceId" :pattern="traceIdPattern" maxlength="32" aria-label="Trace ID" class="bg-surface text-foreground border border-input-border rounded-[0.4375rem] px-2.5 py-[0.35rem] text-[0.8125rem] min-h-[34px] w-full min-w-0 font-mono focus:border-primary focus:shadow-focus focus:outline-none" />
         </label>
         <div class="inline-flex items-center gap-2 ml-auto h-[34px]">
           <PendingButton :pending="query.isFetching.value" reason="正在读取日志，请等待查询结束" type="submit">

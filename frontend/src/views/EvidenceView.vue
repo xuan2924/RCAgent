@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isTraceId, traceIdPattern, traceIdMessage } from '../api/trace-id'
 import DataTable from "../components/ui/DataTable.vue"
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -30,6 +31,7 @@ watch(useObservationQuery(), query => {
   service.value = queryText(query.service); instance.value = queryText(query.instance); traceId.value = queryText(query.traceId)
   metricName.value = queryText(query.metricName); metricKind.value = query.metricKind === 'COUNTER' ? 'COUNTER' : 'GAUGE'
   timeWindow.restore(query.start, query.end)
+  if (query.traceId !== undefined && !isTraceId(traceId.value)) { submitted.value = null; validation.value = traceIdMessage; return }
   if (Date.parse(queryText(query.end)) - Date.parse(queryText(query.start)) > 86400000) {
     submitted.value = null; validation.value = '对齐后的窗口超过 24 小时，请调整范围；未自动截去观测。'
   } else if (!timeWindow.resolve() && (query.start || query.end)) {
@@ -56,6 +58,7 @@ function quickInspect(svc: string, metric = '') {
 function search() {
   const window = timeWindow.resolve()
   validation.value = ''
+  if (traceId.value && !isTraceId(traceId.value)) { validation.value = traceIdMessage; return }
   if (!window) {
     validation.value = '时间范围须递增且不超过 24 小时'
     return
@@ -112,7 +115,7 @@ const restrictions: Record<string, string> = {
           </label>
           <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[130px] flex-[1_1_150px]">
             <span>Trace ID（可选日志关联）</span>
-            <input v-model="traceId" class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] font-mono" maxlength="32" pattern="(?!0{32}$)[0-9a-f]{32}" placeholder="32 位十六进制" />
+            <input v-model="traceId" class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] font-mono" maxlength="32" :pattern="traceIdPattern" placeholder="32 位十六进制" />
           </label>
           <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
             <span>指标名称（可选）</span>

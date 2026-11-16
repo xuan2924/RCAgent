@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isTraceId, traceIdPattern, traceIdMessage } from '../api/trace-id'
 import DataTable from "../components/ui/DataTable.vue"
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -25,6 +26,7 @@ watch(useObservationQuery(), query => {
   traceId.value = queryText(query.traceId); timeWindow.restore(query.start, query.end)
   service.value = queryText(query.service); instance.value = queryText(query.instance)
   validation.value = ''
+  if (query.traceId !== undefined && !isTraceId(traceId.value)) { submitted.value = null; selected.value = null; validation.value = traceIdMessage; return }
   if ((query.start || query.end) && !timeWindow.resolve()) {
     submitted.value = null; selected.value = null; validation.value = '时间范围须递增且不超过 24 小时'; return
   }
@@ -51,6 +53,7 @@ function quickSearchService(svc: string) {
 function search() {
   const window = timeWindow.resolve()
   validation.value = ''
+  if (traceId.value && !isTraceId(traceId.value)) { validation.value = traceIdMessage; return }
   if (!window) {
     validation.value = '时间范围须递增且不超过 24 小时'
     return
@@ -103,7 +106,7 @@ function select(id: string) {
             Trace ID（可选直查）
             <HelpTip text="Trace ID 为非零、32 位小写十六进制；直接查询时不使用服务、实例和关键字筛选，避免误删跨服务父节点。" />
           </span>
-          <input v-model="traceId" class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] font-mono" maxlength="32" pattern="(?!0{32}$)[0-9a-f]{32}" placeholder="32 位十六进制 Trace ID" />
+          <input v-model="traceId" class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] font-mono" maxlength="32" :pattern="traceIdPattern" placeholder="32 位十六进制 Trace ID" />
         </label>
       </div>
       <div class="flex flex-row flex-wrap items-end gap-2 flex-[0_1_auto] justify-between">
