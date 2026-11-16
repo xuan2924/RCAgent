@@ -86,6 +86,11 @@ public final class RoleDelegations implements DiagnosticTools {
                 journal.event(task, run, "CHILD_EVIDENCE", request.role() + " " + child + "：" + id);
                 return id;
             }
+            public UUID evidence(UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint) {
+                UUID id = journal.evidence(task, run, result, checkpoint);
+                journal.event(task, run, "CHILD_EVIDENCE", request.role() + " " + child + "：" + id);
+                return id;
+            }
             public void report(UUID task, UUID run, DiagnosticReport value) {
                 journal.checkActive(task, run); parent.evidence().validate(value); report.set(value);
             }

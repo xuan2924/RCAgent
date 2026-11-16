@@ -21,7 +21,7 @@
   </select>
   <select id="evidenceList" resultType="io.rcagent.agent.AgentMapper$Evidence">
     SELECT id,run_id,source,content,has_observations,created_at FROM agent_evidence
-    WHERE task_id=#{task} AND run_id=#{run} ORDER BY created_at,id LIMIT 64
+    WHERE task_id=#{task} AND run_id=#{run} ORDER BY created_at,id LIMIT 128
   </select>
   <select id="finalReport" resultType="io.rcagent.agent.AgentMapper$PublishedReport">
     SELECT r.run_id,r.content FROM agent_report r JOIN diagnosis_task t ON t.id=r.task_id AND t.completed_run=r.run_id

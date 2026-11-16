@@ -32,6 +32,8 @@ class AgentPersistenceTest {
         assertThat(lock).contains("FOR UPDATE", "lease_token=?");
         String recover = configuration.getMappedStatement("io.rcagent.task.TaskMapper.recover").getBoundSql(Map.of("maxAttempts",3,"timeoutSeconds",600)).getSql();
         assertThat(recover).contains("WHEN NOT replay_safe THEN 'NEEDS_ATTENTION'", "status='WAITING_APPROVAL'", "attempts>=?", "resume_from=CASE WHEN replay_safe AND status='RUNNING'", "checkpoint_used IS NULL AND resume_from IS NOT NULL THEN resume_from ELSE lease_token END ELSE NULL END", "checkpoint_used=NULL", "WHERE status IN ('RUNNING','WAITING_APPROVAL')");
+        String evidence = configuration.getMappedStatement("io.rcagent.agent.AgentMapper.evidenceList").getBoundSql(params).getSql();
+        assertThat(evidence).contains("LIMIT 128"); // 64 adopted + shared 64-call fresh budget.
         String source = configuration.getMappedStatement("io.rcagent.agent.AgentMapper.resumeFrom").getBoundSql(params).getSql();
         assertThat(source).contains("replay_safe", "checkpoint_used IS NULL");
         String adopted = configuration.getMappedStatement("io.rcagent.agent.AgentMapper.adopted").getBoundSql(params).getSql();

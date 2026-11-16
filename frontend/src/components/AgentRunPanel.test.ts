@@ -3,7 +3,7 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import AgentRunPanel from './AgentRunPanel.vue'
 import { agent, subscribeRun } from '../api/agent'
-vi.mock('../api/agent', () => ({ agent: { report: vi.fn(), events: vi.fn(), evidence: vi.fn(), children: vi.fn(), recovery: vi.fn() }, subscribeRun: vi.fn() }))
+vi.mock('../api/agent', () => ({ agent: { report: vi.fn(), events: vi.fn(), evidence: vi.fn(), children: vi.fn(), recovery: vi.fn() }, evidenceNavigation: vi.fn(() => null), subscribeRun: vi.fn() }))
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(agent.recovery).mockResolvedValue({ attempts: 1, recoveries: 0, maxAttempts: 3, attemptTimeoutSeconds: 600, sourceRun: null, adoptedCheckpoint: null, replaySafe: true, status: 'RUNNING', reason: null })
@@ -74,6 +74,20 @@ it('offers an explicit retry after EventSource permanently closes', async () => 
   await wrapper.findAll('button').find(button => button.text() === '重新连接事件流')!.trigger('click'); await flushPromises()
   expect(close).toHaveBeenCalledOnce(); expect(subscribeRun).toHaveBeenCalledTimes(2)
   wrapper.unmount(); vi.unstubAllGlobals()
+})
+it('keeps a fresh report reference visible beyond 64 adopted records', async () => {
+  vi.mocked(agent.report).mockResolvedValue({ state: 'PUBLISHED', runId: 'resumed', report: {
+    verdict: 'INSUFFICIENT_EVIDENCE', summary: '续作报告', affectedServices: [], causes: [],
+    observations: [{ description: '新增观测', evidenceIds: ['fresh-65'] }], missingData: [], uncertainties: [], recommendations: [],
+  } })
+  vi.mocked(agent.evidence).mockResolvedValue(Array.from({ length: 65 }, (_, index) => ({
+    id: index === 64 ? 'fresh-65' : `adopted-${index}`, runId: 'resumed', source: 'CLICKHOUSE_LOGS',
+    content: index === 64 ? '恢复后新增观测内容' : '保留观测', hasObservations: true, createdAt: 'now',
+  })))
+  const wrapper = render(); await flushPromises()
+  await wrapper.findAll('button').find(button => button.text() === '查看报告引用的证据')!.trigger('click'); await flushPromises()
+  expect(wrapper.find('#evidence-fresh-65').text()).toContain('恢复后新增观测内容')
+  wrapper.unmount()
 })
 it('renders the published report and loads evidence from its exact run', async () => {
   vi.mocked(agent.report).mockResolvedValue({ state: 'PUBLISHED', runId: 'run2', report: {

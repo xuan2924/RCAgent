@@ -20,10 +20,11 @@ class SafeCheckpointTest {
     @Test void adoptsCompletedQueriesWithNewIdentitiesAndFullProvenanceInBatches() throws Exception {
         var journal=journal();
         var result=new DiagnosticTools.Result("CLICKHOUSE_GET_TRACE","observations",true,Set.of("orders"),Set.of("trace"));
-        when(mapper.resumeFrom(task)).thenReturn(Optional.of(prior),Optional.empty());
+        var adopted=new java.util.concurrent.atomic.AtomicBoolean();
+        when(mapper.resumeFrom(task)).thenAnswer(invocation -> adopted.get()?Optional.empty():Optional.of(prior));
         UUID oldId=UUID.randomUUID();
         when(mapper.checkpoints(task,prior)).thenReturn(List.of(new AgentMapper.QueryCheckpoint(oldId,json.writeValueAsString(result))));
-        when(mapper.adopted(task,run,prior)).thenReturn(1);
+        when(mapper.adopted(task,run,prior)).thenAnswer(invocation -> adopted.compareAndSet(false,true)?1:0);
         var restored=journal.resume(task,run);
         assertThat(restored).hasSize(1).doesNotContainKey(oldId);
         assertThat(restored.values()).containsExactly(result);
