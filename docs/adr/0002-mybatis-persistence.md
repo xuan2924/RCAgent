@@ -4,4 +4,4 @@
 
 Spring Session JDBC 属于成熟框架的会话存储实现，不重写为自研 Mapper。PostgreSQL UUID 使用统一 TypeHandler，时间使用 Instant；所有业务 SQL 采用 `#{}` 绑定，禁用用户 SQL 插值，查询显式字段映射到 DTO 投影。事务保持在服务/适配器边界，未来 Kafka 发布、模型调用和 Shell 均不在数据库事务内执行。
 
-参考：[官方版本兼容表](https://mybatis.org/spring-boot-starter/mybatis-spring-boot-autoconfigure/)。本次测试使用真实 MyBatis + JDBC 协议替身检查映射和参数绑定，不声称已验证 PostgreSQL 并发和事务语义。
+参考：[官方版本兼容表](https://mybatis.org/spring-boot-starter/mybatis-spring-boot-autoconfigure/)。

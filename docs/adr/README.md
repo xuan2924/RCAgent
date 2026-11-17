@@ -1,0 +1,31 @@
+# 架构决策记录（ADR）索引
+
+共 20 份设计决策记录，按主题分组方便结合源码与面试追问查阅。
+
+## 任务调度与数据架构
+- [0001：以 PostgreSQL 租约令牌隔离失效 Worker](0001-task-lease-fencing.md) — 为什么不用 Redis 锁或 Kafka offset 作为唯一执行权。
+- [0002：业务持久化统一采用 MyBatis](0002-mybatis-persistence.md) — 替换早期 `JdbcClient`，用显式参数化 SQL 表达租约条件更新。
+- [0003：日志以不可变事件身份进入 ClickHouse](0003-log-ingestion-storage.md) — `ReplacingMergeTree` + `FINAL` 与原生 HTTP 批量入库。
+
+## 观测信号与采样
+- [0004：指标序列保持类型、单位与标签身份](0004-metric-series-semantics.md) — `GAUGE` / `COUNTER` 语义边界与 `[1970, 2106)` 时间窗约定。
+- [0005：只从已观测 Span 重建调用关系](0005-observed-trace-reconstruction.md) — 显式保留冲突版本与缺父信息。
+- [0006：标识关联、时间上下文与服务依赖分别表达](0006-correlation-and-observed-topology.md) — 精确 Trace 关联 vs 时间窗关联 vs 拓扑聚合。
+- [0007：OTLP 作为独立编码的数据源进入共享入库边界](0007-otlp-source-projection.md) — 区分自定义 HTTP JSON 与 OTLP protobuf Topic。
+- [0008：复用有界尾部采样，查询保持总体覆盖未知](0008-bounded-tail-sampling.md) — Collector 优先保留 ERROR 与慢调用。
+- [0009：模拟源独立部署并共享标准采集通道](0009-isolated-mock-source.md) — Mock 只生产合成观测，不生成预设诊断结论。
+
+## 告警、Agent 运行时与安全边界
+- [0010：告警归档与诊断关联使用独立业务身份和短事务](0010-alert-identity-and-task-linking.md) — 冷却期合并与告警/任务状态分离。
+- [0011：数据就绪采用有界可见性检查](0011-observation-availability-not-completeness.md) — 应对 ClickHouse 与告警通道的异步延迟。
+- [0012：证据按租约运行隔离，报告发布服从任务完成](0012-run-owned-evidence-and-report-publication.md) — 运行证据隔离与草稿/发布分离。
+- [0013：多信号工具复用观测查询，报告引用携带观测身份](0013-multisignal-evidence-scope.md) — 受证据约束的跨服务扩域。
+- [0014：子角色独立上下文，共享父运行证据与总预算](0014-bounded-role-delegation.md) — 权限交集、并发与预算上限。
+- [0015：审批绑定运行与参数，一次性消费](0015-lease-bound-single-use-approvals.md) — SHA-256 参数指纹绑定与等待期间不占事务。
+- [0019：安全恢复采用查询证据，不恢复待执行调用](0019-adopt-query-evidence-not-tool-continuations.md) — 租约中断后只复用已完成只读查询。
+
+## 知识库、向量与模拟恢复
+- [0016：知识显式变更，报告来源与版本可追溯](0016-confirmed-knowledge-provenance.md) — 报告需经人工确认才能沉淀为知识。
+- [0017：向量空间按配置版本失效](0017-versioned-embedding-space.md) — 切换 Embedding 模型/空间后显式失效与重建。
+- [0018：模拟动作先保存确认意图，不确定结果不重放](0018-durable-simulated-action-intent.md) — 区分“控制回执”与“独立观测恢复结论”。
+- [0020：向量生成按显式请求身份协调](0020-explicit-embedding-request-coordination.md) — **注**：V0 收官已废除其中的 Redis 锁、本地信号量与 `knowledge_vector` 租约列，收敛为 `embedding_request` 单账本（详见文档顶部“V0 收官修订”）。

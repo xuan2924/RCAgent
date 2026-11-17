@@ -37,6 +37,6 @@ java "-javaagent:${OTEL_AGENT_JAR}" \
 unset OTEL_EXPORTER_OTLP_HEADERS
 ```
 
-程序只记录一次正常示例操作，等待 20 秒供周期采集，然后自然返回；这个等待不保证下游成功。应用退出后，按实际时间窗在日志、指标、Trace 页面查询 `java-otel-demo`。默认尾部采样可能丢弃这条正常 Trace，而日志/指标仍存在；需要全保留示例时由操作者将 `TAIL_NORMAL_PERCENT=100` 应用于 Collector，详见 [采样边界](../../docs/tail-sampling.md)，不把缺失解释为没有请求。指标名包括 `demo.requests`、`demo.request.duration.count/sum/bucket`；内部 scope/type 标签是身份的一部分。
+程序只记录一次正常示例操作，等待 20 秒供周期采集，然后自然返回；这个等待不保证下游成功。应用退出后，按实际时间窗在日志、指标、Trace 页面查询 `java-otel-demo`。默认尾部采样可能丢弃这条正常 Trace，而日志/指标仍存在；需要全保留示例时由操作者将 `TAIL_NORMAL_PERCENT=100` 应用于 Collector，详见 [采样边界](../../docs/adr/0008-bounded-tail-sampling.md)。指标名包括 `demo.requests`、`demo.request.duration.count/sum/bucket`；内部 scope/type 标签是身份的一部分。
 
-Prometheus 可查询 `demo_requests{service_name="java-otel-demo"}`、`demo_request_duration_count{service_name="java-otel-demo"}`；两套时间及标签不完全相同，详见 [OTel 映射说明](../../docs/otel-ingestion.md)。没有数据时检查 SDK 导出、Collector 拒绝/队列、隔离 Topic、后台入库状态，不把缺失解释为零或恢复。
+Prometheus 可查询 `demo_requests{service_name="java-otel-demo"}`、`demo_request_duration_count{service_name="java-otel-demo"}`；两套时间及标签不完全相同，详见 [观测数据面走读](../../docs/reading/01-telemetry-and-alerts.md)。没有数据时检查 SDK 导出、Collector 拒绝/队列、隔离 Topic、后台入库状态。

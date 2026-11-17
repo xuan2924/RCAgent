@@ -1,0 +1,26 @@
+# 源码走读 03：知识库、离线沙箱与模拟恢复闭环
+
+> 阅读目标：看懂知识混合检索与单账本向量协调、严格离线的工作区沙箱，以及“模拟动作成功 ≠ 观测已恢复”的双段设计。
+
+## 1. 知识库与 Hybrid RAG
+
+| 顺序 | 路径 (`backend/src/main/java/io/rcagent/knowledge/`) | 职责与核心看点 |
+|---|---|---|
+| 1 | `KnowledgeService.java` / `KnowledgeMapper.java` | 知识条目显式增删改（报告不会自动入库）；`KnowledgeEntry` 更新/删除时通过 PostgreSQL 触发器自动清理失效向量。 |
+| 2 | `EmbeddingService.java` / `EmbeddingMapper.java` | **单账本协调**：`embedding_request` 是唯一执行账本（部分唯一索引保证全局最多一个 `RUNNING`）。接受请求与发布向量分别在短事务内加锁核对配置版本与条目版本，外部 Embedding HTTP 请求放在事务外。超时由管理员显式恢复为 `UNCERTAIN`，不自动重放计费。 |
+| 3 | `HybridKnowledgeSearch.java` / `QueryEmbeddingHttp.java` | 关键词与 pgvector 余弦相似度分别召回，按 `sum(1 / (60 + rank))` 做内存 RRF 融合；查向量 2.5s 超时或服务不可用时自动降级为纯关键词检索，单表按 ID 批量加载并二次核对版本。 |
+
+## 2. 严格离线工作区沙箱
+
+| 顺序 | 路径 (`backend/src/main/java/io/rcagent/workspace/`) | 职责与核心看点 |
+|---|---|---|
+| 1 | `WorkspaceContainerSpec.java` | 容器硬隔离策略：恒定 `network=none`、仅挂载当前任务的 `materials` (16m tmpfs) 与 `artifacts` (64m tmpfs)、内存 256MiB、禁止任意宿主机路径。 |
+| 2 | `WorkspaceService.java` / `WorkspaceSandbox.java` | 统一策略校验与操作分级：`READ`/`LIST` 自动放行，`WRITE`/`SHELL` 必须走 `ApprovalGate` 审批；文件读取前做敏感字段脱敏与输出字节截断（8KB）。 |
+| 3 | `WorkspaceController.java` / `WorkspaceMaintenance.java` | 持久化作业创建意图、容器身份与清理栅栏，确保任务结束后精确清理登记的资源而不误删其他容器。 |
+
+## 3. 模拟修复与独立恢复校验
+
+| 顺序 | 路径 (`backend/src/main/java/io/rcagent/remediation/`) | 职责与核心看点 |
+|---|---|---|
+| 1 | `RemediationService.java` / `HttpMockControl.java` | 仅在任务 `COMPLETED` 且报告已发布后允许管理员确认预定义动作 `RESTORE_MOCK_OUTPUT`。先落库唯一动作意图，再在事务外调用 `mock-source` 控制接口；网络不确定记为 `UNCERTAIN`，不换 ID 盲目重放。 |
+| 2 | `VerificationWorker.java` / `RecoveryObservation.java` | 回执拿到目标 `epoch/revision` 后，等待 `settle(5s) + observation(60s) + grace(20s)`，再用 `MetricQueries.queryBatch` 批量重查 `mock-orders` / `mock-gateway` 的真实请求量、错误率、连接池等待等指标，输出逐项 `CriterionResult` 和最终结论（`SIMULATED_RECOVERED` / `NOT_RECOVERED` / `INSUFFICIENT_DATA`）。 |
