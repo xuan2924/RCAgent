@@ -229,7 +229,7 @@ function select(id: string) {
         <HelpTip text="数量只统计筛选命中的 Span 标识，不是整条调用链的总数。" />
       </div>
     </div>
-    <TraceCoverageNotice v-if="!matches.isFetching.value && !matches.error.value" :coverage="matches.data.value?.traceCoverage" />
+    <TraceCoverageNotice v-if="!matches.isFetching.value && !matches.error.value && matches.data.value?.traceCoverage" :coverage="matches.data.value.traceCoverage" />
     <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="matches.isFetching.value" role="status">正在检索 Trace…</p>
     <div v-else-if="matches.error.value" class="text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere" role="alert">
       {{ matches.error.value.message }}
@@ -268,7 +268,7 @@ function select(id: string) {
         </div>
       </div>
     </div>
-    <TraceCoverageNotice v-if="!trace.isFetching.value && !trace.error.value" :coverage="trace.data.value?.traceCoverage" />
+    <TraceCoverageNotice v-if="!trace.isFetching.value && !trace.error.value && trace.data.value?.traceCoverage" :coverage="trace.data.value.traceCoverage" />
     <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="trace.isFetching.value" role="status">正在重建调用链…</p>
     <div v-else-if="trace.error.value" class="text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere" role="alert">
       {{ trace.error.value.message }}
