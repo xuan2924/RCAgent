@@ -112,9 +112,12 @@ export type ParsedEvidence =
 
 const SOURCE_LABELS: Record<string, string> = {
   CLICKHOUSE_LOGS: '日志检索',
+  CLICKHOUSE_LOG_PATTERNS: '日志模式聚类',
   CLICKHOUSE_LIST_METRICS: '指标枚举',
   CLICKHOUSE_METRICS: '指标时序',
   CLICKHOUSE_QUERY_METRICS: '指标时序',
+  CLICKHOUSE_METRIC_BASELINE: '指标基线对比',
+  CLICKHOUSE_HISTOGRAM_QUANTILES: '直方图分位数',
   CLICKHOUSE_SEARCH_TRACES: '调用链检索',
   CLICKHOUSE_TRACE: '调用链瀑布图',
   CLICKHOUSE_GET_TRACE: '调用链瀑布图',

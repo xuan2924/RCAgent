@@ -172,3 +172,18 @@ it('shows unavailable configuration honestly without firing the action', async (
   expect(remediation.restore).not.toHaveBeenCalled()
   wrapper.unmount()
 })
+
+it('allows restoring any non-NORMAL simulated fault phase', async () => {
+  vi.mocked(remediation.catalog).mockResolvedValue({
+    ...catalog,
+    source: { ...catalog.source!, phase: 'CPU_THROTTLE_PRESSURE' },
+  })
+  vi.mocked(remediation.restore).mockResolvedValue(action)
+  const wrapper = render()
+  await flushPromises()
+  await wrapper.find('input[type=checkbox]').setValue(true)
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  expect(remediation.restore).toHaveBeenCalledTimes(1)
+  wrapper.unmount()
+})

@@ -20,8 +20,12 @@ const save = useMutation({
 })
 
 const toolDescriptions: Record<string, string> = {
-  query_logs: '按服务、实例与时间窗口查询日志',
+  query_logs: '按服务、实例、等级与时间窗口查询日志',
+  aggregate_log_patterns: '按错误等级聚类日志模板与样例（非ERROR/WARN扫描需参数审批）',
   query_metrics: '查询服务指标时序与窗口聚合',
+  compare_metric_baseline: '对比当前窗口与前置等长基线窗口均值/速率',
+  query_histogram_quantiles: '基于 .bucket 累计桶计算近似分位数 P50/P95/P99',
+  list_metrics: '发现服务时间窗口内已入库指标目录',
   search_traces: '搜索候选调用链',
   get_trace: '按 Trace ID 重建瀑布图',
   query_topology: '聚合跨服务上下游依赖拓扑',

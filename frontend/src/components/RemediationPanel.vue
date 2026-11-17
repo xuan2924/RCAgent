@@ -82,7 +82,7 @@ watch(() => [props.taskId, catalog.data.value?.runId, catalog.data.value?.source
   () => { consent.value = false; requestId.value = crypto.randomUUID() }, { flush: 'sync' })
 
 const blocked = computed(() => actions.data.value?.some(action => action.sourceEpoch === catalog.data.value?.source?.epoch && action.expectedRevision === catalog.data.value?.source?.revision && ['EXECUTING', 'UNCERTAIN'].includes(action.state)))
-const ready = computed(() => catalog.data.value?.eligible && catalog.data.value.configured && catalog.data.value.source?.phase === 'POOL_TIMEOUT' && !blocked.value && !actions.error.value && !actions.isPending.value)
+const ready = computed(() => catalog.data.value?.eligible && catalog.data.value.configured && catalog.data.value.source?.phase !== undefined && catalog.data.value.source.phase !== 'NORMAL' && !blocked.value && !actions.error.value && !actions.isPending.value)
 
 const restore = useMutation({
   mutationFn: (input: RemediationConfirmation) => remediation.restore(props.taskId, input),
@@ -190,7 +190,7 @@ function checkTone(check: Verification): 'success' | 'danger' | 'warning' | 'inf
     <div :class="sectionHeader" class="mb-0">
       <div>
         <h2 :class="sectionTitle">模拟恢复与校验</h2>
-        <p class="m-0 mt-0.5 text-xs text-tertiary">将 mock-orders 从 POOL_TIMEOUT 恢复至 NORMAL，并在观察窗口结束后核查 ClickHouse 指标。</p>
+        <p class="m-0 mt-0.5 text-xs text-tertiary">将 mock-orders 从模拟异常阶段恢复至 NORMAL，并在观察窗口结束后核查 ClickHouse 指标。</p>
       </div>
       <Button variant="outline" @click="refreshAll()">
         <RefreshCw :size="13" aria-hidden="true" />刷新
@@ -215,7 +215,7 @@ function checkTone(check: Verification): 'success' | 'danger' | 'warning' | 'inf
         <label :class="checkboxLabel">
           <input :class="checkboxInput" v-model="consent" type="checkbox" />确认将 mock-orders 恢复为正常输出
         </label>
-        <PendingButton type="submit" :pending="restore.isPending.value || !consent || !ready" reason="需处于 POOL_TIMEOUT 阶段并勾选确认">
+        <PendingButton type="submit" :pending="restore.isPending.value || !consent || !ready" reason="需处于非 NORMAL 模拟阶段并勾选确认">
           确认恢复模拟输出
         </PendingButton>
       </form>
