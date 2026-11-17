@@ -26,7 +26,7 @@ export function settings(env = {}) {
     return value
   }
   return { url: local(env.EVAL_URL, 'http://127.0.0.1:8080'),
-    mockUrl: local(env.EVAL_MOCK_URL, 'http://127.0.0.1:8081'),
+    mockUrl: local(env.EVAL_MOCK_URL, 'http://127.0.0.1:8091'),
     sampleSeconds: integer('EVAL_SAMPLE_SECONDS', 30, 10, 600),
     timeoutSeconds: integer('EVAL_TIMEOUT_SECONDS', 600, 30, 1800) }
 }

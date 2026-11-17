@@ -11,7 +11,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 secret_file="${PERF_ENV_FILE:-$root/.env.perf-$run}"
 [[ -f "$secret_file" && "$(basename -- "$secret_file")" == ".env.perf-$run" ]] || { echo 'Use the dedicated .env.perf-<PERF_RUN> file' >&2; exit 2; }
 marker="$root/checks/performance/.runs/$run"
-compose=(env -u DATABASE_PASSWORD -u CLICKHOUSE_PASSWORD -u ADMIN_USERNAME -u ADMIN_PASSWORD_HASH
+compose=(env -u DATABASE_PASSWORD -u CLICKHOUSE_PASSWORD -u REDIS_PASSWORD -u ADMIN_USERNAME -u ADMIN_PASSWORD_HASH
   -u INGESTION_TOKEN -u INGESTION_PREVIOUS_TOKEN -u ALERT_WEBHOOK_TOKEN -u ALERT_WEBHOOK_PREVIOUS_TOKEN
   -u MOCK_CONTROL_TOKEN docker compose --project-directory "$root" -f "$root/compose.yml" --env-file "$secret_file" --project-name "$project")
 export HTTP_PORT="$port" COOKIE_SECURE=false RCAGENT_MODEL_API_KEY=

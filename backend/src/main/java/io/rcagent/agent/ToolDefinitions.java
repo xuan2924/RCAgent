@@ -92,7 +92,7 @@ final class ToolDefinitions {
                                     .build()),
                     tool("aggregate_log_patterns", LOGS, true, AUTO, false, OBSERVATION,
                             "CLICKHOUSE_LOG_PATTERNS", true,
-                            "在任务窗口内聚合日志数字归一化模式，返回Top20及代表样例；不是完整日志清单。",
+                            "在任务窗口内聚合日志数字归一化模式，返回Top20及代表样例；建议指定severity为ERROR或WARN（全量或INFO级扫描需参数审批）。不是完整日志清单。",
                             JsonObjectSchema.builder().addStringProperty("service")
                                     .addStringProperty("severity").addStringProperty("instance")
                                     .addStringProperty("traceId").addStringProperty("keyword")
@@ -118,7 +118,7 @@ final class ToolDefinitions {
                                     .build()),
                     tool("compare_metric_baseline", OBSERVATIONS, true, AUTO, false, OBSERVATION,
                             "CLICKHOUSE_METRIC_BASELINE", true,
-                            "比较当前窗口与紧邻前置等长窗口；GAUGE返回样本均值，COUNTER返回重置感知增量/秒速率，需审批。无数据不是零。",
+                            "比较当前窗口与紧邻前置等长窗口；GAUGE返回样本均值，COUNTER返回重置感知增量/秒速率（超过1小时窗口需审批）。无数据不是零。",
                             metricAnalysisSchema()),
                     tool("query_histogram_quantiles", OBSERVATIONS, true, AUTO, false, OBSERVATION,
                             "CLICKHOUSE_HISTOGRAM_QUANTILES", true,

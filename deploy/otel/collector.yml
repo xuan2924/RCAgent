@@ -9,6 +9,13 @@ receivers:
           scrape_interval: 15s
           static_configs:
             - targets: [localhost:8888]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: (otelcol_.*|process_.*|go_goroutines|go_threads|go_memstats_alloc_bytes|go_memstats_heap_inuse_bytes)
+              action: keep
+            - source_labels: [__name__]
+              regex: .*_bucket
+              action: drop
   otlp:
     protocols:
       grpc:
@@ -27,6 +34,17 @@ processors:
     timeout: 1s
     send_batch_size: 128
     send_batch_max_size: 256
+  batch/self:
+    timeout: 2s
+    send_batch_size: 32
+    send_batch_max_size: 64
+  transform/self:
+    error_mode: propagate
+    metric_statements:
+      - context: resource
+        statements:
+          - set(attributes["service.name"], "otel-collector") where attributes["service.name"] == nil
+          - set(attributes["service.instance.id"], "otel-collector-1") where attributes["service.instance.id"] == nil
   transform/governance:
     error_mode: propagate
     log_statements:
@@ -105,9 +123,13 @@ service:
       processors: [memory_limiter, transform/governance, batch]
       exporters: [kafka]
     metrics:
-      receivers: [otlp, prometheus]
+      receivers: [otlp]
       processors: [memory_limiter, transform/governance, batch]
       exporters: [kafka, prometheus]
+    metrics/self:
+      receivers: [prometheus]
+      processors: [memory_limiter, transform/self, transform/governance, batch/self]
+      exporters: [kafka]
     traces:
       receivers: [otlp]
       processors: [memory_limiter, transform/governance, batch]

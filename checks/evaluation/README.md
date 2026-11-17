@@ -7,7 +7,7 @@ node --test checks/evaluation/eval.test.mjs
 node checks/evaluation/eval.mjs
 ```
 
-实跑必须由操作者授权，仅允许本机 HTTP 地址。先启动并配置独立本地环境、真实模型与 Mock；初始 Mock 阶段必须是 `NORMAL`。仅在进程环境注入 `EVAL_AUTHORIZED=yes`、`EVAL_ADMIN_PASSWORD`、`MOCK_CONTROL_TOKEN`，可选 `EVAL_ADMIN_USERNAME`、`EVAL_URL`（默认 localhost:8080）、`EVAL_MOCK_URL`（默认 localhost:8081）。模型密钥由后端环境注入，脚本不读取或输出模型密钥。
+实跑必须由操作者授权，仅允许本机 HTTP 地址。先启动并配置独立本地环境、真实模型与 Mock；初始 Mock 阶段必须是 `NORMAL`。仅在进程环境注入 `EVAL_AUTHORIZED=yes`、`EVAL_ADMIN_PASSWORD`、`MOCK_CONTROL_TOKEN`，可选 `EVAL_ADMIN_USERNAME`、`EVAL_URL`（默认 localhost:8080）、`EVAL_MOCK_URL`（默认 localhost:8091）。模型密钥由后端环境注入，脚本不读取或输出模型密钥。
 
 ```sh
 node checks/evaluation/eval.mjs --execute

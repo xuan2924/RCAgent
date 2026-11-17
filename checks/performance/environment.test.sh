@@ -13,12 +13,12 @@ set -euo pipefail
 printf '%s\n' "$*" >> "$STUB_LOG"
 if [[ "$1" == "$STUB_FAIL" ]]; then exit 9; fi
 if [[ "$1" == compose ]]; then
-  [[ -z "${INGESTION_TOKEN+x}" && -z "${ADMIN_PASSWORD_HASH+x}" && -z "${DATABASE_PASSWORD+x}" ]] || exit 8
+  [[ -z "${INGESTION_TOKEN+x}" && -z "${ADMIN_PASSWORD_HASH+x}" && -z "${DATABASE_PASSWORD+x}" && -z "${REDIS_PASSWORD+x}" ]] || exit 8
 fi
 STUB
 chmod +x "$sandbox/bin/docker"
 export PATH="$sandbox/bin:$PATH" STUB_LOG="$sandbox/invocations" PERF_RUN=unit-check PERF_AUTHORIZED=yes
-export INGESTION_TOKEN=inherited-placeholder ADMIN_PASSWORD_HASH=inherited-placeholder DATABASE_PASSWORD=inherited-placeholder
+export INGESTION_TOKEN=inherited-placeholder ADMIN_PASSWORD_HASH=inherited-placeholder DATABASE_PASSWORD=inherited-placeholder REDIS_PASSWORD=inherited-placeholder
 for failed in ps volume image; do
   export STUB_FAIL="$failed"
   : > "$STUB_LOG"

@@ -92,11 +92,12 @@ public final class ApprovalGate implements ToolAuthorization {
     private boolean risky(DiagnosticModel.Call call) {
         try {
             var args = canonical.readTree(canonicalParameters(call.arguments()));
-            return "aggregate_log_patterns".equals(call.name())
-                    || "compare_metric_baseline".equals(call.name())
+            return ("aggregate_log_patterns".equals(call.name())
+                            && !Set.of("WARN", "ERROR", "FATAL")
+                                    .contains(args.path("severity").asText("")))
                     || ("query_logs".equals(call.name()) && args.path("offset").asInt() > 1000)
                     || ("workspace".equals(call.name())
-                        && Set.of("WRITE", "SHELL").contains(args.path("kind").asText()));
+                            && Set.of("WRITE", "SHELL").contains(args.path("kind").asText()));
         } catch (JsonProcessingException e) { throw failure("AGENT_TOOL_INVALID"); }
     }
 

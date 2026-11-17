@@ -250,7 +250,10 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
     private static boolean recoverable(String tool, BusinessException failure) {
         if (!Set.of(
                         "query_logs",
+                        "aggregate_log_patterns",
                         "query_metrics",
+                        "compare_metric_baseline",
+                        "query_histogram_quantiles",
                         "list_metrics",
                         "search_traces",
                         "get_trace",
@@ -263,6 +266,9 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 || failure.code().startsWith("APPROVAL_")) return false;
         return failure.code().equals("AGENT_TOOL_INVALID")
                 || failure.code().equals("REPORT_REFERENCE_INVALID")
+                || failure.code().equals("METRIC_ANALYSIS_TRUNCATED")
+                || failure.code().equals("METRIC_SEQUENCE_AMBIGUOUS")
+                || failure.code().equals("INVALID_HISTOGRAM")
                 || failure.status() == HttpStatus.BAD_REQUEST
                 || failure.status() == HttpStatus.TOO_MANY_REQUESTS
                 || failure.status() == HttpStatus.SERVICE_UNAVAILABLE
