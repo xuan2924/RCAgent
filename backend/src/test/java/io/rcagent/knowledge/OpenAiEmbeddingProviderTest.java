@@ -20,6 +20,32 @@ class OpenAiEmbeddingProviderTest {
         assertThatThrownBy(() -> provider.embed(settings,"text")).isInstanceOf(BusinessException.class).hasMessageNotContaining("test-only-secret").hasNoCause();
         assertThat(properties.toString()).doesNotContain("test-only-secret","example.invalid");
     }
+    @Test void queryUsesIndependentModelAndCannotExtendTheShortHttpBudget() {
+        var indexing = mock(EmbeddingModel.class);
+        var query = mock(EmbeddingModel.class);
+        var provider = new OpenAiEmbeddingProvider(new EmbeddingProperties("https://example.invalid/v1", "test-key", "v1"),
+            ignored -> indexing, ignored -> query);
+        when(query.embed("pool")).thenReturn(Response.from(Embedding.from(new float[]{1, 0})));
+        assertThat(provider.embedQuery(settings, "pool")).containsExactly(1, 0);
+        verifyNoInteractions(indexing);
+        var transport = new QueryEmbeddingHttp();
+        transport.connectTimeout(java.time.Duration.ofSeconds(30));
+        transport.readTimeout(java.time.Duration.ofSeconds(30));
+        assertThat(transport.connectTimeout()).isEqualTo(java.time.Duration.ofMillis(2500));
+        assertThat(transport.readTimeout()).isEqualTo(java.time.Duration.ofMillis(2500));
+    }
+    @Test void queryTimeoutIsIdentifiableAndInterruptionIsNotAvailabilityFallback() {
+        var model = mock(EmbeddingModel.class);
+        var provider = new OpenAiEmbeddingProvider(new EmbeddingProperties("https://example.invalid/v1", "test-key", "v1"), ignored -> model);
+        when(model.embed("pool")).thenThrow(new BusinessException("EMBEDDING_QUERY_TIMEOUT", "safe", org.springframework.http.HttpStatus.BAD_GATEWAY));
+        assertThatThrownBy(() -> provider.embedQuery(settings, "pool")).extracting("code").isEqualTo("EMBEDDING_QUERY_TIMEOUT");
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() -> provider.embedQuery(settings, "pool")).extracting("code").isEqualTo("EMBEDDING_INTERRUPTED");
+        } finally {
+            Thread.interrupted();
+        }
+    }
     @Test void defaultAndUnsafeEndpointsRemainDisabledWithoutAnyModelCall() {
         for(String url:new String[]{"","http://example.invalid/v1","https://user:pass@example.invalid","https://example.invalid?q=secret","https://example.invalid/#secret"}) {
             var provider=new OpenAiEmbeddingProvider(new EmbeddingProperties(url,"key","v1"), ignored -> { throw new AssertionError("must not create a model"); });

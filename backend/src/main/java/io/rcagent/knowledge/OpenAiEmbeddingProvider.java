@@ -23,15 +23,26 @@ public final class OpenAiEmbeddingProvider implements EmbeddingProvider {
     private final EmbeddingProperties properties;
     private final Semaphore requests = new Semaphore(2);
     private final Function<EmbeddingSettings, EmbeddingModel> models;
+    private final Function<EmbeddingSettings, EmbeddingModel> queryModels;
     @Autowired
     public OpenAiEmbeddingProvider(EmbeddingProperties properties) {
         this(properties, settings -> OpenAiEmbeddingModel.builder().baseUrl(properties.baseUrl()).apiKey(properties.apiKey())
             .modelName(settings.model()).dimensions(settings.dimensions()).maxRetries(0).maxSegmentsPerBatch(1)
             .timeout(Duration.ofSeconds(30)).httpClientBuilder(new BoundedModelHttp())
-            .logRequests(false).logResponses(false).build());
+            .logRequests(false).logResponses(false).build(),
+            settings -> OpenAiEmbeddingModel.builder().baseUrl(properties.baseUrl()).apiKey(properties.apiKey())
+                .modelName(settings.model()).dimensions(settings.dimensions()).maxRetries(0).maxSegmentsPerBatch(1)
+                .timeout(QueryEmbeddingHttp.TIMEOUT).httpClientBuilder(new QueryEmbeddingHttp())
+                .logRequests(false).logResponses(false).build());
     }
     OpenAiEmbeddingProvider(EmbeddingProperties properties, Function<EmbeddingSettings, EmbeddingModel> models) {
-        this.properties = properties; this.models=models;
+        this(properties, models, models);
+    }
+    OpenAiEmbeddingProvider(EmbeddingProperties properties, Function<EmbeddingSettings, EmbeddingModel> models,
+                            Function<EmbeddingSettings, EmbeddingModel> queryModels) {
+        this.properties = properties;
+        this.models = models;
+        this.queryModels = queryModels;
     }
     public boolean configured() {
         try {
@@ -48,12 +59,21 @@ public final class OpenAiEmbeddingProvider implements EmbeddingProvider {
         } catch (NoSuchAlgorithmException impossible) { throw failure("EMBEDDING_IDENTITY_UNAVAILABLE"); }
     }
     public float[] embed(EmbeddingSettings settings, String text) {
+        return invoke(settings, text, models);
+    }
+    public float[] embedQuery(EmbeddingSettings settings, String text) {
+        return invoke(settings, text, queryModels);
+    }
+    private float[] invoke(EmbeddingSettings settings, String text, Function<EmbeddingSettings, EmbeddingModel> factory) {
+        if (Thread.currentThread().isInterrupted()) throw failure("EMBEDDING_INTERRUPTED");
         if (!configured()) throw failure("EMBEDDING_NOT_CONFIGURED");
         if (text == null || text.isBlank() || text.length() > 22000) throw failure("EMBEDDING_INPUT_LIMIT");
         if (!requests.tryAcquire()) throw failure("EMBEDDING_BUSY");
         try {
-            return models.apply(settings).embed(text).content().vector();
+            return factory.apply(settings).embed(text).content().vector();
         } catch (RuntimeException failure) {
+            if (Thread.currentThread().isInterrupted()) throw failure("EMBEDDING_INTERRUPTED");
+            if (failure instanceof BusinessException business) throw business;
             // Provider errors may include request bodies, endpoints or credentials. Never propagate their messages/causes.
             throw failure("EMBEDDING_PROVIDER_FAILED");
         } finally { requests.release(); }

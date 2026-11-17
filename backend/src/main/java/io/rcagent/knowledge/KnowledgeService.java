@@ -19,16 +19,16 @@ public class KnowledgeService implements KnowledgeSearch {
     public KnowledgeService(KnowledgeMapper mapper, AgentMapper reports) { this.mapper = mapper; this.reports = reports; }
     public Page list(String query, int offset) {
         if (offset < 0 || offset > 10000) throw invalid();
-        var rows = mapper.search(query(query, true), offset, 21);
+        var rows = mapper.listEntries(query(query, true), offset, 21);
         boolean more = rows.size() > 20;
         return new Page(rows.stream().limit(20).map(KnowledgeMapper.Row::view).toList(), more && offset < 10000 ? Math.min(10000, offset + 20) : null, more);
     }
     public Result search(String query, int limit) {
         if (limit < 1 || limit > 5) throw invalid();
         String normalized = query(query, false);
-        var rows = mapper.search(normalized, 0, limit + 1);
-        return new Result("KEYWORD_SUBSTRING", ObservationRedaction.redact(normalized), rows.stream().limit(limit)
-            .map(row -> new Match(row.view(), null, "字面子串匹配；按更新时间排序，不是因果或诊断置信度")).toList(), rows.size() > limit);
+        var rows = mapper.lexicalCandidates(terms(normalized));
+        return new Result("KEYWORD", ObservationRedaction.redact(normalized), rows.stream().limit(limit)
+            .map(row -> new Match(row.view(), null, "多词相关性；标题加权，不是因果或诊断置信度")).toList(), rows.size() > limit);
     }
     public KnowledgeEntry get(UUID id) { return mapper.find(id).orElseThrow(() -> new BusinessException("KNOWLEDGE_NOT_FOUND", "知识条目不存在", HttpStatus.NOT_FOUND)).view(); }
     @Transactional
@@ -67,7 +67,11 @@ public class KnowledgeService implements KnowledgeSearch {
         mapper.audit(id, 1, task == null ? "IMPORT" : "REPORT_IMPORT", actor, source);
         return get(id);
     }
-    private static String query(String query, boolean blankAllowed) {
+    static List<String> terms(String query) {
+        return Arrays.stream(query.toLowerCase(Locale.ROOT).split("\\s+"))
+            .filter(term -> !term.isBlank()).distinct().limit(6).toList();
+    }
+    static String query(String query, boolean blankAllowed) {
         if (query == null) query = "";
         query = query.trim();
         if (query.length() > 200 || !blankAllowed && query.isEmpty()) throw invalid();

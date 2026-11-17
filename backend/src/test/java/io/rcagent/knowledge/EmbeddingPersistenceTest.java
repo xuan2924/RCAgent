@@ -2,43 +2,61 @@ package io.rcagent.knowledge;
 
 import io.rcagent.common.mybatis.UuidTypeHandler;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
+import java.util.*;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
-/** Parser/SQL contracts only; this does not verify PostgreSQL vector operators, triggers or lock races. */
+/** Parser/SQL contracts only: real PostgreSQL migration and race verification remain separate. */
 class EmbeddingPersistenceTest {
-    @Test void mutationsAndQueriesAreVersionFencedAndParameterized() throws Exception {
-        var config=new Configuration(); config.getTypeHandlerRegistry().register(UuidTypeHandler.class);
-        String path="mappers/EmbeddingMapper.xml";
-        try(var stream=getClass().getClassLoader().getResourceAsStream(path)) {
-            new XMLMapperBuilder(stream,config,path,config.getSqlFragments()).parse();
+    String resource(String path) throws Exception {
+        try (var stream = getClass().getClassLoader().getResourceAsStream(path)) {
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         }
-        for(String operation:new String[]{"complete","fail"}) {
-            String sql=config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper."+operation).getBoundSql(Map.of()).getSql();
-            assertThat(sql).contains("entry_version=?","configuration_version=?","claim_token=?","lease_until>clock_timestamp()");
+    }
+    Configuration configuration() throws Exception {
+        var config = new Configuration();
+        config.getTypeHandlerRegistry().register(UuidTypeHandler.class);
+        for (String path : List.of("mappers/EmbeddingMapper.xml", "mappers/KnowledgeMapper.xml")) {
+            try (var stream = getClass().getClassLoader().getResourceAsStream(path)) {
+                new XMLMapperBuilder(stream, config, path, config.getSqlFragments()).parse();
+            }
         }
-        String claim=config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.claim").getBoundSql(Map.of()).getSql();
-        assertThat(claim).contains("v.state='PENDING'").doesNotContain("v.state='INDEXING'");
-        String finish=config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.finishRequest").getBoundSql(Map.of()).getSql();
-        assertThat(finish).contains("request_id=?", "state='PROCESSING'", "locked.lease_until>clock_timestamp()",
-            "WITH locked AS MATERIALIZED", "FOR UPDATE", "FROM locked");
-        assertThat(config.hasStatement("io.rcagent.knowledge.EmbeddingMapper.requestCount")).isFalse();
-        String retry=config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.retry").getBoundSql(Map.of()).getSql();
-        assertThat(retry).contains("claim_token=NULL", "lease_until=NULL", "lease_until<=clock_timestamp()");
-        try(var stream=getClass().getClassLoader().getResourceAsStream("db/migration/V17__embedding_request_identity.sql")) {
-            assertThat(new String(stream.readAllBytes(),StandardCharsets.UTF_8))
-                .contains("request_id uuid PRIMARY KEY", "CREATE UNIQUE INDEX", "WHERE state='PROCESSING'");
+        return config;
+    }
+    @Test void singleTableQueriesAndAtomicRequestFenceAreParameterized() throws Exception {
+        var config = configuration();
+        String source = resource("mappers/EmbeddingMapper.xml");
+        assertThat(source.toUpperCase(Locale.ROOT)).doesNotContain(" JOIN ", "CLAIM_TOKEN", "LEASE_UNTIL");
+        for (String operation : List.of("lockConfiguration", "lockRequest")) {
+            assertThat(config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper." + operation)
+                .getBoundSql(Map.of()).getSql()).contains("FOR UPDATE");
         }
-        String nearest=config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.nearest").getBoundSql(Map.of()).getSql();
-        assertThat(nearest).contains("MATERIALIZED","v.entry_version=k.version","c.version=v.configuration_version","CAST(? AS vector)","LIMIT ?");
-        assertThat(config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.claim").isDirtySelect()).isTrue();
-        try(var stream=getClass().getClassLoader().getResourceAsStream("db/migration/V8__knowledge_vectors.sql")) {
-            String migration=new String(stream.readAllBytes(),StandardCharsets.UTF_8);
-            assertThat(migration).contains("CREATE EXTENSION IF NOT EXISTS vector","ON DELETE CASCADE","AFTER INSERT OR UPDATE ON knowledge_entry",
-                "FOR SHARE","embedding=NULL","claim_token=NULL");
-        }
+        String finish = config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.finishRequest").getBoundSql(Map.of()).getSql();
+        assertThat(finish).contains("request_id=? AND state='RUNNING'", "finished_at=clock_timestamp()");
+        String recover = config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.recoverRequests").getBoundSql(Map.of()).getSql();
+        assertThat(recover).contains("state='UNCERTAIN'", "state='RUNNING'", "interval '60 seconds' <= clock_timestamp()");
+        String nearest = config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.nearest").getBoundSql(Map.of()).getSql();
+        assertThat(nearest).contains("MATERIALIZED", "configuration_version=?", "vector_dims(embedding)=?", "CAST(? AS vector)", "LIMIT ?");
+        String lexical = config.getMappedStatement("io.rcagent.knowledge.KnowledgeMapper.lexicalCandidates")
+            .getBoundSql(Map.of("terms", List.of("pool", "e_conn_reset"))).getSql();
+        assertThat(lexical).contains("THEN 3 ELSE 0 END", "THEN 1 ELSE 0 END", "LIMIT 20").doesNotContain("e_conn_reset");
+        String batch = config.getMappedStatement("io.rcagent.knowledge.KnowledgeMapper.findAll")
+            .getBoundSql(Map.of("ids", List.of(UUID.randomUUID(), UUID.randomUUID()))).getSql();
+        assertThat(batch).contains("WHERE id IN").doesNotContain("JOIN");
+    }
+    @Test void incrementalMigrationRemovesBusinessForeignKeysAndSecondExecutionLedger() throws Exception {
+        String migration = resource("db/migration/V18__v0_convergence_simplification.sql");
+        assertThat(migration).contains("pg_constraint", "contype = 'f'", "spring_session_attributes", "DROP CONSTRAINT %I",
+            "DROP TABLE IF EXISTS workspace_network", "DROP COLUMN claim_token", "DROP COLUMN lease_until",
+            "DROP COLUMN error_code", "DROP COLUMN state", "AFTER UPDATE OR DELETE ON knowledge_entry",
+            "DELETE FROM knowledge_vector WHERE entry_id = OLD.id", "WHERE state = 'RUNNING'",
+            "'RUNNING','READY','FAILED','STALE','NO_PENDING','UNCERTAIN'", "ADD COLUMN entry_version bigint",
+            "ADD COLUMN actor", "ADD COLUMN finished_at");
+        assertThat(migration).doesNotContain("ALTER TABLE workspace_operation", "REFERENCES", "VALUES(NEW.id");
+        // Prior deployed migrations are not rewritten to hide the old model.
+        assertThat(resource("db/migration/V8__knowledge_vectors.sql")).contains("claim_token", "'INDEXING'");
+        assertThat(resource("db/migration/V17__embedding_request_identity.sql")).contains("WHERE state='PROCESSING'");
     }
 }
