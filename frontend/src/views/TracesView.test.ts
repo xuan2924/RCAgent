@@ -4,8 +4,16 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import TracesView from './TracesView.vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { queryTrace, queryTraces, type TraceView } from '../api/traces'
+import { discoverServices } from '../api/discovery'
 vi.mock('../api/traces', async importOriginal => ({ ...await importOriginal<typeof import('../api/traces')>(), queryTrace: vi.fn(), queryTraces: vi.fn() }))
-beforeEach(() => vi.clearAllMocks())
+vi.mock('../api/discovery', async importOriginal => ({
+  ...await importOriginal<typeof import('../api/discovery')>(),
+  discoverServices: vi.fn(),
+}))
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
+})
 const empty: TraceView = { traceId: '00000000000000000000000000000001', start: '2026-01-01T00:00:00Z', end: '2026-01-01T00:01:00Z', nodes: [], missingParentIds: [], warnings: [], truncated: false, source: 'CLICKHOUSE', state: 'NO_DATA', completeness: 'UNKNOWN' }
 async function search(direct = true) {
   const wrapper = mount(TracesView, { global: { stubs: { TraceChart: true, RouterLink: true }, plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
@@ -57,4 +65,59 @@ it('selects a search match using the submitted window rather than its filtered s
   await wrapper.findAll('button').find(button => button.text() === '查看调用链')!.trigger('click'); await flushPromises()
   expect(queryTrace).toHaveBeenCalledWith(expect.objectContaining({ traceId: empty.traceId }))
   expect(queryTrace).not.toHaveBeenCalledWith(expect.objectContaining({ service: 'orders' })); wrapper.unmount()
+})
+
+it('syncs selected traceId and window to router query for refresh and sharing', async () => {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/traces', component: TracesView }] })
+  await router.push('/traces'); await router.isReady()
+  vi.mocked(queryTraces).mockResolvedValue({
+    traces: [{ traceId: empty.traceId, firstSeen: empty.start, lastSeen: empty.end, matchedSpanCount: 2, matchedErrorCount: 0 }],
+    truncated: false,
+    state: 'READY',
+    source: 'CLICKHOUSE',
+    start: empty.start,
+    end: empty.end,
+  })
+  vi.mocked(queryTrace).mockResolvedValue(empty)
+
+  const wrapper = mount(TracesView, { global: { stubs: { TraceChart: true }, plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
+  const inputs = wrapper.findAll('input')
+  await inputs[0]!.setValue('checkout')
+  await inputs[4]!.setValue('2026-01-01T10:00')
+  await inputs[5]!.setValue('2026-01-01T10:10')
+  await wrapper.find('form').trigger('submit'); await flushPromises()
+
+  await wrapper.findAll('button').find(button => button.text() === '查看调用链')!.trigger('click'); await flushPromises()
+  expect(router.currentRoute.value.query.traceId).toBe(empty.traceId)
+  expect(router.currentRoute.value.query.start).toBeTruthy()
+  expect(router.currentRoute.value.query.end).toBeTruthy()
+  // Candidate list stays visible while waterfall is open.
+  expect(wrapper.text()).toContain('匹配的 Trace')
+  wrapper.unmount()
+})
+
+it('disables service, instance, and keyword inputs with explanation when Trace ID is filled', async () => {
+  vi.mocked(discoverServices).mockResolvedValue({ services: ['checkout'], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
+  const wrapper = mount(TracesView, { global: { stubs: { TraceChart: true, RouterLink: true }, plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
+  await flushPromises()
+
+  expect(wrapper.findAll('[data-slot="service-discovery"] button').some(btn => btn.text() === 'checkout')).toBe(true)
+  expect(wrapper.text()).not.toContain('order-service')
+
+  const inputs = wrapper.findAll('input')
+  expect(inputs[0]!.attributes('disabled')).toBeUndefined()
+  expect(inputs[1]!.attributes('disabled')).toBeUndefined()
+  expect(inputs[2]!.attributes('disabled')).toBeUndefined()
+
+  await inputs[3]!.setValue(empty.traceId)
+  expect(inputs[0]!.attributes('disabled')).toBeDefined()
+  expect(inputs[1]!.attributes('disabled')).toBeDefined()
+  expect(inputs[2]!.attributes('disabled')).toBeDefined()
+  expect(wrapper.text()).toContain('已启用 Trace ID 直查模式')
+
+  await inputs[3]!.setValue('')
+  expect(inputs[0]!.attributes('disabled')).toBeUndefined()
+  expect(inputs[1]!.attributes('disabled')).toBeUndefined()
+  expect(inputs[2]!.attributes('disabled')).toBeUndefined()
+  wrapper.unmount()
 })

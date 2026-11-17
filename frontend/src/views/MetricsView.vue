@@ -9,10 +9,16 @@ import PendingButton from '../components/PendingButton.vue'
 import MetricChart from '../components/MetricChart.vue'
 import TimeRangePicker from '../components/TimeRangePicker.vue'
 import HelpTip from '../components/HelpTip.vue'
+import ServiceDiscoveryBar from '../components/ServiceDiscoveryBar.vue'
+import MetricDiscoveryBar from '../components/MetricDiscoveryBar.vue'
+import type { DiscoveredMetric } from '../api/discovery'
+import { useMetricDiscovery, useServiceDiscovery } from '../discovery'
 
 const service = ref(''), instance = ref(''), name = ref(''), start = ref(''), end = ref(''), validation = ref('')
 const kind = ref<MetricKind>('GAUGE'), aggregation = ref<MetricAggregation>('RAW'), bucketSeconds = ref(60)
 const submitted = ref<MetricQuery | null>(null), selectedIndex = ref(0)
+const serviceDiscovery = useServiceDiscovery(start, end)
+const metricDiscovery = useMetricDiscovery(service, start, end, serviceDiscovery.window)
 const aggregations = computed<MetricAggregation[]>(() => kind.value === 'COUNTER' ? ['RAW', 'LAST'] : ['RAW', 'AVG', 'MIN', 'MAX', 'LAST'])
 watch(kind, () => { if (!aggregations.value.includes(aggregation.value)) aggregation.value = 'RAW' })
 const query = useQuery({
@@ -31,10 +37,18 @@ function ensureDefaultWindow() {
   end.value = toLocal(now)
 }
 
-function applyPresetMetric(metricName: string, svc = 'order-service', metricKind: MetricKind = 'GAUGE') {
-  name.value = metricName
-  if (!service.value) service.value = svc
-  kind.value = metricKind
+function selectDiscoveredService(svc: string) {
+  service.value = svc
+  ensureDefaultWindow()
+  if (name.value.trim()) search()
+}
+
+function selectDiscoveredMetric(metric: DiscoveredMetric) {
+  name.value = metric.name
+  kind.value = metric.kind
+  if (metric.kind === 'COUNTER' && aggregation.value !== 'RAW' && aggregation.value !== 'LAST') {
+    aggregation.value = 'RAW'
+  }
   ensureDefaultWindow()
   search()
 }
@@ -76,7 +90,7 @@ function search() {
       <div class="flex flex-row flex-wrap items-center gap-2">
         <label class="inline-flex flex-row gap-0 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary items-center bg-surface border border-input-border rounded-[0.45rem] h-[34px] overflow-hidden shadow-control [transition:border-color_0.15s_ease,box-shadow_0.15s_ease] [&:focus-within]:border-primary [&:focus-within]:shadow-focus [&_input]:border-0 [&_input]:shadow-none [&_input]:rounded-[0] [&_input]:h-full [&_input]:min-h-0 [&_input]:p-[0_0.55rem] [&_input]:text-[0.8125rem] [&_input]:bg-transparent [&_input]:w-auto [&_input]:min-w-[96px] [&_select]:border-0 [&_select]:shadow-none [&_select]:rounded-[0] [&_select]:h-full [&_select]:min-h-0 [&_select]:p-[0_0.55rem] [&_select]:text-[0.8125rem] [&_select]:bg-transparent [&_select]:w-auto [&_select]:min-w-[96px] [&_input:focus]:shadow-none [&_select:focus]:shadow-none [&_input[class~=font-mono]]:font-mono [&_input[class~=font-mono]]:text-[0.78125rem]">
           <span class="bg-muted-surface text-secondary text-[0.75rem] font-semibold p-[0_0.55rem] h-full inline-flex items-center [border-right:1px_solid_var(--color-border)] whitespace-nowrap select-none">服务</span>
-          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="service" required maxlength="128" placeholder="order-service" aria-label="服务" />
+          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="service" required maxlength="128" placeholder="输入已接入服务名" aria-label="服务" />
         </label>
 
         <label class="inline-flex flex-row gap-0 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary items-center bg-surface border border-input-border rounded-[0.45rem] h-[34px] overflow-hidden shadow-control [transition:border-color_0.15s_ease,box-shadow_0.15s_ease] [&:focus-within]:border-primary [&:focus-within]:shadow-focus [&_input]:border-0 [&_input]:shadow-none [&_input]:rounded-[0] [&_input]:h-full [&_input]:min-h-0 [&_input]:p-[0_0.55rem] [&_input]:text-[0.8125rem] [&_input]:bg-transparent [&_input]:w-auto [&_input]:min-w-[96px] [&_select]:border-0 [&_select]:shadow-none [&_select]:rounded-[0] [&_select]:h-full [&_select]:min-h-0 [&_select]:p-[0_0.55rem] [&_select]:text-[0.8125rem] [&_select]:bg-transparent [&_select]:w-auto [&_select]:min-w-[96px] [&_input:focus]:shadow-none [&_select:focus]:shadow-none [&_input[class~=font-mono]]:font-mono [&_input[class~=font-mono]]:text-[0.78125rem]">
@@ -86,7 +100,7 @@ function search() {
 
         <label class="inline-flex flex-row gap-0 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary items-center bg-surface border border-input-border rounded-[0.45rem] h-[34px] overflow-hidden shadow-control [transition:border-color_0.15s_ease,box-shadow_0.15s_ease] [&:focus-within]:border-primary [&:focus-within]:shadow-focus [&_input]:border-0 [&_input]:shadow-none [&_input]:rounded-[0] [&_input]:h-full [&_input]:min-h-0 [&_input]:p-[0_0.55rem] [&_input]:text-[0.8125rem] [&_input]:bg-transparent [&_input]:w-auto [&_input]:min-w-[96px] [&_select]:border-0 [&_select]:shadow-none [&_select]:rounded-[0] [&_select]:h-full [&_select]:min-h-0 [&_select]:p-[0_0.55rem] [&_select]:text-[0.8125rem] [&_select]:bg-transparent [&_select]:w-auto [&_select]:min-w-[96px] [&_input:focus]:shadow-none [&_select:focus]:shadow-none [&_input[class~=font-mono]]:font-mono [&_input[class~=font-mono]]:text-[0.78125rem] -order-1">
           <span class="bg-muted-surface text-secondary text-[0.75rem] font-semibold p-[0_0.55rem] h-full inline-flex items-center [border-right:1px_solid_var(--color-border)] whitespace-nowrap select-none">指标</span>
-          <input v-model="name" class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] font-mono [min-width:195px]!"  required maxlength="128" placeholder="pool_active_connections" aria-label="指标名称" />
+          <input v-model="name" class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] font-mono [min-width:195px]!"  required maxlength="128" placeholder="输入已接入指标名" aria-label="指标名称" />
         </label>
 
         <label class="inline-flex flex-row gap-0 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary items-center bg-surface border border-input-border rounded-[0.45rem] h-[34px] overflow-hidden shadow-control [transition:border-color_0.15s_ease,box-shadow_0.15s_ease] [&:focus-within]:border-primary [&:focus-within]:shadow-focus [&_input]:border-0 [&_input]:shadow-none [&_input]:rounded-[0] [&_input]:h-full [&_input]:min-h-0 [&_input]:p-[0_0.55rem] [&_input]:text-[0.8125rem] [&_input]:bg-transparent [&_input]:w-auto [&_input]:min-w-[96px] [&_select]:border-0 [&_select]:shadow-none [&_select]:rounded-[0] [&_select]:h-full [&_select]:min-h-0 [&_select]:p-[0_0.55rem] [&_select]:text-[0.8125rem] [&_select]:bg-transparent [&_select]:w-auto [&_select]:min-w-[96px] [&_input:focus]:shadow-none [&_select:focus]:shadow-none [&_input[class~=font-mono]]:font-mono [&_input[class~=font-mono]]:text-[0.78125rem]">
@@ -124,6 +138,28 @@ function search() {
 
       <p v-if="validation" class="[&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere m-0" role="alert">{{ validation }}</p>
     </form>
+    <ServiceDiscoveryBar
+      :services="serviceDiscovery.services.value"
+      :selected="service"
+      :loading="serviceDiscovery.isFetching.value"
+      :error="serviceDiscovery.error.value"
+      :truncated="serviceDiscovery.truncated.value"
+      :window-valid="serviceDiscovery.window.value !== null"
+      :using-default-window="serviceDiscovery.usingDefaultWindow.value"
+      @select="selectDiscoveredService($event)"
+      @refresh="serviceDiscovery.refresh()"
+    />
+    <MetricDiscoveryBar
+      :service="metricDiscovery.validService.value"
+      :metrics="metricDiscovery.metrics.value"
+      :selected-name="name"
+      :loading="metricDiscovery.isFetching.value"
+      :error="metricDiscovery.error.value"
+      :truncated="metricDiscovery.truncated.value"
+      :window-valid="metricDiscovery.window.value !== null"
+      @select="selectDiscoveredMetric($event)"
+      @refresh="metricDiscovery.refresh()"
+    />
   </section>
 
   <section class="bg-surface p-[1.15rem_1.25rem] border border-border rounded-panel shadow-card min-w-0 flex flex-col [transition:box-shadow_0.25s_var(--ease-out-expo),border-color_0.25s_var(--ease-out-expo)] mt-[var(--spacing-section)] [.grid>&]:mt-0" aria-live="polite">
@@ -151,19 +187,12 @@ function search() {
     </div>
     <div v-else-if="!submitted" class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary bg-linear-to-b from-muted/60 to-muted-surface/40 [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-placeholder [&_svg]:[stroke-width:1.6]">
       <ChartNoAxesCombined :size="28" aria-hidden="true" />
-      <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">选择指标与时间范围，查看已接入的时间序列。</p>
-      <div class="flex flex-wrap items-center justify-center gap-[0.4rem] mt-1 text-[0.75rem] text-secondary">
-        <span>试试常用指标公式：</span>
-        <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="applyPresetMetric('pool_active_connections', 'order-service', 'GAUGE')">pool_active_connections</button>
-        <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="applyPresetMetric('pool_pending_requests', 'order-service', 'GAUGE')">pool_pending_requests</button>
-        <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="applyPresetMetric('http_server_errors_total', 'gateway-service', 'COUNTER')">http_server_errors_total</button>
-      </div>
+      <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">选择上方已发现的服务与指标序列芯片，或输入指标名称与时间范围查看真实观测趋势。</p>
     </div>
     <div v-else-if="!selected" class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary bg-linear-to-b from-muted/60 to-muted-surface/40 [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-placeholder [&_svg]:[stroke-width:1.6]">
       <ChartNoAxesCombined :size="28" aria-hidden="true" />
       <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">该窗口暂无指标样本，不能判断是否正常。</p>
       <div class="flex flex-wrap items-center justify-center gap-[0.4rem] mt-1 text-[0.75rem] text-secondary">
-        <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="applyPresetMetric('pool_active_connections', 'order-service', 'GAUGE')">pool_active_connections</button>
         <Button variant="outline" @click="query.refetch()">刷新</Button>
       </div>
     </div>

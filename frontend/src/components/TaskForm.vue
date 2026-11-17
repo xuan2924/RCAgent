@@ -5,19 +5,31 @@ import { tasks } from '../api/tasks'
 import PendingButton from './PendingButton.vue'
 import TimeRangePicker from './TimeRangePicker.vue'
 import HelpTip from './HelpTip.vue'
+import ServiceDiscoveryBar from './ServiceDiscoveryBar.vue'
+import { useObservationWindow } from '../observation-navigation'
+import { useServiceDiscovery } from '../discovery'
 
 const props = defineProps<{
   initialService?: string
   initialSymptom?: string
+  initialStart?: string
+  initialEnd?: string
 }>()
 const emit = defineEmits<{ created: [id: string] }>()
 const queryClient = useQueryClient()
 const symptom = ref(props.initialSymptom ?? ''), service = ref(props.initialService ?? ''), start = ref(''), end = ref(''), validation = ref('')
+const timeWindow = useObservationWindow(start, end)
+const serviceDiscovery = useServiceDiscovery()
 
-watch(() => [props.initialService, props.initialSymptom], ([nextSvc, nextSym]) => {
-  if (nextSvc !== undefined) service.value = nextSvc
-  if (nextSym !== undefined) symptom.value = nextSym
-})
+watch(
+  () => [props.initialService, props.initialSymptom, props.initialStart, props.initialEnd] as const,
+  ([nextSvc, nextSym, nextStart, nextEnd]) => {
+    if (nextSvc !== undefined) service.value = nextSvc
+    if (nextSym !== undefined) symptom.value = nextSym
+    if (nextStart && nextEnd) timeWindow.restore(nextStart, nextEnd)
+  },
+  { immediate: true },
+)
 
 const mutation = useMutation({
   mutationFn: tasks.create,
@@ -29,16 +41,16 @@ const mutation = useMutation({
 
 function submit() {
   validation.value = ''
-  const from = Date.parse(start.value), to = Date.parse(end.value)
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 86400000) {
+  const window = timeWindow.resolve()
+  if (!window) {
     validation.value = '时间范围须递增且不超过 24 小时'
     return
   }
   mutation.mutate({
     symptom: symptom.value,
     service: service.value,
-    start: new Date(from).toISOString(),
-    end: new Date(to).toISOString(),
+    start: window.start,
+    end: window.end,
   })
 }
 </script>
@@ -52,15 +64,28 @@ function submit() {
     <form class="flex flex-col gap-3 flex-[1] [&_>_button]:[align-self:flex-start] [&_>_button]:mt-auto [&_>_span]:[align-self:flex-start] [&_>_span]:mt-auto" @submit.prevent="submit">
       <label class="flex flex-col gap-[0.275rem] text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary">
         目标服务
-        <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="service" required pattern="[a-zA-Z0-9._:\-]{1,128}" maxlength="128" placeholder="例如 order-service" />
+        <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="service" required pattern="[a-zA-Z0-9._:\-]{1,128}" maxlength="128" placeholder="输入已接入服务名" />
       </label>
+      <ServiceDiscoveryBar
+        :services="serviceDiscovery.services.value"
+        :selected="service"
+        :loading="serviceDiscovery.isFetching.value"
+        :error="serviceDiscovery.error.value"
+        :truncated="serviceDiscovery.truncated.value"
+        :window-valid="serviceDiscovery.window.value !== null"
+        :using-default-window="serviceDiscovery.usingDefaultWindow.value"
+        label="可选已入库服务："
+        empty-text="最近 1 小时暂无已入库服务，可直接手动填写服务名。"
+        @select="service = $event"
+        @refresh="serviceDiscovery.refresh()"
+      />
       <label class="flex flex-col gap-[0.275rem] text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary">
         故障现象
-        <textarea class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.45rem_0.65rem] text-[0.8125rem] leading-[1.5] min-h-[4.5rem] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] [&::placeholder]:text-placeholder [&:hover]:border-placeholder [&:focus]:border-primary [&:focus]:shadow-focus [&:focus]:[outline:none] resize-y" v-model="symptom" required maxlength="4000" rows="3" placeholder="例如：订单创建接口响应变慢，数据库连接池等待超时并伴随上游网关 504" />
+        <textarea class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.45rem_0.65rem] text-[0.8125rem] leading-[1.5] min-h-[4.5rem] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] [&::placeholder]:text-placeholder [&:hover]:border-placeholder [&:focus]:border-primary [&:focus]:shadow-focus [&:focus]:[outline:none] resize-y" v-model="symptom" required maxlength="4000" rows="3" placeholder="例如：接口响应变慢、报错率升高或依赖等待超时" />
       </label>
       <div>
         <span class="text-xs font-semibold text-secondary block mb-1">故障观测窗口（本地时间，最长 24 小时）</span>
-        <TimeRangePicker v-model:start="start" v-model:end="end" />
+        <TimeRangePicker v-model:start="start" v-model:end="end" step="0.001" />
       </div>
       <p v-if="validation || mutation.error.value" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere" role="alert">{{ validation || mutation.error.value?.message }}</p>
       <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="mutation.isPending.value" role="status">正在保存任务，请勿重复提交…</p>

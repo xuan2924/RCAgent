@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { isTraceId, traceIdPattern, traceIdMessage } from '../api/trace-id'
 import DataTable from "../components/ui/DataTable.vue"
-import { computed, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, inject, ref, watch } from 'vue'
+import { RouterLink, routeLocationKey, routerKey } from 'vue-router'
 import { useObservationQuery, queryText, useObservationWindow, correlationLocation } from '../observation-navigation'
 import { useQuery } from '@tanstack/vue-query'
 import { Workflow, Search } from 'lucide-vue-next'
@@ -14,26 +14,61 @@ import TraceCoverageNotice from '../components/TraceCoverageNotice.vue'
 import TimeRangePicker from '../components/TimeRangePicker.vue'
 import HelpTip from '../components/HelpTip.vue'
 import StatusBadge from '../components/StatusBadge.vue'
+import ServiceDiscoveryBar from '../components/ServiceDiscoveryBar.vue'
+import { useServiceDiscovery } from '../discovery'
 
+const router = inject(routerKey, null)
+const route = inject(routeLocationKey, null)
 const service = ref(''), instance = ref(''), keyword = ref(''), traceId = ref(''), start = ref(''), end = ref(''), validation = ref('')
+const hasDirectTraceId = computed(() => traceId.value.trim().length > 0)
 const timeWindow = useObservationWindow(start, end)
 const submitted = ref<TraceSearch | null>(null), selected = ref<TraceWindow | null>(null)
 const matches = useQuery({ queryKey: ['traces', submitted], queryFn: () => queryTraces(submitted.value!), enabled: computed(() => submitted.value !== null) })
 const trace = useQuery({ queryKey: ['trace', selected], queryFn: () => queryTrace(selected.value!), enabled: computed(() => selected.value !== null) })
 const pending = computed(() => matches.isFetching.value || trace.isFetching.value)
+let lastSyncedTraceQuery: TraceWindow | null = null
+let lastSyncedServiceQuery: TraceSearch | null = null
 
 watch(useObservationQuery(), query => {
-  traceId.value = queryText(query.traceId); timeWindow.restore(query.start, query.end)
-  service.value = queryText(query.service); instance.value = queryText(query.instance)
+  const qTraceId = queryText(query.traceId)
+  const qStart = queryText(query.start)
+  const qEnd = queryText(query.end)
+  if (
+    lastSyncedTraceQuery &&
+    qTraceId === lastSyncedTraceQuery.traceId &&
+    qStart === lastSyncedTraceQuery.start &&
+    qEnd === lastSyncedTraceQuery.end
+  ) {
+    lastSyncedTraceQuery = null
+    return
+  }
+  const qService = queryText(query.service)
+  const qInstance = queryText(query.instance)
+  const qKeyword = queryText(query.keyword)
+  if (
+    lastSyncedServiceQuery &&
+    !qTraceId &&
+    qService === lastSyncedServiceQuery.service &&
+    qInstance === (lastSyncedServiceQuery.instance ?? '') &&
+    qKeyword === (lastSyncedServiceQuery.keyword ?? '') &&
+    qStart === lastSyncedServiceQuery.start &&
+    qEnd === lastSyncedServiceQuery.end
+  ) {
+    lastSyncedServiceQuery = null
+    return
+  }
+  traceId.value = qTraceId; timeWindow.restore(query.start, query.end)
+  service.value = qService; instance.value = qInstance; keyword.value = qKeyword
   validation.value = ''
   if (query.traceId !== undefined && !isTraceId(traceId.value)) { submitted.value = null; selected.value = null; validation.value = traceIdMessage; return }
   if ((query.start || query.end) && !timeWindow.resolve()) {
     submitted.value = null; selected.value = null; validation.value = '时间范围须递增且不超过 24 小时'; return
   }
-  submitted.value = !traceId.value && service.value && queryText(query.start) && queryText(query.end)
-    ? { service: service.value, instance: instance.value || undefined, start: queryText(query.start), end: queryText(query.end) } : null
-  selected.value = traceId.value && queryText(query.start) && queryText(query.end) ? { traceId: traceId.value, start: queryText(query.start), end: queryText(query.end) } : null
+  submitted.value = !traceId.value && service.value && qStart && qEnd
+    ? { service: service.value, instance: instance.value || undefined, keyword: keyword.value || undefined, start: qStart, end: qEnd } : null
+  selected.value = traceId.value && qStart && qEnd ? { traceId: traceId.value, start: qStart, end: qEnd } : null
 }, { immediate: true })
+const serviceDiscovery = useServiceDiscovery(start, end, computed(() => !validation.value))
 
 function ensureDefaultWindow() {
   if (start.value && end.value) return
@@ -63,16 +98,59 @@ function search() {
     const next = { ...window, traceId: traceId.value }
     if (JSON.stringify(selected.value) === JSON.stringify(next)) void trace.refetch()
     else selected.value = next
+    if (router) {
+      const sameQuery =
+        queryText(route?.query.traceId) === next.traceId &&
+        queryText(route?.query.start) === next.start &&
+        queryText(route?.query.end) === next.end &&
+        !route?.query.service
+      if (!sameQuery) {
+        lastSyncedTraceQuery = next
+        void router.replace({ query: { traceId: next.traceId, start: next.start, end: next.end } })
+      }
+    }
   } else {
     selected.value = null
-    const next = { ...window, service: service.value, instance: instance.value, keyword: keyword.value }
+    const next: TraceSearch = { ...window, service: service.value, instance: instance.value, keyword: keyword.value }
     if (JSON.stringify(submitted.value) === JSON.stringify(next)) void matches.refetch()
     else submitted.value = next
+    if (router) {
+      const nextSearchQuery = {
+        service: next.service,
+        instance: next.instance || undefined,
+        keyword: next.keyword || undefined,
+        start: next.start,
+        end: next.end,
+      }
+      const sameQuery =
+        !route?.query.traceId &&
+        queryText(route?.query.service) === next.service &&
+        queryText(route?.query.instance) === (next.instance ?? '') &&
+        queryText(route?.query.keyword) === (next.keyword ?? '') &&
+        queryText(route?.query.start) === next.start &&
+        queryText(route?.query.end) === next.end
+      if (!sameQuery) {
+        lastSyncedServiceQuery = next
+        void router.replace({ query: nextSearchQuery })
+      }
+    }
   }
 }
 
 function select(id: string) {
-  if (submitted.value) selected.value = { traceId: id, start: submitted.value.start, end: submitted.value.end }
+  if (!submitted.value) return
+  const next: TraceWindow = { traceId: id, start: submitted.value.start, end: submitted.value.end }
+  selected.value = next
+  if (router) {
+    lastSyncedTraceQuery = next
+    void router.replace({
+      query: {
+        traceId: next.traceId,
+        start: next.start,
+        end: next.end,
+      },
+    })
+  }
 }
 </script>
 <template>
@@ -90,25 +168,37 @@ function select(id: string) {
     <form class="flex flex-col gap-3 flex-[1] [&_>_button]:[align-self:flex-start] [&_>_button]:mt-auto [&_>_span]:[align-self:flex-start] [&_>_span]:mt-auto" @submit.prevent="search">
       <div class="flex flex-row flex-wrap items-end gap-2.5">
         <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
-          <span>服务</span>
-          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="service" :required="!traceId" maxlength="128" placeholder="order-service" />
+          <span class="flex items-center gap-1">
+            服务
+            <HelpTip v-if="hasDirectTraceId" text="已填写直查 Trace ID，查询将忽略服务筛选；清空 Trace ID 后可恢复编辑。" label="服务筛选已禁用原因" />
+          </span>
+          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] disabled:bg-muted-surface disabled:text-tertiary disabled:cursor-not-allowed disabled:opacity-70" v-model="service" :required="!hasDirectTraceId" :disabled="hasDirectTraceId" maxlength="128" placeholder="输入已接入服务名" />
         </label>
         <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
-          <span>实例（可选）</span>
-          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="instance" maxlength="128" placeholder="全部实例" />
+          <span class="flex items-center gap-1">
+            实例（可选）
+            <HelpTip v-if="hasDirectTraceId" text="已填写直查 Trace ID，查询将忽略实例筛选；清空 Trace ID 后可恢复编辑。" label="实例筛选已禁用原因" />
+          </span>
+          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] disabled:bg-muted-surface disabled:text-tertiary disabled:cursor-not-allowed disabled:opacity-70" v-model="instance" :disabled="hasDirectTraceId" maxlength="128" placeholder="全部实例" />
         </label>
         <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[130px] flex-[1_1_150px]">
-          <span>操作关键字（可选）</span>
-          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="keyword" maxlength="200" placeholder="例如 POST /orders" />
+          <span class="flex items-center gap-1">
+            操作关键字（可选）
+            <HelpTip v-if="hasDirectTraceId" text="已填写直查 Trace ID，查询将忽略操作关键字筛选；清空 Trace ID 后可恢复编辑。" label="操作关键字筛选已禁用原因" />
+          </span>
+          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] disabled:bg-muted-surface disabled:text-tertiary disabled:cursor-not-allowed disabled:opacity-70" v-model="keyword" :disabled="hasDirectTraceId" maxlength="200" placeholder="例如 POST /orders" />
         </label>
         <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[200px] flex-[2_1_240px]">
           <span class="flex items-center gap-1">
             Trace ID（可选直查）
             <HelpTip text="Trace ID 为非零、32 位小写十六进制；直接查询时不使用服务、实例和关键字筛选，避免误删跨服务父节点。" />
           </span>
-          <input v-model="traceId" class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] font-mono" maxlength="32" :pattern="traceIdPattern" placeholder="32 位十六进制 Trace ID" />
+          <input v-model.trim="traceId" class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] font-mono" maxlength="32" :pattern="traceIdPattern" placeholder="32 位十六进制 Trace ID" />
         </label>
       </div>
+      <p v-if="hasDirectTraceId" class="m-0 bg-info-subtle text-info border border-info-border rounded-lg px-3 py-1.5 text-xs" role="status">
+        已启用 Trace ID 直查模式：查询将忽略服务、实例与操作关键字筛选（清空 Trace ID 后恢复编辑）。
+      </p>
       <div class="flex flex-row flex-wrap items-end gap-2.5 justify-between">
         <TimeRangePicker v-model:start="start" v-model:end="end" step="0.001" />
         <div class="inline-flex items-center gap-2 ml-auto h-[34px]">
@@ -119,6 +209,17 @@ function select(id: string) {
       </div>
       <p v-if="validation" class="[&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere m-0" role="alert">{{ validation }}</p>
     </form>
+    <ServiceDiscoveryBar
+      :services="serviceDiscovery.services.value"
+      :selected="!hasDirectTraceId ? service : ''"
+      :loading="serviceDiscovery.isFetching.value"
+      :error="serviceDiscovery.error.value"
+      :truncated="serviceDiscovery.truncated.value"
+      :window-valid="serviceDiscovery.window.value !== null"
+      :using-default-window="serviceDiscovery.usingDefaultWindow.value"
+      @select="quickSearchService($event)"
+      @refresh="serviceDiscovery.refresh()"
+    />
   </section>
 
   <section v-if="submitted" class="bg-surface p-[1.15rem_1.25rem] border border-border rounded-panel shadow-card min-w-0 flex flex-col [transition:box-shadow_0.25s_var(--ease-out-expo),border-color_0.25s_var(--ease-out-expo)] mt-[var(--spacing-section)] [.grid>&]:mt-0" aria-live="polite">
@@ -241,12 +342,6 @@ function select(id: string) {
 
   <section v-if="!submitted && !selected" class="bg-linear-to-b from-muted/60 to-muted-surface/40 p-[1.5rem_1.25rem] [border:1px_dashed_var(--color-border)] rounded-[0.675rem] shadow-card min-w-0 flex flex-col [transition:box-shadow_0.25s_var(--ease-out-expo),border-color_0.25s_var(--ease-out-expo)] [.grid>&]:mt-0 min-h-[170px] items-center justify-center gap-[0.65rem] text-tertiary text-center m-[0.4rem_0] [&_svg]:text-placeholder [&_svg]:[stroke-width:1.6]">
     <Workflow :size="28" aria-hidden="true" />
-    <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">选择服务或 Trace ID 与时间范围，查看实际观测到的调用链。</p>
-    <div class="flex flex-wrap items-center justify-center gap-[0.4rem] mt-1 text-[0.75rem] text-secondary">
-      <span>试试检索服务调用链：</span>
-      <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="quickSearchService('order-service')">order-service</button>
-      <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="quickSearchService('gateway-service')">gateway-service</button>
-      <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="quickSearchService('payment-service')">payment-service</button>
-    </div>
+    <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">选择上方已发现的服务或输入 Trace ID 与时间范围，查看实际观测到的调用链。</p>
   </section>
 </template>

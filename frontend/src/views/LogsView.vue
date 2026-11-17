@@ -10,6 +10,8 @@ import PendingButton from '../components/PendingButton.vue'
 import TimeRangePicker from '../components/TimeRangePicker.vue'
 import HelpTip from '../components/HelpTip.vue'
 import StatusBadge from '../components/StatusBadge.vue'
+import ServiceDiscoveryBar from '../components/ServiceDiscoveryBar.vue'
+import { useServiceDiscovery } from '../discovery'
 
 const service = ref(''), instance = ref(''), start = ref(''), end = ref(''), keyword = ref(''), traceId = ref(''), validation = ref('')
 const timeWindow = useObservationWindow(start, end)
@@ -74,6 +76,7 @@ watch(useObservationQuery(), scope => {
   // Display-only local values lose offsets during DST overlap; never round-trip saved instants through them.
   submitted.value = { service: service.value, instance: instance.value, start: from, end: to, keyword: keyword.value, traceId: traceId.value || undefined, offset: 0 }
 }, { immediate: true })
+const serviceDiscovery = useServiceDiscovery(start, end, computed(() => !validation.value))
 </script>
 <template>
   <header class="m-[0_0_1rem] pb-[0.85rem] [border-bottom:1px_solid_var(--color-border-subtle)] flex items-start justify-between gap-4 flex-wrap">
@@ -91,7 +94,7 @@ watch(useObservationQuery(), scope => {
       <div class="flex flex-row flex-wrap items-end gap-2.5">
         <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
           <span>服务</span>
-          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="service" required maxlength="128" placeholder="order-service" />
+          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="service" required maxlength="128" placeholder="输入已接入服务名" />
         </label>
         <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
           <span>实例（可选）</span>
@@ -117,6 +120,17 @@ watch(useObservationQuery(), scope => {
       </div>
       <p v-if="validation" role="alert" class="[&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere m-0">{{ validation }}</p>
     </form>
+    <ServiceDiscoveryBar
+      :services="serviceDiscovery.services.value"
+      :selected="service"
+      :loading="serviceDiscovery.isFetching.value"
+      :error="serviceDiscovery.error.value"
+      :truncated="serviceDiscovery.truncated.value"
+      :window-valid="serviceDiscovery.window.value !== null"
+      :using-default-window="serviceDiscovery.usingDefaultWindow.value"
+      @select="quickQuery($event)"
+      @refresh="serviceDiscovery.refresh()"
+    />
   </section>
 
   <section class="bg-surface p-[1.15rem_1.25rem] border border-border rounded-panel shadow-card min-w-0 flex flex-col [transition:box-shadow_0.25s_var(--ease-out-expo),border-color_0.25s_var(--ease-out-expo)] mt-[var(--spacing-section)] [.grid>&]:mt-0" aria-live="polite">
@@ -137,21 +151,12 @@ watch(useObservationQuery(), scope => {
     </div>
     <div v-else-if="!submitted" class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary bg-linear-to-b from-muted/60 to-muted-surface/40 [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-placeholder [&_svg]:[stroke-width:1.6]">
       <FileSearch :size="28" aria-hidden="true" />
-      <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">选择服务和时间范围，查询已接入的日志。</p>
-      <div class="flex flex-wrap items-center justify-center gap-[0.4rem] mt-1 text-[0.75rem] text-secondary">
-        <span>试试查询最近报错的服务：</span>
-        <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="quickQuery('order-service')">order-service</button>
-        <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="quickQuery('payment-service')">payment-service</button>
-        <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="quickQuery('gateway-service')">gateway-service</button>
-      </div>
+      <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">选择上方已发现的服务或输入服务名称与时间范围，查询已接入的日志。</p>
     </div>
     <div v-else-if="!query.data.value?.rows.length" class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary bg-linear-to-b from-muted/60 to-muted-surface/40 [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-placeholder [&_svg]:[stroke-width:1.6]">
       <FileSearch :size="28" aria-hidden="true" />
       <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">该窗口暂无日志，可稍后刷新或调整筛选条件。</p>
       <div class="flex flex-wrap items-center justify-center gap-[0.4rem] mt-1 text-[0.75rem] text-secondary">
-        <span>切换服务或刷新重试：</span>
-        <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="quickQuery('order-service')">order-service</button>
-        <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="quickQuery('payment-service')">payment-service</button>
         <Button variant="outline" @click="query.refetch()">刷新</Button>
       </div>
     </div>

@@ -4,8 +4,18 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import EvidenceView from './EvidenceView.vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { queryCorrelation, queryTopology, type CorrelationResult, type ServiceTopology } from '../api/evidence'
+import { discoverMetrics, discoverServices } from '../api/discovery'
 vi.mock('../api/evidence', async importOriginal => ({ ...await importOriginal<typeof import('../api/evidence')>(), queryCorrelation: vi.fn(), queryTopology: vi.fn() }))
-beforeEach(() => vi.resetAllMocks())
+vi.mock('../api/discovery', async importOriginal => ({
+  ...await importOriginal<typeof import('../api/discovery')>(),
+  discoverServices: vi.fn(),
+  discoverMetrics: vi.fn(),
+}))
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
+  vi.mocked(discoverMetrics).mockResolvedValue({ metrics: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
+})
 const start = '2026-01-01T00:00:00Z', end = '2026-01-01T01:00:00Z'
 const empty: CorrelationResult = { linkedLogs: { method: 'TRACE_ID', state: 'NOT_REQUESTED', page: null }, timeContext: [], timeContextState: 'NO_DATA', contextTruncated: false, metrics: { method: 'SERVICE_INSTANCE_TIME', state: 'NOT_REQUESTED', result: null }, start, end, source: 'CLICKHOUSE', consistency: 'INDEPENDENT_QUERIES' }
 const noTopology: ServiceTopology = { nodes: [], edges: [], issues: [], restrictions: [], candidateTraceIds: [], truncated: false, completeness: 'UNKNOWN', state: 'NO_DATA', start, end, source: 'CLICKHOUSE' }
@@ -61,4 +71,32 @@ it('cross-service navigation clears the previous instance but keeps the time win
   await wrapper.findAll('button').find(button => button.text() === '以此服务继续排查')!.trigger('click'); await flushPromises()
   expect(queryTopology).toHaveBeenLastCalledWith(expect.objectContaining({ service: 'orders', instance: undefined }))
   expect(vi.mocked(queryTopology).mock.calls[0]![0].start).toBe(vi.mocked(queryTopology).mock.calls.at(-1)![0].start); wrapper.unmount()
+})
+
+it('discovers services and service metrics without hardcoded presets', async () => {
+  vi.mocked(discoverServices).mockResolvedValue({ services: ['edge-gateway'], truncated: false, start, end })
+  vi.mocked(discoverMetrics).mockResolvedValue({
+    metrics: [{ name: 'upstream_5xx_total', kind: 'COUNTER', unit: '1', labelKeys: [], labelsTruncated: false }],
+    truncated: false,
+    start,
+    end,
+  })
+  vi.mocked(queryCorrelation).mockResolvedValue(empty)
+  vi.mocked(queryTopology).mockResolvedValue(noTopology)
+
+  const wrapper = mount(EvidenceView, { global: { stubs: { TopologyChart: true, RouterLink: true }, plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('order-service')
+  await wrapper.findAll('[data-slot="service-discovery"] button').find(btn => btn.text() === 'edge-gateway')!.trigger('click')
+  await flushPromises()
+  expect(queryTopology).toHaveBeenCalledWith(expect.objectContaining({ service: 'edge-gateway' }))
+
+  await wrapper.findAll('[data-slot="metric-discovery"] button').find(btn => btn.text().includes('upstream_5xx_total'))!.trigger('click')
+  await flushPromises()
+  expect(queryCorrelation).toHaveBeenLastCalledWith(expect.objectContaining({
+    service: 'edge-gateway',
+    metricName: 'upstream_5xx_total',
+    metricKind: 'COUNTER',
+  }))
+  wrapper.unmount()
 })
