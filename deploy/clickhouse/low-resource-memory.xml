@@ -1,0 +1,25 @@
+<clickhouse>
+    <!-- Local demo only, ClickHouse 25.3.3.42. Server settings, not user settings.
+         Reference: ClickHouse/ClickHouse v25.3.3.42-lts programs/server/config.xml.
+         Leave users.d and query profiles intact. Memory accounting is not an RSS
+         guarantee: retain cgroup headroom for allocator caches and background work. -->
+    <max_server_memory_usage_to_ram_ratio>0.75</max_server_memory_usage_to_ram_ratio>
+    <mark_cache_size>67108864</mark_cache_size>
+    <index_mark_cache_size>33554432</index_mark_cache_size>
+    <uncompressed_cache_size>16777216</uncompressed_cache_size>
+    <max_concurrent_queries>8</max_concurrent_queries>
+    <!-- Soft server-wide query-thread budget; NOT a per-query max_threads cap.
+         A hard per-query cap belongs in a user profile, outside this override. -->
+    <concurrent_threads_soft_limit_num>2</concurrent_threads_soft_limit_num>
+    <concurrent_threads_soft_limit_ratio_to_cores>0</concurrent_threads_soft_limit_ratio_to_cores>
+    <background_schedule_pool_size>16</background_schedule_pool_size>
+    <background_buffer_flush_schedule_pool_size>4</background_buffer_flush_schedule_pool_size>
+    <background_move_pool_size>2</background_move_pool_size>
+    <background_fetches_pool_size>2</background_fetches_pool_size>
+    <background_common_pool_size>2</background_common_pool_size>
+    <!-- Keep merge pool at 16: shrinking it also requires coordinating MergeTree
+         free-entry thresholds; do not create an invalid small-pool configuration. -->
+    <background_pool_size>16</background_pool_size>
+    <background_message_broker_schedule_pool_size>4</background_message_broker_schedule_pool_size>
+    <background_distributed_schedule_pool_size>4</background_distributed_schedule_pool_size>
+</clickhouse>
