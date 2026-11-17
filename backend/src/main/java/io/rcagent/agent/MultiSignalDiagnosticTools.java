@@ -88,8 +88,8 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 if (hasObservations) services.add(task.service());
                 path = "/evidence";
             }
-            case "query_metrics" -> {
-                fields(args, Set.of("name", "kind"));
+            case "query_metrics", "compare_metric_baseline", "query_histogram_quantiles" -> {
+                fields(args, Set.of("name", "kind", "aggregation", "bucketSeconds"));
                 String name = required(args, "name"), kindValue = required(args, "kind");
                 MetricKind kind;
                 try {
@@ -106,8 +106,11 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                                 new DataReadiness.MetricSelection(name, kind),
                                 active);
                 active.run();
-                var result =
-                        metrics.query(
+                MetricAggregation aggregation;
+                try { aggregation=MetricAggregation.valueOf(args.path("aggregation").asText("RAW")); }
+                catch(IllegalArgumentException e) { throw invalid(); }
+                int bucketSeconds=args.path("bucketSeconds").asInt(60);
+                var selection =
                                 new MetricQuery(
                                         task.service(),
                                         name,
@@ -115,11 +118,22 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                                         null,
                                         start,
                                         end,
-                                        MetricAggregation.RAW,
-                                        60,
-                                        100));
-                observed = result;
-                hasObservations = !result.series().isEmpty();
+                                        aggregation,
+                                        bucketSeconds,
+                                        "query_metrics".equals(call.name()) ? 100 : 2000);
+                if ("compare_metric_baseline".equals(call.name())) {
+                    var result=metrics.compareBaseline(selection);
+                    observed=result;
+                    hasObservations=!((List<?>) result.current()).isEmpty();
+                } else if ("query_histogram_quantiles".equals(call.name())) {
+                    var result=metrics.histogramQuantiles(selection);
+                    observed=result;
+                    hasObservations=!result.isEmpty();
+                } else {
+                    var result=metrics.query(selection);
+                    observed=result;
+                    hasObservations=!result.series().isEmpty();
+                }
                 if (hasObservations) services.add(task.service());
                 query.put("metricName", name);
                 query.put("metricKind", kind.name());

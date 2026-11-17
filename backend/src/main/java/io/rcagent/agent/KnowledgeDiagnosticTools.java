@@ -48,7 +48,7 @@ public class KnowledgeDiagnosticTools implements DiagnosticTools {
                                         var row = new LinkedHashMap<String, Object>();
                                         row.put("id", entry.id());
                                         row.put("version", entry.version());
-                                        row.put("title", entry.title());
+                                        row.put("title", io.rcagent.common.ObservationRedaction.redact(entry.title()));
                                         row.put("content", clip(entry.content(), 1500));
                                         row.put("source", clip(entry.source(), 500));
                                         row.put("reportTask", entry.reportTask());
@@ -81,7 +81,8 @@ public class KnowledgeDiagnosticTools implements DiagnosticTools {
     }
 
     private static String clip(String text, int length) {
-        return text.length() <= length ? text : text.substring(0, length);
+        String safe = io.rcagent.common.ObservationRedaction.redact(text);
+        return safe.length() <= length ? safe : safe.substring(0, length);
     }
 
     private static BusinessException invalid() {

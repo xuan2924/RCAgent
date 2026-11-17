@@ -19,6 +19,90 @@ public class MetricQueries {
         validate(query);
         return project(query,store.query(query));
     }
+    public record CounterChange(MetricIdentity identity,Double increase,Double rate,int resets,int samples) {}
+    public List<CounterChange> counterChanges(MetricQuery query) {
+        if(query.kind()!=MetricKind.COUNTER || query.aggregation()!=MetricAggregation.RAW)
+            throw new BusinessException("INVALID_AGGREGATION","速率需要累计计数原始样本",HttpStatus.BAD_REQUEST);
+        return counterChanges(query(query));
+    }
+    private List<CounterChange> counterChanges(Result result) {
+        if(result.truncated()) throw new BusinessException("METRIC_ANALYSIS_TRUNCATED","样本不完整，请缩小窗口",HttpStatus.UNPROCESSABLE_ENTITY);
+        return result.series().stream().map(series -> {
+            var points=series.points().stream().sorted(Comparator.comparing(Point::timestamp)).toList();
+            double increase=0; int resets=0;
+            for(int i=1;i<points.size();i++) {
+                var previous=points.get(i-1); var current=points.get(i);
+                if(!current.timestamp().isAfter(previous.timestamp()))
+                    throw new BusinessException("METRIC_SEQUENCE_AMBIGUOUS","同一序列存在同时间多样本，不能推算速率",HttpStatus.UNPROCESSABLE_ENTITY);
+                if(current.value()<previous.value()) { increase+=current.value(); resets++; }
+                else increase+=current.value()-previous.value();
+            }
+            if(points.size()<2) return new CounterChange(series.identity(),null,null,0,points.size());
+            double seconds=Duration.between(points.getFirst().timestamp(),points.getLast().timestamp()).toMillis()/1000.0;
+            return new CounterChange(series.identity(),increase,increase/seconds,resets,points.size());
+        }).toList();
+    }
+    public record Quantiles(MetricIdentity identity,Double p50,Double p95,Double p99) {}
+    public List<Quantiles> histogramQuantiles(MetricQuery query) {
+        if(!query.name().endsWith(".bucket")) throw new BusinessException("INVALID_QUERY","分位数需要.bucket累计桶",HttpStatus.BAD_REQUEST);
+        if(query.kind()!=MetricKind.COUNTER || query.aggregation()!=MetricAggregation.RAW)
+            throw new BusinessException("INVALID_AGGREGATION","分位数需要累计桶原始样本",HttpStatus.BAD_REQUEST);
+        var result=query(query);
+        var windows=new HashMap<MetricIdentity,List<Instant>>();
+        for(var series:result.series()) {
+            var id=series.identity(); var labels=new TreeMap<>(id.labels()); labels.remove("le");
+            var identity=new MetricIdentity(id.service(),id.instance(),id.name(),id.kind(),id.unit(),labels);
+            var times=series.points().stream().map(Point::timestamp).sorted().toList();
+            var previous=windows.putIfAbsent(identity,times);
+            if(previous!=null && !previous.equals(times)) throw new BusinessException("INVALID_HISTOGRAM","桶样本时间不对齐，拒绝估算分位数",HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        var groups=new LinkedHashMap<MetricIdentity,TreeMap<Double,Double>>();
+        for(var change:counterChanges(result)) {
+            if(change.increase()==null) continue;
+            var id=change.identity(); var labels=new TreeMap<>(id.labels()); String le=labels.remove("le");
+            double bound;
+            try { bound="+Inf".equals(le)?Double.POSITIVE_INFINITY:Double.parseDouble(le); }
+            catch(NullPointerException | NumberFormatException e) { throw new BusinessException("INVALID_HISTOGRAM","桶边界无效",HttpStatus.UNPROCESSABLE_ENTITY); }
+            if(Double.isNaN(bound) || bound<0) throw new BusinessException("INVALID_HISTOGRAM","仅支持非负显式桶",HttpStatus.UNPROCESSABLE_ENTITY);
+            var identity=new MetricIdentity(id.service(),id.instance(),id.name(),id.kind(),id.unit(),labels);
+            groups.computeIfAbsent(identity,key -> new TreeMap<>()).put(bound,change.increase());
+        }
+        return groups.entrySet().stream().map(e -> new Quantiles(e.getKey(),quantile(e.getValue(),.5),quantile(e.getValue(),.95),quantile(e.getValue(),.99))).toList();
+    }
+    private Double quantile(TreeMap<Double,Double> buckets,double q) {
+        if(!buckets.containsKey(Double.POSITIVE_INFINITY)) return null;
+        double total=buckets.lastEntry().getValue(),previousCount=0,previousBound=0;
+        for(double count:buckets.values()) {
+            if(count<previousCount) throw new BusinessException("INVALID_HISTOGRAM","累计桶不单调",HttpStatus.UNPROCESSABLE_ENTITY);
+            previousCount=count;
+        }
+        previousCount=0;
+        if(total<=0) return null;
+        for(var bucket:buckets.entrySet()) {
+            if(bucket.getValue()>=total*q && bucket.getValue()>previousCount) {
+                if(!Double.isFinite(bucket.getKey())) return null;
+                return previousBound+(bucket.getKey()-previousBound)*(total*q-previousCount)/(bucket.getValue()-previousCount);
+            }
+            previousBound=bucket.getKey(); previousCount=bucket.getValue();
+        }
+        return null;
+    }
+    public record Baseline(Object current,Object baseline,String semantics) {}
+    public Baseline compareBaseline(MetricQuery query) {
+        var duration=Duration.between(query.start(),query.end());
+        var before=new MetricQuery(query.service(),query.name(),query.kind(),query.instance(),query.start().minus(duration),
+                query.start(),query.aggregation(),query.bucketSeconds(),query.limit());
+        if(query.kind()==MetricKind.COUNTER)
+            return new Baseline(counterChanges(query),counterChanges(before),"Observed reset-aware rate; no extrapolation across missing boundaries");
+        return new Baseline(means(query),means(before),"GAUGE sample means; compare matching full series identities, absent data is not zero");
+    }
+    public record GaugeMean(MetricIdentity identity,double mean,int samples) {}
+    private List<GaugeMean> means(MetricQuery query) {
+        if(query.aggregation()!=MetricAggregation.RAW) throw new BusinessException("INVALID_AGGREGATION","基线需要原始样本",HttpStatus.BAD_REQUEST);
+        var result=query(query);
+        if(result.truncated()) throw new BusinessException("METRIC_ANALYSIS_TRUNCATED","样本不完整，请缩小窗口",HttpStatus.UNPROCESSABLE_ENTITY);
+        return result.series().stream().map(s -> new GaugeMean(s.identity(),s.points().stream().mapToDouble(Point::value).average().orElseThrow(),s.points().size())).toList();
+    }
     public List<Result> queryBatch(List<MetricQuery> queries) {
         if (queries==null || queries.isEmpty() || queries.size()>10) throw new BusinessException("INVALID_QUERY_BATCH","批量指标查询上限10组",HttpStatus.BAD_REQUEST);
         queries.forEach(this::validate);

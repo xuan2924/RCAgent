@@ -14,6 +14,9 @@ class ToolPolicyTest {
                 .containsExactlyInAnyOrder(
                         "query_logs",
                         "query_metrics",
+                        "aggregate_log_patterns",
+                        "compare_metric_baseline",
+                        "query_histogram_quantiles",
                         "list_metrics",
                         "search_traces",
                         "get_trace",

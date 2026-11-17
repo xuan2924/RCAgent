@@ -27,6 +27,27 @@ public class ClickHouseLogs implements LogStore {
             throw new BusinessException("LOG_ENCODING_FAILED","日志编码失败，未确认消费",HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
+    public List<LogStore.Pattern> patterns(LogQuery query) {
+        String sql="""
+            SELECT replaceRegexpAll(message,'[0-9]+','<n>') AS pattern,count() AS count,
+                   min(message) AS example FROM logs FINAL
+            WHERE service={service:String} AND timestampMillis>={start:Int64} AND timestampMillis<{end:Int64}
+              AND ({severity:String}='' OR severity={severity:String})
+              AND ({instance:String}='' OR instance={instance:String})
+              AND ({trace:String}='' OR traceId={trace:String})
+              AND ({keyword:String}='' OR positionCaseInsensitiveUTF8(message,{keyword:String})>0)
+            GROUP BY pattern ORDER BY count DESC,pattern ASC LIMIT {limit:UInt32} FORMAT JSONEachRow
+            """;
+        String result=transport.query(sql,Map.of("service",query.service(),"start",Long.toString(query.start().toEpochMilli()),
+                "end",Long.toString(query.end().toEpochMilli()),"severity",Objects.requireNonNullElse(query.severity(),""),
+                "instance",Objects.requireNonNullElse(query.instance(),""),"trace",Objects.requireNonNullElse(query.traceId(),""),
+                "keyword",Objects.requireNonNullElse(query.keyword(),""),"limit",Integer.toString(query.limit())));
+        try(var reader=json.readerFor(LogStore.Pattern.class).<LogStore.Pattern>readValues(result)) {
+            return List.copyOf(reader.readAll());
+        } catch(java.io.IOException e) {
+            throw new BusinessException("LOG_QUERY_FAILED","日志模式聚合返回无效数据",HttpStatus.BAD_GATEWAY);
+        }
+    }
     public List<LogEntry> query(LogQuery query) {
         String sql="""
             SELECT eventId,timestampMillis,service,instance,severity,message,traceId,spanId FROM logs FINAL
@@ -34,11 +55,13 @@ public class ClickHouseLogs implements LogStore {
               AND ({instance:String}='' OR instance={instance:String})
               AND ({keyword:String}='' OR positionCaseInsensitiveUTF8(message,{keyword:String})>0)
               AND ({trace:String}='' OR traceId={trace:String})
+              AND ({severity:String}='' OR severity={severity:String})
             ORDER BY timestampMillis DESC,eventId DESC LIMIT {limit:UInt32} OFFSET {offset:UInt32} FORMAT JSONEachRow
             """;
         String result=transport.query(sql,Map.of("service",query.service(),"start",Long.toString(query.start().toEpochMilli()),
             "end",Long.toString(query.end().toEpochMilli()),"instance",Objects.requireNonNullElse(query.instance(),""),
             "keyword",Objects.requireNonNullElse(query.keyword(),""),"trace",Objects.requireNonNullElse(query.traceId(),""),
+            "severity",Objects.requireNonNullElse(query.severity(),""),
             "limit",Integer.toString(query.limit()+1),"offset",Integer.toString(query.offset())));
         try (var reader=json.readerFor(Row.class).<Row>readValues(result)) {
             return reader.readAll().stream().map(Row::entry).toList();

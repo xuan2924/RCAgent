@@ -15,7 +15,7 @@ public final class ObservationRedaction {
     }
     public static String redact(String value) {
         if (value == null) return null;
-        String result = PRIVATE_KEY.matcher(value).replaceAll("[REDACTED PRIVATE KEY]");
+        String result = PRIVATE_KEY.matcher(value.replaceAll("[\\p{Cc}\\p{Cf}&&[^\\n\\r\\t]]", "")).replaceAll("[REDACTED PRIVATE KEY]");
         result = COOKIE.matcher(result).replaceAll("$1[REDACTED]");
         result = AUTH.matcher(result).replaceAll("$1[REDACTED]");
         result = fields(result);

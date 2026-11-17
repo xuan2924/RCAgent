@@ -27,20 +27,25 @@ public class LogDiagnosticTools implements DiagnosticTools {
     }
 
     public Result execute(TaskView task, DiagnosticModel.Call call, Runnable checkActive) {
-        if (!"query_logs".equals(call.name())) throw invalid();
-        String keyword = null;
+        if (!Set.of("query_logs", "aggregate_log_patterns").contains(call.name())) throw invalid();
+        String keyword = null, severity = null, traceId = null, instance = null;
         int offset = 0;
         try {
             var args = json.readTree(call.arguments());
-            if (args == null || !args.isObject() || args.size() > 2) throw invalid();
+            if (args == null || !args.isObject() || args.size() > 5) throw invalid();
             var names = args.fieldNames();
             while (names.hasNext())
-                if (!Set.of("keyword", "offset").contains(names.next())) throw invalid();
+                if (!Set.of("keyword", "offset", "severity", "traceId", "instance").contains(names.next())) throw invalid();
             if (args.has("keyword")) {
                 if (!args.get("keyword").isTextual()
                         || args.get("keyword").textValue().length() > 256) throw invalid();
                 keyword = args.get("keyword").textValue();
             }
+            for (String key : List.of("severity", "traceId", "instance"))
+                if (args.has(key) && !args.get(key).isTextual()) throw invalid();
+            severity = args.has("severity") ? args.get("severity").textValue() : null;
+            traceId = args.has("traceId") ? args.get("traceId").textValue() : null;
+            instance = args.has("instance") ? args.get("instance").textValue() : null;
             if (args.has("offset")) {
                 if (!args.get("offset").isIntegralNumber() || !args.get("offset").canConvertToInt())
                     throw invalid();
@@ -66,9 +71,19 @@ public class LogDiagnosticTools implements DiagnosticTools {
             throw new BusinessException("AGENT_INTERRUPTED", "诊断已中断", HttpStatus.CONFLICT);
         }
         checkActive.run();
+        if ("aggregate_log_patterns".equals(call.name())) {
+            if (offset != 0) throw invalid();
+            var patterns = logs.patterns(new LogQuery(task.service(), instance, start, end, keyword, traceId, 20, 0, severity));
+            var safe = patterns.stream().map(p -> Map.of("pattern", excerpt(p.pattern()),
+                    "count", p.count(), "example", excerpt(p.example()),
+                    "textTruncated", p.pattern().length()>400 || p.example().length()>400)).toList();
+            return new Result("CLICKHOUSE_LOG_PATTERNS", encode(Map.of("patterns", safe, "coverage", "UNKNOWN",
+                    "topN", 20, "readiness", available.state())), !patterns.isEmpty(),
+                    patterns.isEmpty() ? Set.of() : Set.of(task.service()), Set.of());
+        }
         var page =
                 logs.query(
-                        new LogQuery(task.service(), null, start, end, keyword, null, 20, offset));
+                        new LogQuery(task.service(), instance, start, end, keyword, traceId, 20, offset, severity));
         var rows =
                 new ArrayList<>(
                         page.rows().stream()
@@ -146,6 +161,11 @@ public class LogDiagnosticTools implements DiagnosticTools {
                 !rows.isEmpty(),
                 rows.isEmpty() ? Set.of() : Set.of(task.service()),
                 traceIds);
+    }
+
+    private static String excerpt(String value) {
+        String safe=ObservationRedaction.redact(value);
+        return safe.substring(0,Math.min(400,safe.length()));
     }
 
     private String encode(Object value) {

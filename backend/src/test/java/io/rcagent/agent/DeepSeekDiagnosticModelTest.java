@@ -66,7 +66,10 @@ class DeepSeekDiagnosticModelTest {
                 .containsExactly(
                         "workspace",
                         "query_logs",
+                        "aggregate_log_patterns",
                         "query_metrics",
+                        "compare_metric_baseline",
+                        "query_histogram_quantiles",
                         "list_metrics",
                         "search_traces",
                         "get_trace",

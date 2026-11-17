@@ -6,4 +6,7 @@ import java.util.UUID;
 @FunctionalInterface
 public interface ToolAuthorization {
     void authorize(UUID task, UUID run, DiagnosticModel.Call call, Runnable active);
+    default void authorize(io.rcagent.task.TaskView task, UUID run, DiagnosticModel.Call call, Runnable active) {
+        authorize(task.id(),run,call,active);
+    }
 }

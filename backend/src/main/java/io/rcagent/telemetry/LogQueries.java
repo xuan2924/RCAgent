@@ -13,9 +13,16 @@ public class LogQueries {
     private final LogStore store;
     private final Validator validator;
     public LogQueries(LogStore store,Validator validator) { this.store=store; this.validator=validator; }
-    public Page query(LogQuery query) {
+    public List<LogStore.Pattern> patterns(LogQuery query) {
+        validate(query);
+        return store.patterns(query);
+    }
+    private void validate(LogQuery query) {
         if (!validator.validate(query).isEmpty() || !TelemetryTime.supported(query.start()) || !TelemetryTime.supportedEnd(query.end()) || query.start().getNano()%1000000!=0 || query.end().getNano()%1000000!=0 || !query.start().isBefore(query.end()) || Duration.between(query.start(),query.end()).compareTo(Duration.ofHours(24))>0)
             throw new BusinessException("INVALID_QUERY","查询范围须递增、最长 24 小时，每页 1–200 条",HttpStatus.BAD_REQUEST);
+    }
+    public Page query(LogQuery query) {
+        validate(query);
         var found=store.query(query);
         boolean more=found.size()>query.limit();
         var rows=List.copyOf(found.subList(0,Math.min(found.size(),query.limit())));

@@ -44,11 +44,19 @@ public final class ApprovalGate implements ToolAuthorization {
         this.canonical = json.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
     }
 
+    public void authorize(io.rcagent.task.TaskView task, UUID run, DiagnosticModel.Call call, Runnable active) {
+        var handler=ToolDefinitions.require(call.name()).handler();
+        boolean scan=handler==ToolDefinitions.Handler.LOGS || handler==ToolDefinitions.Handler.OBSERVATIONS;
+        authorize(task.id(),run,call,active,scan && java.time.Duration.between(task.start(),task.end()).compareTo(java.time.Duration.ofHours(1))>0);
+    }
     public void authorize(UUID task, UUID run, DiagnosticModel.Call call, Runnable active) {
+        authorize(task,run,call,active,false);
+    }
+    private void authorize(UUID task, UUID run, DiagnosticModel.Call call, Runnable active, boolean broadWindow) {
         active.run();
         var decision = policy.decision(call.name());
         if (decision == ToolPolicy.Decision.DENY) throw failure("AGENT_TOOL_DENIED");
-        if (decision == ToolPolicy.Decision.AUTO) return;
+        if (decision == ToolPolicy.Decision.AUTO && !broadWindow && !risky(call)) return;
         if ("workspace".equals(call.name())
                 && workspace != null
                 && !workspace.parse(call.arguments()).requiresApproval()) return;
@@ -79,6 +87,17 @@ public final class ApprovalGate implements ToolAuthorization {
                 throw failure("AGENT_INTERRUPTED");
             }
         }
+    }
+
+    private boolean risky(DiagnosticModel.Call call) {
+        try {
+            var args = canonical.readTree(canonicalParameters(call.arguments()));
+            return "aggregate_log_patterns".equals(call.name())
+                    || "compare_metric_baseline".equals(call.name())
+                    || ("query_logs".equals(call.name()) && args.path("offset").asInt() > 1000)
+                    || ("workspace".equals(call.name())
+                        && Set.of("WRITE", "SHELL").contains(args.path("kind").asText()));
+        } catch (JsonProcessingException e) { throw failure("AGENT_TOOL_INVALID"); }
     }
 
     String canonicalParameters(String arguments) {
