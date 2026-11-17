@@ -178,3 +178,16 @@ it('renders unified remediation timeline on COMPLETED without duplicate verifica
   expect(wrapper.find('section[aria-label="模拟恢复校验"]').exists()).toBe(false)
   wrapper.unmount()
 })
+
+it('maps REPORT_OBSERVATION_REFERENCE_INVALID to a friendly Chinese diagnostic conclusion banner', async () => {
+  vi.mocked(tasks.get).mockResolvedValue({
+    id: 'task-1', status: 'FAILED', service: 'mock-gateway',
+    symptom: 'HTTP 504', start: '2026-01-01T00:00:00Z', end: '2026-01-01T01:00:00Z',
+    createdBy: 'admin', createdAt: 'now', failure: 'REPORT_OBSERVATION_REFERENCE_INVALID',
+  })
+  const wrapper = await render()
+  await flushPromises()
+  expect(wrapper.text()).toContain('缺少有效的观测数据引用')
+  expect(wrapper.text()).toContain('REPORT_OBSERVATION_REFERENCE_INVALID')
+  wrapper.unmount()
+})

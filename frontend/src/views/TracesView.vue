@@ -1,35 +1,59 @@
 <script setup lang="ts">
 import { isTraceId, traceIdPattern, traceIdMessage } from '../api/trace-id'
-import DataTable from '../components/ui/DataTable.vue'
 import { computed, inject, ref, watch } from 'vue'
-import { RouterLink, routeLocationKey, routerKey } from 'vue-router'
-import { useObservationQuery, queryText, useObservationWindow, correlationLocation } from '../observation-navigation'
-import { useQuery } from '@tanstack/vue-query'
-import { Workflow, Search } from 'lucide-vue-next'
-import { queryTrace, queryTraces, traceWarning, type TraceWindow, type TraceSearch } from '../api/traces'
+import { routeLocationKey, routerKey } from 'vue-router'
+import { useObservationQuery, queryText, useObservationWindow } from '../observation-navigation'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { Workflow, Search, Copy, Check, X } from 'lucide-vue-next'
+import { queryTrace, queryTraces, traceWarning, type TraceWindow, type TraceSearch, type TraceView } from '../api/traces'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
-import TraceChart from '../components/TraceChart.vue'
+import TraceWaterfall from '../components/TraceWaterfall.vue'
 import SamplingNoticeChip from '../components/SamplingNoticeChip.vue'
 import TimeRangePicker from '../components/TimeRangePicker.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import ServiceDiscoveryBar from '../components/ServiceDiscoveryBar.vue'
 import ObservabilityToolbar from '../components/ObservabilityToolbar.vue'
+import MoreFiltersPopover from '../components/MoreFiltersPopover.vue'
 import { useServiceDiscovery } from '../discovery'
+import { enrichTraceMatches } from '../utils/trace-parser'
 import { formatCompactTime, shortId, toLocalDateTimeInput } from '../utils/format'
-import { noticeBox, emptyState, fieldInput, codeBlock, detailsBox, summaryTrigger, inlineLink } from '../components/ui/recipes'
+import { noticeBox, emptyState, fieldInput, fieldLabel } from '../components/ui/recipes'
 
 const router = inject(routerKey, null)
 const route = inject(routeLocationKey, null)
+const queryClient = useQueryClient()
+
 const service = ref(''), instance = ref(''), keyword = ref(''), traceId = ref(''), start = ref(''), end = ref(''), validation = ref('')
+const copiedTraceId = ref<string | null>(null)
 const hasDirectTraceId = computed(() => traceId.value.trim().length > 0)
 const timeWindow = useObservationWindow(start, end)
 const submitted = ref<TraceSearch | null>(null), selected = ref<TraceWindow | null>(null)
 const matches = useQuery({ queryKey: ['traces', submitted], queryFn: () => queryTraces(submitted.value!), enabled: computed(() => submitted.value !== null) })
 const trace = useQuery({ queryKey: ['trace', selected], queryFn: () => queryTrace(selected.value!), enabled: computed(() => selected.value !== null) })
 const pending = computed(() => matches.isFetching.value || trace.isFetching.value)
+
 let lastSyncedTraceQuery: TraceWindow | null = null
 let lastSyncedServiceQuery: TraceSearch | null = null
+
+const secondaryFilterCount = computed(() => (instance.value.trim() ? 1 : 0) + (traceId.value.trim() ? 1 : 0))
+
+const enrichedMatches = computed(() => {
+  const list = matches.data.value?.traces ?? []
+  if (!list.length) return []
+  const cached = new Map<string, TraceView | undefined>()
+  if (selected.value && trace.data.value) {
+    cached.set(selected.value.traceId, trace.data.value)
+  }
+  for (const m of list) {
+    if (cached.has(m.traceId)) continue
+    if (submitted.value) {
+      const hit = queryClient.getQueryData<TraceView>(['trace', { traceId: m.traceId, start: submitted.value.start, end: submitted.value.end }])
+      if (hit) cached.set(m.traceId, hit)
+    }
+  }
+  return enrichTraceMatches(list, cached)
+})
 
 watch(useObservationQuery(), query => {
   const qTraceId = queryText(query.traceId)
@@ -155,6 +179,18 @@ function select(id: string) {
   }
 }
 
+async function copyTraceId(id: string) {
+  try {
+    await navigator.clipboard?.writeText(id)
+    copiedTraceId.value = id
+    setTimeout(() => {
+      if (copiedTraceId.value === id) copiedTraceId.value = null
+    }, 1400)
+  } catch {
+    copiedTraceId.value = null
+  }
+}
+
 const matchBoundaryDetails = computed(() => {
   const data = matches.data.value
   if (!data) return []
@@ -176,7 +212,7 @@ const traceBoundaryDetails = computed(() => {
 })
 </script>
 <template>
-  <div class="flex-1 flex flex-col min-h-0">
+  <div class="flex-1 flex flex-col min-w-0">
     <ObservabilityToolbar title="调用链查询">
       <form class="flex flex-wrap items-center gap-2 flex-1 min-w-0" @submit.prevent="search">
         <input
@@ -186,16 +222,7 @@ const traceBoundaryDetails = computed(() => {
           maxlength="128"
           aria-label="服务"
           placeholder="服务名 *"
-          class="w-32"
-          :class="fieldInput"
-        />
-        <input
-          v-model="instance"
-          :disabled="hasDirectTraceId"
-          maxlength="128"
-          aria-label="实例（可选）"
-          placeholder="实例"
-          class="w-24"
+          class="w-36 shrink-0"
           :class="fieldInput"
         />
         <input
@@ -204,19 +231,39 @@ const traceBoundaryDetails = computed(() => {
           maxlength="200"
           aria-label="操作关键字（可选）"
           placeholder="操作名 e.g. POST /orders"
-          class="flex-1 min-w-[160px]"
-          :class="fieldInput"
-        />
-        <input
-          v-model.trim="traceId"
-          maxlength="32"
-          :pattern="traceIdPattern"
-          aria-label="Trace ID"
-          placeholder="直查 Trace ID (32位)"
-          class="w-48 font-mono"
+          class="flex-1 min-w-[160px] max-w-xs"
           :class="fieldInput"
         />
         <TimeRangePicker v-model:start="start" v-model:end="end" step="0.001" />
+
+        <MoreFiltersPopover :active-count="secondaryFilterCount">
+          <div class="space-y-2.5">
+            <label :class="fieldLabel">
+              实例（可选）
+              <input
+                v-model="instance"
+                :disabled="hasDirectTraceId"
+                maxlength="128"
+                aria-label="实例（可选）"
+                placeholder="实例过滤"
+                :class="fieldInput"
+              />
+            </label>
+            <label :class="fieldLabel">
+              Trace ID 直查（32 位十六进制）
+              <input
+                v-model.trim="traceId"
+                maxlength="32"
+                :pattern="traceIdPattern"
+                aria-label="Trace ID"
+                placeholder="输入后将直接按 Trace ID 查询"
+                class="font-mono"
+                :class="fieldInput"
+              />
+            </label>
+          </div>
+        </MoreFiltersPopover>
+
         <PendingButton :pending="pending" reason="正在读取调用链" type="submit">
           <Search :size="13" aria-hidden="true" />查询
         </PendingButton>
@@ -224,7 +271,7 @@ const traceBoundaryDetails = computed(() => {
 
       <template #subbar>
         <ServiceDiscoveryBar
-          class="w-full"
+          class="flex-1 min-w-[260px]"
           :services="serviceDiscovery.services.value"
           :selected="!hasDirectTraceId ? service : ''"
           :loading="serviceDiscovery.isFetching.value"
@@ -235,24 +282,36 @@ const traceBoundaryDetails = computed(() => {
           @select="quickSearchService($event)"
           @refresh="serviceDiscovery.refresh()"
         />
-        <p v-if="hasDirectTraceId" class="m-0 text-[11px] text-info font-medium" role="status">
-          已启用 Trace ID 直查模式：查询将忽略服务、实例与操作关键字筛选
-        </p>
+        <div
+          v-if="hasDirectTraceId"
+          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-info-subtle border border-info-border text-[11px] text-info font-medium shrink-0"
+          role="status"
+        >
+          <span>已启用 Trace ID 直查模式（忽略服务与关键字）</span>
+          <button
+            type="button"
+            class="text-info hover:text-foreground bg-transparent border-0 p-0 cursor-pointer"
+            aria-label="清除 Trace ID"
+            @click="traceId = ''"
+          >
+            <X :size="12" aria-hidden="true" />
+          </button>
+        </div>
         <p v-if="validation" role="alert" :class="noticeBox({ tone: 'danger' })" class="w-full m-0">{{ validation }}</p>
       </template>
     </ObservabilityToolbar>
 
-    <div class="flex-1 overflow-y-auto p-4 bg-surface space-y-4">
+    <div class="flex-1 p-4 bg-surface space-y-4">
       <!-- Candidate Traces List -->
       <section v-if="submitted" class="border border-border rounded-lg overflow-hidden" aria-live="polite">
         <div class="px-3.5 py-2 bg-muted/60 border-b border-border flex items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <h2 class="m-0 text-xs font-semibold text-foreground">匹配的 Trace</h2>
-            <span v-if="matches.data.value?.traces.length" class="text-[11px] font-mono text-tertiary">
-              {{ matches.data.value.traces.length }} 条
+            <span v-if="enrichedMatches.length" class="text-[11px] font-mono text-tertiary">
+              {{ enrichedMatches.length }} 条
             </span>
           </div>
-          <SamplingNoticeChip v-if="matchBoundaryDetails.length" label="采样边界" :details="matchBoundaryDetails" />
+          <SamplingNoticeChip v-if="matchBoundaryDetails.length" label="采样边界提示" tone="info" :details="matchBoundaryDetails" />
         </div>
 
         <p class="p-3 m-0 text-xs text-secondary" v-if="matches.isFetching.value" role="status">正在检索 Trace…</p>
@@ -262,7 +321,7 @@ const traceBoundaryDetails = computed(() => {
             <Button variant="outline" @click="matches.refetch()">重试</Button>
           </div>
         </div>
-        <div v-else-if="!matches.data.value?.traces.length" class="p-4">
+        <div v-else-if="!enrichedMatches.length" class="p-4">
           <div :class="emptyState">
             <Workflow :size="22" aria-hidden="true" />
             <p class="m-0 text-xs">当前窗口暂无匹配链路</p>
@@ -271,20 +330,74 @@ const traceBoundaryDetails = computed(() => {
         </div>
         <div v-else class="divide-y divide-border-subtle">
           <div
-            v-for="match in matches.data.value.traces"
+            v-for="match in enrichedMatches"
             :key="match.traceId"
-            class="px-3.5 py-2 flex items-center justify-between gap-3 flex-wrap transition-colors"
-            :class="selected?.traceId === match.traceId ? 'bg-selected/50' : 'hover:bg-muted/60'"
+            class="px-3.5 py-2.5 flex items-center justify-between gap-4 flex-wrap cursor-pointer transition-colors"
+            :class="selected?.traceId === match.traceId ? 'bg-selected/60' : 'hover:bg-muted/60'"
+            @click="select(match.traceId)"
           >
-            <div class="flex items-center gap-3 flex-wrap text-xs">
-              <code class="font-mono font-medium text-foreground">{{ match.traceId }}</code>
-              <span class="font-mono text-secondary">命中 Span {{ match.matchedSpanCount }}</span>
-              <StatusBadge v-if="match.matchedErrorCount > 0" status="ERROR" :label="`ERROR ${match.matchedErrorCount}`" />
-              <span class="font-mono text-[11px] text-tertiary">
-                {{ formatCompactTime(match.firstSeen) }} → {{ formatCompactTime(match.lastSeen) }}
+            <!-- Left: Status + Service/Root Operation + Span Count -->
+            <div class="flex items-center gap-2.5 min-w-[240px] flex-1">
+              <span
+                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold shrink-0"
+                :class="match.status === 'ERROR' ? 'bg-danger-subtle text-danger border border-danger-border' : 'bg-success-subtle text-success border border-success-border'"
+              >
+                <span class="size-1.5 rounded-full bg-current" aria-hidden="true" />
+                {{ match.status }}
+              </span>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap text-xs">
+                  <strong class="font-mono text-foreground">
+                    {{ match.rootService || submitted.service }}
+                  </strong>
+                  <span v-if="match.rootOperation" class="font-mono text-secondary truncate">
+                    · {{ match.rootOperation }}
+                  </span>
+                  <span v-else-if="submitted.keyword" class="font-mono text-secondary truncate">
+                    · {{ submitted.keyword }}
+                  </span>
+                  <span v-else class="text-[11px] text-tertiary">· 展开查看入口操作</span>
+                </div>
+                <div class="flex items-center gap-2 mt-0.5 text-[11px] text-tertiary font-mono">
+                  <span>{{ match.matchedSpanCount }} spans</span>
+                  <span v-if="match.matchedErrorCount > 0" class="text-danger font-medium">
+                    · {{ match.matchedErrorCount }} errors
+                  </span>
+                  <span :title="match.firstSeen">· {{ formatCompactTime(match.firstSeen) }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Middle: Duration & Relative Bar -->
+            <div class="flex items-center gap-2.5 w-44 shrink-0">
+              <div class="flex-1 h-1.5 bg-muted-surface rounded-full overflow-hidden">
+                <div
+                  class="h-full rounded-full"
+                  :class="match.status === 'ERROR' ? 'bg-danger' : 'bg-primary'"
+                  :style="{ width: `${match.relativePct}%` }"
+                />
+              </div>
+              <span class="font-mono text-xs font-semibold text-foreground tabular-nums w-14 text-right">
+                {{ match.durationLabel }}
               </span>
             </div>
-            <Button variant="outline" class="h-7 text-xs" @click="select(match.traceId)">查看调用链</Button>
+
+            <!-- Right: Trace ID Copy + Action -->
+            <div class="flex items-center gap-2 shrink-0">
+              <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-muted border border-border-subtle font-mono text-[11px] text-secondary" :title="match.traceId">
+                <span>{{ shortId(match.traceId, 10) }}</span>
+                <button
+                  type="button"
+                  class="text-tertiary hover:text-foreground bg-transparent border-0 p-0 cursor-pointer"
+                  aria-label="复制 Trace ID"
+                  @click.stop="copyTraceId(match.traceId)"
+                >
+                  <Check v-if="copiedTraceId === match.traceId" :size="11" class="text-success" aria-hidden="true" />
+                  <Copy v-else :size="11" aria-hidden="true" />
+                </button>
+              </div>
+              <Button variant="outline" class="h-7 text-xs" @click.stop="select(match.traceId)">查看调用链</Button>
+            </div>
           </div>
         </div>
       </section>
@@ -298,7 +411,7 @@ const traceBoundaryDetails = computed(() => {
           </div>
           <SamplingNoticeChip
             v-if="traceBoundaryDetails.length"
-            :label="trace.data.value?.completeness === 'INCOMPLETE' ? '链路不完整' : '采样边界'"
+            :label="trace.data.value?.completeness === 'INCOMPLETE' ? '链路不完整' : '采样边界提示'"
             :tone="trace.data.value?.completeness === 'INCOMPLETE' ? 'warning' : 'info'"
             :details="traceBoundaryDetails"
           />
@@ -318,85 +431,14 @@ const traceBoundaryDetails = computed(() => {
             <Button variant="outline" @click="trace.refetch()">刷新</Button>
           </div>
         </div>
-        <div v-else class="p-3 space-y-3">
-          <TraceChart :nodes="trace.data.value.nodes" />
-          <DataTable kind="trace" class="border border-border rounded-md [&_th:first-child]:w-[42%]">
-            <table>
-              <caption>Span 明细（展开节点查看属性与关联拓扑）</caption>
-              <colgroup>
-                <col />
-                <col class="w-[var(--trace-id-width)]" />
-                <col class="w-[var(--trace-status-width)]" />
-                <col class="w-[var(--trace-number-width)]" />
-                <col class="w-[var(--trace-number-width)]" />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>层级 / 操作</th>
-                  <th>Span ID</th>
-                  <th>状态</th>
-                  <th>偏移 ms</th>
-                  <th>耗时 ms</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="node in trace.data.value.nodes" :key="node.span.spanId">
-                  <td>
-                    <details
-                      :class="detailsBox"
-                      :style="{ marginInlineStart: `calc(var(--spacing-compact) * ${Math.min(node.depth, 12)})` }"
-                    >
-                      <summary :class="[summaryTrigger, 'truncate font-medium text-xs']">
-                        L{{ node.depth }} · {{ node.span.service }} · {{ node.span.name }}
-                      </summary>
-                      <div class="mt-1.5 p-2.5 bg-muted border border-border-subtle rounded text-xs space-y-1">
-                        <div class="font-mono text-[11px] text-secondary">
-                          {{ node.span.service }} / {{ node.span.instance }} / {{ node.span.kind }} · parent: {{ node.span.parentSpanId ?? 'root' }}
-                        </div>
-                        <div class="font-mono text-[11px] text-tertiary">
-                          {{ node.span.start }} → {{ node.span.end }}
-                        </div>
-                        <div v-if="node.span.statusMessage" class="text-danger font-mono text-[11px]">
-                          {{ node.span.statusMessage }}
-                        </div>
-                        <div v-if="Object.keys(node.span.attributes).length" class="font-mono text-[11px] text-secondary break-all">
-                          {{ JSON.stringify(node.span.attributes) }}
-                        </div>
-                        <div v-for="warning in node.warnings" :key="warning" class="text-warning text-[11px]">
-                          {{ traceWarning(warning) }}
-                        </div>
-                        <div class="pt-1">
-                          <RouterLink
-                            :class="inlineLink"
-                            class="text-xs"
-                            :to="correlationLocation(node.span, trace.data.value.start, trace.data.value.end)"
-                          >
-                            按此版本查看关联证据与拓扑 →
-                          </RouterLink>
-                        </div>
-                        <details v-if="node.conflictingVariants.length" :class="detailsBox" class="pt-1">
-                          <summary :class="summaryTrigger" class="text-[11px]">冲突版本 ({{ node.conflictingVariants.length }})</summary>
-                          <pre :class="codeBlock">{{ JSON.stringify(node.conflictingVariants, null, 2) }}</pre>
-                        </details>
-                      </div>
-                    </details>
-                  </td>
-                  <td>
-                    <code class="font-mono text-[11px] text-secondary" :title="node.span.spanId">{{ shortId(node.span.spanId, 12) }}</code>
-                  </td>
-                  <td><StatusBadge :status="node.span.status" /></td>
-                  <td class="font-mono">{{ node.offsetMillis }}</td>
-                  <td class="font-mono font-semibold">{{ node.durationMillis }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </DataTable>
+        <div v-else class="p-3">
+          <TraceWaterfall :trace="trace.data.value" />
         </div>
       </section>
 
       <div v-if="!submitted && !selected" :class="emptyState" class="my-4">
         <Workflow :size="24" aria-hidden="true" />
-        <p class="m-0 text-xs">选择上方服务或输入 Trace ID 查看分布式调用瀑布图</p>
+        <p class="m-0 text-xs">选择上方服务或展开「更多筛选」输入 Trace ID 查看分布式调用瀑布图</p>
       </div>
     </div>
   </div>

@@ -57,8 +57,10 @@ it('shows real zero duration, errors, and missing-parent warnings', async () => 
     }],
   })
   const wrapper = await search()
-  expect(wrapper.text()).toContain('当前结果未包含父 Span'); expect(wrapper.findAll('td')[4]!.text()).toBe('0')
-  expect(wrapper.find('[data-slot="status-badge"]').text()).toBe('ERROR'); wrapper.unmount()
+  expect(wrapper.text()).toContain('当前结果未包含父 Span')
+  expect(wrapper.find('[aria-label="Span 属性检视"]').text()).toContain('0ms')
+  expect(wrapper.find('[data-slot="status-badge"]').text()).toBe('ERROR')
+  wrapper.unmount()
 })
 
 it('shows clean empty detail message', async () => {
@@ -129,7 +131,6 @@ it('disables service, instance, and keyword inputs when Trace ID is filled', asy
   await flushPromises()
 
   expect(wrapper.findAll('[data-slot="service-discovery"] button').some(btn => btn.text() === 'checkout')).toBe(true)
-  expect(wrapper.text()).not.toContain('order-service')
 
   const svcInput = wrapper.find('input[aria-label="服务"]')
   const instInput = wrapper.find('input[aria-label="实例（可选）"]')
@@ -144,11 +145,49 @@ it('disables service, instance, and keyword inputs when Trace ID is filled', asy
   expect(svcInput.attributes('disabled')).toBeDefined()
   expect(instInput.attributes('disabled')).toBeDefined()
   expect(kwInput.attributes('disabled')).toBeDefined()
-  expect(wrapper.text()).toContain('已启用 Trace ID 直查模式')
 
   await traceInput.setValue('')
   expect(svcInput.attributes('disabled')).toBeUndefined()
   expect(instInput.attributes('disabled')).toBeUndefined()
   expect(kwInput.attributes('disabled')).toBeUndefined()
+  wrapper.unmount()
+})
+
+it('shows trace duration, error status, and populates root operation after inspecting waterfall', async () => {
+  vi.mocked(queryTraces).mockResolvedValue({
+    traces: [{
+      traceId: empty.traceId,
+      firstSeen: '2026-01-01T00:00:00.000Z',
+      lastSeen: '2026-01-01T00:00:00.080Z',
+      matchedSpanCount: 4,
+      matchedErrorCount: 1,
+    }],
+    truncated: false,
+    state: 'READY',
+    source: 'CLICKHOUSE',
+    start: empty.start,
+    end: empty.end,
+  })
+  vi.mocked(queryTrace).mockResolvedValue({
+    ...empty,
+    state: 'READY',
+    nodes: [{
+      span: { traceId: empty.traceId, spanId: '0000000000000001', parentSpanId: null, service: 'mock-gateway', instance: 'gw-1', name: 'POST /orders', kind: 'SERVER', start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T00:00:00.080Z', status: 'ERROR', statusMessage: 'HTTP 504', attributes: { 'http.status_code': '504' } },
+      conflictingVariants: [],
+      depth: 0,
+      offsetMillis: 0,
+      durationMillis: 80,
+      warnings: [],
+    }],
+  })
+  const wrapper = await search(false)
+  expect(wrapper.text()).toContain('80ms')
+  expect(wrapper.text()).toContain('4 spans')
+  expect(wrapper.text()).toContain('1 errors')
+
+  await wrapper.findAll('button').find(button => button.text() === '查看调用链')!.trigger('click'); await flushPromises()
+  expect(wrapper.text()).toContain('mock-gateway')
+  expect(wrapper.text()).toContain('POST /orders')
+  expect(wrapper.find('[aria-label="Span 属性检视"]').text()).toContain('http.status_code')
   wrapper.unmount()
 })

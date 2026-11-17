@@ -31,18 +31,18 @@ const emit = defineEmits<{
 }>()
 </script>
 <template>
-  <div class="flex flex-wrap items-center gap-1.5 text-xs text-secondary" data-slot="service-discovery">
+  <div class="flex items-center gap-1.5 text-xs text-secondary min-w-0 overflow-x-auto whitespace-nowrap py-0.5" data-slot="service-discovery">
     <span class="inline-flex items-center gap-1 font-medium text-tertiary shrink-0">
       <Compass :size="12" class="text-primary" aria-hidden="true" />
       {{ label }}
     </span>
-    <span v-if="!windowValid" class="text-tertiary">请先选择有效的 24 小时内时间窗口</span>
-    <span v-else-if="loading && !services.length" class="text-tertiary" role="status">正在发现服务…</span>
+    <span v-if="!windowValid" class="text-tertiary shrink-0">请先选择有效的 24 小时内时间窗口</span>
+    <span v-else-if="loading && !services.length" class="text-tertiary shrink-0" role="status">正在发现服务…</span>
     <template v-else-if="error">
-      <span class="text-tertiary">服务目录暂不可用</span>
+      <span class="text-tertiary shrink-0">服务目录暂不可用</span>
       <button
         type="button"
-        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-border bg-surface text-secondary text-[11px] font-medium cursor-pointer transition-colors hover:bg-muted-surface hover:text-foreground"
+        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-border bg-surface text-secondary text-[11px] font-medium cursor-pointer transition-colors hover:bg-muted-surface hover:text-foreground shrink-0"
         @click="emit('refresh')"
       >
         <RefreshCw :size="11" aria-hidden="true" />重试
@@ -53,18 +53,18 @@ const emit = defineEmits<{
         v-for="svc in services"
         :key="svc"
         type="button"
-        class="inline-flex items-center px-2 py-0.5 rounded border font-mono text-[11px] font-medium cursor-pointer transition-colors hover:bg-selected hover:border-badge-border"
+        class="inline-flex items-center px-2 py-0.5 rounded border font-mono text-[11px] font-medium cursor-pointer transition-colors hover:bg-selected hover:border-badge-border shrink-0"
         :class="selected === svc ? 'border-primary bg-selected text-primary font-semibold' : 'border-border bg-muted text-foreground'"
         @click="emit('select', svc)"
       >
         {{ svc }}
       </button>
-      <span v-if="truncated" class="text-[11px] text-warning bg-warning-subtle border border-warning-border px-1.5 py-0.5 rounded">
+      <span v-if="truncated" class="text-[11px] text-warning bg-warning-subtle border border-warning-border px-1.5 py-0.5 rounded shrink-0">
         已截断（最多 100 个）
       </span>
       <button
         type="button"
-        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-border bg-surface text-tertiary text-[11px] cursor-pointer transition-colors hover:bg-muted-surface hover:text-foreground"
+        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-border bg-surface text-tertiary text-[11px] cursor-pointer transition-colors hover:bg-muted-surface hover:text-foreground shrink-0"
         :disabled="loading"
         title="刷新已发现服务"
         aria-label="刷新发现"
@@ -74,10 +74,10 @@ const emit = defineEmits<{
       </button>
     </template>
     <template v-else>
-      <span class="text-tertiary">{{ emptyText }}</span>
+      <span class="text-tertiary shrink-0">{{ emptyText }}</span>
       <button
         type="button"
-        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-border bg-surface text-tertiary text-[11px] cursor-pointer transition-colors hover:bg-muted-surface hover:text-foreground"
+        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-border bg-surface text-tertiary text-[11px] cursor-pointer transition-colors hover:bg-muted-surface hover:text-foreground shrink-0"
         :disabled="loading"
         title="刷新已发现服务"
         aria-label="刷新发现"
@@ -86,6 +86,6 @@ const emit = defineEmits<{
         <RefreshCw :size="11" aria-hidden="true" />
       </button>
     </template>
-    <span v-if="usingDefaultWindow && windowValid && !error" class="text-[11px] text-tertiary ml-auto font-mono">默认近 1h</span>
+    <span v-if="usingDefaultWindow && windowValid && !error" class="text-[11px] text-tertiary ml-auto pl-2 font-mono shrink-0">默认近 1h</span>
   </div>
 </template>

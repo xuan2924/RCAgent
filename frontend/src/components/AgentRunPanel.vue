@@ -10,21 +10,24 @@ import {
   AlertCircle,
   Clock,
   ChevronRight,
+  ChevronDown,
   ExternalLink,
   FileSearch,
   GitBranch,
   Terminal,
   RefreshCw,
+  Layers,
 } from 'lucide-vue-next'
-import { agent, evidenceNavigation } from '../api/agent'
+import { agent } from '../api/agent'
 import { useRunEventSynchronization } from '../run-event-synchronization'
-import { aggregateTimelineSteps, type TimelineStep } from '../utils/timeline'
-import { formatCompactTime, shortId, tryParseJson } from '../utils/format'
+import { aggregateTimelineSteps, groupTimelineItems, type TimelineStep } from '../utils/timeline'
+import { formatCompactTime, shortId } from '../utils/format'
 import Button from './ui/button/Button.vue'
 import ReportKnowledgeImport from './ReportKnowledgeImport.vue'
 import RecommendationList from './RecommendationList.vue'
 import RecoveryPanel from './RecoveryPanel.vue'
 import EvidenceChips from './EvidenceChips.vue'
+import EvidenceInspectorCard from './EvidenceInspectorCard.vue'
 import {
   itemCard,
   noticeBox,
@@ -32,10 +35,8 @@ import {
   sectionTitle,
   subTitle,
   bodyText,
-  codeBlock,
   detailsBox,
   summaryTrigger,
-  inlineLink,
   traceLinkChip,
 } from './ui/recipes'
 
@@ -79,6 +80,7 @@ const currentTab = computed<RunTab>({
 const selectedRun = ref('')
 const selectedStepId = ref('')
 const activeEvidenceId = ref('')
+const expandedGroups = ref<Set<string>>(new Set())
 const active = computed(() => isTaskActive(props.status))
 
 const { events, state, reconnect } = useRunEventSynchronization(() => props.taskId, () => props.status)
@@ -102,6 +104,7 @@ const evidence = useQuery({
 })
 
 const steps = computed<TimelineStep[]>(() => aggregateTimelineSteps(events.data.value ?? []))
+const timelineItems = computed(() => groupTimelineItems(steps.value))
 
 watch(
   [() => steps.value.length, () => children.data.value?.length ?? 0, () => !!report.data.value?.report],
@@ -117,6 +120,7 @@ watch(
     selectedRun.value = ''
     selectedStepId.value = ''
     activeEvidenceId.value = ''
+    expandedGroups.value = new Set()
   },
 )
 
@@ -130,12 +134,12 @@ watch(
   },
 )
 
-// Auto-select latest step or report run so Inspector is populated immediately
+// Auto-select latest meaningful step (preferring non-empty) or report run
 watch(
   [steps, () => report.data.value?.runId],
   ([stepList, reportRunId]) => {
     if (!selectedStepId.value && stepList.length) {
-      const target = stepList.at(-1)!
+      const target = [...stepList].reverse().find(s => s.evidenceId && s.status === 'done') ?? stepList.at(-1)!
       selectedStepId.value = target.id
       if (!selectedRun.value) selectedRun.value = target.runId
       if (target.evidenceId && !activeEvidenceId.value) activeEvidenceId.value = target.evidenceId
@@ -170,6 +174,13 @@ function selectStep(step: TimelineStep) {
   activeEvidenceId.value = step.evidenceId ?? ''
 }
 
+function toggleGroup(groupId: string) {
+  const next = new Set(expandedGroups.value)
+  if (next.has(groupId)) next.delete(groupId)
+  else next.add(groupId)
+  expandedGroups.value = next
+}
+
 function openRunEvidence(runId: string) {
   if (!runId) return
   currentTab.value = 'timeline'
@@ -192,26 +203,6 @@ function traceLocation(traceId: string) {
   if (props.taskStart) query.start = props.taskStart
   if (props.taskEnd) query.end = props.taskEnd
   return { path: '/traces', query }
-}
-
-function navFor(content: string) {
-  return evidenceNavigation(content)
-}
-
-function formatEvidenceContent(content: string): string {
-  const parsed = tryParseJson(content)
-  return parsed ? JSON.stringify(parsed, null, 2) : content
-}
-
-const navLabels: Record<string, string> = {
-  '/traces': '调用链',
-  '/logs': '日志',
-  '/metrics': '指标',
-  '/evidence': '证据关联',
-}
-
-function navTargetLabel(path: string) {
-  return navLabels[path] ?? '观测台'
 }
 
 const childStates = {
@@ -300,9 +291,9 @@ const streamLabels = {
             role="alert"
             class="p-3 rounded-lg bg-danger-subtle border border-danger-border text-xs flex flex-col gap-1.5"
           >
-            <div class="flex items-center justify-between gap-2 flex-wrap">
-              <strong class="text-danger">{{ failureTitle }}</strong>
-              <code v-if="failureDetail" class="font-mono text-[11px] text-danger bg-surface px-1.5 py-0.5 rounded border border-danger-border">
+            <div class="flex items-start justify-between gap-2 flex-wrap">
+              <strong class="text-danger text-[13px]">{{ failureTitle }}</strong>
+              <code v-if="failureDetail" class="font-mono text-[10px] text-danger/80 bg-surface/90 px-1.5 py-0.5 rounded border border-danger-border shrink-0">
                 {{ failureDetail }}
               </code>
             </div>
@@ -330,52 +321,101 @@ const streamLabels = {
 
           <div v-else class="relative pl-3 space-y-1">
             <div class="absolute left-[19px] top-3 bottom-3 w-px bg-border" aria-hidden="true" />
-            <button
-              v-for="step in steps"
-              :key="step.id"
-              type="button"
-              data-slot="timeline-step"
-              class="w-full text-left relative flex items-center justify-between gap-3 px-2.5 py-2 rounded-md border transition-colors cursor-pointer group"
-              :class="selectedStepId === step.id
-                ? 'bg-selected/70 border-primary/40 shadow-[inset_2px_0_0_0_var(--color-primary)]'
-                : 'bg-transparent border-transparent hover:bg-muted'"
-              @click="selectStep(step)"
-            >
-              <div class="flex items-center gap-2.5 min-w-0">
-                <div class="relative z-10 w-4 h-4 rounded-full bg-surface flex items-center justify-center shrink-0">
-                  <XCircle v-if="step.status === 'error'" :size="15" class="text-danger" aria-hidden="true" />
-                  <AlertCircle v-else-if="step.status === 'empty'" :size="15" class="text-warning" aria-hidden="true" />
-                  <Clock v-else-if="step.status === 'running'" :size="14" class="text-info" aria-hidden="true" />
-                  <CheckCircle2 v-else :size="15" class="text-success" aria-hidden="true" />
-                </div>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="text-xs font-semibold text-foreground">{{ step.title }}</span>
-                    <code v-if="step.toolName" class="text-[11px] font-mono px-1.5 py-0 rounded bg-muted-surface text-code border border-border-subtle">
-                      {{ step.toolName }}
-                    </code>
-                  </div>
-                  <div data-slot="timeline-step-summary" class="text-xs text-secondary truncate mt-0.5 font-mono">
-                    {{ step.summary }}
-                  </div>
-                </div>
-              </div>
 
-              <div class="flex items-center gap-2 shrink-0">
-                <span v-if="step.durationLabel" class="text-[11px] font-mono text-tertiary tabular-nums">
-                  {{ step.durationLabel }}
-                </span>
-                <time :title="step.startedAt" class="text-[11px] font-mono text-tertiary tabular-nums">
-                  {{ formatCompactTime(step.startedAt) }}
-                </time>
-                <ChevronRight
-                  :size="14"
-                  class="transition-transform"
-                  :class="selectedStepId === step.id ? 'text-primary translate-x-0.5' : 'text-placeholder group-hover:text-secondary'"
-                  aria-hidden="true"
-                />
+            <template v-for="item in timelineItems" :key="item.kind === 'step' ? item.step.id : item.id">
+              <!-- Single Step Item -->
+              <button
+                v-if="item.kind === 'step'"
+                type="button"
+                data-slot="timeline-step"
+                class="w-full text-left relative flex items-center justify-between gap-3 px-2.5 py-2 rounded-md border transition-colors cursor-pointer group"
+                :class="selectedStepId === item.step.id
+                  ? 'bg-selected/70 border-primary/40 shadow-[inset_2px_0_0_0_var(--color-primary)]'
+                  : 'bg-transparent border-transparent hover:bg-muted'"
+                @click="selectStep(item.step)"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="relative z-10 w-4 h-4 rounded-full bg-surface flex items-center justify-center shrink-0">
+                    <XCircle v-if="item.step.status === 'error'" :size="15" class="text-danger" aria-hidden="true" />
+                    <AlertCircle v-else-if="item.step.status === 'empty'" :size="15" class="text-tertiary" aria-hidden="true" />
+                    <Clock v-else-if="item.step.status === 'running'" :size="14" class="text-info" aria-hidden="true" />
+                    <CheckCircle2 v-else :size="15" class="text-success" aria-hidden="true" />
+                  </div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-xs font-semibold text-foreground">{{ item.step.title }}</span>
+                      <code v-if="item.step.toolName" class="text-[10px] font-mono px-1 py-0 rounded bg-muted text-tertiary border border-border-subtle">
+                        {{ item.step.toolName }}
+                      </code>
+                    </div>
+                    <div data-slot="timeline-step-summary" class="text-xs text-secondary truncate mt-0.5">
+                      {{ item.step.summary }}
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-2 shrink-0">
+                  <span v-if="item.step.durationLabel" class="text-[11px] font-mono text-tertiary tabular-nums">
+                    {{ item.step.durationLabel }}
+                  </span>
+                  <time :title="item.step.startedAt" class="text-[11px] font-mono text-tertiary tabular-nums">
+                    {{ formatCompactTime(item.step.startedAt) }}
+                  </time>
+                  <ChevronRight
+                    :size="14"
+                    class="transition-transform"
+                    :class="selectedStepId === item.step.id ? 'text-primary translate-x-0.5' : 'text-placeholder group-hover:text-secondary'"
+                    aria-hidden="true"
+                  />
+                </div>
+              </button>
+
+              <!-- Collapsed Empty Probe Group -->
+              <div v-else class="relative space-y-1">
+                <button
+                  type="button"
+                  data-slot="timeline-empty-group"
+                  class="w-full text-left relative flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-md border border-border-subtle bg-muted/50 hover:bg-muted text-secondary transition-colors cursor-pointer"
+                  :aria-expanded="expandedGroups.has(item.id)"
+                  @click="toggleGroup(item.id)"
+                >
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="relative z-10 w-4 h-4 rounded-full bg-surface flex items-center justify-center shrink-0">
+                      <Layers :size="13" class="text-tertiary" aria-hidden="true" />
+                    </div>
+                    <span class="text-xs font-medium text-secondary">
+                      {{ item.title }} · {{ item.count }} 项未命中
+                    </span>
+                    <span class="text-[11px] text-tertiary">
+                      ({{ expandedGroups.has(item.id) ? '点击收起' : '点击展开' }})
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <time class="text-[11px] font-mono text-tertiary tabular-nums">{{ formatCompactTime(item.startedAt) }}</time>
+                    <ChevronDown v-if="expandedGroups.has(item.id)" :size="13" class="text-tertiary" aria-hidden="true" />
+                    <ChevronRight v-else :size="13" class="text-tertiary" aria-hidden="true" />
+                  </div>
+                </button>
+
+                <div v-if="expandedGroups.has(item.id)" class="pl-5 space-y-0.5">
+                  <button
+                    v-for="subStep in item.steps"
+                    :key="subStep.id"
+                    type="button"
+                    data-slot="timeline-step"
+                    class="w-full text-left flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border text-xs cursor-pointer transition-colors"
+                    :class="selectedStepId === subStep.id ? 'bg-selected/70 border-primary/40' : 'bg-surface border-border-subtle hover:bg-muted/60'"
+                    @click="selectStep(subStep)"
+                  >
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="font-medium text-foreground">{{ subStep.title }}</span>
+                      <code v-if="subStep.toolName" class="text-[10px] font-mono text-tertiary">{{ subStep.toolName }}</code>
+                    </div>
+                    <span class="font-mono text-[11px] text-tertiary tabular-nums shrink-0">{{ formatCompactTime(subStep.startedAt) }}</span>
+                  </button>
+                </div>
               </div>
-            </button>
+            </template>
           </div>
         </div>
 
@@ -396,14 +436,19 @@ const streamLabels = {
 
         <div v-if="selectedStep" class="bg-surface border border-border rounded-lg p-3 space-y-2">
           <div class="flex items-center justify-between gap-2 flex-wrap">
-            <span class="text-xs font-semibold text-foreground">{{ selectedStep.title }}</span>
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-semibold text-foreground">{{ selectedStep.title }}</span>
+              <code v-if="selectedStep.toolName" class="font-mono text-[10px] text-tertiary bg-muted px-1.5 py-0.5 rounded border border-border-subtle">
+                {{ selectedStep.toolName }}
+              </code>
+            </div>
             <time class="text-[11px] font-mono text-tertiary" :title="selectedStep.startedAt">
-              {{ selectedStep.startedAt }}
+              {{ formatCompactTime(selectedStep.startedAt) }}
             </time>
           </div>
-          <p class="m-0 text-xs text-secondary font-mono">{{ selectedStep.summary }}</p>
+          <p class="m-0 text-xs text-secondary">{{ selectedStep.summary }}</p>
           <details v-if="selectedStep.rawEvents.length" :class="detailsBox">
-            <summary :class="summaryTrigger" class="text-[11px] text-tertiary">原始事件记录 ({{ selectedStep.rawEvents.length }})</summary>
+            <summary :class="summaryTrigger" class="text-[11px] text-tertiary">原始事件流 ({{ selectedStep.rawEvents.length }})</summary>
             <div class="mt-1 space-y-1">
               <div v-for="raw in selectedStep.rawEvents" :key="raw.id" class="text-[11px] font-mono text-secondary bg-muted px-2 py-1 rounded">
                 [{{ raw.type }}] {{ raw.summary }}
@@ -422,35 +467,13 @@ const streamLabels = {
             当前运行暂无持久化观测证据
           </div>
           <div v-else class="flex flex-col gap-2.5">
-            <details
+            <EvidenceInspectorCard
               v-for="item in displayedEvidences"
-              :id="`evidence-${item.id}`"
               :key="item.id"
-              :open="activeEvidenceId === item.id || displayedEvidences.length === 1 || undefined"
-              :class="[itemCard({ highlight: activeEvidenceId === item.id }), detailsBox]"
-            >
-              <summary :class="[summaryTrigger, 'flex items-center justify-between gap-2 flex-wrap text-xs']">
-                <span class="flex items-center gap-1.5 font-mono">
-                  <span class="font-semibold text-foreground">{{ item.source }}</span>
-                  <span class="text-tertiary">#{{ shortId(item.id) }}</span>
-                </span>
-                <StatusBadge :tone="item.hasObservations ? 'success' : 'neutral'" :dot="false">
-                  {{ item.hasObservations ? '有观测' : '未命中' }}
-                </StatusBadge>
-              </summary>
-              <div class="mt-2 space-y-2">
-                <RouterLink
-                  v-if="navFor(item.content)"
-                  :class="inlineLink"
-                  class="text-xs"
-                  :to="navFor(item.content)!"
-                >
-                  <ExternalLink :size="13" aria-hidden="true" />
-                  <span>前往{{ navTargetLabel(navFor(item.content)!.path) }}核对</span>
-                </RouterLink>
-                <pre :class="codeBlock">{{ formatEvidenceContent(item.content) }}</pre>
-              </div>
-            </details>
+              :item="item"
+              :focused="activeEvidenceId === item.id"
+              :open="activeEvidenceId === item.id || displayedEvidences.length === 1"
+            />
           </div>
         </template>
         <div v-else class="bg-surface border border-dashed border-border rounded-lg p-6 text-center text-xs text-tertiary">

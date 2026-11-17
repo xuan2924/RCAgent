@@ -259,3 +259,38 @@ it('renders the published report and loads evidence from its exact run', async (
   expect(agent.evidence).toHaveBeenCalledWith('task1', 'run2')
   wrapper.unmount()
 })
+
+it('collapses consecutive empty probes and renders semantic cards for KNOWLEDGE evidence', async () => {
+  vi.mocked(agent.events).mockResolvedValue([
+    { id: '1', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限', createdAt: '2026-01-01T00:00:01.000Z' },
+    { id: '2', runId: 'r1', type: 'EVIDENCE_SAVED', summary: 'ev-empty-1: CLICKHOUSE_LIST_METRICS 未获得观测', createdAt: '2026-01-01T00:00:01.050Z' },
+    { id: '3', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限', createdAt: '2026-01-01T00:00:02.000Z' },
+    { id: '4', runId: 'r1', type: 'EVIDENCE_SAVED', summary: 'ev-know-2: KNOWLEDGE 未获得观测', createdAt: '2026-01-01T00:00:02.050Z' },
+  ])
+  vi.mocked(agent.evidence).mockResolvedValue([
+    {
+      id: 'ev-know-2',
+      runId: 'r1',
+      source: 'KNOWLEDGE',
+      hasObservations: false,
+      createdAt: '2026-01-01T00:00:02.050Z',
+      content: JSON.stringify({
+        mode: 'KEYWORD',
+        query: 'mock-orders 504',
+        matches: [],
+        degradedReason: 'EMBEDDING_NOT_CONFIGURED',
+      }),
+    },
+  ])
+  const wrapper = render('COMPLETED')
+  await flushPromises()
+  const emptyGroup = wrapper.find('[data-slot="timeline-empty-group"]')
+  expect(emptyGroup.exists()).toBe(true)
+  expect(emptyGroup.text()).toContain('2 项未命中')
+
+  await emptyGroup.trigger('click'); await flushPromises()
+  expect(wrapper.text()).toContain('指标枚举')
+  expect(wrapper.text()).toContain('知识库匹配')
+  expect(wrapper.text()).toContain('未配置向量检索模型')
+  wrapper.unmount()
+})

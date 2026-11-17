@@ -13,6 +13,7 @@ import ApprovalPanel from '../components/ApprovalPanel.vue'
 import RemediationPanel from '../components/RemediationPanel.vue'
 import WorkspacePanel from '../components/WorkspacePanel.vue'
 import StatusBadge from '../components/StatusBadge.vue'
+import { describeTaskFailure } from '../utils/error-catalog'
 import { noticeBox } from '../components/ui/recipes'
 import { formatCompactWindow, shortId } from '../utils/format'
 
@@ -50,28 +51,9 @@ const hasPendingApproval = computed(() =>
   taskStatus.value === 'WAITING_APPROVAL' || pendingApprovalCount.value > 0,
 )
 
-const failureGuide = computed(() => {
-  const status = taskStatus.value
-  if (status === 'FAILED') {
-    return {
-      title: '诊断任务执行失败',
-      nextSteps: '请查看下方时间轴与证据检视，或通过「观测预检」确认遥测数据是否已入库后重新发起诊断。',
-    }
-  }
-  if (status === 'NEEDS_ATTENTION') {
-    return {
-      title: '任务需人工核对（存在不确定副作用，已禁止自动重放）',
-      nextSteps: '请核对时间轴与隔离工作区操作记录，确认实际影响后再决定是否重新发起诊断。',
-    }
-  }
-  if (status === 'CANCELLED') {
-    return {
-      title: '任务已取消',
-      nextSteps: '如需继续排查，请返回诊断工作台发起新的诊断任务。',
-    }
-  }
-  return null
-})
+const failureGuide = computed(() =>
+  describeTaskFailure(taskStatus.value, query.data.value?.failure),
+)
 
 const cancel = useMutation({
   mutationFn: () => tasks.cancel(id.value),
@@ -87,9 +69,9 @@ const runSubTab = computed<'timeline' | 'report' | 'subagents'>({
 })
 </script>
 <template>
-  <div class="flex-1 flex flex-col min-h-0">
+  <div class="flex-1 flex flex-col min-h-0 lg:h-full lg:overflow-hidden">
     <!-- 48px Sticky Cockpit Header -->
-    <header class="sticky top-0 z-20 min-h-12 px-4 py-1.5 bg-surface border-b border-border flex items-center justify-between gap-3 flex-wrap shrink-0">
+    <header class="sticky top-0 z-30 min-h-12 px-4 py-1.5 bg-surface/95 backdrop-blur-md border-b border-border flex items-center justify-between gap-3 flex-wrap shrink-0">
       <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
         <RouterLink
           to="/tasks"
@@ -136,7 +118,7 @@ const runSubTab = computed<'timeline' | 'report' | 'subagents'>({
     </div>
 
     <template v-else-if="query.data.value">
-      <!-- Symptom & Urgent Approval Strip -->
+      <!-- Symptom Strip -->
       <div class="px-4 py-2 bg-muted/60 border-b border-border text-xs text-secondary flex items-center justify-between gap-2 flex-wrap shrink-0">
         <span class="truncate" :title="query.data.value.symptom">
           <strong class="font-medium text-foreground">现象：</strong>{{ query.data.value.symptom }}
@@ -242,8 +224,8 @@ const runSubTab = computed<'timeline' | 'report' | 'subagents'>({
           :task-start="query.data.value.start"
           :task-end="query.data.value.end"
           :failure-title="failureGuide?.title ?? null"
-          :failure-detail="query.data.value.failure"
-          :failure-hint="failureGuide?.nextSteps ?? null"
+          :failure-detail="failureGuide?.code ?? null"
+          :failure-hint="failureGuide?.hint ?? null"
           @counts="runCounts = $event"
           @open-readiness="activeTab = 'readiness'"
         />

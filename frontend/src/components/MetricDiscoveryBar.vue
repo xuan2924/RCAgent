@@ -35,19 +35,19 @@ function metricTitle(metric: DiscoveredMetric): string {
 }
 </script>
 <template>
-  <div class="flex flex-wrap items-center gap-1.5 text-xs text-secondary" data-slot="metric-discovery">
+  <div class="flex items-center gap-1.5 text-xs text-secondary min-w-0 overflow-x-auto whitespace-nowrap py-0.5" data-slot="metric-discovery">
     <span class="inline-flex items-center gap-1 font-medium text-tertiary shrink-0">
       <Activity :size="12" class="text-primary" aria-hidden="true" />
       已发现指标：
     </span>
-    <span v-if="!service" class="text-tertiary">选择服务后自动发现已入库指标</span>
-    <span v-else-if="!windowValid" class="text-tertiary">请先选择有效的 24 小时内时间窗口</span>
-    <span v-else-if="loading && !metrics.length" class="text-tertiary" role="status">正在发现 {{ service }} 指标…</span>
+    <span v-if="!service" class="text-tertiary shrink-0">选择服务后自动发现已入库指标</span>
+    <span v-else-if="!windowValid" class="text-tertiary shrink-0">请先选择有效的 24 小时内时间窗口</span>
+    <span v-else-if="loading && !metrics.length" class="text-tertiary shrink-0" role="status">正在发现 {{ service }} 指标…</span>
     <template v-else-if="error">
-      <span class="text-tertiary">指标目录暂不可用</span>
+      <span class="text-tertiary shrink-0">指标目录暂不可用</span>
       <button
         type="button"
-        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-border bg-surface text-secondary text-[11px] font-medium cursor-pointer transition-colors hover:bg-muted-surface hover:text-foreground"
+        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-border bg-surface text-secondary text-[11px] font-medium cursor-pointer transition-colors hover:bg-muted-surface hover:text-foreground shrink-0"
         @click="emit('refresh')"
       >
         <RefreshCw :size="11" aria-hidden="true" />重试
@@ -59,7 +59,7 @@ function metricTitle(metric: DiscoveredMetric): string {
         :key="`${metric.name}:${metric.kind}:${metric.unit}`"
         type="button"
         :title="metricTitle(metric)"
-        class="inline-flex items-center gap-1 px-2 py-0.5 rounded border font-mono text-[11px] font-medium cursor-pointer transition-colors hover:bg-selected hover:border-badge-border"
+        class="inline-flex items-center gap-1 px-2 py-0.5 rounded border font-mono text-[11px] font-medium cursor-pointer transition-colors hover:bg-selected hover:border-badge-border shrink-0"
         :class="selectedName === metric.name ? 'border-primary bg-selected text-primary font-semibold' : 'border-border bg-muted text-foreground'"
         @click="emit('select', metric)"
       >
@@ -68,12 +68,12 @@ function metricTitle(metric: DiscoveredMetric): string {
           {{ metric.kind }}
         </span>
       </button>
-      <span v-if="truncated" class="text-[11px] text-warning bg-warning-subtle border border-warning-border px-1.5 py-0.5 rounded">
+      <span v-if="truncated" class="text-[11px] text-warning bg-warning-subtle border border-warning-border px-1.5 py-0.5 rounded shrink-0">
         已截断（最多 100 项）
       </span>
       <button
         type="button"
-        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-border bg-surface text-tertiary text-[11px] cursor-pointer transition-colors hover:bg-muted-surface hover:text-foreground"
+        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-border bg-surface text-tertiary text-[11px] cursor-pointer transition-colors hover:bg-muted-surface hover:text-foreground shrink-0"
         :disabled="loading"
         title="刷新已发现指标"
         aria-label="刷新指标发现"
@@ -83,10 +83,10 @@ function metricTitle(metric: DiscoveredMetric): string {
       </button>
     </template>
     <template v-else>
-      <span class="text-tertiary">服务 {{ service }} 在当前窗口暂无已入库指标</span>
+      <span class="text-tertiary shrink-0">服务 {{ service }} 在当前窗口暂无已入库指标</span>
       <button
         type="button"
-        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-border bg-surface text-tertiary text-[11px] cursor-pointer transition-colors hover:bg-muted-surface hover:text-foreground"
+        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-border bg-surface text-tertiary text-[11px] cursor-pointer transition-colors hover:bg-muted-surface hover:text-foreground shrink-0"
         :disabled="loading"
         title="刷新已发现指标"
         aria-label="刷新指标发现"

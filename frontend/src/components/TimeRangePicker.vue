@@ -43,25 +43,25 @@ function onEndInput(event: Event) {
 }
 </script>
 <template>
-  <div class="flex flex-wrap items-center gap-1.5 max-w-full" role="group" aria-label="时间范围选择">
-    <div class="inline-flex items-center bg-muted-surface border border-border rounded-md p-0.5 h-8" role="group" aria-label="快捷时间窗口">
+  <div class="flex items-center gap-1.5 shrink-0 max-w-full flex-wrap sm:flex-nowrap" role="group" aria-label="时间范围选择">
+    <div class="inline-flex items-center bg-muted-surface border border-border rounded-md p-0.5 h-8 shrink-0" role="group" aria-label="快捷时间窗口">
       <button
         v-for="item in presets"
         :key="item.key"
         type="button"
-        class="border-0 bg-transparent text-secondary text-xs font-medium px-2 h-6.5 rounded cursor-pointer whitespace-nowrap transition-colors hover:text-foreground"
+        class="border-0 bg-transparent text-secondary text-[11px] font-medium px-1.5 h-6.5 rounded cursor-pointer whitespace-nowrap transition-colors hover:text-foreground"
         :class="{ 'bg-surface! text-primary! font-semibold! shadow-selected-control!': activePreset === item.key }"
         @click="applyPreset(item)"
       >
         {{ item.label }}
       </button>
     </div>
-    <div class="inline-flex flex-wrap items-center gap-1 bg-surface border border-input-border rounded-md px-2 h-8 max-w-full focus-within:border-primary focus-within:shadow-focus">
+    <div class="inline-flex items-center gap-1 bg-surface border border-input-border rounded-md px-1.5 h-8 max-w-full focus-within:border-primary focus-within:shadow-focus shrink-0">
       <Clock :size="12" class="text-tertiary shrink-0" aria-hidden="true" />
       <label class="flex items-center m-0">
         <span class="sr-only">开始时间</span>
         <input
-          class="border-0 shadow-none p-0 text-xs font-mono text-foreground bg-transparent h-6.5 w-auto focus:outline-none"
+          class="border-0 shadow-none p-0 text-[11px] font-mono tabular-nums text-foreground bg-transparent h-6.5 w-[152px] focus:outline-none"
           :value="start"
           required
           type="datetime-local"
@@ -70,11 +70,11 @@ function onEndInput(event: Event) {
           @input="onStartInput"
         />
       </label>
-      <span class="text-tertiary text-xs select-none" aria-hidden="true">→</span>
+      <span class="text-tertiary text-[11px] select-none" aria-hidden="true">→</span>
       <label class="flex items-center m-0">
         <span class="sr-only">结束时间</span>
         <input
-          class="border-0 shadow-none p-0 text-xs font-mono text-foreground bg-transparent h-6.5 w-auto focus:outline-none"
+          class="border-0 shadow-none p-0 text-[11px] font-mono tabular-nums text-foreground bg-transparent h-6.5 w-[152px] focus:outline-none"
           :value="end"
           required
           type="datetime-local"

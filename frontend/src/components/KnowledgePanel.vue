@@ -94,7 +94,7 @@ function search() {
       </Button>
     </ObservabilityToolbar>
 
-    <div class="flex-1 overflow-y-auto bg-surface p-4 space-y-3">
+    <div class="flex-1 bg-surface p-4 space-y-3">
       <p class="text-xs text-secondary" v-if="query.isPending.value" role="status">正在读取知识…</p>
       <div v-else-if="query.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">
         <span>{{ query.error.value.message }}</span>

@@ -1,0 +1,79 @@
+import { expect, it } from 'vitest'
+import { parseEvidenceItem } from './evidence-parser'
+
+it('parses KNOWLEDGE evidence including degraded vector search reasoning', () => {
+  const parsed = parseEvidenceItem({
+    id: 'ev-1',
+    runId: 'run-1',
+    source: 'KNOWLEDGE',
+    hasObservations: false,
+    createdAt: '2026-01-01T00:00:00Z',
+    content: JSON.stringify({
+      mode: 'KEYWORD',
+      query: 'mock-orders 504 timeout',
+      matches: [],
+      hasMore: false,
+      indexCoverage: 'PARTIAL',
+      degradedReason: 'EMBEDDING_NOT_CONFIGURED',
+    }),
+  })
+
+  expect(parsed.kind).toBe('KNOWLEDGE')
+  if (parsed.kind === 'KNOWLEDGE') {
+    expect(parsed.sourceLabel).toBe('知识库匹配')
+    expect(parsed.modeLabel).toBe('关键词检索')
+    expect(parsed.degradedText).toContain('未配置向量检索模型')
+    expect(parsed.matches).toHaveLength(0)
+  }
+})
+
+it('parses CLICKHOUSE_LOGS evidence and unwraps OTel JSON messages', () => {
+  const parsed = parseEvidenceItem({
+    id: 'ev-2',
+    runId: 'run-1',
+    source: 'CLICKHOUSE_LOGS',
+    hasObservations: true,
+    createdAt: '2026-01-01T00:00:00Z',
+    content: JSON.stringify({
+      service: 'mock-gateway',
+      keyword: '504',
+      readiness: 'OBSERVATIONS_AVAILABLE',
+      queryState: 'READY',
+      truncated: false,
+      rows: [
+        {
+          eventId: 'e1',
+          timestamp: '2026-01-01T00:00:00Z',
+          service: 'mock-gateway',
+          instance: 'gw-1',
+          severity: 'ERROR',
+          traceId: '00000000000000000000000000000001',
+          spanId: '0000000000000002',
+          message: JSON.stringify({ body: 'simulated gateway returned HTTP 504', attributes: { 'mock.epoch': '1' } }),
+        },
+      ],
+    }),
+  })
+
+  expect(parsed.kind).toBe('LOGS')
+  if (parsed.kind === 'LOGS') {
+    expect(parsed.rows).toHaveLength(1)
+    expect(parsed.rows[0]!.parsed.displayBody).toBe('simulated gateway returned HTTP 504')
+  }
+})
+
+it('falls back gracefully on plain text or malformed evidence payloads', () => {
+  const parsed = parseEvidenceItem({
+    id: 'ev-3',
+    runId: 'run-1',
+    source: 'CLICKHOUSE_LOGS',
+    hasObservations: true,
+    createdAt: '2026-01-01T00:00:00Z',
+    content: 'HikariPool timeout',
+  })
+
+  expect(parsed.kind).toBe('GENERIC')
+  if (parsed.kind === 'GENERIC') {
+    expect(parsed.rawText).toBe('HikariPool timeout')
+  }
+})

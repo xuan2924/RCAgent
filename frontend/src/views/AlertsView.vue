@@ -13,9 +13,10 @@ import StatusBadge from '../components/StatusBadge.vue'
 import ServiceDiscoveryBar from '../components/ServiceDiscoveryBar.vue'
 import ObservabilityToolbar from '../components/ObservabilityToolbar.vue'
 import SlideDrawer from '../components/SlideDrawer.vue'
+import JsonTreeViewer from '../components/JsonTreeViewer.vue'
 import { useServiceDiscovery } from '../discovery'
 import { formatCompactDateTime, shortId } from '../utils/format'
-import { noticeBox, emptyState, fieldInput, codeBlock, detailsBox, summaryTrigger, inlineLink } from '../components/ui/recipes'
+import { noticeBox, emptyState, fieldInput, detailsBox, summaryTrigger, inlineLink } from '../components/ui/recipes'
 
 const router = inject(routerKey, null)
 const serviceDiscovery = useServiceDiscovery()
@@ -201,7 +202,7 @@ function launchDiagnosis(row: AlertSummary) {
       </template>
     </ObservabilityToolbar>
 
-    <section class="flex-1 overflow-y-auto bg-surface" aria-live="polite">
+    <section class="flex-1 bg-surface" aria-live="polite">
       <p class="p-4 text-xs text-secondary" v-if="records.isPending.value" role="status">正在读取告警…</p>
       <div v-else-if="records.error.value" class="p-4">
         <div role="alert" :class="noticeBox({ tone: 'danger' })">
@@ -322,7 +323,21 @@ function launchDiagnosis(row: AlertSummary) {
           <div class="font-mono text-[11px] text-secondary">
             来源：{{ detail.data.value.alert.source }} · 服务：{{ detail.data.value.alert.service || '未指定服务' }}
           </div>
-          <pre :class="codeBlock">{{ JSON.stringify(detail.data.value.labels, null, 2) }}</pre>
+          <div v-if="Object.keys(detail.data.value.labels).length" class="flex flex-wrap gap-1.5 pt-1">
+            <span
+              v-for="(val, key) in detail.data.value.labels"
+              :key="String(key)"
+              class="px-2 py-0.5 rounded bg-surface border border-border-subtle font-mono text-[11px] text-foreground"
+            >
+              {{ key }}={{ val }}
+            </span>
+          </div>
+          <details :class="detailsBox" class="pt-1">
+            <summary :class="summaryTrigger" class="text-[11px] text-tertiary">查看原始标签 JSON</summary>
+            <div class="mt-1.5">
+              <JsonTreeViewer :data="detail.data.value.labels" :default-expand-depth="2" />
+            </div>
+          </details>
         </div>
 
         <div class="space-y-2">
@@ -351,7 +366,12 @@ function launchDiagnosis(row: AlertSummary) {
               <p v-if="event.truncatedAlerts > 0" :class="noticeBox({ tone: 'warning' })">
                 发送端报告曾省略 {{ event.truncatedAlerts }} 条告警
               </p>
-              <pre :class="codeBlock">{{ JSON.stringify(event.annotations, null, 2) }}</pre>
+              <div v-if="Object.keys(event.annotations).length" class="border border-border-subtle rounded bg-muted/50 divide-y divide-border-subtle text-xs">
+                <div v-for="(val, key) in event.annotations" :key="String(key)" class="px-2.5 py-1.5 space-y-0.5">
+                  <span class="font-mono text-[10px] text-tertiary block">{{ key }}</span>
+                  <span class="text-foreground break-words">{{ val }}</span>
+                </div>
+              </div>
               <details :class="detailsBox">
                 <summary :class="summaryTrigger" class="text-[11px] text-tertiary">分组与接收方</summary>
                 <div class="mt-1 font-mono text-[11px] text-secondary space-y-0.5 break-all">

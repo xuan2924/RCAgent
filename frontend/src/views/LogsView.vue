@@ -4,7 +4,7 @@ import { ref, computed, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useObservationQuery, queryText, useObservationWindow } from '../observation-navigation'
 import { useQuery } from '@tanstack/vue-query'
-import { FileSearch, Search, Filter, Copy, Check, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-vue-next'
+import { FileSearch, Search, Filter, Copy, Check, ChevronLeft, ChevronRight, ExternalLink, ChevronDown } from 'lucide-vue-next'
 import { queryLogs, type LogEntry, type LogQuery } from '../api/logs'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
@@ -12,22 +12,59 @@ import TimeRangePicker from '../components/TimeRangePicker.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import ServiceDiscoveryBar from '../components/ServiceDiscoveryBar.vue'
 import ObservabilityToolbar from '../components/ObservabilityToolbar.vue'
+import MoreFiltersPopover from '../components/MoreFiltersPopover.vue'
 import LogHistogram from '../components/LogHistogram.vue'
 import SlideDrawer from '../components/SlideDrawer.vue'
+import JsonTreeViewer from '../components/JsonTreeViewer.vue'
 import { useServiceDiscovery } from '../discovery'
-import { extractStructuredFields, formatCompactTime, shortId, toLocalDateTimeInput, tryParseJson } from '../utils/format'
-import { noticeBox, emptyState, fieldInput, codeBlock } from '../components/ui/recipes'
+import { formatCompactTime, shortId, toLocalDateTimeInput } from '../utils/format'
+import { parseLogPayload, type ParsedLogPayload } from '../utils/log-parser'
+import { noticeBox, emptyState, fieldInput, fieldLabel } from '../components/ui/recipes'
+
+type DrawerTab = 'structured' | 'raw'
 
 const service = ref(''), instance = ref(''), start = ref(''), end = ref(''), keyword = ref(''), traceId = ref(''), validation = ref('')
 const timeWindow = useObservationWindow(start, end)
 const submitted = ref<LogQuery | null>(null)
 const selectedLog = ref<LogEntry | null>(null)
-const copied = ref(false)
+const drawerTab = ref<DrawerTab>('structured')
+const showEmptyProtocol = ref(false)
+const copiedKey = ref<string | null>(null)
 
 const query = useQuery({
   queryKey: ['logs', submitted],
   queryFn: () => queryLogs(submitted.value!),
   enabled: computed(() => submitted.value !== null),
+})
+
+const secondaryFilterCount = computed(() => (instance.value.trim() ? 1 : 0) + (traceId.value.trim() ? 1 : 0))
+
+const parsedRows = computed<{ log: LogEntry; parsed: ParsedLogPayload }[]>(() =>
+  (query.data.value?.rows ?? []).map(log => ({
+    log,
+    parsed: parseLogPayload(log),
+  })),
+)
+
+const selectedParsed = computed(() => (selectedLog.value ? parseLogPayload(selectedLog.value) : null))
+
+const visibleProtocolFields = computed(() => {
+  if (!selectedParsed.value) return []
+  return showEmptyProtocol.value
+    ? selectedParsed.value.protocolFields
+    : selectedParsed.value.protocolFields.filter(f => !f.isNoiseEmpty)
+})
+
+const hiddenNoiseCount = computed(() =>
+  selectedParsed.value ? selectedParsed.value.protocolFields.filter(f => f.isNoiseEmpty).length : 0,
+)
+
+const drawerRawDocument = computed(() => {
+  if (!selectedLog.value || !selectedParsed.value) return null
+  return {
+    ...selectedLog.value,
+    message: selectedParsed.value.prettyJson ?? selectedLog.value.message,
+  }
 })
 
 function ensureDefaultWindow() {
@@ -72,6 +109,12 @@ function page(offset: number) {
   }
 }
 
+function openDrawer(log: LogEntry) {
+  selectedLog.value = log
+  drawerTab.value = 'structured'
+  showEmptyProtocol.value = false
+}
+
 watch(useObservationQuery(), scope => {
   submitted.value = null
   selectedLog.value = null
@@ -91,27 +134,6 @@ watch(useObservationQuery(), scope => {
 
 const serviceDiscovery = useServiceDiscovery(start, end, computed(() => !validation.value))
 
-const drawerFields = computed(() => {
-  if (!selectedLog.value) return []
-  const log = selectedLog.value
-  const base: [string, string, 'instance' | 'traceId' | 'keyword' | null][] = [
-    ['service', log.service, null],
-    ['instance', log.instance, 'instance'],
-    ['severity', log.severity, null],
-    ['timestamp (UTC)', log.timestamp, null],
-    ['event_id', log.eventId, null],
-    ['trace_id', log.traceId ?? '-', log.traceId ? 'traceId' : null],
-    ['span_id', log.spanId ?? '-', null],
-  ]
-  const parsed = extractStructuredFields(log.message)
-  for (const [k, v] of Object.entries(parsed)) {
-    base.push([k, v, 'keyword'])
-  }
-  return base
-})
-
-const parsedMessageJson = computed(() => (selectedLog.value ? tryParseJson(selectedLog.value.message) : null))
-
 function applyFilter(type: 'instance' | 'traceId' | 'keyword', value: string) {
   if (type === 'instance') instance.value = value
   else if (type === 'traceId') traceId.value = value
@@ -120,18 +142,20 @@ function applyFilter(type: 'instance' | 'traceId' | 'keyword', value: string) {
   search()
 }
 
-async function copyRaw(log: LogEntry) {
+async function copyField(key: string, value: string) {
   try {
-    await navigator.clipboard?.writeText(JSON.stringify(log, null, 2))
-    copied.value = true
-    setTimeout(() => { copied.value = false }, 1500)
+    await navigator.clipboard?.writeText(value)
+    copiedKey.value = key
+    setTimeout(() => {
+      if (copiedKey.value === key) copiedKey.value = null
+    }, 1400)
   } catch {
-    copied.value = false
+    copiedKey.value = null
   }
 }
 </script>
 <template>
-  <div class="flex-1 flex flex-col min-h-0">
+  <div class="flex-1 flex flex-col min-w-0">
     <ObservabilityToolbar title="日志查询">
       <form class="flex flex-wrap items-center gap-2 flex-1 min-w-0" @submit.prevent="search">
         <input
@@ -140,38 +164,49 @@ async function copyRaw(log: LogEntry) {
           maxlength="128"
           aria-label="服务"
           placeholder="服务名 *"
-          class="w-36"
+          class="w-36 shrink-0"
           :class="fieldInput"
         />
-        <input
-          v-model="instance"
-          maxlength="128"
-          aria-label="实例（可选）"
-          placeholder="实例"
-          class="w-28"
-          :class="fieldInput"
-        />
-        <div class="relative flex-1 min-w-[180px]">
+        <div class="relative flex-1 min-w-[160px] max-w-md">
           <Search :size="13" class="text-placeholder absolute left-2.5 top-2.5 pointer-events-none" aria-hidden="true" />
           <input
             v-model="keyword"
             maxlength="256"
             aria-label="消息关键字"
-            placeholder="关键字过滤..."
+            placeholder="检索日志正文或属性关键字..."
             class="pl-7"
             :class="fieldInput"
           />
         </div>
-        <input
-          v-model="traceId"
-          :pattern="traceIdPattern"
-          maxlength="32"
-          aria-label="Trace ID"
-          placeholder="Trace ID (32位)"
-          class="w-40 font-mono"
-          :class="fieldInput"
-        />
         <TimeRangePicker v-model:start="start" v-model:end="end" />
+
+        <MoreFiltersPopover :active-count="secondaryFilterCount">
+          <div class="space-y-2.5">
+            <label :class="fieldLabel">
+              实例（可选）
+              <input
+                v-model="instance"
+                maxlength="128"
+                aria-label="实例（可选）"
+                placeholder="例如 mock-gateway-1"
+                :class="fieldInput"
+              />
+            </label>
+            <label :class="fieldLabel">
+              Trace ID（32 位十六进制）
+              <input
+                v-model="traceId"
+                :pattern="traceIdPattern"
+                maxlength="32"
+                aria-label="Trace ID"
+                placeholder="例如 4bf92f3577b34da6a3ce929d0e0e4736"
+                class="font-mono"
+                :class="fieldInput"
+              />
+            </label>
+          </div>
+        </MoreFiltersPopover>
+
         <PendingButton :pending="query.isFetching.value" reason="正在读取日志" type="submit">
           <Search :size="13" aria-hidden="true" />查询
         </PendingButton>
@@ -194,7 +229,7 @@ async function copyRaw(log: LogEntry) {
       </template>
     </ObservabilityToolbar>
 
-    <section class="flex-1 flex flex-col min-h-0 bg-surface" aria-live="polite">
+    <section class="flex-1 flex flex-col bg-surface" aria-live="polite">
       <p class="p-4 text-xs text-secondary" v-if="query.isFetching.value" role="status">正在查询日志…</p>
       <div v-else-if="query.error.value" class="p-4">
         <div role="alert" :class="noticeBox({ tone: 'danger' })">
@@ -218,42 +253,53 @@ async function copyRaw(log: LogEntry) {
       <template v-else>
         <LogHistogram :rows="query.data.value.rows" />
 
-        <div class="flex-1 overflow-y-auto min-h-0">
-          <table class="w-full text-left border-collapse table-fixed">
-            <thead class="sticky top-0 z-10 bg-muted border-b border-border text-[11px] font-semibold text-secondary">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse table-fixed min-w-[760px]">
+            <thead class="bg-muted border-b border-border text-[11px] font-semibold text-secondary">
               <tr>
-                <th class="py-1.5 pl-4 pr-2 w-28">时间</th>
-                <th class="py-1.5 px-2 w-20">级别</th>
-                <th class="py-1.5 px-2 w-40">服务 / 实例</th>
-                <th class="py-1.5 px-2">日志摘要</th>
-                <th class="py-1.5 pl-2 pr-4 w-28 text-right">Trace</th>
+                <th class="py-2 pl-4 pr-2 w-28">时间</th>
+                <th class="py-2 px-2 w-20">级别</th>
+                <th class="py-2 px-2 w-44">服务 / 实例</th>
+                <th class="py-2 px-2">日志正文与关键属性</th>
+                <th class="py-2 pl-2 pr-4 w-28 text-right">Trace</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-border-subtle text-xs">
               <tr
-                v-for="log in query.data.value.rows"
+                v-for="{ log, parsed } in parsedRows"
                 :key="`${log.service}:${log.timestamp}:${log.eventId}`"
-                class="cursor-pointer transition-colors"
+                class="cursor-pointer transition-colors align-top"
                 :class="selectedLog?.eventId === log.eventId ? 'bg-selected/60' : 'hover:bg-muted/70'"
-                @click="selectedLog = log"
+                @click="openDrawer(log)"
               >
-                <td class="py-1.5 pl-4 pr-2 font-mono text-[11px] text-tertiary tabular-nums whitespace-nowrap" :title="log.timestamp">
+                <td class="py-2 pl-4 pr-2 font-mono text-[11px] text-tertiary tabular-nums whitespace-nowrap" :title="log.timestamp">
                   {{ formatCompactTime(log.timestamp) }}
                 </td>
-                <td class="py-1.5 px-2 whitespace-nowrap">
+                <td class="py-2 px-2 whitespace-nowrap">
                   <StatusBadge :status="log.severity" :dot="false" />
                 </td>
-                <td class="py-1.5 px-2 font-mono text-[11px] text-secondary truncate" :title="`${log.service}:${log.instance}`">
+                <td class="py-2 px-2 font-mono text-[11px] text-secondary truncate" :title="`${log.service}:${log.instance}`">
                   <span class="text-foreground font-medium">{{ log.service }}</span><span class="text-tertiary">:{{ log.instance }}</span>
                 </td>
-                <td class="py-1.5 px-2 text-foreground truncate font-mono text-xs">
-                  {{ log.message }}
+                <td class="py-2 px-2 min-w-0">
+                  <div class="text-xs text-foreground truncate font-medium" :title="parsed.displayBody">
+                    {{ parsed.displayBody }}
+                  </div>
+                  <div v-if="parsed.highlights.length" class="flex flex-wrap items-center gap-1 mt-1">
+                    <span
+                      v-for="tag in parsed.highlights"
+                      :key="tag.key"
+                      class="inline-flex items-center px-1.5 py-0 rounded bg-muted border border-border-subtle font-mono text-[10px] text-secondary"
+                    >
+                      {{ tag.key }}={{ tag.value }}
+                    </span>
+                  </div>
                 </td>
-                <td class="py-1.5 pl-2 pr-4 text-right font-mono text-[11px] whitespace-nowrap">
+                <td class="py-2 pl-2 pr-4 text-right font-mono text-[11px] whitespace-nowrap">
                   <RouterLink
                     v-if="log.traceId"
                     :to="{ path: '/traces', query: { traceId: log.traceId, start: submitted.start, end: submitted.end } }"
-                    class="text-primary hover:underline no-underline"
+                    class="inline-flex items-center gap-1 text-primary hover:underline no-underline"
                     :title="log.traceId"
                     @click.stop
                   >
@@ -266,8 +312,8 @@ async function copyRaw(log: LogEntry) {
           </table>
         </div>
 
-        <div class="px-4 py-2 border-t border-border bg-muted/60 flex items-center justify-between text-xs text-secondary shrink-0">
-          <span class="font-mono">当前页 {{ query.data.value.rows.length }} 条 · 偏移 {{ submitted.offset }}</span>
+        <div class="px-4 py-2 border-t border-border bg-muted/60 flex items-center justify-between text-xs text-secondary shrink-0 mt-auto">
+          <span class="font-mono tabular-nums">当前页 {{ query.data.value.rows.length }} 条 · 偏移 {{ submitted.offset }}</span>
           <div class="flex items-center gap-1.5">
             <Button v-if="submitted.offset > 0" variant="outline" class="h-7 px-2" @click="page(Math.max(0, submitted.offset - 100))">
               <ChevronLeft :size="13" aria-hidden="true" />上一页
@@ -285,64 +331,167 @@ async function copyRaw(log: LogEntry) {
       :open="selectedLog !== null"
       title="日志字段检视"
       :description="selectedLog ? `${selectedLog.service}:${selectedLog.instance} · ${selectedLog.timestamp}` : ''"
+      width-class="w-[min(540px,95vw)]"
       @update:open="!$event && (selectedLog = null)"
     >
-      <div v-if="selectedLog" class="space-y-4">
-        <div class="flex items-center justify-between gap-2">
-          <StatusBadge :status="selectedLog.severity" />
-          <RouterLink
-            v-if="selectedLog.traceId && submitted"
-            :to="{ path: '/traces', query: { traceId: selectedLog.traceId, start: submitted.start, end: submitted.end } }"
-            class="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline no-underline"
-          >
-            查看调用链瀑布图 <ExternalLink :size="12" aria-hidden="true" />
-          </RouterLink>
-        </div>
-
-        <div>
-          <div class="text-[11px] font-semibold text-tertiary uppercase mb-1">日志正文</div>
-          <pre :class="codeBlock">{{ parsedMessageJson ? JSON.stringify(parsedMessageJson, null, 2) : selectedLog.message }}</pre>
-        </div>
-
-        <div>
-          <div class="text-[11px] font-semibold text-tertiary uppercase mb-1.5">结构化字段（悬停可一键筛选）</div>
-          <div class="border border-border rounded-md divide-y divide-border-subtle text-xs font-mono">
-            <div
-              v-for="[k, v, filterKind] in drawerFields"
-              :key="k"
-              class="px-2.5 py-1.5 flex items-center justify-between gap-2 hover:bg-muted group"
+      <div v-if="selectedLog && selectedParsed" class="space-y-4">
+        <!-- Drawer Top Meta + Tabs -->
+        <div class="flex items-center justify-between gap-2 flex-wrap border-b border-border-subtle pb-2.5">
+          <div class="inline-flex items-center bg-muted-surface border border-border rounded-md p-0.5 text-xs" role="tablist" aria-label="日志检视视图">
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="drawerTab === 'structured'"
+              class="px-2.5 py-1 rounded border-0 bg-transparent text-secondary font-medium cursor-pointer transition-colors"
+              :class="{ 'bg-surface! text-primary! font-semibold! shadow-selected-control!': drawerTab === 'structured' }"
+              @click="drawerTab = 'structured'"
             >
-              <span class="text-tertiary shrink-0">{{ k }}</span>
-              <div class="flex items-center gap-1.5 min-w-0">
-                <span class="text-foreground truncate" :title="v">{{ v }}</span>
-                <button
-                  v-if="filterKind"
-                  type="button"
-                  title="按此字段值筛选"
-                  class="opacity-0 group-hover:opacity-100 text-primary p-0.5 bg-transparent border-0 cursor-pointer shrink-0"
-                  @click="applyFilter(filterKind, v)"
-                >
-                  <Filter :size="12" aria-hidden="true" />
-                </button>
+              结构化视图
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="drawerTab === 'raw'"
+              class="px-2.5 py-1 rounded border-0 bg-transparent text-secondary font-medium cursor-pointer transition-colors"
+              :class="{ 'bg-surface! text-primary! font-semibold! shadow-selected-control!': drawerTab === 'raw' }"
+              @click="drawerTab = 'raw'"
+            >
+              原始 JSON
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <StatusBadge :status="selectedLog.severity" />
+            <RouterLink
+              v-if="selectedLog.traceId && submitted"
+              :to="{ path: '/traces', query: { traceId: selectedLog.traceId, start: submitted.start, end: submitted.end } }"
+              class="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline no-underline"
+            >
+              调用链瀑布图 <ExternalLink :size="12" aria-hidden="true" />
+            </RouterLink>
+          </div>
+        </div>
+
+        <!-- Tab 1: Structured View -->
+        <div v-if="drawerTab === 'structured'" class="space-y-4">
+          <div class="rounded-lg border border-border-subtle bg-muted/60 p-3 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold text-tertiary">日志正文</span>
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 text-[11px] text-secondary hover:text-foreground bg-transparent border-0 p-0 cursor-pointer"
+                @click="copyField('body', selectedParsed.displayBody)"
+              >
+                <Check v-if="copiedKey === 'body'" :size="11" class="text-success" aria-hidden="true" />
+                <Copy v-else :size="11" aria-hidden="true" />
+                {{ copiedKey === 'body' ? '已复制' : '复制正文' }}
+              </button>
+            </div>
+            <pre class="m-0 font-mono text-xs text-foreground whitespace-pre-wrap break-all leading-relaxed">{{ selectedParsed.displayBody }}</pre>
+          </div>
+
+          <!-- Core Identity Fields -->
+          <div>
+            <div class="text-[11px] font-semibold text-tertiary mb-1.5">核心身份属性</div>
+            <div class="border border-border rounded-md divide-y divide-border-subtle text-xs font-mono">
+              <div
+                v-for="field in selectedParsed.identityFields"
+                :key="field.key"
+                class="px-2.5 py-1.5 flex items-center justify-between gap-2 hover:bg-muted group"
+              >
+                <span class="text-tertiary shrink-0">{{ field.key }}</span>
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-foreground truncate" :title="field.value">{{ field.value }}</span>
+                  <button
+                    v-if="field.value !== '-'"
+                    type="button"
+                    title="复制值"
+                    class="opacity-0 group-hover:opacity-100 text-tertiary hover:text-foreground p-0.5 bg-transparent border-0 cursor-pointer shrink-0"
+                    @click="copyField(field.key, field.value)"
+                  >
+                    <Check v-if="copiedKey === field.key" :size="11" class="text-success" aria-hidden="true" />
+                    <Copy v-else :size="11" aria-hidden="true" />
+                  </button>
+                  <button
+                    v-if="field.filterKind"
+                    type="button"
+                    title="按此字段筛选"
+                    class="opacity-0 group-hover:opacity-100 text-primary p-0.5 bg-transparent border-0 cursor-pointer shrink-0"
+                    @click="applyFilter(field.filterKind, field.value)"
+                  >
+                    <Filter :size="12" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
+
+          <!-- Business Attributes -->
+          <div v-if="selectedParsed.attributeFields.length">
+            <div class="text-[11px] font-semibold text-tertiary mb-1.5">业务 Attributes</div>
+            <div class="border border-border rounded-md divide-y divide-border-subtle text-xs font-mono">
+              <div
+                v-for="field in selectedParsed.attributeFields"
+                :key="field.key"
+                class="px-2.5 py-1.5 flex items-center justify-between gap-2 hover:bg-muted group"
+              >
+                <span class="text-tertiary shrink-0">{{ field.key }}</span>
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-foreground truncate" :title="field.value">{{ field.value }}</span>
+                  <button
+                    type="button"
+                    title="复制值"
+                    class="opacity-0 group-hover:opacity-100 text-tertiary hover:text-foreground p-0.5 bg-transparent border-0 cursor-pointer shrink-0"
+                    @click="copyField(`attr-${field.key}`, field.value)"
+                  >
+                    <Check v-if="copiedKey === `attr-${field.key}`" :size="11" class="text-success" aria-hidden="true" />
+                    <Copy v-else :size="11" aria-hidden="true" />
+                  </button>
+                  <button
+                    v-if="field.filterKind"
+                    type="button"
+                    title="按此值加入关键字筛选"
+                    class="opacity-0 group-hover:opacity-100 text-primary p-0.5 bg-transparent border-0 cursor-pointer shrink-0"
+                    @click="applyFilter(field.filterKind, field.value)"
+                  >
+                    <Filter :size="12" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- OTel Protocol Metadata -->
+          <div v-if="selectedParsed.protocolFields.length">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="text-[11px] font-semibold text-tertiary">协议元信息</span>
+              <button
+                v-if="hiddenNoiseCount > 0"
+                type="button"
+                class="inline-flex items-center gap-1 text-[11px] text-secondary hover:text-primary bg-transparent border-0 p-0 cursor-pointer"
+                @click="showEmptyProtocol = !showEmptyProtocol"
+              >
+                <ChevronDown :size="11" :class="showEmptyProtocol ? 'rotate-180' : ''" class="transition-transform" aria-hidden="true" />
+                {{ showEmptyProtocol ? '收起空字段' : `显示 ${hiddenNoiseCount} 个空字段` }}
+              </button>
+            </div>
+            <div v-if="visibleProtocolFields.length" class="border border-border-subtle rounded-md divide-y divide-border-subtle text-xs font-mono">
+              <div
+                v-for="field in visibleProtocolFields"
+                :key="field.key"
+                class="px-2.5 py-1 flex items-center justify-between gap-2"
+              >
+                <span class="text-tertiary shrink-0">{{ field.key }}</span>
+                <span class="text-secondary truncate" :title="field.value">{{ field.value || '""' }}</span>
+              </div>
+            </div>
+            <p v-else class="m-0 text-xs text-tertiary">协议空字段已自动折叠</p>
+          </div>
         </div>
 
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <span class="text-[11px] font-semibold text-tertiary uppercase">Raw JSON</span>
-            <button
-              type="button"
-              class="inline-flex items-center gap-1 text-xs text-secondary hover:text-foreground bg-transparent border-0 cursor-pointer"
-              @click="copyRaw(selectedLog)"
-            >
-              <Check v-if="copied" :size="12" class="text-success" aria-hidden="true" />
-              <Copy v-else :size="12" aria-hidden="true" />
-              {{ copied ? '已复制' : '复制' }}
-            </button>
-          </div>
-          <pre :class="codeBlock">{{ JSON.stringify(selectedLog, null, 2) }}</pre>
+        <!-- Tab 2: Pretty Unescaped JSON Tree -->
+        <div v-else>
+          <JsonTreeViewer :data="drawerRawDocument" :default-expand-depth="3" />
         </div>
       </div>
     </SlideDrawer>

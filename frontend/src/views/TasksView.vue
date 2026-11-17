@@ -103,7 +103,7 @@ function onCreated(id: string) {
       </DialogContent>
     </DialogRoot>
 
-    <section class="flex-1 overflow-y-auto bg-surface">
+    <section class="flex-1 bg-surface">
       <p class="p-4 text-xs text-secondary" v-if="query.isPending.value" role="status">正在读取任务…</p>
       <div v-else-if="query.error.value" class="p-4">
         <p :class="noticeBox({ tone: 'danger' })" role="alert">{{ query.error.value.message }}</p>

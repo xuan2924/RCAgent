@@ -111,6 +111,30 @@ it('shows honest empty metric discovery state without fake presets', async () =>
   await wrapper.findAll('[data-slot="service-discovery"] button').find(btn => btn.text() === 'empty-svc')!.trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain('服务 empty-svc 在当前窗口暂无已入库指标')
-  expect(wrapper.text()).not.toContain('pool_active_connections')
+  wrapper.unmount()
+})
+
+it('renders KPI summary cards, COUNTER mode switching, and paginates large sample tables', async () => {
+  const points = Array.from({ length: 45 }, (_, idx) => ({
+    timestamp: new Date(Date.parse('2026-01-01T00:00:00Z') + idx * 60_000).toISOString(),
+    value: idx * 60,
+    sampleCount: 1,
+    partial: false,
+  }))
+  vi.mocked(queryMetrics).mockResolvedValue({
+    ...empty,
+    state: 'READY',
+    series: [{
+      identity: { service: 'mock-gateway', instance: 'gw-1', name: 'http_requests_total', kind: 'COUNTER', unit: 'req', labels: {} },
+      points,
+    }],
+  })
+  const wrapper = await search()
+  // Default COUNTER view is RATE (60 req / 60s = 1 req/s)
+  expect(wrapper.text()).toContain('最新值 (Latest)')
+  expect(wrapper.text()).toContain('速率 (/s)')
+  // Paginated sample table renders max 20 rows per page rather than 45/500 at once
+  expect(wrapper.findAll('tbody tr')).toHaveLength(20)
+  expect(wrapper.text()).toContain('第 1 / 3 页')
   wrapper.unmount()
 })

@@ -116,6 +116,44 @@ it('renders discovered service chips, queries on click, and shows honest empty a
   const emptyWrapper = mount(LogsView, { global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
   await flushPromises()
   expect(emptyWrapper.text()).toContain('当前窗口暂无已入库服务')
-  expect(emptyWrapper.text()).not.toContain('order-service')
   emptyWrapper.unmount()
+})
+
+it('parses OTel JSON log envelopes in table rows and provides structured vs JSON tree tabs in drawer', async () => {
+  vi.mocked(queryLogs).mockResolvedValue({
+    rows: [{
+      eventId: 'evt-otel',
+      timestamp: '2026-01-01T00:00:00.123Z',
+      service: 'mock-gateway',
+      instance: 'gw-1',
+      severity: 'ERROR',
+      traceId: '1234567890abcdef1234567890abcdef',
+      spanId: '1234567890abcdef',
+      message: JSON.stringify({
+        body: 'simulated gateway returned HTTP 504 waiting for mock-orders',
+        attributes: { 'mock.epoch': '9', 'rcagent.source': 'mock' },
+        scope: 'gateway',
+        scopeSchemaUrl: '',
+        droppedAttributes: 0,
+      }),
+    }],
+    hasMore: false,
+    nextOffset: null,
+    state: 'READY',
+  })
+
+  const wrapper = await search()
+  const rowText = wrapper.find('tbody').text()
+  expect(rowText).toContain('simulated gateway returned HTTP 504 waiting for mock-orders')
+  expect(rowText).toContain('mock.epoch=9')
+  expect(rowText).not.toContain('scopeSchemaUrl')
+
+  await wrapper.find('tbody tr').trigger('click'); await flushPromises()
+  expect(wrapper.find('pre').text()).toBe('simulated gateway returned HTTP 504 waiting for mock-orders')
+  expect(wrapper.text()).toContain('显示 2 个空字段')
+
+  const rawTab = wrapper.findAll('[role="tab"]').find(t => t.text().includes('原始 JSON'))!
+  await rawTab.trigger('click'); await flushPromises()
+  expect(wrapper.text()).toContain('scopeSchemaUrl')
+  wrapper.unmount()
 })

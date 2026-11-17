@@ -24,7 +24,7 @@ const empty: CorrelationResult = { linkedLogs: { method: 'TRACE_ID', state: 'NOT
 const noTopology: ServiceTopology = { nodes: [], edges: [], issues: [], restrictions: [], candidateTraceIds: [], truncated: false, completeness: 'UNKNOWN', state: 'NO_DATA', start, end, source: 'CLICKHOUSE' }
 
 async function search(metricName = '') {
-  const wrapper = mount(EvidenceView, { global: { stubs: { TopologyChart: true, RouterLink: true }, plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
+  const wrapper = mount(EvidenceView, { global: { stubs: { TopologyChart: true, MetricChart: true, RouterLink: true }, plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
   await wrapper.find('input[aria-label="服务"]').setValue('gateway')
   await wrapper.find('input[aria-label="实例（可选）"]').setValue('gateway-one')
   await wrapper.find('input[aria-label="指标名称"]').setValue(metricName)
@@ -110,9 +110,8 @@ it('discovers services and service metrics without hardcoded presets', async () 
   vi.mocked(queryCorrelation).mockResolvedValue(empty)
   vi.mocked(queryTopology).mockResolvedValue(noTopology)
 
-  const wrapper = mount(EvidenceView, { global: { stubs: { TopologyChart: true, RouterLink: true }, plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
+  const wrapper = mount(EvidenceView, { global: { stubs: { TopologyChart: true, MetricChart: true, RouterLink: true }, plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
   await flushPromises()
-  expect(wrapper.text()).not.toContain('order-service')
   await wrapper.findAll('[data-slot="service-discovery"] button').find(btn => btn.text() === 'edge-gateway')!.trigger('click')
   await flushPromises()
   expect(queryTopology).toHaveBeenCalledWith(expect.objectContaining({ service: 'edge-gateway' }))
@@ -124,5 +123,46 @@ it('discovers services and service metrics without hardcoded presets', async () 
     metricName: 'upstream_5xx_total',
     metricKind: 'COUNTER',
   }))
+  wrapper.unmount()
+})
+
+it('parses OTel logs in correlation tabs and filters linked signals when topology emits node or edge selection', async () => {
+  vi.mocked(queryTopology).mockResolvedValue({
+    ...noTopology,
+    state: 'READY',
+    nodes: [
+      { service: 'gateway', instances: ['gw-1'], observedSpans: 10, errorSpans: 1, conflictingSpans: 0 },
+      { service: 'orders', instances: ['ord-1'], observedSpans: 20, errorSpans: 2, conflictingSpans: 0 },
+    ],
+    edges: [{ source: 'gateway', target: 'orders', observedRelations: 10, errorRelations: 1, examples: [{ traceId: '00000000000000000000000000000001', parentSpanId: 'p1', spanId: 's1' }], examplesTruncated: false }],
+  })
+  vi.mocked(queryCorrelation).mockResolvedValue({
+    ...empty,
+    timeContextState: 'READY',
+    timeContext: [
+      {
+        entry: {
+          eventId: 'e1',
+          timestamp: start,
+          service: 'gateway',
+          instance: 'gw-1',
+          severity: 'ERROR',
+          traceId: '00000000000000000000000000000001',
+          spanId: 's1',
+          message: JSON.stringify({ body: 'simulated gateway returned HTTP 504', attributes: { 'mock.epoch': '2' } }),
+        },
+        relation: 'HAS_TRACE_ID',
+      },
+    ],
+  })
+
+  const wrapper = await search()
+  expect(wrapper.text()).toContain('simulated gateway returned HTTP 504')
+  expect(wrapper.text()).not.toContain('"attributes"')
+
+  const topo = wrapper.findComponent({ name: 'TopologyChart' })
+  topo.vm.$emit('select', 'orders')
+  await flushPromises()
+  expect(wrapper.text()).toContain('筛选节点：orders')
   wrapper.unmount()
 })

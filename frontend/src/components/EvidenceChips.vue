@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { FileSearch } from 'lucide-vue-next'
+import { humanSourceLabel } from '../utils/evidence-parser'
 import { evidenceChip } from './ui/recipes'
 
 const props = defineProps<{
@@ -13,21 +14,13 @@ const emit = defineEmits<{
   select: [evidenceId: string, runId?: string | null]
 }>()
 
-const sourceLabels: Record<string, string> = {
-  CLICKHOUSE_LOGS: '日志',
-  CLICKHOUSE_METRICS: '指标',
-  CLICKHOUSE_TRACES: '调用链',
-  KNOWLEDGE: '知识库',
-  WORKSPACE: '工作区',
-}
-
 function shortId(id: string) {
   return id.slice(0, 8)
 }
 
 function sourceLabel(id: string) {
   const raw = props.sources?.[id]
-  return raw ? (sourceLabels[raw] ?? raw) : ''
+  return raw ? humanSourceLabel(raw) : ''
 }
 </script>
 <template>

@@ -78,6 +78,16 @@
   --color-badge-border: #e0e7ff;
   --color-evidence: #0d9488;
   --color-evidence-subtle: #f0fdfa;
+  --color-json-key: #4338ca;
+  --color-json-string: #047857;
+  --color-json-number: #b45309;
+  --color-json-boolean: #0369a1;
+  --color-json-null: #64748b;
+  --color-series-1: #4f46e5;
+  --color-series-2: #0d9488;
+  --color-series-3: #0284c7;
+  --color-series-4: #d97706;
+  --color-series-5: #7c3aed;
   --spacing-compact: 0.5rem;
   --spacing-content: 0.875rem;
   --text-help: 0.78125rem;
