@@ -18,20 +18,19 @@
 | 05 | [Agent 跨服务证据扩域、只读工具自愈与 SSE 混合推拉事件流](issues/05-agent-cross-service-and-sse-push.md) | `resolved` | `pi` | `agent/` | 01、03（已合入） |
 | 06 | [前端观测查询与告警工作台接入真实信号发现](issues/06-frontend-observation-and-alert-discovery.md) | `resolved` | `agy` (Gemini 4 Hydrogen) | `frontend` 观测与告警/任务列表页 | 01（已合入） |
 | 07 | [诊断详情页状态驱动改版、可点击证据芯片与修复校验时间线](issues/07-frontend-task-detail-and-recovery-timeline.md) | `resolved` | `agy` (Gemini 4 Hydrogen) | `frontend` 任务详情与业务面板 | 02、03、04、05（均已合入） |
-| 08 | [Docker 过时资源清理、低资源闭环验证与面试复盘手册](issues/08-docker-cleanup-low-resource-and-playbook.md) | `in_progress` | `pi` | `deploy/` + `compose.low-resource.yml` + `docs/` | 05、06、07（均已合入） |
+| 08 | [Docker 过时资源清理、低资源闭环验证与面试复盘手册](issues/08-docker-cleanup-low-resource-and-playbook.md) | `resolved` | `pi` | `deploy/` + `compose.low-resource.yml` + `docs/` | 05、06、07（均已合入） |
 
 ## Frontier
 
-- 已合入 `master`：`01`–`07`（后端全部核心切片及前端列表/发现/任务详情全套改造），`master` 上后端 `385/385` 测试与前端 `158/158` 测试及 `typecheck` / `check:styles` / `build` 均已通过。
-- 当前最后波次推进中：`08`（`pi`，Docker 过时资源定向清理、低资源编排启动探活与面试复盘手册）。
+- 全部 8 张收敛切片（`01`–`08`）已合入 `master` 并解决。
 
 ## Decisions-so-far
 
 - 业务表全面禁止数据库物理外键（通过 `V18` 清理既有业务外键），全仓库 11 处 Mapper `JOIN` 改为单表查询 + 应用层批量组装。
 - 隔离工作区显式收缩为严格离线沙箱（`network=none`），移除动态桥接网络与 Squid 代理控制面。
 - 向量生成移除 `RedisEmbeddingCoordination` 与 `knowledge_vector` 第二套租约，保留 `embedding_request` 为唯一请求真相表；知识检索取消未就绪 409 全局阻断，支持短超时关键词降级与内存 RRF 融合。
-- 本机 Docker 严格保护 `codecraft-*` 容器/卷/镜像，允许清理过时的 `rcagent` 资源、`todo-db` 与孤儿匿名卷；结合 6.77 GiB VM 配额采用低资源编排验证，不硬拉超限服务。
+- 本机 Docker 严格保护 `codecraft-*` 容器/卷/镜像，已清理过时的 `rcagent` 旧容器、`todo-db`、悬空匿名卷与构建缓存；完成 `compose.low-resource.yml`（核心常驻限额 3520 MiB，ClickHouse 1536 MiB 搭配 `low-resource-memory.xml`）实测，核心栈闲置稳态 ~1326–1634 MiB（已拆除测试 worktree 绑定容器并清理临时匿名卷，保留 `rcagent_*` 命名卷与 `codecraft` 原样）。
 
 ## Fog
 
-- 低资源编排下 ClickHouse 1 GiB 实验档与 2 GiB 稳妥档的实际常驻内存表现待 `08` 实测记录。
+- 低资源编排已采用 `1536m` ClickHouse 稳妥档并实测闲置 RSS 波动在 448.1–657.3 MiB；`1024m` 仍保留为未运行验证的实验注释。后续由用户私密 `.env` 补齐 `REDIS_PASSWORD` 与 `RCAGENT_MODEL_API_KEY` 后，可从主仓一键启动并完成已认证接口、SSE 与在线推理最终验收。
