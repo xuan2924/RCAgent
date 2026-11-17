@@ -1,13 +1,17 @@
 package io.rcagent.agent;
 
-import io.rcagent.common.BusinessException;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicInteger;
-import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
+import io.rcagent.common.BusinessException;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+
 class RunBudgetTest {
-    @Test void childrenCannotSpendTheParentsFinalModelRound() {
+    @Test
+    void childrenCannotSpendTheParentsFinalModelRound() {
         var budget = new RunBudget(new AgentLimits(3, 2, 1000, 1000));
         budget.modelCall(false);
         budget.modelCall(true);
@@ -15,23 +19,36 @@ class RunBudgetTest {
         assertThatCode(() -> budget.modelCall(false)).doesNotThrowAnyException();
         assertThatThrownBy(() -> budget.modelCall(false)).isInstanceOf(BusinessException.class);
     }
-    @Test void concurrentChildrenShareAnAtomicToolBudget() throws Exception {
+
+    @Test
+    void concurrentChildrenShareAnAtomicToolBudget() throws Exception {
         var budget = new RunBudget(new AgentLimits(8, 10, 1000, 1000));
         var admitted = new AtomicInteger();
         var start = new CountDownLatch(1);
-        var pool = new ThreadPoolExecutor(2, 2, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2));
+        var pool =
+                new ThreadPoolExecutor(2, 2, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2));
         try {
-            Callable<Void> consume = () -> {
-                start.await();
-                for (int i = 0; i < 10; i++) {
-                    try { budget.toolCall(); admitted.incrementAndGet(); }
-                    catch (BusinessException exhausted) { assertThat(exhausted.code()).isEqualTo("AGENT_TOOL_BUDGET"); }
-                }
-                return null;
-            };
-            var one = pool.submit(consume); var two = pool.submit(consume); start.countDown();
-            one.get(5, TimeUnit.SECONDS); two.get(5, TimeUnit.SECONDS);
+            Callable<Void> consume =
+                    () -> {
+                        start.await();
+                        for (int i = 0; i < 10; i++) {
+                            try {
+                                budget.toolCall();
+                                admitted.incrementAndGet();
+                            } catch (BusinessException exhausted) {
+                                assertThat(exhausted.code()).isEqualTo("AGENT_TOOL_BUDGET");
+                            }
+                        }
+                        return null;
+                    };
+            var one = pool.submit(consume);
+            var two = pool.submit(consume);
+            start.countDown();
+            one.get(5, TimeUnit.SECONDS);
+            two.get(5, TimeUnit.SECONDS);
             assertThat(admitted).hasValue(10);
-        } finally { pool.shutdownNow(); }
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

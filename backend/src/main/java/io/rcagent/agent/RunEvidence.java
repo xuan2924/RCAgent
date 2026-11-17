@@ -1,37 +1,151 @@
 package io.rcagent.agent;
 
 import io.rcagent.common.BusinessException;
+
+import org.springframework.http.HttpStatus;
+
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.http.HttpStatus;
 
 /** Shared observed materials, not shared model conversation or private reasoning. */
 public final class RunEvidence {
     private final UUID task, run;
     private final Map<UUID, DiagnosticTools.Result> records = new ConcurrentHashMap<>();
-    public RunEvidence(UUID task, UUID run) { this.task = task; this.run = run; }
-    public void requireOwner(UUID task, UUID run) {
-        if (!this.task.equals(task) || !this.run.equals(run)) throw new BusinessException("EVIDENCE_RUN_MISMATCH", "证据账本不属于当前运行", HttpStatus.CONFLICT);
+
+    public RunEvidence(UUID task, UUID run) {
+        this.task = task;
+        this.run = run;
     }
-    public void saved(UUID id, DiagnosticTools.Result result) { records.put(id, result); }
-    public Map<UUID, DiagnosticTools.Result> snapshot() { return Map.copyOf(records); }
+
+    public void requireOwner(UUID task, UUID run) {
+        if (!this.task.equals(task) || !this.run.equals(run))
+            throw new BusinessException(
+                    "EVIDENCE_RUN_MISMATCH", "证据账本不属于当前运行", HttpStatus.CONFLICT);
+    }
+
+    private String taskService;
+    private final Map<String, UUID> investigationServices = new LinkedHashMap<>();
+
+    public synchronized void initializeService(String service) {
+        if (taskService != null && !taskService.equals(service)) throw scopeDenied();
+        taskService = service;
+        investigationServices.putIfAbsent(service, run);
+    }
+
+    public synchronized Map<String, UUID> investigationServices() {
+        return Map.copyOf(investigationServices);
+    }
+
+    public synchronized String requireQueryableService(String requestedService) {
+        if (requestedService == null || requestedService.isBlank()) return taskService;
+        if (!validService(requestedService) || !investigationServices.containsKey(requestedService))
+            throw scopeDenied();
+        return requestedService;
+    }
+
+    public synchronized void saved(UUID id, DiagnosticTools.Result result) {
+        records.put(id, result);
+        if (taskService == null
+                || !Set.of("CLICKHOUSE_GET_TRACE", "CLICKHOUSE_QUERY_TOPOLOGY")
+                        .contains(result.source())) return;
+        try {
+            var observed =
+                    new com.fasterxml.jackson.databind.ObjectMapper()
+                            .readTree(result.content())
+                            .path("observations");
+            var graph = new LinkedHashMap<String, Set<String>>();
+            var services = new HashMap<String, String>();
+            if (result.source().equals("CLICKHOUSE_GET_TRACE")) {
+                var nodes = new HashMap<String, com.fasterxml.jackson.databind.JsonNode>();
+                for (var node : observed.path("nodes")) {
+                    if (!node.path("conflictingVariants").isEmpty()) continue;
+                    String span = node.path("span").path("spanId").asText();
+                    nodes.put(span, node);
+                    services.put(span, node.path("span").path("service").asText());
+                }
+                nodes.forEach(
+                        (span, node) -> {
+                            String parent = node.path("span").path("parentSpanId").asText();
+                            if (node.path("depth").asInt() > 0 && nodes.containsKey(parent))
+                                connect(graph, span, parent);
+                        });
+            } else {
+                for (var node : observed.path("nodes")) {
+                    String service = node.path("service").asText();
+                    services.put(service, service);
+                }
+                for (var edge : observed.path("edges")) {
+                    String source = edge.path("source").asText(),
+                            target = edge.path("target").asText();
+                    if (services.containsKey(source) && services.containsKey(target))
+                        connect(graph, source, target);
+                }
+            }
+            var pending = new ArrayDeque<String>();
+            services.forEach(
+                    (key, service) -> {
+                        if (taskService.equals(service)) pending.add(key);
+                    });
+            var visited = new HashSet<String>();
+            while (!pending.isEmpty()) {
+                String key = pending.removeFirst();
+                if (!visited.add(key)) continue;
+                String service = services.get(key);
+                if (validService(service) && investigationServices.size() < 20)
+                    investigationServices.putIfAbsent(service, id);
+                pending.addAll(graph.getOrDefault(key, Set.of()));
+            }
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            // Legacy checkpoints without a structured graph cannot grant additional scope.
+        }
+    }
+
+    private static void connect(Map<String, Set<String>> graph, String left, String right) {
+        graph.computeIfAbsent(left, ignored -> new LinkedHashSet<>()).add(right);
+        graph.computeIfAbsent(right, ignored -> new LinkedHashSet<>()).add(left);
+    }
+
+    private static boolean validService(String service) {
+        return service != null && service.matches("[a-zA-Z0-9._:-]{1,128}");
+    }
+
+    private static BusinessException scopeDenied() {
+        return new BusinessException(
+                "AGENT_SCOPE_DENIED", "服务未被当前运行的无歧义观测关系授权", HttpStatus.FORBIDDEN);
+    }
+
+    public Map<UUID, DiagnosticTools.Result> snapshot() {
+        return Map.copyOf(records);
+    }
+
     private static boolean observationQuery(DiagnosticTools.Result result) {
         return result != null && ToolDefinitions.observationSource(result.source());
     }
-    public boolean hasObservationQuery() { return records.values().stream().anyMatch(RunEvidence::observationQuery); }
+
+    public boolean hasObservationQuery() {
+        return records.values().stream().anyMatch(RunEvidence::observationQuery);
+    }
+
     public void validate(DiagnosticReport report) {
         report.validateRecommendations();
         var snapshot = snapshot();
         Map<UUID, Boolean> observed = new HashMap<>();
         Map<UUID, Set<String>> traces = new HashMap<>();
         Set<String> services = new HashSet<>();
-        snapshot.forEach((id, result) -> {
-            observed.put(id, result.hasObservations()); traces.put(id, result.traceIds()); services.addAll(result.services());
-        });
+        snapshot.forEach(
+                (id, result) -> {
+                    observed.put(id, result.hasObservations());
+                    traces.put(id, result.traceIds());
+                    services.addAll(result.services());
+                });
         report.validate(observed, services, traces);
         for (var observation : report.observations()) {
-            if (observation.evidenceIds().stream().noneMatch(id -> observationQuery(snapshot.get(id))))
-                throw new BusinessException("REPORT_OBSERVATION_REFERENCE_INVALID", "关键观测必须引用当前运行的观测查询，不能仅引用知识或委派摘要", HttpStatus.UNPROCESSABLE_ENTITY);
+            if (observation.evidenceIds().stream()
+                    .noneMatch(id -> observationQuery(snapshot.get(id))))
+                throw new BusinessException(
+                        "REPORT_OBSERVATION_REFERENCE_INVALID",
+                        "关键观测必须引用当前运行的观测查询，不能仅引用知识或委派摘要",
+                        HttpStatus.UNPROCESSABLE_ENTITY);
         }
     }
 }

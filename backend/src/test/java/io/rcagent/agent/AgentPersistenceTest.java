@@ -1,53 +1,179 @@
 package io.rcagent.agent;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.rcagent.common.BusinessException;
-import io.rcagent.common.mybatis.UuidTypeHandler;
-import io.rcagent.task.*;
-import java.util.*;
-import org.apache.ibatis.builder.xml.XMLMapperBuilder;
-import org.apache.ibatis.session.Configuration;
-import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.rcagent.common.BusinessException;
+import io.rcagent.common.mybatis.UuidTypeHandler;
+import io.rcagent.task.*;
+
+import org.apache.ibatis.builder.xml.XMLMapperBuilder;
+import org.apache.ibatis.session.Configuration;
+import org.junit.jupiter.api.Test;
+
+import java.util.*;
+
 /** Mapping and application fencing checks; does not claim PostgreSQL concurrency verification. */
 class AgentPersistenceTest {
-    @Test void mappingsUseBoundParametersAndFinalReportRequiresCompletedRunIdentity() throws Exception {
+    @Test
+    void mappingsUseBoundParametersAndFinalReportRequiresCompletedRunIdentity() throws Exception {
         var configuration = new Configuration();
         configuration.getTypeHandlerRegistry().register(UuidTypeHandler.class);
         for (String resource : List.of("mappers/AgentMapper.xml", "mappers/TaskMapper.xml")) {
             try (var input = getClass().getClassLoader().getResourceAsStream(resource)) {
-                new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+                new XMLMapperBuilder(
+                                input, configuration, resource, configuration.getSqlFragments())
+                        .parse();
             }
         }
-        var params = Map.of("task", UUID.randomUUID(), "run", UUID.randomUUID(), "timeout", 600, "lock", true);
-        String active = configuration.getMappedStatement("io.rcagent.agent.AgentMapper.active").getBoundSql(params).getSql();
-        assertThat(active).contains("FOR UPDATE", "lease_token=?", "status IN ('RUNNING','WAITING_APPROVAL')", "clock_timestamp()");
-        String report = configuration.getMappedStatement("io.rcagent.agent.AgentMapper.finalReport").getBoundSql(params).getSql();
-        assertThat(report).contains("t.completed_run=r.run_id", "t.status='COMPLETED'");
-        String finish = configuration.getMappedStatement("io.rcagent.task.TaskMapper.finish").getBoundSql(Map.of()).getSql();
-        assertThat(finish).contains("completed_run=CASE WHEN replay_safe AND", "WHEN NOT replay_safe THEN 'NEEDS_ATTENTION'", "WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN'", "lease_token=?", "status='RUNNING'", "lease_until>clock_timestamp()", "started_at>clock_timestamp()");
-        String lock = configuration.getMappedStatement("io.rcagent.task.TaskMapper.lockExecution").getBoundSql(Map.of()).getSql();
+        var params =
+                Map.of(
+                        "task",
+                        UUID.randomUUID(),
+                        "run",
+                        UUID.randomUUID(),
+                        "timeout",
+                        600,
+                        "lock",
+                        true);
+        String active =
+                configuration
+                        .getMappedStatement("io.rcagent.agent.AgentMapper.active")
+                        .getBoundSql(params)
+                        .getSql();
+        assertThat(active)
+                .contains(
+                        "FOR UPDATE",
+                        "lease_token=?",
+                        "status IN ('RUNNING','WAITING_APPROVAL')",
+                        "clock_timestamp()");
+        String completed =
+                configuration
+                        .getMappedStatement("io.rcagent.agent.AgentMapper.completedRun")
+                        .getBoundSql(params)
+                        .getSql();
+        assertThat(completed)
+                .contains("completed_run", "status='COMPLETED'")
+                .doesNotContain("JOIN");
+        String report =
+                configuration
+                        .getMappedStatement("io.rcagent.agent.AgentMapper.reportForRun")
+                        .getBoundSql(params)
+                        .getSql();
+        assertThat(report).contains("task_id=? AND run_id=?").doesNotContain("JOIN");
+        var mapper = mock(AgentMapper.class, CALLS_REAL_METHODS);
+        UUID task = UUID.randomUUID(), run = UUID.randomUUID();
+        when(mapper.completedRun(task)).thenReturn(Optional.of(run));
+        when(mapper.reportForRun(task, run))
+                .thenReturn(Optional.of(new AgentMapper.PublishedReport(run, "report")));
+        assertThat(mapper.finalReport(task))
+                .contains(new AgentMapper.PublishedReport(run, "report"));
+        String finish =
+                configuration
+                        .getMappedStatement("io.rcagent.task.TaskMapper.finish")
+                        .getBoundSql(Map.of())
+                        .getSql();
+        assertThat(finish)
+                .contains(
+                        "completed_run=CASE WHEN replay_safe AND",
+                        "WHEN NOT replay_safe THEN 'NEEDS_ATTENTION'",
+                        "WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN'",
+                        "lease_token=?",
+                        "status='RUNNING'",
+                        "lease_until>clock_timestamp()",
+                        "started_at>clock_timestamp()");
+        String lock =
+                configuration
+                        .getMappedStatement("io.rcagent.task.TaskMapper.lockExecution")
+                        .getBoundSql(Map.of())
+                        .getSql();
         assertThat(lock).contains("FOR UPDATE", "lease_token=?");
-        String recover = configuration.getMappedStatement("io.rcagent.task.TaskMapper.recover").getBoundSql(Map.of("maxAttempts",3,"timeoutSeconds",600)).getSql();
-        assertThat(recover).contains("WHEN NOT replay_safe THEN 'NEEDS_ATTENTION'", "status='WAITING_APPROVAL'", "attempts>=?", "resume_from=CASE WHEN replay_safe AND status='RUNNING'", "checkpoint_used IS NULL AND resume_from IS NOT NULL THEN resume_from ELSE lease_token END ELSE NULL END", "checkpoint_used=NULL", "WHERE status IN ('RUNNING','WAITING_APPROVAL')");
-        String evidence = configuration.getMappedStatement("io.rcagent.agent.AgentMapper.evidenceList").getBoundSql(params).getSql();
+        String recover =
+                configuration
+                        .getMappedStatement("io.rcagent.task.TaskMapper.recover")
+                        .getBoundSql(Map.of("maxAttempts", 3, "timeoutSeconds", 600))
+                        .getSql();
+        assertThat(recover)
+                .contains(
+                        "WHEN NOT replay_safe THEN 'NEEDS_ATTENTION'",
+                        "status='WAITING_APPROVAL'",
+                        "attempts>=?",
+                        "resume_from=CASE WHEN replay_safe AND status='RUNNING'",
+                        "checkpoint_used IS NULL AND resume_from IS NOT NULL THEN resume_from ELSE"
+                            + " lease_token END ELSE NULL END",
+                        "checkpoint_used=NULL",
+                        "WHERE status IN ('RUNNING','WAITING_APPROVAL')");
+        String evidence =
+                configuration
+                        .getMappedStatement("io.rcagent.agent.AgentMapper.evidenceList")
+                        .getBoundSql(params)
+                        .getSql();
         assertThat(evidence).contains("LIMIT 128"); // 64 adopted + shared 64-call fresh budget.
-        String source = configuration.getMappedStatement("io.rcagent.agent.AgentMapper.resumeFrom").getBoundSql(params).getSql();
+        String source =
+                configuration
+                        .getMappedStatement("io.rcagent.agent.AgentMapper.resumeFrom")
+                        .getBoundSql(params)
+                        .getSql();
         assertThat(source).contains("replay_safe", "checkpoint_used IS NULL");
-        String adopted = configuration.getMappedStatement("io.rcagent.agent.AgentMapper.adopted").getBoundSql(params).getSql();
-        assertThat(adopted).contains("lease_token=?", "resume_from=?", "checkpoint_used IS NULL", "replay_safe");
+        String adopted =
+                configuration
+                        .getMappedStatement("io.rcagent.agent.AgentMapper.adopted")
+                        .getBoundSql(params)
+                        .getSql();
+        assertThat(adopted)
+                .contains(
+                        "lease_token=?", "resume_from=?", "checkpoint_used IS NULL", "replay_safe");
     }
-    @Test void leaseLostWhileWaitingForLockPreventsEvidenceAndEventWrites() {
+
+    @Test
+    void journalPublishesWakeupInsideEachEventWritingTransaction() {
+        UUID task = UUID.randomUUID(), run = UUID.randomUUID(), previous = UUID.randomUUID();
+        var mapper = mock(AgentMapper.class);
+        var publisher = mock(org.springframework.context.ApplicationEventPublisher.class);
+        when(mapper.active(eq(task), eq(run), eq(600), anyBoolean())).thenReturn(Optional.of(task));
+        when(mapper.resumeFrom(task)).thenReturn(Optional.of(previous));
+        when(mapper.checkpoints(task, previous)).thenReturn(List.of());
+        when(mapper.adopted(task, run, previous)).thenReturn(1);
+        var journal =
+                new MyBatisAgentJournal(
+                        mapper,
+                        mock(TaskMapper.class),
+                        new SchedulingProperties(60, 600, 3, "tasks"),
+                        new ObjectMapper(),
+                        publisher);
+        journal.event(task, run, "TOOL_STARTED", "query");
+        journal.evidence(
+                task, run, new DiagnosticTools.Result("CLICKHOUSE_LOGS", "empty", false, Set.of()));
+        journal.resume(task, run);
+        verify(publisher, times(3)).publishEvent(new TaskEventCreated(task));
+        verify(mapper, times(3)).active(task, run, 600, true);
+    }
+
+    @Test
+    void leaseLostWhileWaitingForLockPreventsEvidenceAndEventWrites() {
         UUID task = UUID.randomUUID(), run = UUID.randomUUID();
         var mapper = mock(AgentMapper.class);
         var tasks = mock(TaskMapper.class);
         when(mapper.active(task, run, 600, true)).thenReturn(Optional.of(task));
         when(mapper.active(task, run, 600, false)).thenReturn(Optional.empty());
-        var journal = new MyBatisAgentJournal(mapper, tasks, new SchedulingProperties(60, 600, 3, "tasks"), new ObjectMapper());
-        assertThatThrownBy(() -> journal.evidence(task, run, new DiagnosticTools.Result("logs", "empty", false, Set.of())))
-            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("LEASE_LOST");
+        var journal =
+                new MyBatisAgentJournal(
+                        mapper,
+                        tasks,
+                        new SchedulingProperties(60, 600, 3, "tasks"),
+                        new ObjectMapper());
+        assertThatThrownBy(
+                        () ->
+                                journal.evidence(
+                                        task,
+                                        run,
+                                        new DiagnosticTools.Result(
+                                                "logs", "empty", false, Set.of())))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo("LEASE_LOST");
         verify(mapper).active(task, run, 600, true);
         verify(mapper).active(task, run, 600, false);
         verifyNoMoreInteractions(mapper);

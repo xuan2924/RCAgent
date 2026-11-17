@@ -1,33 +1,95 @@
 package io.rcagent.agent;
 
+import org.apache.ibatis.annotations.*;
+
 import java.time.Instant;
 import java.util.*;
-import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface AgentMapper {
     record Event(long id, UUID runId, String type, String summary, Instant createdAt) {}
-    record Evidence(UUID id, UUID runId, String source, String content, boolean hasObservations, Instant createdAt) {}
-    Optional<UUID> active(@Param("task") UUID task, @Param("run") UUID run,
-                         @Param("timeout") int timeout, @Param("lock") boolean lock);
-    int event(@Param("task") UUID task, @Param("run") UUID run, @Param("type") String type, @Param("summary") String summary);
-    int evidence(@Param("id") UUID id, @Param("task") UUID task, @Param("run") UUID run,
-                 @Param("source") String source, @Param("content") String content, @Param("observed") boolean observed);
+
+    record Evidence(
+            UUID id,
+            UUID runId,
+            String source,
+            String content,
+            boolean hasObservations,
+            Instant createdAt) {}
+
+    Optional<UUID> active(
+            @Param("task") UUID task,
+            @Param("run") UUID run,
+            @Param("timeout") int timeout,
+            @Param("lock") boolean lock);
+
+    int event(
+            @Param("task") UUID task,
+            @Param("run") UUID run,
+            @Param("type") String type,
+            @Param("summary") String summary);
+
+    int evidence(
+            @Param("id") UUID id,
+            @Param("task") UUID task,
+            @Param("run") UUID run,
+            @Param("source") String source,
+            @Param("content") String content,
+            @Param("observed") boolean observed);
+
     int report(@Param("task") UUID task, @Param("run") UUID run, @Param("content") String content);
+
     List<Event> events(@Param("task") UUID task, @Param("after") long after);
+
     List<Evidence> evidenceList(@Param("task") UUID task, @Param("run") UUID run);
+
     record PublishedReport(UUID runId, String content) {}
-    Optional<PublishedReport> finalReport(@Param("task") UUID task);
+
+    default Optional<PublishedReport> finalReport(UUID task) {
+        return completedRun(task).flatMap(run -> reportForRun(task, run));
+    }
+
+    Optional<UUID> completedRun(@Param("task") UUID task);
+
+    Optional<PublishedReport> reportForRun(@Param("task") UUID task, @Param("run") UUID run);
+
     record QueryCheckpoint(UUID evidenceId, String payload) {}
+
     record Restored(UUID id, DiagnosticTools.Result result, String payload) {}
-    int restoreEvidence(@Param("task") UUID task, @Param("run") UUID run, @Param("entries") List<Restored> entries);
-    int restoreCheckpoints(@Param("task") UUID task, @Param("run") UUID run, @Param("entries") List<Restored> entries);
-    record Recovery(int attempts, UUID resumeFrom, UUID checkpointUsed, boolean replaySafe, String status, String failure) {}
+
+    int restoreEvidence(
+            @Param("task") UUID task,
+            @Param("run") UUID run,
+            @Param("entries") List<Restored> entries);
+
+    int restoreCheckpoints(
+            @Param("task") UUID task,
+            @Param("run") UUID run,
+            @Param("entries") List<Restored> entries);
+
+    record Recovery(
+            int attempts,
+            UUID resumeFrom,
+            UUID checkpointUsed,
+            boolean replaySafe,
+            String status,
+            String failure) {}
+
     List<QueryCheckpoint> checkpoints(@Param("task") UUID task, @Param("run") UUID run);
-    int checkpoint(@Param("id") UUID id, @Param("task") UUID task, @Param("run") UUID run, @Param("payload") String payload);
+
+    int checkpoint(
+            @Param("id") UUID id,
+            @Param("task") UUID task,
+            @Param("run") UUID run,
+            @Param("payload") String payload);
+
     Optional<UUID> resumeFrom(@Param("task") UUID task);
+
     int adopted(@Param("task") UUID task, @Param("run") UUID run, @Param("source") UUID source);
+
     Optional<Recovery> recovery(@Param("task") UUID task);
+
     Optional<String> configuration();
+
     int configure(@Param("content") String content);
 }

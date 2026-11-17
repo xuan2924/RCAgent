@@ -3,17 +3,33 @@ package io.rcagent.agent;
 import java.util.Map;
 
 /** Public non-secret settings, snapshotted once per run. Endpoint is deployment-owned. */
-public record AgentSettings(String model, String prompt, AgentLimits limits, Map<DiagnosticRole, RoleSettings> roles) {
-    public AgentSettings(String model, String prompt, AgentLimits limits) { this(model, prompt, limits, RoleSettings.defaults()); }
-    public AgentSettings {
-        if (model == null || !model.matches("[a-zA-Z0-9._:-]{1,128}") || prompt == null
-                || prompt.isBlank() || prompt.length() > 8000 || limits == null) throw new IllegalArgumentException("Invalid agent configuration");
-        roles = roles == null ? RoleSettings.defaults() : Map.copyOf(roles);
-        if (roles.size() != DiagnosticRole.values().length) throw new IllegalArgumentException("All predefined roles must be configured");
+public record AgentSettings(
+        String model, String prompt, AgentLimits limits, Map<DiagnosticRole, RoleSettings> roles) {
+    public AgentSettings(String model, String prompt, AgentLimits limits) {
+        this(model, prompt, limits, RoleSettings.defaults());
     }
-    public static AgentSettings defaults() { return new AgentSettings("deepseek-chat", "使用中文进行谨慎的运维诊断。", AgentLimits.defaults()); }
+
+    public AgentSettings {
+        if (model == null
+                || !model.matches("[a-zA-Z0-9._:-]{1,128}")
+                || prompt == null
+                || prompt.isBlank()
+                || prompt.length() > 8000
+                || limits == null)
+            throw new IllegalArgumentException("Invalid agent configuration");
+        roles = roles == null ? RoleSettings.defaults() : Map.copyOf(roles);
+        if (roles.size() != DiagnosticRole.values().length)
+            throw new IllegalArgumentException("All predefined roles must be configured");
+    }
+
+    public static AgentSettings defaults() {
+        return new AgentSettings("deepseek-chat", "使用中文进行谨慎的运维诊断。", AgentLimits.defaults());
+    }
+
     public String systemPrompt() {
-        return prompt + "\n" + """
+        return prompt
+                + "\n"
+                + """
             必须先使用至少一个观测查询工具，再按实际证据分析。自主选择日志、指标、Trace或拓扑及调用顺序，不要求固定信号流水线。
             查询服务和时间由服务器固定，不能越权。指标需要明确name/kind，未知时如实说明缺失，不编造样本；计数器值不等于速率。
             主角色可通过delegate_roles自主选择LOGS/METRICS/TRACES及分析目标；不强制委派。子角色不能再委派。
