@@ -1,18 +1,22 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { inject, ref, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
-import { useRouter } from 'vue-router'
+import { routeLocationKey, useRouter } from 'vue-router'
 import { DialogRoot, DialogOverlay, DialogContent, DialogTitle, DialogDescription, DialogClose } from 'reka-ui'
-import { ClipboardList, Plus, Sparkles, RefreshCw, X } from 'lucide-vue-next'
+import { ClipboardList, Plus, RefreshCw, X } from 'lucide-vue-next'
 import { tasks, statusLabel } from '../api/tasks'
 import TaskForm from '../components/TaskForm.vue'
 import Button from '../components/ui/button/Button.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import HelpTip from '../components/HelpTip.vue'
+import ServiceDiscoveryBar from '../components/ServiceDiscoveryBar.vue'
+import { queryText, useObservationQuery } from '../observation-navigation'
+import { useServiceDiscovery } from '../discovery'
 
-const router = useRouter(), before = ref<string>()
+const router = useRouter(), route = inject(routeLocationKey, null), before = ref<string>()
 const modalOpen = ref(false)
-const draftService = ref(''), draftSymptom = ref('')
+const draftService = ref(''), draftSymptom = ref(''), draftStart = ref(''), draftEnd = ref('')
+const serviceDiscovery = useServiceDiscovery()
 
 const query = useQuery({
   queryKey: ['tasks', before],
@@ -20,11 +24,29 @@ const query = useQuery({
   refetchInterval: 5000,
 })
 
-function openModal(service = '', symptom = '') {
+function openModal(service = '', symptom = '', start = '', end = '') {
   draftService.value = service
   draftSymptom.value = symptom
+  draftStart.value = start
+  draftEnd.value = end
   modalOpen.value = true
 }
+
+watch(
+  useObservationQuery(),
+  q => {
+    if (queryText(q.create) === '1') {
+      openModal(queryText(q.service), queryText(q.symptom), queryText(q.start), queryText(q.end))
+    }
+  },
+  { immediate: true },
+)
+
+watch(modalOpen, open => {
+  if (!open && route?.query.create === '1') {
+    void router.replace({ path: '/tasks', query: {} })
+  }
+})
 
 function onCreated(id: string) {
   modalOpen.value = false
@@ -47,32 +69,19 @@ function onCreated(id: string) {
 
   <div class="bg-surface border border-border rounded-panel p-[0.75rem_1rem] shadow-subtle flex flex-col gap-2 mb-3">
     <div class="flex flex-row flex-wrap gap-2 flex-[0_1_auto] justify-between items-center">
-      <div class="flex items-center gap-2 flex-wrap">
-        <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
-          <Sparkles :size="14" aria-hidden="true" />快捷发起场景诊断：
-        </span>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]"
-          @click="openModal('order-service', '订单请求响应变慢，连接池获取连接超时并引起上游网关 504')"
-        >
-          order-service · 连接池超时与网关 504
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]"
-          @click="openModal('gateway-service', '上游网关 5xx 错误率升高，下游调用耗时异常')"
-        >
-          gateway-service · 上游 5xx 延迟异常
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]"
-          @click="openModal('payment-service', '支付回调处理延迟增加，疑似存在依赖抖动')"
-        >
-          payment-service · 回调延迟排查
-        </button>
-      </div>
+      <ServiceDiscoveryBar
+        class="border-t-0 pt-0 flex-1"
+        :services="serviceDiscovery.services.value"
+        :loading="serviceDiscovery.isFetching.value"
+        :error="serviceDiscovery.error.value"
+        :truncated="serviceDiscovery.truncated.value"
+        :window-valid="serviceDiscovery.window.value !== null"
+        :using-default-window="serviceDiscovery.usingDefaultWindow.value"
+        label="按已入库服务快捷发起诊断："
+        empty-text="最近 1 小时暂无已入库服务，可点击右上角「+ 发起诊断」手动输入目标服务。"
+        @select="openModal($event, '', serviceDiscovery.window.value?.start ?? '', serviceDiscovery.window.value?.end ?? '')"
+        @refresh="serviceDiscovery.refresh()"
+      />
       <Button variant="outline" type="button" @click="query.refetch()">
         <RefreshCw :size="13" aria-hidden="true" />刷新列表
       </Button>
@@ -91,7 +100,7 @@ function onCreated(id: string) {
         </DialogClose>
       </div>
       <DialogDescription class="sr-only">填写目标服务、故障现象与观测时间范围以发起新的诊断调查任务。</DialogDescription>
-      <TaskForm :initial-service="draftService" :initial-symptom="draftSymptom" @created="onCreated" />
+      <TaskForm :initial-service="draftService" :initial-symptom="draftSymptom" :initial-start="draftStart" :initial-end="draftEnd" @created="onCreated" />
     </DialogContent>
   </DialogRoot>
 
@@ -108,16 +117,8 @@ function onCreated(id: string) {
     <p v-else-if="query.error.value" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere" role="alert">{{ query.error.value.message }}</p>
     <div v-else-if="!query.data.value?.length" class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary bg-linear-to-b from-muted/60 to-muted-surface/40 [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-placeholder [&_svg]:[stroke-width:1.6]">
       <ClipboardList :size="28" aria-hidden="true" />
-      <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">暂无诊断任务，点击右上角「+ 发起诊断」或下方快捷模板开始调查。</p>
-      <div class="flex flex-wrap items-center justify-center gap-[0.4rem] mt-1 text-[0.75rem] text-secondary">
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]"
-          @click="openModal('order-service', '订单请求变慢，上游出现超时')"
-        >
-          + 试试诊断：order-service 超时场景
-        </button>
-      </div>
+      <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">暂无诊断任务，可选择上方已发现的服务或点击右上角「+ 发起诊断」开始调查。</p>
+      <Button variant="outline" type="button" @click="openModal()">发起诊断</Button>
     </div>
     <ul v-else class="list-none p-0 m-0 flex flex-col gap-2 [&_>_li]:border [&_>_li]:border-border-subtle [&_>_li]:rounded-[0.625rem] [&_>_li]:bg-surface [&_>_li]:[transition:all_0.2s_var(--ease-out-expo)] [&_>_li:hover]:border-input-border [&_>_li:hover]:shadow-subtle [&_>_li:hover]:[transform:translateY(-1px)]">
       <li v-for="task in query.data.value" :key="task.id">

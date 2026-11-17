@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { isTaskActive } from '../api/tasks'
 import DataTable from "../components/ui/DataTable.vue"
-import { computed, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, inject, ref } from 'vue'
+import { RouterLink, routerKey } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
 import { Bell, Flame, Activity, CheckCircle2, Inbox, RefreshCw } from 'lucide-vue-next'
-import { alerts, alertStatusLabel, type AlertSearch, type AlertStatus } from '../api/alerts'
+import { alerts, alertStatusLabel, type AlertSearch, type AlertStatus, type AlertSummary } from '../api/alerts'
 import { statusLabel } from '../api/tasks'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 import HelpTip from '../components/HelpTip.vue'
 import StatusBadge from '../components/StatusBadge.vue'
+import ServiceDiscoveryBar from '../components/ServiceDiscoveryBar.vue'
+import { useServiceDiscovery } from '../discovery'
 
+const router = inject(routerKey, null)
+const serviceDiscovery = useServiceDiscovery()
 const service = ref(''), status = ref<AlertStatus | ''>(''), validation = ref('')
 const submitted = ref<AlertSearch>({}), before = ref<string>(), selected = ref<string | null>(null), eventBefore = ref<string>()
 
@@ -35,7 +39,15 @@ const history = useQuery({
 
 const items = computed(() => records.data.value?.items ?? [])
 const firingCount = computed(() => items.value.filter(i => i.status === 'FIRING').length)
-const activeTaskCount = computed(() => items.value.filter(i => i.taskStatus && isTaskActive(i.taskStatus)).length)
+const activeTaskCount = computed(() => {
+  const ids = new Set<string>()
+  for (const item of items.value) {
+    if (item.taskId && item.taskStatus && isTaskActive(item.taskStatus)) {
+      ids.add(item.taskId)
+    }
+  }
+  return ids.size
+})
 const resolvedCount = computed(() => items.value.filter(i => i.status === 'RESOLVED').length)
 
 function search() {
@@ -63,6 +75,52 @@ function quickFilterService(svc: string) {
 
 function select(id: string) { eventBefore.value = undefined; selected.value = id }
 function time(value: string | null) { return value ? new Date(value).toLocaleString() : '-' }
+
+function diagnosisWindow(row: AlertSummary): { start: string; end: string } {
+  const startMs = Date.parse(row.startsAt)
+  const lastMs = Date.parse(row.lastReceivedAt)
+  const endMs = row.endsAt ? Date.parse(row.endsAt) : NaN
+  const anchorStart = Number.isFinite(startMs)
+    ? startMs
+    : (Number.isFinite(lastMs) ? lastMs - 15 * 60_000 : Date.now() - 3600_000)
+  const anchorEnd = Math.max(
+    anchorStart,
+    Number.isFinite(lastMs) ? lastMs : anchorStart,
+    Number.isFinite(endMs) ? endMs : anchorStart,
+  )
+  const pad = 5 * 60_000
+  let fromMs = anchorStart - pad
+  let toMs = anchorEnd + pad
+  if (toMs <= fromMs) toMs = fromMs + 15 * 60_000
+  if (toMs - fromMs > 86400000) fromMs = toMs - 86400000
+  return {
+    start: new Date(fromMs).toISOString(),
+    end: new Date(toMs).toISOString(),
+  }
+}
+
+function diagnosisSymptom(row: AlertSummary): string {
+  const alertTitle = row.name || '未命名告警'
+  const summary = selected.value === row.id
+    ? history.data.value?.items[0]?.annotations?.summary || history.data.value?.items[0]?.annotations?.description
+    : undefined
+  const detailText = summary ? `；摘要：${summary}` : ''
+  return `告警「${alertTitle}」（来源：${row.source}，当前通知状态：${alertStatusLabel(row.status)}，发生时间：${row.startsAt}）${detailText}`
+}
+
+function launchDiagnosis(row: AlertSummary) {
+  const window = diagnosisWindow(row)
+  void router?.push({
+    path: '/tasks',
+    query: {
+      create: '1',
+      service: row.service ?? '',
+      symptom: diagnosisSymptom(row),
+      start: window.start,
+      end: window.end,
+    },
+  })
+}
 </script>
 <template>
   <header class="m-[0_0_1rem] pb-[0.85rem] [border-bottom:1px_solid_var(--color-border-subtle)] flex items-start justify-between gap-4 flex-wrap">
@@ -96,7 +154,7 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
         <StatusBadge status="RUNNING" label="DIAGNOSING" />
       </span>
       <span class="text-[1.5rem] font-bold tracking-[-0.03em] leading-[1.2] text-foreground tabular-nums">{{ activeTaskCount }}</span>
-      <span class="text-[0.725rem] text-tertiary">已关联活跃调查任务</span>
+      <span class="text-[0.725rem] text-tertiary">当前页活跃调查任务（按任务去重）</span>
     </div>
 
     <button
@@ -141,7 +199,7 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
       <form class="flex flex-row gap-2 [&_>_button]:[align-self:flex-start] [&_>_button]:mt-auto [&_>_span]:[align-self:flex-start] [&_>_span]:mt-auto flex-wrap items-center m-0 flex-none" @submit.prevent="search">
         <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[130px] flex-[1_1_150px] [flex:0_1_180px]! [min-width:150px]!" >
           <span class="sr-only">关联服务（可选）</span>
-          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="service" maxlength="128" placeholder="服务名 (如 order-service)" aria-label="关联服务（可选）" />
+          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="service" maxlength="128" placeholder="输入服务名筛选（可选）" aria-label="关联服务（可选）" />
         </label>
         <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
           <span class="sr-only">告警状态</span>
@@ -160,6 +218,21 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
       </form>
     </div>
 
+    <ServiceDiscoveryBar
+      class="mb-3"
+      :services="serviceDiscovery.services.value"
+      :selected="service"
+      :loading="serviceDiscovery.isFetching.value"
+      :error="serviceDiscovery.error.value"
+      :truncated="serviceDiscovery.truncated.value"
+      :window-valid="serviceDiscovery.window.value !== null"
+      :using-default-window="serviceDiscovery.usingDefaultWindow.value"
+      label="按已入库服务快捷筛选："
+      empty-text="最近 1 小时暂无已入库服务，可直接查询或手动输入服务名。"
+      @select="quickFilterService($event)"
+      @refresh="serviceDiscovery.refresh()"
+    />
+
     <p v-if="validation" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere" role="alert">{{ validation }}</p>
     <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="records.isPending.value" role="status">正在读取告警…</p>
     <div v-else-if="records.error.value" class="text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere" role="alert">
@@ -172,9 +245,7 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
         <Bell :size="28" aria-hidden="true" />
         <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">暂无匹配的告警归档，不表示服务没有异常。</p>
         <div class="flex flex-wrap items-center justify-center gap-[0.4rem] mt-1 text-[0.75rem] text-secondary">
-          <span>试试筛选常见服务：</span>
-          <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="quickFilterService('order-service')">order-service</button>
-          <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="quickFilterService('gateway-service')">gateway-service</button>
+          <Button v-if="submitted.service || submitted.status" variant="outline" @click="service = ''; status = ''; search()">查看全部告警</Button>
           <Button variant="outline" @click="records.refetch()">刷新归档</Button>
         </div>
       </div>
@@ -221,7 +292,16 @@ function time(value: string | null) { return value ? new Date(value).toLocaleStr
                     <RouterLink :to="`/tasks/${row.taskId}`" class="text-primary [text-decoration:none] font-medium [transition:color_0.18s_var(--ease-out-expo),opacity_0.18s_var(--ease-out-expo)] [&:hover]:text-primary-hover [&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary inline-block mt-1 text-[0.78125rem]">查看诊断</RouterLink>
                   </div>
                 </template>
-                <span v-else class="text-tertiary text-xs">未关联任务</span>
+                <div v-else class="flex flex-col items-start gap-1">
+                  <span class="inline-flex items-center gap-1 text-tertiary text-xs">
+                    未关联任务
+                    <HelpTip text="未自动创建诊断任务：可能处于诊断冷却期、告警已恢复或不在自动建单范围，可手动发起诊断。" label="未关联任务原因说明" />
+                  </span>
+                  <small class="text-[0.6875rem] leading-tight text-tertiary">可能处于冷却期或已恢复</small>
+                  <Button variant="outline" type="button" class="h-[26px] px-2 text-[0.725rem]" @click="launchDiagnosis(row)">
+                    手动发起诊断
+                  </Button>
+                </div>
               </td>
               <td>{{ time(row.lastReceivedAt) }}</td>
               <td><Button variant="outline" @click="select(row.id)">查看通知</Button></td>

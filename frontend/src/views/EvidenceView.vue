@@ -16,6 +16,10 @@ import PendingButton from '../components/PendingButton.vue'
 import TimeRangePicker from '../components/TimeRangePicker.vue'
 import HelpTip from '../components/HelpTip.vue'
 import StatusBadge from '../components/StatusBadge.vue'
+import ServiceDiscoveryBar from '../components/ServiceDiscoveryBar.vue'
+import MetricDiscoveryBar from '../components/MetricDiscoveryBar.vue'
+import type { DiscoveredMetric } from '../api/discovery'
+import { useMetricDiscovery, useServiceDiscovery } from '../discovery'
 
 const service = ref(''), instance = ref(''), traceId = ref(''), metricName = ref(''), start = ref(''), end = ref(''), validation = ref('')
 const timeWindow = useObservationWindow(start, end)
@@ -39,6 +43,9 @@ watch(useObservationQuery(), query => {
   } else if (service.value && queryText(query.start) && queryText(query.end)) submitted.value = { service: service.value, instance: instance.value, traceId: traceId.value || undefined, metricName: metricName.value || undefined, metricKind: metricKind.value, start: queryText(query.start), end: queryText(query.end) }
   else submitted.value = null
 }, { immediate: true })
+const discoveryEnabled = computed(() => !validation.value)
+const serviceDiscovery = useServiceDiscovery(start, end, discoveryEnabled)
+const metricDiscovery = useMetricDiscovery(service, start, end, serviceDiscovery.window, discoveryEnabled)
 
 function ensureDefaultWindow() {
   if (start.value && end.value) return
@@ -48,11 +55,21 @@ function ensureDefaultWindow() {
   end.value = toLocal(now)
 }
 
-function quickInspect(svc: string, metric = '') {
+function quickInspect(svc: string, metric = '', kind: MetricKind = 'GAUGE') {
   service.value = svc
-  if (metric) metricName.value = metric
+  if (metric) {
+    metricName.value = metric
+    metricKind.value = kind
+  }
   ensureDefaultWindow()
   search()
+}
+
+function selectDiscoveredMetric(metric: DiscoveredMetric) {
+  metricName.value = metric.name
+  metricKind.value = metric.kind
+  ensureDefaultWindow()
+  if (service.value.trim()) search()
 }
 
 function search() {
@@ -107,7 +124,7 @@ const restrictions: Record<string, string> = {
         <div class="flex flex-row flex-wrap items-end gap-2.5">
           <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
             <span>服务</span>
-            <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="service" required maxlength="128" placeholder="order-service" />
+            <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="service" required maxlength="128" placeholder="输入已接入服务名" />
           </label>
           <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
             <span>实例（可选）</span>
@@ -119,7 +136,7 @@ const restrictions: Record<string, string> = {
           </label>
           <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
             <span>指标名称（可选）</span>
-            <input v-model="metricName" class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] font-mono" maxlength="128" placeholder="pool_active_connections" />
+            <input v-model="metricName" class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] font-mono" maxlength="128" placeholder="输入已接入指标名" />
           </label>
           <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
             <span>指标类型</span>
@@ -139,6 +156,31 @@ const restrictions: Record<string, string> = {
         </div>
         <p v-if="validation" role="alert" class="[&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere m-0">{{ validation }}</p>
       </form>
+      <ServiceDiscoveryBar
+        class="mt-2"
+        :services="serviceDiscovery.services.value"
+        :selected="service"
+        :loading="serviceDiscovery.isFetching.value"
+        :error="serviceDiscovery.error.value"
+        :truncated="serviceDiscovery.truncated.value"
+        :window-valid="serviceDiscovery.window.value !== null"
+        :using-default-window="serviceDiscovery.usingDefaultWindow.value"
+        @select="quickInspect($event)"
+        @refresh="serviceDiscovery.refresh()"
+      />
+      <MetricDiscoveryBar
+        v-if="metricDiscovery.validService.value"
+        class="mt-2"
+        :service="metricDiscovery.validService.value"
+        :metrics="metricDiscovery.metrics.value"
+        :selected-name="metricName"
+        :loading="metricDiscovery.isFetching.value"
+        :error="metricDiscovery.error.value"
+        :truncated="metricDiscovery.truncated.value"
+        :window-valid="metricDiscovery.window.value !== null"
+        @select="selectDiscoveredMetric($event)"
+        @refresh="metricDiscovery.refresh()"
+      />
     </section>
 
     <section v-if="submitted" class="flex-[1] flex flex-col justify-between gap-3 p-[0_0.85rem_0.85rem]" aria-live="polite">
@@ -215,12 +257,7 @@ const restrictions: Record<string, string> = {
     <section v-if="!submitted" class="flex-[1] flex flex-col justify-between gap-3 p-[0_0.85rem_0.85rem]">
       <div class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary bg-linear-to-b from-muted/60 to-muted-surface/40 [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-placeholder [&_svg]:[stroke-width:1.6] [background:rgba(255,_255,_255,_0.85)]! [backdrop-filter:blur(6px)]!" >
         <Network :size="32" aria-hidden="true" />
-        <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">在左上方悬浮控制条选择调查范围，或从调用链中的 Span 打开关联证据与服务拓扑。</p>
-        <div class="flex flex-wrap items-center justify-center gap-[0.4rem] mt-1 text-[0.75rem] text-secondary">
-          <span>试试加载服务拓扑：</span>
-          <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="quickInspect('order-service', 'pool_active_connections')">order-service</button>
-          <button type="button" class="inline-flex items-center gap-1 p-[0.2rem_0.6rem] rounded-full border border-border bg-surface text-primary font-mono text-[0.725rem] font-medium cursor-pointer [transition:all_0.15s_ease] [&:hover]:bg-selected [&:hover]:border-badge-border [&:hover]:[transform:translateY(-1px)]" @click="quickInspect('gateway-service')">gateway-service</button>
-        </div>
+        <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">在上方控制条选择已发现的服务或输入调查范围，也可从调用链中的 Span 打开关联证据与服务拓扑。</p>
       </div>
     </section>
   </div>

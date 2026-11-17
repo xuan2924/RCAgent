@@ -4,13 +4,21 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import LogsView from './LogsView.vue'
 import { queryLogs } from '../api/logs'
+import { discoverServices } from '../api/discovery'
 import { localInputTime } from '../observation-navigation'
 vi.mock('../observation-navigation', async importOriginal => {
   const actual = await importOriginal<typeof import('../observation-navigation')>()
   return { ...actual, localInputTime: vi.fn(actual.localInputTime) }
 })
 vi.mock('../api/logs', () => ({ queryLogs: vi.fn() }))
-beforeEach(() => vi.resetAllMocks())
+vi.mock('../api/discovery', async importOriginal => ({
+  ...await importOriginal<typeof import('../api/discovery')>(),
+  discoverServices: vi.fn(),
+}))
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
+})
 async function search() {
   const wrapper = mount(LogsView, { global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
   const inputs = wrapper.findAll('input')
@@ -60,4 +68,35 @@ it('empty data is a normal result, not proof of recovery', async () => {
 it('query failures show a retry rather than an empty result', async () => {
   vi.mocked(queryLogs).mockRejectedValue(new Error('数据存储不可用'))
   const wrapper = await search(); expect(wrapper.find('[role="alert"]').text()).toContain('数据存储不可用'); wrapper.unmount()
+})
+
+it('renders discovered service chips, queries on click, and shows honest empty and truncated discovery states', async () => {
+  vi.mocked(discoverServices).mockResolvedValueOnce({
+    services: ['checkout-api', 'billing-worker'],
+    truncated: true,
+    start: '2026-01-01T00:00:00.000Z',
+    end: '2026-01-01T01:00:00.000Z',
+  })
+  vi.mocked(queryLogs).mockResolvedValue({ rows: [], hasMore: false, nextOffset: null, state: 'NO_DATA' })
+  const wrapper = mount(LogsView, { global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
+  await flushPromises()
+  const chip = wrapper.findAll('[data-slot="service-discovery"] button').find(btn => btn.text() === 'checkout-api')
+  expect(chip).toBeDefined()
+  expect(wrapper.text()).toContain('已截断（最多展示 100 个服务')
+  await chip!.trigger('click'); await flushPromises()
+  expect(wrapper.find('input').element.value).toBe('checkout-api')
+  expect(queryLogs).toHaveBeenCalledWith(expect.objectContaining({ service: 'checkout-api' }))
+  wrapper.unmount()
+
+  vi.mocked(discoverServices).mockResolvedValueOnce({
+    services: [],
+    truncated: false,
+    start: '2026-01-01T00:00:00.000Z',
+    end: '2026-01-01T01:00:00.000Z',
+  })
+  const emptyWrapper = mount(LogsView, { global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
+  await flushPromises()
+  expect(emptyWrapper.text()).toContain('当前窗口暂无已入库服务')
+  expect(emptyWrapper.text()).not.toContain('order-service')
+  emptyWrapper.unmount()
 })
