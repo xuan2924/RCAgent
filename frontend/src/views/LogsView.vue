@@ -1,21 +1,29 @@
 <script setup lang="ts">
 import { isTraceId, traceIdPattern, traceIdMessage } from '../api/trace-id'
 import { ref, computed, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import { useObservationQuery, queryText, useObservationWindow } from '../observation-navigation'
 import { useQuery } from '@tanstack/vue-query'
-import { FileSearch, Search } from 'lucide-vue-next'
-import { queryLogs, type LogQuery } from '../api/logs'
+import { FileSearch, Search, Filter, Copy, Check, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-vue-next'
+import { queryLogs, type LogEntry, type LogQuery } from '../api/logs'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 import TimeRangePicker from '../components/TimeRangePicker.vue'
-import HelpTip from '../components/HelpTip.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import ServiceDiscoveryBar from '../components/ServiceDiscoveryBar.vue'
+import ObservabilityToolbar from '../components/ObservabilityToolbar.vue'
+import LogHistogram from '../components/LogHistogram.vue'
+import SlideDrawer from '../components/SlideDrawer.vue'
 import { useServiceDiscovery } from '../discovery'
+import { extractStructuredFields, formatCompactTime, shortId, toLocalDateTimeInput, tryParseJson } from '../utils/format'
+import { noticeBox, emptyState, fieldInput, codeBlock } from '../components/ui/recipes'
 
 const service = ref(''), instance = ref(''), start = ref(''), end = ref(''), keyword = ref(''), traceId = ref(''), validation = ref('')
 const timeWindow = useObservationWindow(start, end)
 const submitted = ref<LogQuery | null>(null)
+const selectedLog = ref<LogEntry | null>(null)
+const copied = ref(false)
+
 const query = useQuery({
   queryKey: ['logs', submitted],
   queryFn: () => queryLogs(submitted.value!),
@@ -25,9 +33,8 @@ const query = useQuery({
 function ensureDefaultWindow() {
   if (start.value && end.value) return
   const now = Date.now()
-  const toLocal = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-  start.value = toLocal(now - 3600_000)
-  end.value = toLocal(now)
+  start.value = toLocalDateTimeInput(now - 3600_000)
+  end.value = toLocalDateTimeInput(now)
 }
 
 function quickQuery(svc: string, kw = '') {
@@ -45,11 +52,13 @@ function search() {
     validation.value = '时间范围须递增且不超过 24 小时'
     return
   }
+  selectedLog.value = null
   const next = {
     service: service.value,
     instance: instance.value,
     ...window,
-    keyword: keyword.value, traceId: traceId.value || undefined,
+    keyword: keyword.value,
+    traceId: traceId.value || undefined,
     offset: 0,
   }
   if (JSON.stringify(next) === JSON.stringify(submitted.value)) void query.refetch()
@@ -57,11 +66,15 @@ function search() {
 }
 
 function page(offset: number) {
-  if (submitted.value) submitted.value = { ...submitted.value, offset }
+  if (submitted.value) {
+    selectedLog.value = null
+    submitted.value = { ...submitted.value, offset }
+  }
 }
 
 watch(useObservationQuery(), scope => {
   submitted.value = null
+  selectedLog.value = null
   service.value = queryText(scope.service); instance.value = queryText(scope.instance)
   timeWindow.restore(scope.start, scope.end)
   keyword.value = queryText(scope.keyword); traceId.value = queryText(scope.traceId); validation.value = ''
@@ -73,116 +86,265 @@ watch(useObservationQuery(), scope => {
   if (!Number.isFinite(lower) || !Number.isFinite(upper) || upper <= lower || upper - lower > 86400000) {
     validation.value = '时间范围须递增且不超过 24 小时'; return
   }
-  // Display-only local values lose offsets during DST overlap; never round-trip saved instants through them.
   submitted.value = { service: service.value, instance: instance.value, start: from, end: to, keyword: keyword.value, traceId: traceId.value || undefined, offset: 0 }
 }, { immediate: true })
+
 const serviceDiscovery = useServiceDiscovery(start, end, computed(() => !validation.value))
+
+const drawerFields = computed(() => {
+  if (!selectedLog.value) return []
+  const log = selectedLog.value
+  const base: [string, string, 'instance' | 'traceId' | 'keyword' | null][] = [
+    ['service', log.service, null],
+    ['instance', log.instance, 'instance'],
+    ['severity', log.severity, null],
+    ['timestamp (UTC)', log.timestamp, null],
+    ['event_id', log.eventId, null],
+    ['trace_id', log.traceId ?? '-', log.traceId ? 'traceId' : null],
+    ['span_id', log.spanId ?? '-', null],
+  ]
+  const parsed = extractStructuredFields(log.message)
+  for (const [k, v] of Object.entries(parsed)) {
+    base.push([k, v, 'keyword'])
+  }
+  return base
+})
+
+const parsedMessageJson = computed(() => (selectedLog.value ? tryParseJson(selectedLog.value.message) : null))
+
+function applyFilter(type: 'instance' | 'traceId' | 'keyword', value: string) {
+  if (type === 'instance') instance.value = value
+  else if (type === 'traceId') traceId.value = value
+  else keyword.value = value
+  ensureDefaultWindow()
+  search()
+}
+
+async function copyRaw(log: LogEntry) {
+  try {
+    await navigator.clipboard?.writeText(JSON.stringify(log, null, 2))
+    copied.value = true
+    setTimeout(() => { copied.value = false }, 1500)
+  } catch {
+    copied.value = false
+  }
+}
 </script>
 <template>
-  <header class="m-[0_0_1rem] pb-[0.85rem] [border-bottom:1px_solid_var(--color-border-subtle)] flex items-start justify-between gap-4 flex-wrap">
-    <div>
-      <div class="flex items-center gap-2">
-        <h1 class="text-[1.375rem] font-bold tracking-[-0.025em] leading-[1.25] text-foreground m-[0_0_0.25rem]">日志查询</h1>
-        <HelpTip text="读取已接入的数据。按本地时区输入，保存和查询使用 UTC；每页最多 100 条。空结果不代表系统正常，也可能是入库尚未完成或关联标识缺失。" />
-      </div>
-      <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">按服务、实例与关键字检索 ClickHouse 已入库日志，支持通过 Trace ID 核对链路关联。</p>
-    </div>
-  </header>
-
-  <section class="bg-surface border border-border rounded-panel p-[0.75rem_1rem] shadow-subtle flex flex-col gap-2" aria-label="日志筛选工具栏">
-    <form class="flex flex-col gap-3 flex-[1] [&_>_button]:[align-self:flex-start] [&_>_button]:mt-auto [&_>_span]:[align-self:flex-start] [&_>_span]:mt-auto" @submit.prevent="search">
-      <div class="flex flex-row flex-wrap items-end gap-2.5">
-        <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
-          <span>服务</span>
-          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="service" required maxlength="128" placeholder="输入已接入服务名" />
-        </label>
-        <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
-          <span>实例（可选）</span>
-          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="instance" maxlength="128" placeholder="全部实例" />
-        </label>
-        <div class="flex flex-col gap-1 min-w-[130px] flex-[1_1_150px] [flex:0_1_auto]!" >
-          <span class="text-xs font-semibold text-secondary">观测时间窗口</span>
-          <TimeRangePicker v-model:start="start" v-model:end="end" />
+  <div class="flex-1 flex flex-col min-h-0">
+    <ObservabilityToolbar title="日志查询">
+      <form class="flex flex-wrap items-center gap-2 flex-1 min-w-0" @submit.prevent="search">
+        <input
+          v-model="service"
+          required
+          maxlength="128"
+          aria-label="服务"
+          placeholder="服务名 *"
+          class="w-36"
+          :class="fieldInput"
+        />
+        <input
+          v-model="instance"
+          maxlength="128"
+          aria-label="实例（可选）"
+          placeholder="实例"
+          class="w-28"
+          :class="fieldInput"
+        />
+        <div class="relative flex-1 min-w-[180px]">
+          <Search :size="13" class="text-placeholder absolute left-2.5 top-2.5 pointer-events-none" aria-hidden="true" />
+          <input
+            v-model="keyword"
+            maxlength="256"
+            aria-label="消息关键字"
+            placeholder="关键字过滤..."
+            class="pl-7"
+            :class="fieldInput"
+          />
         </div>
-        <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[200px] flex-[2_1_240px]">
-          <span>消息关键字（可选）</span>
-          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="keyword" maxlength="256" placeholder="例如 connection acquisition timeout" />
-        </label>
-        <label class="flex flex-col gap-1 min-w-[130px] flex-[1_1_150px] text-xs font-semibold text-secondary">
-          <span>Trace ID（可选）</span>
-          <input v-model="traceId" :pattern="traceIdPattern" maxlength="32" aria-label="Trace ID" class="bg-surface text-foreground border border-input-border rounded-[0.4375rem] px-2.5 py-[0.35rem] text-[0.8125rem] min-h-[34px] w-full min-w-0 font-mono focus:border-primary focus:shadow-focus focus:outline-none" />
-        </label>
-        <div class="inline-flex items-center gap-2 ml-auto h-[34px]">
-          <PendingButton :pending="query.isFetching.value" reason="正在读取日志，请等待查询结束" type="submit">
-            <Search :size="14" aria-hidden="true" />查询日志
-          </PendingButton>
+        <input
+          v-model="traceId"
+          :pattern="traceIdPattern"
+          maxlength="32"
+          aria-label="Trace ID"
+          placeholder="Trace ID (32位)"
+          class="w-40 font-mono"
+          :class="fieldInput"
+        />
+        <TimeRangePicker v-model:start="start" v-model:end="end" />
+        <PendingButton :pending="query.isFetching.value" reason="正在读取日志" type="submit">
+          <Search :size="13" aria-hidden="true" />查询
+        </PendingButton>
+      </form>
+
+      <template #subbar>
+        <ServiceDiscoveryBar
+          class="w-full"
+          :services="serviceDiscovery.services.value"
+          :selected="service"
+          :loading="serviceDiscovery.isFetching.value"
+          :error="serviceDiscovery.error.value"
+          :truncated="serviceDiscovery.truncated.value"
+          :window-valid="serviceDiscovery.window.value !== null"
+          :using-default-window="serviceDiscovery.usingDefaultWindow.value"
+          @select="quickQuery($event)"
+          @refresh="serviceDiscovery.refresh()"
+        />
+        <p v-if="validation" role="alert" :class="noticeBox({ tone: 'danger' })" class="w-full m-0">{{ validation }}</p>
+      </template>
+    </ObservabilityToolbar>
+
+    <section class="flex-1 flex flex-col min-h-0 bg-surface" aria-live="polite">
+      <p class="p-4 text-xs text-secondary" v-if="query.isFetching.value" role="status">正在查询日志…</p>
+      <div v-else-if="query.error.value" class="p-4">
+        <div role="alert" :class="noticeBox({ tone: 'danger' })">
+          <span>{{ query.error.value.message }}</span>
+          <Button variant="outline" @click="query.refetch()">重试</Button>
         </div>
       </div>
-      <p v-if="validation" role="alert" class="[&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere m-0">{{ validation }}</p>
-    </form>
-    <ServiceDiscoveryBar
-      :services="serviceDiscovery.services.value"
-      :selected="service"
-      :loading="serviceDiscovery.isFetching.value"
-      :error="serviceDiscovery.error.value"
-      :truncated="serviceDiscovery.truncated.value"
-      :window-valid="serviceDiscovery.window.value !== null"
-      :using-default-window="serviceDiscovery.usingDefaultWindow.value"
-      @select="quickQuery($event)"
-      @refresh="serviceDiscovery.refresh()"
-    />
-  </section>
-
-  <section class="bg-surface p-[1.15rem_1.25rem] border border-border rounded-panel shadow-card min-w-0 flex flex-col [transition:box-shadow_0.25s_var(--ease-out-expo),border-color_0.25s_var(--ease-out-expo)] mt-[var(--spacing-section)] [.grid>&]:mt-0" aria-live="polite">
-    <div class="flex items-center justify-between gap-3 mb-[0.65rem] flex-wrap [&_h2]:m-0 [&_h3]:m-0">
-      <div class="flex items-center gap-2">
-        <h2 class="text-[0.9375rem] font-semibold tracking-[-0.015em] leading-[1.35] text-foreground m-[0_0_0.25rem]">观测记录</h2>
-        <HelpTip text="按发生时间倒序。Trace ID 缺失的日志标为未关联，不推断调用关系。" />
+      <div v-else-if="!submitted" class="p-6">
+        <div :class="emptyState">
+          <FileSearch :size="24" aria-hidden="true" />
+          <p class="m-0 text-xs">选择上方服务或输入查询条件检索 ClickHouse 日志</p>
+        </div>
       </div>
-      <StatusBadge v-if="submitted && query.data.value?.rows.length" tone="neutral" :dot="false">
-        当前页 {{ query.data.value.rows.length }} 条
-      </StatusBadge>
-    </div>
-
-    <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="query.isFetching.value" role="status">正在查询…</p>
-    <div v-else-if="query.error.value" role="alert" class="text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere">
-      {{ query.error.value.message }}
-      <Button variant="outline" @click="query.refetch()">重试</Button>
-    </div>
-    <div v-else-if="!submitted" class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary bg-linear-to-b from-muted/60 to-muted-surface/40 [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-placeholder [&_svg]:[stroke-width:1.6]">
-      <FileSearch :size="28" aria-hidden="true" />
-      <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">选择上方已发现的服务或输入服务名称与时间范围，查询已接入的日志。</p>
-    </div>
-    <div v-else-if="!query.data.value?.rows.length" class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary bg-linear-to-b from-muted/60 to-muted-surface/40 [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-placeholder [&_svg]:[stroke-width:1.6]">
-      <FileSearch :size="28" aria-hidden="true" />
-      <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">该窗口暂无日志，可稍后刷新或调整筛选条件。</p>
-      <div class="flex flex-wrap items-center justify-center gap-[0.4rem] mt-1 text-[0.75rem] text-secondary">
-        <Button variant="outline" @click="query.refetch()">刷新</Button>
+      <div v-else-if="!query.data.value?.rows.length" class="p-6">
+        <div :class="emptyState">
+          <FileSearch :size="24" aria-hidden="true" />
+          <p class="m-0 text-xs">该窗口暂无日志记录</p>
+          <Button variant="outline" @click="query.refetch()">刷新</Button>
+        </div>
       </div>
-    </div>
-    <ol v-else class="list-none p-0 m-0 flex flex-col gap-2 [&_>_li]:border [&_>_li]:border-border-subtle [&_>_li]:rounded-[0.625rem] [&_>_li]:bg-surface [&_>_li]:[transition:all_0.2s_var(--ease-out-expo)] [&_>_li:hover]:border-input-border [&_>_li:hover]:shadow-subtle [&_>_li:hover]:[transform:translateY(-1px)]">
-      <li v-for="log in query.data.value.rows" :key="`${log.service}:${log.timestamp}:${log.eventId}`" class="p-[0.85rem_1rem] m-[0.5rem_0] bg-muted border border-border-subtle rounded-[0.625rem] wrap-anywhere [transition:border-color_0.2s_var(--ease-out-expo),background-color_0.2s_var(--ease-out-expo)] [:is(ol,ul)>&]:m-0 [&:hover]:border-border [&_time]:text-secondary [&_time]:text-[length:var(--text-help)] [&_time]:tabular-nums [&_details]:text-secondary [&_details]:text-[length:var(--text-help)] [&_details]:tabular-nums [&_pre]:font-mono [&_pre]:text-[0.78125rem] [&_pre]:leading-[1.55] [&_pre]:whitespace-pre-wrap [&_pre]:wrap-anywhere [&_pre]:bg-foreground [&_pre]:text-border [&_pre]:p-[0.65rem_0.85rem] [&_pre]:rounded-[0.45rem] [&_pre]:[border:1px_solid_var(--color-code)] [&_pre]:m-[0.45rem_0] [&_pre]:overflow-x-auto">
-        <div class="flex items-center justify-between gap-3 flex-wrap [&_h2]:m-0 [&_h3]:m-0 mb-1">
-          <div class="flex items-center gap-2">
-            <strong>{{ log.instance }}</strong>
-            <time>{{ new Date(log.timestamp).toLocaleString() }}</time>
+      <template v-else>
+        <LogHistogram :rows="query.data.value.rows" />
+
+        <div class="flex-1 overflow-y-auto min-h-0">
+          <table class="w-full text-left border-collapse table-fixed">
+            <thead class="sticky top-0 z-10 bg-muted border-b border-border text-[11px] font-semibold text-secondary">
+              <tr>
+                <th class="py-1.5 pl-4 pr-2 w-28">时间</th>
+                <th class="py-1.5 px-2 w-20">级别</th>
+                <th class="py-1.5 px-2 w-40">服务 / 实例</th>
+                <th class="py-1.5 px-2">日志摘要</th>
+                <th class="py-1.5 pl-2 pr-4 w-28 text-right">Trace</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle text-xs">
+              <tr
+                v-for="log in query.data.value.rows"
+                :key="`${log.service}:${log.timestamp}:${log.eventId}`"
+                class="cursor-pointer transition-colors"
+                :class="selectedLog?.eventId === log.eventId ? 'bg-selected/60' : 'hover:bg-muted/70'"
+                @click="selectedLog = log"
+              >
+                <td class="py-1.5 pl-4 pr-2 font-mono text-[11px] text-tertiary tabular-nums whitespace-nowrap" :title="log.timestamp">
+                  {{ formatCompactTime(log.timestamp) }}
+                </td>
+                <td class="py-1.5 px-2 whitespace-nowrap">
+                  <StatusBadge :status="log.severity" :dot="false" />
+                </td>
+                <td class="py-1.5 px-2 font-mono text-[11px] text-secondary truncate" :title="`${log.service}:${log.instance}`">
+                  <span class="text-foreground font-medium">{{ log.service }}</span><span class="text-tertiary">:{{ log.instance }}</span>
+                </td>
+                <td class="py-1.5 px-2 text-foreground truncate font-mono text-xs">
+                  {{ log.message }}
+                </td>
+                <td class="py-1.5 pl-2 pr-4 text-right font-mono text-[11px] whitespace-nowrap">
+                  <RouterLink
+                    v-if="log.traceId"
+                    :to="{ path: '/traces', query: { traceId: log.traceId, start: submitted.start, end: submitted.end } }"
+                    class="text-primary hover:underline no-underline"
+                    :title="log.traceId"
+                    @click.stop
+                  >
+                    {{ shortId(log.traceId) }}
+                  </RouterLink>
+                  <span v-else class="text-tertiary">未关联</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="px-4 py-2 border-t border-border bg-muted/60 flex items-center justify-between text-xs text-secondary shrink-0">
+          <span class="font-mono">当前页 {{ query.data.value.rows.length }} 条 · 偏移 {{ submitted.offset }}</span>
+          <div class="flex items-center gap-1.5">
+            <Button v-if="submitted.offset > 0" variant="outline" class="h-7 px-2" @click="page(Math.max(0, submitted.offset - 100))">
+              <ChevronLeft :size="13" aria-hidden="true" />上一页
+            </Button>
+            <Button v-if="query.data.value.nextOffset !== null" variant="outline" class="h-7 px-2" @click="page(query.data.value.nextOffset)">
+              下一页<ChevronRight :size="13" aria-hidden="true" />
+            </Button>
+            <span v-else-if="query.data.value.hasMore" class="text-[11px] text-warning">已达翻页上限，请缩小时间范围</span>
           </div>
-          <StatusBadge :status="log.severity" />
         </div>
-        <pre>{{ log.message }}</pre>
-        <div class="flex items-center justify-between flex-wrap gap-2">
-          <p class="[&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden m-0">Trace：<code class="font-mono text-[0.78125em] bg-muted-surface text-code p-[0.125rem_0.4rem] rounded-[0.325rem] border border-border-subtle">{{ log.traceId ?? '未关联' }}</code> · Span：<code class="font-mono text-[0.78125em] bg-muted-surface text-code p-[0.125rem_0.4rem] rounded-[0.325rem] border border-border-subtle">{{ log.spanId ?? '暂无' }}</code></p>
-          <details class="rounded-[0.45rem] [&_>_summary]:cursor-pointer [&_>_summary]:font-medium [&_>_summary]:text-foreground [&_>_summary]:p-[0.25rem_0] [&_>_summary]:select-none [&_>_summary]:[transition:color_0.18s_var(--ease-out-expo)] [&_>_summary:hover]:text-primary">
-            <summary class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary text-xs">查看完整记录标识</summary>
-            <p class="leading-[1.55] [&:last-child]:mb-0 m-0"><code class="font-mono text-[0.78125em] bg-muted-surface text-code p-[0.125rem_0.4rem] rounded-[0.325rem] border border-border-subtle">{{ log.eventId }}</code></p>
-          </details>
+      </template>
+    </section>
+
+    <SlideDrawer
+      :open="selectedLog !== null"
+      title="日志字段检视"
+      :description="selectedLog ? `${selectedLog.service}:${selectedLog.instance} · ${selectedLog.timestamp}` : ''"
+      @update:open="!$event && (selectedLog = null)"
+    >
+      <div v-if="selectedLog" class="space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <StatusBadge :status="selectedLog.severity" />
+          <RouterLink
+            v-if="selectedLog.traceId && submitted"
+            :to="{ path: '/traces', query: { traceId: selectedLog.traceId, start: submitted.start, end: submitted.end } }"
+            class="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline no-underline"
+          >
+            查看调用链瀑布图 <ExternalLink :size="12" aria-hidden="true" />
+          </RouterLink>
         </div>
-      </li>
-    </ol>
-    <div v-if="submitted && query.data.value" class="flex flex-wrap items-center gap-[0.6rem] mt-[0.85rem]">
-      <Button v-if="submitted.offset > 0" variant="outline" @click="page(Math.max(0, submitted.offset - 100))">上一页</Button>
-      <Button v-if="query.data.value.nextOffset !== null" variant="outline" @click="page(query.data.value.nextOffset)">下一页</Button>
-      <p v-else-if="query.data.value.hasMore" class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">已达到翻页上限，请缩小时间范围。</p>
-    </div>
-  </section>
+
+        <div>
+          <div class="text-[11px] font-semibold text-tertiary uppercase mb-1">日志正文</div>
+          <pre :class="codeBlock">{{ parsedMessageJson ? JSON.stringify(parsedMessageJson, null, 2) : selectedLog.message }}</pre>
+        </div>
+
+        <div>
+          <div class="text-[11px] font-semibold text-tertiary uppercase mb-1.5">结构化字段（悬停可一键筛选）</div>
+          <div class="border border-border rounded-md divide-y divide-border-subtle text-xs font-mono">
+            <div
+              v-for="[k, v, filterKind] in drawerFields"
+              :key="k"
+              class="px-2.5 py-1.5 flex items-center justify-between gap-2 hover:bg-muted group"
+            >
+              <span class="text-tertiary shrink-0">{{ k }}</span>
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-foreground truncate" :title="v">{{ v }}</span>
+                <button
+                  v-if="filterKind"
+                  type="button"
+                  title="按此字段值筛选"
+                  class="opacity-0 group-hover:opacity-100 text-primary p-0.5 bg-transparent border-0 cursor-pointer shrink-0"
+                  @click="applyFilter(filterKind, v)"
+                >
+                  <Filter :size="12" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-semibold text-tertiary uppercase">Raw JSON</span>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 text-xs text-secondary hover:text-foreground bg-transparent border-0 cursor-pointer"
+              @click="copyRaw(selectedLog)"
+            >
+              <Check v-if="copied" :size="12" class="text-success" aria-hidden="true" />
+              <Copy v-else :size="12" aria-hidden="true" />
+              {{ copied ? '已复制' : '复制' }}
+            </button>
+          </div>
+          <pre :class="codeBlock">{{ JSON.stringify(selectedLog, null, 2) }}</pre>
+        </div>
+      </div>
+    </SlideDrawer>
+  </div>
 </template>

@@ -5,7 +5,7 @@ import { knowledge } from '../api/knowledge'
 import PendingButton from './PendingButton.vue'
 import {
   itemCard, noticeBox, formStack, fieldLabel, fieldInput,
-  checkboxLabel, checkboxInput, bodyText, helpText, detailsBox, summaryTrigger,
+  checkboxLabel, checkboxInput, detailsBox, summaryTrigger,
 } from './ui/recipes'
 
 const props = defineProps<{ taskId: string; runId: string }>()
@@ -21,15 +21,14 @@ const save = useMutation({
 })
 </script>
 <template>
-  <details :class="[itemCard(), detailsBox]">
-    <summary :class="summaryTrigger">将此已发布报告显式入库</summary>
-    <p :class="helpText">保存报告不等于写入知识库。请核对结论、来源和敏感信息；服务端绑定当前显示的报告运行，并记录真实管理员。</p>
-    <form :class="formStack" @submit.prevent="save.mutate()">
-      <label :class="fieldLabel">知识标题<input :class="fieldInput" v-model="title" required maxlength="200" /></label>
-      <label :class="checkboxLabel"><input :class="checkboxInput" v-model="confirmed" type="checkbox" />确认将此报告作为历史知识参考</label>
+  <details :class="[itemCard(), detailsBox]" class="w-full mt-1">
+    <summary :class="summaryTrigger" class="text-xs font-medium">沉淀为知识库案例</summary>
+    <form :class="formStack" class="mt-2" @submit.prevent="save.mutate()">
+      <label :class="fieldLabel">知识标题<input :class="fieldInput" v-model="title" required maxlength="200" placeholder="输入案例标题" /></label>
+      <label :class="checkboxLabel"><input :class="checkboxInput" v-model="confirmed" type="checkbox" />确认将此报告作为历史案例入库</label>
       <p v-if="save.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ save.error.value.message }}</p>
-      <p :class="bodyText" v-if="save.isSuccess.value" role="status">报告已入库，可在基础配置页或知识库中管理；不代表根因已被真实环境证实。</p>
-      <PendingButton :pending="save.isPending.value || !confirmed" :reason="!confirmed ? '请先核对报告并勾选确认' : '正在确认报告入库'" type="submit">确认报告入库</PendingButton>
+      <p v-if="save.isSuccess.value" role="status" :class="noticeBox({ tone: 'info' })">已存入知识库</p>
+      <PendingButton :pending="save.isPending.value || !confirmed" :reason="!confirmed ? '请勾选确认后入库' : '正在写入知识库'" type="submit">确认入库</PendingButton>
     </form>
   </details>
 </template>

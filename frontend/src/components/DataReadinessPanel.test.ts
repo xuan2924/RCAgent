@@ -20,7 +20,7 @@ it('shows waiting and then insufficient data without turning missing observation
   let resolve!: (value: ReadinessResult) => void
   vi.mocked(checkReadiness).mockImplementation(() => new Promise(done => { resolve = done }))
   const wrapper = render(); await wrapper.find('form').trigger('submit'); await flushPromises()
-  expect(wrapper.text()).toContain('正在查询并按预算等待观测')
+  expect(wrapper.text()).toContain('正在查询目标窗口遥测状态')
   resolve(result); await flushPromises()
   expect(wrapper.text()).toContain('数据不足'); expect(wrapper.text()).toContain('尚未查到')
   expect(wrapper.text()).toContain('0 ms'); expect(wrapper.text()).toContain(result.notice)

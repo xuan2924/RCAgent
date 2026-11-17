@@ -46,11 +46,11 @@ function render(status = 'COMPLETED', extraProps: { taskStart?: string; taskEnd?
   })
 }
 
-it('empty evidence is not a healthy diagnosis and errors are visible', async () => {
+it('renders empty state cleanly and exposes report errors', async () => {
   const wrapper = render()
   await flushPromises()
   expect(wrapper.text()).toContain('暂无运行记录')
-  expect(wrapper.text()).toContain('均不代表服务健康')
+  expect(wrapper.text()).toContain('尚无已发布报告')
   wrapper.unmount()
 
   vi.mocked(agent.report).mockRejectedValue(new Error('报告不可用'))
@@ -60,7 +60,7 @@ it('empty evidence is not a healthy diagnosis and errors are visible', async () 
   failed.unmount()
 })
 
-it('places report first and collapses audit on COMPLETED, expanding automatically on evidence chip click', async () => {
+it('defaults to timeline tab on COMPLETED and switches back to timeline with focused evidence on chip click', async () => {
   vi.mocked(agent.report).mockResolvedValue({
     state: 'PUBLISHED',
     runId: 'run-final',
@@ -89,11 +89,11 @@ it('places report first and collapses audit on COMPLETED, expanding automaticall
   const wrapper = render('COMPLETED', { taskStart: '2026-01-01T00:00:00Z', taskEnd: '2026-01-01T01:00:00Z' })
   await flushPromises()
 
-  // Report is rendered before audit section in COMPLETED state
+  // Timeline is active by default, switch to report tab via button
+  await wrapper.findAll('button').find(b => b.text().includes('诊断报告'))!.trigger('click')
+  await flushPromises()
   const reportSection = wrapper.find('section[aria-label="诊断报告"]')
-  expect(reportSection.classes()).toContain('order-1')
-  const toggleBtn = wrapper.findAll('button').find(b => b.text().includes('展开运行事件与子角色详情'))
-  expect(toggleBtn?.attributes('aria-expanded')).toBe('false')
+  expect(reportSection.isVisible()).toBe(true)
 
   // relatedTraces renders RouterLink with task window
   const traceLink = wrapper.find('a[href*="/traces?traceId=00000000000000000000000000000abc"]')
@@ -101,12 +101,11 @@ it('places report first and collapses audit on COMPLETED, expanding automaticall
   expect(traceLink.attributes('href')).toContain('start=2026-01-01T00:00:00Z')
   expect(traceLink.attributes('href')).toContain('end=2026-01-01T01:00:00Z')
 
-  // Clicking evidence chip auto-expands audit, fetches evidence for run-final, opens target details, and highlights
+  // Clicking evidence chip switches to timeline tab and focuses target evidence in inspector
   const chip = wrapper.findAll('button').find(b => b.text().includes('证据 ev-abcde'))!
   await chip.trigger('click')
   await flushPromises()
   expect(agent.evidence).toHaveBeenCalledWith('task1', 'run-final')
-  expect(wrapper.find('button[aria-expanded="true"]').exists()).toBe(true)
   const targetDetails = wrapper.find('#evidence-ev-abcdef123456')
   expect(targetDetails.attributes('open')).toBeDefined()
   expect(targetDetails.text()).toContain('HikariPool timeout')
@@ -155,7 +154,7 @@ it('reconciles child state on streamed lifecycle events and exposes fetch errors
   vi.mocked(subscribeRun).mockImplementation((_id, handler) => { receive = handler; return vi.fn() })
   const wrapper = render('RUNNING')
   await flushPromises()
-  expect(wrapper.text()).toContain('暂无委派记录')
+  expect(wrapper.text()).toContain('暂无子角色委派记录')
   vi.mocked(agent.children).mockRejectedValue(new Error('子记录不可读取'))
   receive({ id: '10', runId: 'run2', type: 'CHILD_FAILED', summary: '失败', createdAt: 'now' })
   await flushPromises()

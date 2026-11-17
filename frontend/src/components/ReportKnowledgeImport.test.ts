@@ -13,7 +13,7 @@ it('never imports automatically and binds the administrator confirmation to the 
   await wrapper.find('input').setValue('案例'); await wrapper.find('input[type=checkbox]').setValue(true)
   await wrapper.find('form').trigger('submit'); await flushPromises()
   expect(knowledge.report).toHaveBeenCalledWith('task', 'published-run', '案例', true)
-  expect(wrapper.text()).toContain('报告已入库'); wrapper.unmount()
+  expect(wrapper.text()).toContain('已存入知识库'); wrapper.unmount()
 })
 it('requires renewed confirmation after changing the import title or report run', async () => {
   const wrapper = render(); await wrapper.find('input[type=checkbox]').setValue(true)
@@ -25,5 +25,5 @@ it('exposes a changed or unpublished report instead of reporting import success'
   vi.mocked(knowledge.report).mockRejectedValue(new Error('报告运行已变化'))
   const wrapper = render(); await wrapper.find('input').setValue('案例'); await wrapper.find('input[type=checkbox]').setValue(true)
   await wrapper.find('form').trigger('submit'); await flushPromises()
-  expect(wrapper.text()).toContain('报告运行已变化'); expect(wrapper.text()).not.toContain('报告已入库'); wrapper.unmount()
+  expect(wrapper.text()).toContain('报告运行已变化'); expect(wrapper.text()).not.toContain('已存入知识库'); wrapper.unmount()
 })

@@ -10,7 +10,7 @@ beforeEach(() => { vi.resetAllMocks(); vi.mocked(embedding.status).mockResolvedV
 function render() { return mount(EmbeddingPanel, { global: { plugins: [createPinia(), [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }) }]] } }) }
 it('shows zero counts and empty library without exposing a credential field', async () => {
   const wrapper = render(); await flushPromises()
-  expect(wrapper.text()).toContain('暂无知识'); expect(wrapper.text()).toContain('就绪 0')
+  expect(wrapper.text()).toContain('暂无知识条目'); expect(wrapper.text()).toContain('就绪0')
   expect(wrapper.find('input[type=password]').exists()).toBe(false)
   expect((wrapper.findAll('input[type=number]')[1].element as HTMLInputElement).value).toBe('0')
   wrapper.unmount()

@@ -13,10 +13,12 @@ const props = defineProps<{ nodes: TraceNode[] }>()
 const theme = useChartTheme()
 const visibleSpans = 20
 const option = computed<EChartsOption>(() => ({
-  animation: false, aria: { enabled: true }, textStyle: { fontFamily: theme.value.font },
+  animation: false,
+  aria: { enabled: true },
+  textStyle: { fontFamily: theme.value.font, color: theme.value.secondary, fontSize: 11 },
   tooltip: { trigger: 'item', renderMode: 'richText' },
   grid: { left: theme.value.traceLeft, right: theme.value.right, top: theme.value.top, bottom: theme.value.bottom },
-  xAxis: { type: 'value', min: 0, name: '相对起点 (ms)', nameLocation: 'middle', nameGap: theme.value.axisGap },
+  xAxis: { type: 'value', min: 0, name: '相对起点 (ms)', nameLocation: 'middle', nameGap: theme.value.axisGap, splitLine: { lineStyle: { type: 'dashed', color: theme.value.border } } },
   yAxis: { type: 'category', inverse: true, data: props.nodes.map((node, index) => `${index + 1}. 层${node.depth} · ${node.span.service} · ${node.span.name}`), axisLabel: { width: theme.value.traceLabelWidth, overflow: 'truncate' } },
   dataZoom: [{ type: 'slider', yAxisIndex: 0, show: props.nodes.length > visibleSpans, width: theme.value.sliderSize, startValue: 0, endValue: Math.min(visibleSpans - 1, props.nodes.length - 1) }],
   series: [
@@ -25,4 +27,12 @@ const option = computed<EChartsOption>(() => ({
   ],
 }))
 </script>
-<template><VChart data-chart class="h-[var(--chart-height)] w-full bg-muted border border-border-subtle rounded-[0.675rem] p-2 m-[0.5rem_0]" :option="option" :init-options="{ renderer: 'svg' }" autoresize /></template>
+<template>
+  <VChart
+    data-chart
+    class="h-[var(--chart-height)] w-full bg-surface border border-border rounded-lg p-2"
+    :option="option"
+    :init-options="{ renderer: 'svg' }"
+    autoresize
+  />
+</template>

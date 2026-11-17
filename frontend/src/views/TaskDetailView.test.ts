@@ -153,9 +153,9 @@ it('shows readable failure explanation and next steps on FAILED without polling 
   })
   const wrapper = await render()
   await flushPromises()
-  expect(wrapper.text()).toContain('诊断任务执行失败（不代表业务服务健康）')
+  expect(wrapper.text()).toContain('诊断任务执行失败')
   expect(wrapper.text()).toContain('AGENT_BUDGET_EXHAUSTED')
-  expect(wrapper.text()).toContain('建议下一步')
+  expect(wrapper.text()).toContain('观测预检')
 
   const callsAfterMount = vi.mocked(tasks.get).mock.calls.length
   const reportCallsAfterMount = vi.mocked(agent.report).mock.calls.length

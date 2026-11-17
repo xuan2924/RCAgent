@@ -1,6 +1,17 @@
 <script setup lang="ts">
 import { cva } from 'class-variance-authority'
 withDefaults(defineProps<{ kind?: 'default' | 'trace' | 'alert' }>(), { kind: 'default' })
-const tableFrame = cva("overflow-x-auto mt-[0.85rem] border border-border rounded-[0.675rem] bg-surface [&_table]:w-full [&_table]:border-collapse [&_table]:table-fixed [&_table]:text-[0.8125rem] [&_table]:tabular-nums [&_caption]:text-left [&_caption]:text-secondary [&_caption]:text-[0.75rem] [&_caption]:p-[0.55rem_0.85rem] [&_caption]:bg-muted [&_caption]:[border-bottom:1px_solid_var(--color-border)] [&_th]:text-left [&_th]:text-[0.725rem] [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-[0.03em] [&_th]:text-secondary [&_th]:bg-muted [&_th]:[border-bottom:1px_solid_var(--color-border)] [&_th]:p-[0.55rem_0.85rem] [&_td]:text-left [&_td]:[border-bottom:1px_solid_var(--color-border-subtle)] [&_td]:p-[0.6rem_0.85rem] [&_td]:wrap-anywhere [&_td]:align-top [&_tbody_tr]:[transition:background-color_0.15s_var(--ease-out-expo)] [&_tbody_tr:hover]:bg-muted [&_tbody_tr:last-child_td]:[border-bottom:none]", { variants: { kind: { default: '', trace: 'max-h-[var(--trace-table-height)] [&_table]:min-w-[var(--trace-table-width)]', alert: '[&_table]:min-w-[var(--alert-table-width)] [&_th:first-child]:w-auto' } } })
+const tableFrame = cva(
+  'overflow-x-auto border-y border-border bg-surface [&_table]:w-full [&_table]:border-collapse [&_table]:table-fixed [&_table]:text-xs [&_table]:tabular-nums [&_caption]:text-left [&_caption]:text-tertiary [&_caption]:text-[11px] [&_caption]:px-4 [&_caption]:py-1.5 [&_caption]:bg-muted [&_caption]:border-b [&_caption]:border-border [&_th]:text-left [&_th]:text-[11px] [&_th]:font-semibold [&_th]:text-secondary [&_th]:bg-muted [&_th]:border-b [&_th]:border-border [&_th]:px-3 [&_th]:py-2 [&_td]:text-left [&_td]:border-b [&_td]:border-border-subtle [&_td]:px-3 [&_td]:py-2 [&_td]:wrap-anywhere [&_td]:align-middle [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-muted/70 [&_tbody_tr:last-child_td]:border-b-0',
+  {
+    variants: {
+      kind: {
+        default: '',
+        trace: 'max-h-[var(--trace-table-height)] [&_table]:min-w-[var(--trace-table-width)]',
+        alert: '[&_table]:min-w-[var(--alert-table-width)] [&_th:first-child]:w-auto',
+      },
+    },
+  },
+)
 </script>
 <template><div :class="tableFrame({ kind })"><slot /></div></template>

@@ -8,10 +8,12 @@ import { tasks, statusLabel } from '../api/tasks'
 import TaskForm from '../components/TaskForm.vue'
 import Button from '../components/ui/button/Button.vue'
 import StatusBadge from '../components/StatusBadge.vue'
-import HelpTip from '../components/HelpTip.vue'
 import ServiceDiscoveryBar from '../components/ServiceDiscoveryBar.vue'
+import ObservabilityToolbar from '../components/ObservabilityToolbar.vue'
 import { queryText, useObservationQuery } from '../observation-navigation'
 import { useServiceDiscovery } from '../discovery'
+import { formatCompactDateTime, formatCompactWindow, shortId } from '../utils/format'
+import { noticeBox, emptyState } from '../components/ui/recipes'
 
 const router = useRouter(), route = inject(routeLocationKey, null), before = ref<string>()
 const modalOpen = ref(false)
@@ -54,93 +56,94 @@ function onCreated(id: string) {
 }
 </script>
 <template>
-  <header class="m-[0_0_1rem] pb-[0.85rem] [border-bottom:1px_solid_var(--color-border-subtle)] flex items-start justify-between gap-4 flex-wrap">
-    <div>
-      <div class="flex items-center gap-2">
-        <h1 class="text-[1.375rem] font-bold tracking-[-0.025em] leading-[1.25] text-foreground m-[0_0_0.25rem]">诊断工作台</h1>
-        <HelpTip text="从现象出发，保留可追溯的调查记录。待执行不是已诊断；任务的执行状态以 PostgreSQL 持久化状态为准，不代表业务服务的健康状态。" />
+  <div class="flex-1 flex flex-col min-h-0">
+    <ObservabilityToolbar title="诊断任务">
+      <span v-if="query.data.value?.length" class="text-xs font-mono text-tertiary">
+        {{ query.data.value.length }} 条
+      </span>
+      <div class="flex items-center gap-2 ml-auto">
+        <Button variant="outline" type="button" @click="query.refetch()">
+          <RefreshCw :size="13" aria-hidden="true" />刷新
+        </Button>
+        <Button type="button" @click="openModal()">
+          <Plus :size="14" aria-hidden="true" />发起诊断
+        </Button>
       </div>
-      <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">管理与追踪 Agent 根因分析任务，实时检视子智能体调用链、关联证据与模拟修复。</p>
-    </div>
-    <Button type="button" @click="openModal()">
-      <Plus :size="15" aria-hidden="true" />+ 发起诊断
-    </Button>
-  </header>
 
-  <div class="bg-surface border border-border rounded-panel p-[0.75rem_1rem] shadow-subtle flex flex-col gap-2 mb-3">
-    <div class="flex flex-row flex-wrap gap-2 flex-[0_1_auto] justify-between items-center">
-      <ServiceDiscoveryBar
-        class="border-t-0 pt-0 flex-1"
-        :services="serviceDiscovery.services.value"
-        :loading="serviceDiscovery.isFetching.value"
-        :error="serviceDiscovery.error.value"
-        :truncated="serviceDiscovery.truncated.value"
-        :window-valid="serviceDiscovery.window.value !== null"
-        :using-default-window="serviceDiscovery.usingDefaultWindow.value"
-        label="按已入库服务快捷发起诊断："
-        empty-text="最近 1 小时暂无已入库服务，可点击右上角「+ 发起诊断」手动输入目标服务。"
-        @select="openModal($event, '', serviceDiscovery.window.value?.start ?? '', serviceDiscovery.window.value?.end ?? '')"
-        @refresh="serviceDiscovery.refresh()"
-      />
-      <Button variant="outline" type="button" @click="query.refetch()">
-        <RefreshCw :size="13" aria-hidden="true" />刷新列表
-      </Button>
-    </div>
-  </div>
+      <template #subbar>
+        <ServiceDiscoveryBar
+          class="w-full"
+          :services="serviceDiscovery.services.value"
+          :loading="serviceDiscovery.isFetching.value"
+          :error="serviceDiscovery.error.value"
+          :truncated="serviceDiscovery.truncated.value"
+          :window-valid="serviceDiscovery.window.value !== null"
+          :using-default-window="serviceDiscovery.usingDefaultWindow.value"
+          label="快捷发起诊断："
+          empty-text="最近 1 小时暂无已入库服务"
+          @select="openModal($event, '', serviceDiscovery.window.value?.start ?? '', serviceDiscovery.window.value?.end ?? '')"
+          @refresh="serviceDiscovery.refresh()"
+        />
+      </template>
+    </ObservabilityToolbar>
 
-  <DialogRoot v-model:open="modalOpen">
-    <DialogOverlay class="fixed inset-0 z-[40] bg-foreground/35 [backdrop-filter:blur(2px)]" />
-    <DialogContent class="fixed top-[50%] left-[50%] [transform:translate(-50%,-50%)] z-[50] w-[min(580px,94vw)] max-h-[90vh] bg-surface border border-border rounded-[0.875rem] shadow-modal p-6 overflow-y-auto flex flex-col gap-4">
-      <div class="flex items-center justify-between gap-3 mb-[0.65rem] flex-wrap [&_h2]:m-0 [&_h3]:m-0">
-        <DialogTitle as="h3" class="m-0 text-base font-semibold">新建诊断任务</DialogTitle>
-        <DialogClose as-child>
-          <Button variant="outline" type="button" aria-label="关闭弹窗">
-            <X :size="14" aria-hidden="true" />关闭
+    <DialogRoot v-model:open="modalOpen">
+      <DialogOverlay class="fixed inset-0 z-40 bg-foreground/25 backdrop-blur-[1px]" />
+      <DialogContent class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[min(560px,94vw)] max-h-[90vh] bg-surface border border-border rounded-lg shadow-modal p-5 overflow-y-auto flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-3 pb-2 border-b border-border-subtle">
+          <DialogTitle as="h3" class="m-0 text-sm font-semibold text-foreground">新建诊断任务</DialogTitle>
+          <DialogClose as-child>
+            <Button variant="outline" type="button" aria-label="关闭弹窗" class="h-7 px-2">
+              <X :size="14" aria-hidden="true" />关闭
+            </Button>
+          </DialogClose>
+        </div>
+        <DialogDescription class="sr-only">填写目标服务、故障现象与观测时间范围以发起诊断任务。</DialogDescription>
+        <TaskForm :initial-service="draftService" :initial-symptom="draftSymptom" :initial-start="draftStart" :initial-end="draftEnd" @created="onCreated" />
+      </DialogContent>
+    </DialogRoot>
+
+    <section class="flex-1 overflow-y-auto bg-surface">
+      <p class="p-4 text-xs text-secondary" v-if="query.isPending.value" role="status">正在读取任务…</p>
+      <div v-else-if="query.error.value" class="p-4">
+        <p :class="noticeBox({ tone: 'danger' })" role="alert">{{ query.error.value.message }}</p>
+      </div>
+      <div v-else-if="!query.data.value?.length" class="p-6">
+        <div :class="emptyState">
+          <ClipboardList :size="24" aria-hidden="true" />
+          <p class="m-0 text-xs">暂无诊断任务</p>
+          <Button variant="outline" type="button" @click="openModal()">
+            <Plus :size="13" aria-hidden="true" />发起诊断
           </Button>
-        </DialogClose>
+        </div>
       </div>
-      <DialogDescription class="sr-only">填写目标服务、故障现象与观测时间范围以发起新的诊断调查任务。</DialogDescription>
-      <TaskForm :initial-service="draftService" :initial-symptom="draftSymptom" :initial-start="draftStart" :initial-end="draftEnd" @created="onCreated" />
-    </DialogContent>
-  </DialogRoot>
+      <template v-else>
+        <ul class="list-none p-0 m-0 divide-y divide-border-subtle border-b border-border">
+          <li v-for="task in query.data.value" :key="task.id" class="transition-colors hover:bg-muted/70">
+            <RouterLink :to="`/tasks/${task.id}`" class="block px-4 py-3 text-inherit no-underline focus-visible:outline-none focus-visible:bg-selected/40">
+              <div class="flex items-center justify-between gap-3 flex-wrap mb-1">
+                <div class="flex items-center gap-2 min-w-0">
+                  <strong class="text-xs font-semibold text-foreground">{{ task.service }}</strong>
+                  <code class="font-mono text-[11px] bg-muted-surface text-secondary px-1.5 py-0.5 rounded border border-border-subtle" :title="task.id">
+                    #{{ shortId(task.id) }}
+                  </code>
+                </div>
+                <StatusBadge :status="task.status" :label="statusLabel(task.status)" />
+              </div>
+              <p class="m-0 text-xs text-secondary line-clamp-2 leading-relaxed">{{ task.symptom }}</p>
+              <div class="flex items-center justify-between flex-wrap gap-2 mt-1.5 text-[11px] font-mono text-tertiary tabular-nums">
+                <span :title="`UTC: ${task.start} → ${task.end}`">窗口 {{ formatCompactWindow(task.start, task.end) }}</span>
+                <span :title="task.createdAt">{{ formatCompactDateTime(task.createdAt) }} · {{ task.createdBy }}</span>
+              </div>
+            </RouterLink>
+          </li>
+        </ul>
 
-  <section class="bg-surface p-[1.15rem_1.25rem] border border-border rounded-panel shadow-card min-w-0 flex flex-col [transition:box-shadow_0.25s_var(--ease-out-expo),border-color_0.25s_var(--ease-out-expo)]">
-    <div class="flex items-center justify-between gap-3 mb-[0.65rem] flex-wrap [&_h2]:m-0 [&_h3]:m-0">
-      <div>
-        <h2 class="text-[0.9375rem] font-semibold tracking-[-0.015em] leading-[1.35] text-foreground m-[0_0_0.25rem]">诊断任务记录</h2>
-        <p class="[&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden m-0">点击任务进入工作台详情查看实时事件流、子智能体证据、调用链与模拟修复。</p>
-      </div>
-      <StatusBadge v-if="query.data.value?.length" tone="neutral" :dot="false">共 {{ query.data.value.length }} 条记录</StatusBadge>
-    </div>
-
-    <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="query.isPending.value" role="status">正在读取任务…</p>
-    <p v-else-if="query.error.value" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere" role="alert">{{ query.error.value.message }}</p>
-    <div v-else-if="!query.data.value?.length" class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary bg-linear-to-b from-muted/60 to-muted-surface/40 [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-placeholder [&_svg]:[stroke-width:1.6]">
-      <ClipboardList :size="28" aria-hidden="true" />
-      <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">暂无诊断任务，可选择上方已发现的服务或点击右上角「+ 发起诊断」开始调查。</p>
-      <Button variant="outline" type="button" @click="openModal()">发起诊断</Button>
-    </div>
-    <ul v-else class="list-none p-0 m-0 flex flex-col gap-2 [&_>_li]:border [&_>_li]:border-border-subtle [&_>_li]:rounded-[0.625rem] [&_>_li]:bg-surface [&_>_li]:[transition:all_0.2s_var(--ease-out-expo)] [&_>_li:hover]:border-input-border [&_>_li:hover]:shadow-subtle [&_>_li:hover]:[transform:translateY(-1px)]">
-      <li v-for="task in query.data.value" :key="task.id">
-        <RouterLink :to="`/tasks/${task.id}`" class="text-inherit [text-decoration:none] font-medium [transition:color_0.18s_var(--ease-out-expo),opacity_0.18s_var(--ease-out-expo)] [&:hover]:text-inherit [&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary block p-[0.85rem_1rem] wrap-anywhere [&_strong]:text-[0.875rem] [&_strong]:font-semibold [&_strong]:text-foreground [&_strong]:mr-2 [&_p]:text-secondary [&_p]:text-[0.8125rem] [&_p]:m-[0.35rem_0] [&_p]:whitespace-pre-wrap [&_p]:[display:-webkit-box] [&_p]:[-webkit-line-clamp:2] [&_p]:[-webkit-box-orient:vertical] [&_p]:overflow-hidden [&_small]:text-tertiary [&_small]:text-[0.725rem] [&_small]:tabular-nums">
-          <div class="flex items-center justify-between gap-3 flex-wrap [&_h2]:m-0 [&_h3]:m-0 mb-1">
-            <div class="flex items-center gap-2 flex-wrap">
-              <strong>{{ task.service }}</strong>
-              <code class="font-mono text-[0.78125em] bg-muted-surface text-code p-[0.125rem_0.4rem] rounded-[0.325rem] border border-border-subtle">{{ task.id.slice(0, 8) }}</code>
-            </div>
-            <StatusBadge :status="task.status" :label="statusLabel(task.status)" />
-          </div>
-          <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">{{ task.symptom }}</p>
-          <div class="flex items-center justify-between flex-wrap gap-2 mt-1">
-            <small>故障窗口 (UTC)：{{ task.start }} → {{ task.end }}</small>
-            <small>创建于 {{ new Date(task.createdAt).toLocaleString() }} · {{ task.createdBy }}</small>
-          </div>
-        </RouterLink>
-      </li>
-    </ul>
-    <div class="flex flex-wrap items-center gap-[0.6rem] mt-[0.85rem]">
-      <Button v-if="before" variant="outline" @click="before = undefined">返回最新</Button>
-      <Button v-if="query.data.value?.length === 20" variant="outline" @click="before = query.data.value.at(-1)?.id">更早的任务</Button>
-    </div>
-  </section>
+        <div v-if="before || query.data.value.length === 20" class="px-4 py-2.5 bg-muted/40 flex items-center gap-2">
+          <Button v-if="before" variant="outline" class="h-7 text-xs" @click="before = undefined">返回最新</Button>
+          <Button v-if="query.data.value.length === 20" variant="outline" class="h-7 text-xs" @click="before = query.data.value.at(-1)?.id">更早任务</Button>
+        </div>
+      </template>
+    </section>
+  </div>
 </template>

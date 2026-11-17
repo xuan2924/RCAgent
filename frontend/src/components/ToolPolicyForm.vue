@@ -6,6 +6,7 @@ import { approvals, type ToolPolicy } from '../api/approvals'
 import Button from './ui/button/Button.vue'
 import PendingButton from './PendingButton.vue'
 import HelpTip from './HelpTip.vue'
+import { fieldLabel, fieldInput, noticeBox } from './ui/recipes'
 
 type ApprovalDecision = ToolPolicy['tools'][string]
 
@@ -19,15 +20,15 @@ const save = useMutation({
 })
 
 const toolDescriptions: Record<string, string> = {
-  query_logs: '按服务、实例与时间窗口查询已接入的日志记录',
-  query_metrics: '查询服务指标时间序列与窗口聚合样本',
-  search_traces: '按服务、实例或操作关键字搜索候选调用链',
-  get_trace: '按 Trace ID 重建调用链拓扑与 Span 详情',
-  query_topology: '基于跨服务 Span 父关系聚合上下游依赖拓扑',
-  search_knowledge: '检索运维手册与历史案例知识库',
-  workspace: '在隔离容器内读写任务材料与执行分析脚本（最低要求人工审批）',
-  remediation: '生成结构化模拟修复建议并申请执行预定义动作',
-  report: '汇总可追溯证据并发布最终诊断报告',
+  query_logs: '按服务、实例与时间窗口查询日志',
+  query_metrics: '查询服务指标时序与窗口聚合',
+  search_traces: '搜索候选调用链',
+  get_trace: '按 Trace ID 重建瀑布图',
+  query_topology: '聚合跨服务上下游依赖拓扑',
+  search_knowledge: '检索运维手册与历史案例',
+  workspace: '离线沙箱文件与命令执行（最低要求人工审批）',
+  remediation: '申请预定义模拟恢复动作',
+  report: '发布结构化诊断报告',
 }
 
 const options: { value: ApprovalDecision; label: string; activeClass: string }[] = [
@@ -43,28 +44,30 @@ function setPolicy(tool: string, decision: ApprovalDecision) {
 }
 </script>
 <template>
-  <section class="bg-surface p-[1.15rem_1.25rem] border border-border rounded-panel shadow-card min-w-0 flex flex-col [transition:box-shadow_0.25s_var(--ease-out-expo),border-color_0.25s_var(--ease-out-expo)] max-w-full" aria-label="工具审批策略">
-    <div class="flex items-center justify-between gap-3 mb-[0.65rem] flex-wrap [&_h2]:m-0 [&_h3]:m-0">
+  <section class="bg-surface border border-border rounded-lg divide-y divide-border-subtle" aria-label="工具审批策略">
+    <div class="px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
       <div class="flex items-center gap-2">
-        <h2 class="text-[0.9375rem] font-semibold tracking-[-0.015em] leading-[1.35] text-foreground m-[0_0_0.25rem]">工具审批策略</h2>
-        <HelpTip text="仅影响下一次运行。自动允许仍受角色权限、任务范围和预算约束；未实现能力始终拒绝。审批不能授权宿主机命令或任意真实修复。" />
+        <h2 class="m-0 text-sm font-semibold text-foreground">工具审批策略</h2>
+        <HelpTip text="workspace 服务端强制最低人工审批（AUTO 自动提升为 CONFIRM）。" />
       </div>
       <StatusBadge tone="neutral" :dot="false">下次运行生效</StatusBadge>
     </div>
-    <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">为每个诊断工具配置执行门禁。workspace 最低要求人工确认；服务端会将任何 AUTO 配置提升为 CONFIRM，且需部署端显式启用隔离执行器。</p>
-    <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="query.isPending.value" role="status">正在读取策略…</p>
-    <p v-else-if="query.error.value" role="alert" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere">
-      {{ query.error.value.message }}
-      <Button variant="outline" @click="query.refetch()">重试</Button>
-    </p>
-    <form v-else-if="form" class="flex flex-col gap-3 flex-[1] [&_>_button]:[align-self:flex-start] [&_>_button]:mt-auto [&_>_span]:[align-self:flex-start] [&_>_span]:mt-auto max-w-full" @submit.prevent="save.mutate()">
-      <div class="border border-border rounded-[0.675rem] bg-surface overflow-hidden" role="table" aria-label="工具审批策略列表">
-        <div v-for="(_, tool) in form.tools" :key="tool" class="flex items-center justify-between gap-4 p-[0.65rem_1rem] [border-bottom:1px_solid_var(--color-border-subtle)] flex-wrap [&:last-child]:[border-bottom:none] [&:hover]:bg-muted" role="row">
-          <div class="flex flex-col gap-[0.15rem] min-w-[180px]" role="cell">
-            <div><code class="font-mono text-[0.78125em] bg-muted-surface text-code p-[0.125rem_0.4rem] rounded-[0.325rem] border border-border-subtle">{{ tool }}</code></div>
-            <span class="text-[0.75rem] text-tertiary">{{ toolDescriptions[String(tool)] ?? '诊断运行时受控工具' }}</span>
+
+    <p class="p-4 text-xs text-secondary m-0" v-if="query.isPending.value" role="status">正在读取策略…</p>
+    <div v-else-if="query.error.value" class="p-4" role="alert">
+      <div :class="noticeBox({ tone: 'danger' })">
+        <span>{{ query.error.value.message }}</span>
+        <Button variant="outline" @click="query.refetch()">重试</Button>
+      </div>
+    </div>
+    <form v-else-if="form" @submit.prevent="save.mutate()">
+      <div class="divide-y divide-border-subtle" role="table" aria-label="工具审批策略列表">
+        <div v-for="(_, tool) in form.tools" :key="tool" class="flex items-center justify-between gap-4 px-4 py-2.5 flex-wrap hover:bg-muted/50" role="row">
+          <div class="flex flex-col gap-0.5 min-w-[180px]" role="cell">
+            <div><code class="font-mono text-xs font-medium text-code">{{ tool }}</code></div>
+            <span class="text-xs text-tertiary">{{ toolDescriptions[String(tool)] ?? '受控诊断工具' }}</span>
           </div>
-          <div class="inline-flex items-center bg-muted-surface border border-border rounded-[0.45rem] p-[2px] gap-[2px]" role="radiogroup" :aria-label="`${String(tool)} 审批策略`">
+          <div class="inline-flex items-center bg-muted-surface border border-border rounded-md p-0.5 gap-0.5" role="radiogroup" :aria-label="`${String(tool)} 审批策略`">
             <button
               v-for="opt in options"
               :key="opt.value"
@@ -72,7 +75,7 @@ function setPolicy(tool: string, decision: ApprovalDecision) {
               role="radio"
               :aria-checked="form.tools[tool] === opt.value"
               :disabled="String(tool) === 'workspace' && opt.value === 'AUTO'"
-              class="border-0 bg-transparent text-secondary text-[0.75rem] font-medium p-[0.275rem_0.65rem] rounded-[0.35rem] cursor-pointer [transition:all_0.15s_ease] whitespace-nowrap [&:hover:not(:disabled)]:text-foreground [&:disabled]:opacity-[0.4] [&:disabled]:cursor-not-allowed"
+              class="border-0 bg-transparent text-secondary text-xs font-medium px-2.5 py-1 rounded cursor-pointer transition-colors whitespace-nowrap hover:not-disabled:text-foreground disabled:opacity-40 disabled:cursor-not-allowed"
               :class="form.tools[tool] === opt.value ? opt.activeClass : ''"
               @click="setPolicy(String(tool), opt.value)"
             >
@@ -82,20 +85,20 @@ function setPolicy(tool: string, decision: ApprovalDecision) {
         </div>
       </div>
 
-      <div class="flex flex-row flex-wrap items-end gap-2.5 mt-2">
-        <label class="flex flex-col gap-1 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary min-w-[115px] flex-[0_1_140px]">
+      <div class="px-4 py-3 bg-muted/40 border-t border-border-subtle flex flex-wrap items-end justify-between gap-3">
+        <label :class="[fieldLabel, 'w-44']">
           <span class="flex items-center gap-1">
             审批等待上限（秒）
-            <HelpTip text="等待不暂停父任务总超时；取消或失效租约使旧申请不可执行。等待中重启后不会自动重放该次审批。" />
+            <HelpTip text="等待审批期间父任务总超时继续计时。" />
           </span>
-          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model.number="form.approvalSeconds" type="number" min="5" max="600" required />
+          <input :class="[fieldInput, 'font-mono']" v-model.number="form.approvalSeconds" type="number" min="5" max="600" required />
         </label>
-        <div class="inline-flex items-center gap-2 ml-auto h-[34px]">
-          <PendingButton :pending="save.isPending.value" reason="正在保存审批策略" type="submit">保存工具策略</PendingButton>
+        <div class="flex items-center gap-3 ml-auto">
+          <p v-if="save.error.value" role="alert" :class="noticeBox({ tone: 'danger' })" class="m-0">{{ save.error.value.message }}</p>
+          <p v-else-if="saved" role="status" class="m-0 text-xs text-success font-medium">策略已保存</p>
+          <PendingButton :pending="save.isPending.value" reason="正在保存" type="submit">保存工具策略</PendingButton>
         </div>
       </div>
-      <p v-if="save.error.value" role="alert" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere">{{ save.error.value.message }}</p>
-      <p v-if="saved" role="status" class="m-[0.5rem_0] [&:last-child]:mb-0 bg-evidence-subtle text-evidence-text p-[0.6rem_0.9rem] [border:1px_solid_var(--color-evidence-border)] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem]">策略已保存，下次运行生效。</p>
     </form>
   </section>
 </template>

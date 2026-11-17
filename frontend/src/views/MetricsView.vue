@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import DataTable from "../components/ui/DataTable.vue"
+import DataTable from '../components/ui/DataTable.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
-import { ChartNoAxesCombined, Play } from 'lucide-vue-next'
+import { ChartNoAxesCombined, Play, ChevronRight } from 'lucide-vue-next'
 import { queryMetrics, type MetricQuery, type MetricKind, type MetricAggregation } from '../api/metrics'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 import MetricChart from '../components/MetricChart.vue'
 import TimeRangePicker from '../components/TimeRangePicker.vue'
-import HelpTip from '../components/HelpTip.vue'
 import ServiceDiscoveryBar from '../components/ServiceDiscoveryBar.vue'
 import MetricDiscoveryBar from '../components/MetricDiscoveryBar.vue'
+import ObservabilityToolbar from '../components/ObservabilityToolbar.vue'
+import SamplingNoticeChip from '../components/SamplingNoticeChip.vue'
 import type { DiscoveredMetric } from '../api/discovery'
 import { useMetricDiscovery, useServiceDiscovery } from '../discovery'
+import { formatCompactTime, toLocalDateTimeInput } from '../utils/format'
+import { noticeBox, emptyState, fieldInput, detailsBox, summaryTrigger } from '../components/ui/recipes'
 
 const service = ref(''), instance = ref(''), name = ref(''), start = ref(''), end = ref(''), validation = ref('')
 const kind = ref<MetricKind>('GAUGE'), aggregation = ref<MetricAggregation>('RAW'), bucketSeconds = ref(60)
@@ -32,9 +35,8 @@ const selected = computed(() => query.data.value?.series[selectedIndex.value])
 function ensureDefaultWindow() {
   if (start.value && end.value) return
   const now = Date.now()
-  const toLocal = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-  start.value = toLocal(now - 3600_000)
-  end.value = toLocal(now)
+  start.value = toLocalDateTimeInput(now - 3600_000)
+  end.value = toLocalDateTimeInput(now)
 }
 
 function selectDiscoveredService(svc: string) {
@@ -73,157 +75,170 @@ function search() {
   if (JSON.stringify(next) === JSON.stringify(submitted.value)) void query.refetch()
   else submitted.value = next
 }
+
+function seriesLabel(s: NonNullable<typeof selected.value>, idx: number): string {
+  const labels = Object.entries(s.identity.labels)
+    .slice(0, 3)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(', ')
+  return `#${idx + 1} ${s.identity.instance || 'default'} (${s.identity.unit})${labels ? ` · ${labels}` : ''}`
+}
 </script>
 <template>
-  <header class="m-[0_0_1rem] pb-[0.85rem] [border-bottom:1px_solid_var(--color-border-subtle)] flex items-start justify-between gap-4 flex-wrap">
-    <div>
-      <div class="flex items-center gap-2">
-        <h1 class="text-[1.375rem] font-bold tracking-[-0.025em] leading-[1.25] text-foreground m-[0_0_0.25rem]">指标查询</h1>
-        <HelpTip text="按服务和实例读取真实样本。不同单位和标签保持独立；无样本不等于零，也不代表恢复正常。累计计数仅支持原始值或桶内末值，不计算假定速率。" />
+  <div class="flex-1 flex flex-col min-h-0">
+    <ObservabilityToolbar title="指标查询">
+      <form class="flex flex-wrap items-center gap-2 flex-1 min-w-0" @submit.prevent="search">
+        <input v-model="service" required maxlength="128" aria-label="服务" placeholder="服务名 *" class="w-32" :class="fieldInput" />
+        <input v-model="instance" maxlength="128" aria-label="实例（可选）" placeholder="实例" class="w-24" :class="fieldInput" />
+        <input v-model="name" required maxlength="128" aria-label="指标名称" placeholder="指标名 *" class="w-44 font-mono" :class="fieldInput" />
+        <select v-model="kind" aria-label="指标类型" class="w-28" :class="fieldInput">
+          <option value="GAUGE">GAUGE</option>
+          <option value="COUNTER">COUNTER</option>
+        </select>
+        <select v-model="aggregation" aria-label="聚合方式" class="w-24" :class="fieldInput">
+          <option v-for="choice in aggregations" :key="choice" :value="choice">{{ choice }}</option>
+        </select>
+        <input
+          v-model.number="bucketSeconds"
+          required
+          type="number"
+          min="1"
+          max="3600"
+          aria-label="桶宽（秒）"
+          title="聚合桶宽（秒）"
+          class="w-20 font-mono"
+          :class="fieldInput"
+        />
+        <TimeRangePicker v-model:start="start" v-model:end="end" />
+        <PendingButton :pending="query.isFetching.value" reason="正在读取指标" type="submit">
+          <Play :size="12" aria-hidden="true" />查询
+        </PendingButton>
+      </form>
+
+      <template #subbar>
+        <ServiceDiscoveryBar
+          class="w-full"
+          :services="serviceDiscovery.services.value"
+          :selected="service"
+          :loading="serviceDiscovery.isFetching.value"
+          :error="serviceDiscovery.error.value"
+          :truncated="serviceDiscovery.truncated.value"
+          :window-valid="serviceDiscovery.window.value !== null"
+          :using-default-window="serviceDiscovery.usingDefaultWindow.value"
+          @select="selectDiscoveredService($event)"
+          @refresh="serviceDiscovery.refresh()"
+        />
+        <MetricDiscoveryBar
+          class="w-full"
+          :service="metricDiscovery.validService.value"
+          :metrics="metricDiscovery.metrics.value"
+          :selected-name="name"
+          :loading="metricDiscovery.isFetching.value"
+          :error="metricDiscovery.error.value"
+          :truncated="metricDiscovery.truncated.value"
+          :window-valid="metricDiscovery.window.value !== null"
+          @select="selectDiscoveredMetric($event)"
+          @refresh="metricDiscovery.refresh()"
+        />
+        <p v-if="validation" role="alert" :class="noticeBox({ tone: 'danger' })" class="w-full m-0">{{ validation }}</p>
+      </template>
+    </ObservabilityToolbar>
+
+    <section class="flex-1 overflow-y-auto p-4 bg-surface space-y-3" aria-live="polite">
+      <p class="text-xs text-secondary" v-if="query.isFetching.value" role="status">正在查询指标…</p>
+      <div v-else-if="query.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">
+        <span>{{ query.error.value.message }}</span>
+        <Button variant="outline" @click="query.refetch()">重试</Button>
       </div>
-      <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">使用 Query Builder 组合服务、指标序列与聚合窗口，检视真实观测趋势。</p>
-    </div>
-  </header>
-
-  <section class="[background:linear-gradient(180deg,var(--color-muted)_0%,var(--color-muted-surface)_100%)] border border-border rounded-panel p-[0.75rem_1rem] shadow-subtle flex flex-col gap-2.5" aria-label="指标查询构建器">
-    <form class="flex flex-col gap-3 flex-[1] [&_>_button]:[align-self:flex-start] [&_>_button]:mt-auto [&_>_span]:[align-self:flex-start] [&_>_span]:mt-auto" @submit.prevent="search">
-      <div class="flex flex-row flex-wrap items-center gap-2">
-        <label class="inline-flex flex-row gap-0 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary items-center bg-surface border border-input-border rounded-[0.45rem] h-[34px] overflow-hidden shadow-control [transition:border-color_0.15s_ease,box-shadow_0.15s_ease] [&:focus-within]:border-primary [&:focus-within]:shadow-focus [&_input]:border-0 [&_input]:shadow-none [&_input]:rounded-[0] [&_input]:h-full [&_input]:min-h-0 [&_input]:p-[0_0.55rem] [&_input]:text-[0.8125rem] [&_input]:bg-transparent [&_input]:w-auto [&_input]:min-w-[96px] [&_select]:border-0 [&_select]:shadow-none [&_select]:rounded-[0] [&_select]:h-full [&_select]:min-h-0 [&_select]:p-[0_0.55rem] [&_select]:text-[0.8125rem] [&_select]:bg-transparent [&_select]:w-auto [&_select]:min-w-[96px] [&_input:focus]:shadow-none [&_select:focus]:shadow-none [&_input[class~=font-mono]]:font-mono [&_input[class~=font-mono]]:text-[0.78125rem]">
-          <span class="bg-muted-surface text-secondary text-[0.75rem] font-semibold p-[0_0.55rem] h-full inline-flex items-center [border-right:1px_solid_var(--color-border)] whitespace-nowrap select-none">服务</span>
-          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="service" required maxlength="128" placeholder="输入已接入服务名" aria-label="服务" />
-        </label>
-
-        <label class="inline-flex flex-row gap-0 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary items-center bg-surface border border-input-border rounded-[0.45rem] h-[34px] overflow-hidden shadow-control [transition:border-color_0.15s_ease,box-shadow_0.15s_ease] [&:focus-within]:border-primary [&:focus-within]:shadow-focus [&_input]:border-0 [&_input]:shadow-none [&_input]:rounded-[0] [&_input]:h-full [&_input]:min-h-0 [&_input]:p-[0_0.55rem] [&_input]:text-[0.8125rem] [&_input]:bg-transparent [&_input]:w-auto [&_input]:min-w-[96px] [&_select]:border-0 [&_select]:shadow-none [&_select]:rounded-[0] [&_select]:h-full [&_select]:min-h-0 [&_select]:p-[0_0.55rem] [&_select]:text-[0.8125rem] [&_select]:bg-transparent [&_select]:w-auto [&_select]:min-w-[96px] [&_input:focus]:shadow-none [&_select:focus]:shadow-none [&_input[class~=font-mono]]:font-mono [&_input[class~=font-mono]]:text-[0.78125rem]">
-          <span class="bg-muted-surface text-secondary text-[0.75rem] font-semibold p-[0_0.55rem] h-full inline-flex items-center [border-right:1px_solid_var(--color-border)] whitespace-nowrap select-none">实例</span>
-          <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="instance" maxlength="128" placeholder="全部 (可选)" aria-label="实例（可选）" />
-        </label>
-
-        <label class="inline-flex flex-row gap-0 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary items-center bg-surface border border-input-border rounded-[0.45rem] h-[34px] overflow-hidden shadow-control [transition:border-color_0.15s_ease,box-shadow_0.15s_ease] [&:focus-within]:border-primary [&:focus-within]:shadow-focus [&_input]:border-0 [&_input]:shadow-none [&_input]:rounded-[0] [&_input]:h-full [&_input]:min-h-0 [&_input]:p-[0_0.55rem] [&_input]:text-[0.8125rem] [&_input]:bg-transparent [&_input]:w-auto [&_input]:min-w-[96px] [&_select]:border-0 [&_select]:shadow-none [&_select]:rounded-[0] [&_select]:h-full [&_select]:min-h-0 [&_select]:p-[0_0.55rem] [&_select]:text-[0.8125rem] [&_select]:bg-transparent [&_select]:w-auto [&_select]:min-w-[96px] [&_input:focus]:shadow-none [&_select:focus]:shadow-none [&_input[class~=font-mono]]:font-mono [&_input[class~=font-mono]]:text-[0.78125rem] -order-1">
-          <span class="bg-muted-surface text-secondary text-[0.75rem] font-semibold p-[0_0.55rem] h-full inline-flex items-center [border-right:1px_solid_var(--color-border)] whitespace-nowrap select-none">指标</span>
-          <input v-model="name" class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] font-mono [min-width:195px]!"  required maxlength="128" placeholder="输入已接入指标名" aria-label="指标名称" />
-        </label>
-
-        <label class="inline-flex flex-row gap-0 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary items-center bg-surface border border-input-border rounded-[0.45rem] h-[34px] overflow-hidden shadow-control [transition:border-color_0.15s_ease,box-shadow_0.15s_ease] [&:focus-within]:border-primary [&:focus-within]:shadow-focus [&_input]:border-0 [&_input]:shadow-none [&_input]:rounded-[0] [&_input]:h-full [&_input]:min-h-0 [&_input]:p-[0_0.55rem] [&_input]:text-[0.8125rem] [&_input]:bg-transparent [&_input]:w-auto [&_input]:min-w-[96px] [&_select]:border-0 [&_select]:shadow-none [&_select]:rounded-[0] [&_select]:h-full [&_select]:min-h-0 [&_select]:p-[0_0.55rem] [&_select]:text-[0.8125rem] [&_select]:bg-transparent [&_select]:w-auto [&_select]:min-w-[96px] [&_input:focus]:shadow-none [&_select:focus]:shadow-none [&_input[class~=font-mono]]:font-mono [&_input[class~=font-mono]]:text-[0.78125rem]">
-          <span class="bg-muted-surface text-secondary text-[0.75rem] font-semibold p-[0_0.55rem] h-full inline-flex items-center [border-right:1px_solid_var(--color-border)] whitespace-nowrap select-none">类型</span>
-          <select class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] [&:hover]:border-placeholder [&:focus]:border-primary [&:focus]:shadow-focus [&:focus]:[outline:none]" v-model="kind" aria-label="指标类型">
-            <option value="GAUGE">GAUGE 瞬时值</option>
-            <option value="COUNTER">COUNTER 累计计数</option>
-          </select>
-        </label>
-
-        <label class="inline-flex flex-row gap-0 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary items-center bg-surface border border-input-border rounded-[0.45rem] h-[34px] overflow-hidden shadow-control [transition:border-color_0.15s_ease,box-shadow_0.15s_ease] [&:focus-within]:border-primary [&:focus-within]:shadow-focus [&_input]:border-0 [&_input]:shadow-none [&_input]:rounded-[0] [&_input]:h-full [&_input]:min-h-0 [&_input]:p-[0_0.55rem] [&_input]:text-[0.8125rem] [&_input]:bg-transparent [&_input]:w-auto [&_input]:min-w-[96px] [&_select]:border-0 [&_select]:shadow-none [&_select]:rounded-[0] [&_select]:h-full [&_select]:min-h-0 [&_select]:p-[0_0.55rem] [&_select]:text-[0.8125rem] [&_select]:bg-transparent [&_select]:w-auto [&_select]:min-w-[96px] [&_input:focus]:shadow-none [&_select:focus]:shadow-none [&_input[class~=font-mono]]:font-mono [&_input[class~=font-mono]]:text-[0.78125rem]">
-          <span class="bg-muted-surface text-secondary text-[0.75rem] font-semibold p-[0_0.55rem] h-full inline-flex items-center [border-right:1px_solid_var(--color-border)] whitespace-nowrap select-none">聚合</span>
-          <select class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] [&:hover]:border-placeholder [&:focus]:border-primary [&:focus]:shadow-focus [&:focus]:[outline:none]" v-model="aggregation" aria-label="聚合方式">
-            <option v-for="choice in aggregations" :key="choice" :value="choice">{{ choice }}</option>
-          </select>
-        </label>
+      <div v-else-if="!submitted" :class="emptyState">
+        <ChartNoAxesCombined :size="24" aria-hidden="true" />
+        <p class="m-0 text-xs">选择上方服务与指标，或输入指标名称查看时序趋势</p>
       </div>
-
-      <div class="flex flex-row flex-wrap items-center gap-2 justify-between">
-        <div class="flex items-center gap-2 flex-wrap">
-          <TimeRangePicker v-model:start="start" v-model:end="end" />
-          <label class="inline-flex flex-row gap-0 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary items-center bg-surface border border-input-border rounded-[0.45rem] h-[34px] overflow-hidden shadow-control [transition:border-color_0.15s_ease,box-shadow_0.15s_ease] [&:focus-within]:border-primary [&:focus-within]:shadow-focus [&_input]:border-0 [&_input]:shadow-none [&_input]:rounded-[0] [&_input]:h-full [&_input]:min-h-0 [&_input]:p-[0_0.55rem] [&_input]:text-[0.8125rem] [&_input]:bg-transparent [&_input]:w-auto [&_input]:min-w-[96px] [&_select]:border-0 [&_select]:shadow-none [&_select]:rounded-[0] [&_select]:h-full [&_select]:min-h-0 [&_select]:p-[0_0.55rem] [&_select]:text-[0.8125rem] [&_select]:bg-transparent [&_select]:w-auto [&_select]:min-w-[96px] [&_input:focus]:shadow-none [&_select:focus]:shadow-none [&_input[class~=font-mono]]:font-mono [&_input[class~=font-mono]]:text-[0.78125rem]">
-            <span class="bg-muted-surface text-secondary text-[0.75rem] font-semibold p-[0_0.55rem] h-full inline-flex items-center [border-right:1px_solid_var(--color-border)] whitespace-nowrap select-none">桶宽 (s)</span>
-            <input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none] [width:72px]! [min-width:64px]!" v-model.number="bucketSeconds" required type="number" min="1" max="3600"  aria-label="桶宽（秒）" />
-          </label>
-          <HelpTip text="RAW 返回原始观测，不使用桶宽。AVG/MIN/MAX/LAST 仅聚合窗口内样本，空桶不补零；默认最多 500 点。" />
-        </div>
-
-        <div class="inline-flex items-center gap-2 ml-auto h-[34px]">
-          <PendingButton :pending="query.isFetching.value" reason="正在读取指标，请等待查询结束" type="submit">
-            <Play :size="13" aria-hidden="true" />查询指标
-          </PendingButton>
-        </div>
-      </div>
-
-      <p v-if="validation" class="[&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere m-0" role="alert">{{ validation }}</p>
-    </form>
-    <ServiceDiscoveryBar
-      :services="serviceDiscovery.services.value"
-      :selected="service"
-      :loading="serviceDiscovery.isFetching.value"
-      :error="serviceDiscovery.error.value"
-      :truncated="serviceDiscovery.truncated.value"
-      :window-valid="serviceDiscovery.window.value !== null"
-      :using-default-window="serviceDiscovery.usingDefaultWindow.value"
-      @select="selectDiscoveredService($event)"
-      @refresh="serviceDiscovery.refresh()"
-    />
-    <MetricDiscoveryBar
-      :service="metricDiscovery.validService.value"
-      :metrics="metricDiscovery.metrics.value"
-      :selected-name="name"
-      :loading="metricDiscovery.isFetching.value"
-      :error="metricDiscovery.error.value"
-      :truncated="metricDiscovery.truncated.value"
-      :window-valid="metricDiscovery.window.value !== null"
-      @select="selectDiscoveredMetric($event)"
-      @refresh="metricDiscovery.refresh()"
-    />
-  </section>
-
-  <section class="bg-surface p-[1.15rem_1.25rem] border border-border rounded-panel shadow-card min-w-0 flex flex-col [transition:box-shadow_0.25s_var(--ease-out-expo),border-color_0.25s_var(--ease-out-expo)] mt-[var(--spacing-section)] [.grid>&]:mt-0" aria-live="polite">
-    <div class="flex items-center justify-between gap-3 mb-[0.65rem] flex-wrap [&_h2]:m-0 [&_h3]:m-0">
-      <div class="flex items-center gap-2">
-        <h2 class="text-[0.9375rem] font-semibold tracking-[-0.015em] leading-[1.35] text-foreground m-[0_0_0.25rem]">样本与趋势</h2>
-        <HelpTip text="连线只连接观测点，不能证明中间时段有数据；聚合结果中的缺失桶断开显示。" />
-      </div>
-      <div v-if="query.data.value?.series.length" class="flex items-center gap-2">
-        <label class="inline-flex flex-row gap-0 text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary items-center bg-surface border border-input-border rounded-[0.45rem] h-[34px] overflow-hidden shadow-control [transition:border-color_0.15s_ease,box-shadow_0.15s_ease] [&:focus-within]:border-primary [&:focus-within]:shadow-focus [&_input]:border-0 [&_input]:shadow-none [&_input]:rounded-[0] [&_input]:h-full [&_input]:min-h-0 [&_input]:p-[0_0.55rem] [&_input]:text-[0.8125rem] [&_input]:bg-transparent [&_input]:w-auto [&_input]:min-w-[96px] [&_select]:border-0 [&_select]:shadow-none [&_select]:rounded-[0] [&_select]:h-full [&_select]:min-h-0 [&_select]:p-[0_0.55rem] [&_select]:text-[0.8125rem] [&_select]:bg-transparent [&_select]:w-auto [&_select]:min-w-[96px] [&_input:focus]:shadow-none [&_select:focus]:shadow-none [&_input[class~=font-mono]]:font-mono [&_input[class~=font-mono]]:text-[0.78125rem] m-0">
-          <span class="bg-muted-surface text-secondary text-[0.75rem] font-semibold p-[0_0.55rem] h-full inline-flex items-center [border-right:1px_solid_var(--color-border)] whitespace-nowrap select-none">当前序列</span>
-          <select class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] [&:hover]:border-placeholder [&:focus]:border-primary [&:focus]:shadow-focus [&:focus]:[outline:none]" v-model.number="selectedIndex" aria-label="当前序列">
-            <option v-for="(series, index) in query.data.value.series" :key="index" :value="index">
-              {{ series.identity.instance }} / {{ series.identity.unit }} / {{ JSON.stringify(series.identity.labels) }}
-            </option>
-          </select>
-        </label>
-      </div>
-    </div>
-
-    <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="query.isFetching.value" role="status">正在查询指标…</p>
-    <div v-else-if="query.error.value" class="text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere" role="alert">
-      {{ query.error.value.message }}
-      <Button variant="outline" @click="query.refetch()">重试</Button>
-    </div>
-    <div v-else-if="!submitted" class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary bg-linear-to-b from-muted/60 to-muted-surface/40 [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-placeholder [&_svg]:[stroke-width:1.6]">
-      <ChartNoAxesCombined :size="28" aria-hidden="true" />
-      <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">选择上方已发现的服务与指标序列芯片，或输入指标名称与时间范围查看真实观测趋势。</p>
-    </div>
-    <div v-else-if="!selected" class="flex min-h-[170px] flex-col items-center justify-center gap-[0.65rem] text-tertiary bg-linear-to-b from-muted/60 to-muted-surface/40 [border:1px_dashed_var(--color-border)] rounded-[0.675rem] p-[1.5rem_1.25rem] text-center m-[0.4rem_0] [&_svg]:text-placeholder [&_svg]:[stroke-width:1.6]">
-      <ChartNoAxesCombined :size="28" aria-hidden="true" />
-      <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">该窗口暂无指标样本，不能判断是否正常。</p>
-      <div class="flex flex-wrap items-center justify-center gap-[0.4rem] mt-1 text-[0.75rem] text-secondary">
+      <div v-else-if="!selected" :class="emptyState">
+        <ChartNoAxesCombined :size="24" aria-hidden="true" />
+        <p class="m-0 text-xs">该窗口暂无指标样本</p>
         <Button variant="outline" @click="query.refetch()">刷新</Button>
       </div>
-    </div>
-    <template v-else-if="query.data.value">
-      <p v-if="query.data.value.truncated" class="m-[0.5rem_0] [&:last-child]:mb-0 bg-evidence-subtle text-evidence-text p-[0.6rem_0.9rem] [border:1px_solid_var(--color-evidence-border)] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem]" role="status">结果已截断，请缩小时间范围或增加桶宽；未展示部分不能当作缺失数据。</p>
-      <details class="rounded-[0.45rem] [&_>_summary]:cursor-pointer [&_>_summary]:font-medium [&_>_summary]:text-foreground [&_>_summary]:p-[0.25rem_0] [&_>_summary]:select-none [&_>_summary]:[transition:color_0.18s_var(--ease-out-expo)] [&_>_summary:hover]:text-primary">
-        <summary class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary text-xs">查看完整序列标签</summary>
-        <p class="m-[0_0_0.5rem] [&:last-child]:mb-0 wrap-anywhere text-[length:var(--text-help)] text-secondary bg-surface border border-border-subtle rounded-[0.45rem] p-[0.6rem] mt-[0.4rem]">{{ JSON.stringify(selected.identity.labels) }}</p>
-      </details>
-      <MetricChart class="h-[clamp(24rem,52vh,34rem)]" :series="selected" :aggregation="query.data.value.aggregation" :bucket-seconds="query.data.value.bucketSeconds" />
-      <DataTable class="[&_th:first-child]:w-[40%]">
-        <table>
-          <caption>当前序列样本（单位：{{ selected.identity.unit }}）</caption>
-          <thead>
-            <tr>
-              <th>时间</th>
-              <th>数值</th>
-              <th>样本数</th>
-              <th>窗口边界</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(point, index) in selected.points" :key="`${point.timestamp}-${index}`">
-              <td>{{ new Date(point.timestamp).toLocaleString() }}</td>
-              <td>{{ point.value }}</td>
-              <td>{{ point.sampleCount }}</td>
-              <td>{{ point.partial ? '边缘桶' : '窗口内' }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </DataTable>
-    </template>
-  </section>
+
+      <template v-else-if="query.data.value">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-border-subtle">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="px-2 py-0.5 rounded bg-muted-surface border border-border-subtle font-mono text-xs text-foreground">
+              service={{ selected.identity.service }}
+            </span>
+            <span class="px-2 py-0.5 rounded bg-muted-surface border border-border-subtle font-mono text-xs text-secondary">
+              instance={{ selected.identity.instance || 'default' }}
+            </span>
+            <span class="px-2 py-0.5 rounded bg-muted-surface border border-border-subtle font-mono text-xs text-secondary">
+              type={{ selected.identity.kind }}
+            </span>
+            <span class="px-2 py-0.5 rounded bg-muted-surface border border-border-subtle font-mono text-xs text-secondary">
+              unit={{ selected.identity.unit }}
+            </span>
+            <span
+              v-for="(val, key) in selected.identity.labels"
+              :key="String(key)"
+              class="px-2 py-0.5 rounded bg-selected/60 border border-badge-border font-mono text-xs text-primary"
+            >
+              {{ key }}={{ val }}
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <SamplingNoticeChip
+              v-if="query.data.value.truncated"
+              label="样本已截断"
+              :details="['当前返回点数已达上限，请缩小时间窗口或增大桶宽以查看完整趋势。']"
+            />
+            <select
+              v-if="query.data.value.series.length > 1"
+              v-model.number="selectedIndex"
+              aria-label="当前序列"
+              class="w-auto min-w-[200px]"
+              :class="fieldInput"
+            >
+              <option v-for="(series, index) in query.data.value.series" :key="index" :value="index">
+                {{ seriesLabel(series, index) }}
+              </option>
+            </select>
+          </div>
+        </div>
+
+        <MetricChart
+          class="h-[clamp(20rem,48vh,30rem)]"
+          :series="selected"
+          :aggregation="query.data.value.aggregation"
+          :bucket-seconds="query.data.value.bucketSeconds"
+        />
+
+        <details :class="detailsBox" class="border border-border rounded-lg bg-surface">
+          <summary :class="[summaryTrigger, 'px-3 py-2 text-xs font-medium flex items-center gap-1.5 bg-muted/60']">
+            <ChevronRight :size="14" aria-hidden="true" />
+            <span>原始样本表 ({{ selected.points.length }} 条 · 单位 {{ selected.identity.unit }})</span>
+          </summary>
+          <DataTable class="border-t border-b-0">
+            <table>
+              <caption>当前序列样本（单位：{{ selected.identity.unit }}）</caption>
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>数值</th>
+                  <th>样本数</th>
+                  <th>窗口边界</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(point, index) in selected.points" :key="`${point.timestamp}-${index}`">
+                  <td class="font-mono" :title="point.timestamp">{{ formatCompactTime(point.timestamp) }}</td>
+                  <td class="font-mono font-semibold">{{ point.value }}</td>
+                  <td class="font-mono">{{ point.sampleCount }}</td>
+                  <td>{{ point.partial ? '边缘桶' : '窗口内' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </DataTable>
+        </details>
+      </template>
+    </section>
+  </div>
 </template>

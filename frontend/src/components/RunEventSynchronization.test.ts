@@ -41,7 +41,7 @@ it('renders out-of-order and duplicate deliveries once in ID order, retaining li
     source.send('9007199254740995', '后到记录')
     resolve(new Response(JSON.stringify([{ id: '1', runId: 'run', type: 'STARTED', summary: '历史记录', createdAt: 'now' }])))
     await flushPromises()
-    const summaries = wrapper.findAll('ol > li > p').map(row => row.text())
+    const summaries = wrapper.findAll('[data-slot="timeline-step-summary"]').map(row => row.text())
     expect(summaries).toEqual(['历史记录', '较早记录', '后到记录'])
   } finally { dispose() }
 })
@@ -87,7 +87,7 @@ it('pages durable history with its task identity and ignores an aborted task res
     resolveOld(new Response(JSON.stringify([{ id: '999', runId: 'old-run', type: 'HISTORY', summary: '旧任务迟到历史', createdAt: 'now' }])))
     await flushPromises()
     expect(fetcher.mock.calls.some(([url]) => url === '/api/tasks/second/events?after=100')).toBe(true)
-    expect(wrapper.findAll('ol > li')).toHaveLength(100)
+    expect(wrapper.findAll('[data-slot="timeline-step"]')).toHaveLength(100)
     expect(wrapper.text()).toContain('新任务历史100')
     expect(wrapper.text()).not.toContain('旧任务迟到历史')
   } finally { dispose() }

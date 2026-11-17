@@ -68,7 +68,7 @@ it('submits the workspace tool identity from a role checkbox, never a styling to
   vi.mocked(agent.configure).mockResolvedValue({ settings, keyConfigured: false })
   const wrapper = render(); await flushPromises()
   await wrapper.find('article[aria-label="日志角色"] button').trigger('click'); await flushPromises()
-  const workspaceLabel = wrapper.findAll('fieldset label').find(label => label.text().endsWith(' workspace'))
+  const workspaceLabel = wrapper.findAll('fieldset label').find(label => label.text().trim() === 'workspace')
   expect(workspaceLabel).toBeDefined()
   await workspaceLabel!.find('input[type=checkbox]').setValue(true)
   await wrapper.find('form').trigger('submit'); await flushPromises()

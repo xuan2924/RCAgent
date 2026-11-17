@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { cva } from 'class-variance-authority'
 type BadgeTone = 'danger' | 'success' | 'warning' | 'info' | 'neutral' | 'default'
 const props = withDefaults(defineProps<{ status?: string; label?: string; tone?: BadgeTone; dot?: boolean }>(), { status: '', dot: true })
-const badge = cva('inline-flex items-center gap-[0.325rem] rounded-full px-[0.55rem] py-[0.15rem] border text-[0.725rem] font-semibold tracking-[0.01em] whitespace-nowrap leading-[1.35]', {
+const badge = cva('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 border text-[11px] font-medium whitespace-nowrap leading-tight', {
   variants: { tone: {
     danger: 'text-danger bg-danger-subtle border-danger-border',
     success: 'text-success bg-success-subtle border-success-border',

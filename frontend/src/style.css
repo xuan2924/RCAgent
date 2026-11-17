@@ -2,16 +2,16 @@
 
 @theme static {
   --shadow-floating: 0 4px 16px color-mix(in srgb, var(--color-foreground) 6%, transparent);
-  --shadow-primary-hover: 0 4px 12px color-mix(in srgb, var(--color-primary) 28%, transparent),inset 0 1px 0 color-mix(in srgb, var(--color-surface) 25%, transparent);
-  --shadow-outline-hover: 0 2px 6px color-mix(in srgb, var(--color-foreground) 5%, transparent);
+  --shadow-primary-hover: 0 2px 8px color-mix(in srgb, var(--color-primary) 24%, transparent);
+  --shadow-outline-hover: 0 1px 3px color-mix(in srgb, var(--color-foreground) 5%, transparent);
   --shadow-modal: 0 20px 40px -8px color-mix(in srgb, var(--color-foreground) 18%, transparent);
-  --shadow-tab: 0 1px 3px color-mix(in srgb, var(--color-foreground) 8%, transparent);
+  --shadow-tab: 0 1px 2px color-mix(in srgb, var(--color-foreground) 6%, transparent);
   --shadow-navigation: 0 1px 2px color-mix(in srgb, var(--color-primary) 6%, transparent);
-  --shadow-success-control: 0 1px 2px color-mix(in srgb, var(--color-success) 12%, transparent);
-  --shadow-danger-control: 0 1px 2px color-mix(in srgb, var(--color-danger) 12%, transparent);
-  --shadow-warning-control: 0 1px 2px color-mix(in srgb, var(--color-warning) 12%, transparent);
-  --shadow-primary-button: 0 1px 2px color-mix(in srgb, var(--color-foreground) 16%, transparent),inset 0 1px 0 color-mix(in srgb, var(--color-surface) 22%, transparent);
-  --shadow-selected-control: 0 1px 2px color-mix(in srgb, var(--color-foreground) 8%, transparent);
+  --shadow-success-control: 0 1px 2px color-mix(in srgb, var(--color-success) 10%, transparent);
+  --shadow-danger-control: 0 1px 2px color-mix(in srgb, var(--color-danger) 10%, transparent);
+  --shadow-warning-control: 0 1px 2px color-mix(in srgb, var(--color-warning) 10%, transparent);
+  --shadow-primary-button: 0 1px 2px color-mix(in srgb, var(--color-foreground) 12%, transparent);
+  --shadow-selected-control: 0 1px 2px color-mix(in srgb, var(--color-foreground) 6%, transparent);
   --shadow-outline-button: 0 1px 2px color-mix(in srgb, var(--color-foreground) 3%, transparent);
   --shadow-control: 0 1px 2px color-mix(in srgb, var(--color-foreground) 2%, transparent);
   --shadow-drawer: -8px 0 32px color-mix(in srgb, var(--color-foreground) 12%, transparent);
@@ -20,30 +20,30 @@
   --color-evidence-text: #115e59;
   --color-code: #1e293b;
   --color-placeholder: #94a3b8;
-  --chart-grid-left: 70px;
-  --chart-grid-right: 24px;
-  --chart-grid-top: 40px;
-  --chart-grid-bottom: 70px;
-  --chart-slider-size: 20px;
-  --chart-axis-gap: 28px;
+  --chart-grid-left: 56px;
+  --chart-grid-right: 20px;
+  --chart-grid-top: 28px;
+  --chart-grid-bottom: 54px;
+  --chart-slider-size: 18px;
+  --chart-axis-gap: 24px;
   --trace-grid-left: 180px;
   --trace-label-width: 140px;
   --trace-id-width: 10.5rem;
   --trace-status-width: 6.5rem;
-  --trace-number-width: 7rem;
+  --trace-number-width: 6.5rem;
   --trace-table-width: 58rem;
-  --trace-table-height: 32rem;
+  --trace-table-height: 30rem;
   --alert-table-width: 56rem;
-  --alert-status-width: 8.5rem;
-  --alert-task-width: 9.5rem;
-  --alert-time-width: 12.5rem;
-  --alert-action-width: 8.5rem;
-  --topology-node-size: 42px;
+  --alert-status-width: 7.5rem;
+  --alert-task-width: 10rem;
+  --alert-time-width: 9.5rem;
+  --alert-action-width: 7rem;
+  --topology-node-size: 46px;
   --topology-arrow-size: 8px;
   --topology-edge-width: 1.5px;
-  --shadow-subtle: 0 1px 2px 0 color-mix(in srgb, var(--color-foreground) 3%, transparent), 0 1px 3px 0 color-mix(in srgb, var(--color-foreground) 4%, transparent);
-  --shadow-card: 0 1px 2px color-mix(in srgb, var(--color-foreground) 4%, transparent), 0 4px 12px -2px color-mix(in srgb, var(--color-foreground) 5%, transparent), inset 0 1px 0 color-mix(in srgb, var(--color-surface) 80%, transparent);
-  --shadow-card-hover: 0 2px 4px color-mix(in srgb, var(--color-foreground) 5%, transparent), 0 12px 24px -4px color-mix(in srgb, var(--color-foreground) 8%, transparent), inset 0 1px 0 color-mix(in srgb, var(--color-surface) 90%, transparent);
+  --shadow-subtle: 0 1px 2px 0 color-mix(in srgb, var(--color-foreground) 3%, transparent);
+  --shadow-card: 0 1px 2px color-mix(in srgb, var(--color-foreground) 3%, transparent);
+  --shadow-card-hover: 0 4px 12px -2px color-mix(in srgb, var(--color-foreground) 6%, transparent);
   --shadow-focus: 0 0 0 3px color-mix(in srgb, var(--color-primary) 15%, transparent);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --color-primary: #4f46e5;
@@ -83,8 +83,8 @@
   --text-help: 0.78125rem;
   --spacing-control: 0.625rem;
   --spacing-section: 1rem;
-  --radius-panel: 0.75rem;
-  --chart-height: 22rem;
+  --radius-panel: 0.5rem;
+  --chart-height: 21rem;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
 }
@@ -93,8 +93,6 @@
   font-family: var(--font-sans);
   color: var(--color-foreground);
   background-color: var(--color-muted);
-  background-image: radial-gradient(ellipse 80% 50% at 50% -15%, color-mix(in srgb, var(--color-primary) 5%, transparent), transparent);
-  background-attachment: fixed;
   font-synthesis: none;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   -webkit-font-smoothing: antialiased;
@@ -104,7 +102,7 @@
 /* Document reset only: component/layout/form styling belongs to Tailwind consumers. */
 @layer base {
   * { box-sizing: border-box; }
-  body { margin: 0; line-height: 1.55; font-size: 0.875rem; }
+  body { margin: 0; line-height: 1.5; font-size: 0.875rem; }
   button, input, textarea, select { font: inherit; }
 }
 
