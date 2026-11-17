@@ -12,7 +12,8 @@ final class WorkspaceOutput {
     private boolean overflow;
 
     WorkspaceOutput(int limit) {
-        if (limit < 1 || limit > WorkspaceContainerSpec.OUTPUT_BYTES) throw new IllegalArgumentException("Invalid workspace output budget");
+        if (limit < 1 || limit > WorkspaceContainerSpec.OUTPUT_BYTES)
+            throw new IllegalArgumentException("Invalid workspace output budget");
         this.limit = limit;
     }
 
@@ -24,12 +25,17 @@ final class WorkspaceOutput {
         overflow |= accepted < payload.length;
     }
 
-    synchronized boolean overflowed() { return overflow; }
+    synchronized boolean overflowed() {
+        return overflow;
+    }
 
     /** Internal raw output only: callers must redact before any persistence or publication. */
     synchronized Snapshot snapshot() {
-        return new Snapshot(stdout.toString(StandardCharsets.UTF_8), stderr.toString(StandardCharsets.UTF_8),
-            stdout.size() + stderr.size(), overflow);
+        return new Snapshot(
+                stdout.toString(StandardCharsets.UTF_8),
+                stderr.toString(StandardCharsets.UTF_8),
+                stdout.size() + stderr.size(),
+                overflow);
     }
 
     // Invalid/incomplete UTF-8 is replaced, not silently discarded. Truncation is always explicit.

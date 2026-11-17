@@ -26,12 +26,18 @@
     WHERE run_id=#{run} AND state&lt;&gt;'CLEANED'
   </update>
   <select id="expired" resultType="io.rcagent.workspace.WorkspaceSessionMapper$Session">
-    SELECT s.run_id,s.task_id,s.state,s.anchor_name,s.anchor_id,s.materials_volume,s.artifacts_volume,s.created_at,s.expires_at
-    FROM workspace_session s JOIN diagnosis_task t ON t.id=s.task_id
-    WHERE s.state&lt;&gt;'CLEANED' AND (s.expires_at&lt;=clock_timestamp() OR t.lease_token IS DISTINCT FROM s.run_id
-      OR t.status NOT IN ('RUNNING','WAITING_APPROVAL') OR t.lease_until&lt;=clock_timestamp())
-    ORDER BY COALESCE(s.cleanup_attempted_at,s.created_at),s.run_id LIMIT 2
+    SELECT <include refid="columns"/> FROM workspace_session
+    WHERE state&lt;&gt;'CLEANED'
+    ORDER BY COALESCE(cleanup_attempted_at,created_at),run_id LIMIT 100
   </select>
+  <select id="owners" resultType="io.rcagent.workspace.WorkspaceSessionMapper$Owner">
+    SELECT id,status,lease_token,lease_until,clock_timestamp() AS now FROM diagnosis_task
+    WHERE id IN <foreach collection="tasks" item="task" open="(" separator="," close=")">#{task}</foreach>
+  </select>
+  <update id="checked">
+    UPDATE workspace_session SET cleanup_attempted_at=clock_timestamp()
+    WHERE run_id IN <foreach collection="runs" item="run" open="(" separator="," close=")">#{run}</foreach>
+  </update>
   <select id="list" resultType="io.rcagent.workspace.WorkspaceSessionMapper$Session">
     SELECT <include refid="columns"/> FROM workspace_session WHERE task_id=#{task} ORDER BY created_at DESC LIMIT 10
   </select>
