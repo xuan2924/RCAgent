@@ -17,13 +17,13 @@
 | 04 | [告警/任务/修复应用层关联组装与可解释模拟恢复校验](issues/04-application-joins-and-explainable-recovery.md) | `resolved` | `pi` | `alert/` + `task/` + `remediation/` | 无 |
 | 05 | [Agent 跨服务证据扩域、只读工具自愈与 SSE 混合推拉事件流](issues/05-agent-cross-service-and-sse-push.md) | `resolved` | `pi` | `agent/` | 01、03（已合入） |
 | 06 | [前端观测查询与告警工作台接入真实信号发现](issues/06-frontend-observation-and-alert-discovery.md) | `resolved` | `agy` (Gemini 4 Hydrogen) | `frontend` 观测与告警/任务列表页 | 01（已合入） |
-| 07 | [诊断详情页状态驱动改版、可点击证据芯片与修复校验时间线](issues/07-frontend-task-detail-and-recovery-timeline.md) | `in_progress` | `agy` (Gemini 4 Hydrogen) | `frontend` 任务详情与业务面板 | 02、03、04、05（均已合入） |
-| 08 | [Docker 过时资源清理、低资源闭环验证与面试复盘手册](issues/08-docker-cleanup-low-resource-and-playbook.md) | `pending` | `pi` | `deploy/` + `compose.low-resource.yml` + `docs/` | 05、06（已合入）、07（进行中） |
+| 07 | [诊断详情页状态驱动改版、可点击证据芯片与修复校验时间线](issues/07-frontend-task-detail-and-recovery-timeline.md) | `resolved` | `agy` (Gemini 4 Hydrogen) | `frontend` 任务详情与业务面板 | 02、03、04、05（均已合入） |
+| 08 | [Docker 过时资源清理、低资源闭环验证与面试复盘手册](issues/08-docker-cleanup-low-resource-and-playbook.md) | `in_progress` | `pi` | `deploy/` + `compose.low-resource.yml` + `docs/` | 05、06、07（均已合入） |
 
 ## Frontier
 
-- 已合入 `master`：`01`（`telemetry/`）、`02`（`knowledge/` + `V18`）、`03`（`workspace/` + `spec-v0.md`）、`04`（`alert/` + `task/` + `remediation/`）、`05`（`agent/`）、`06`（`frontend` 观测查询与告警/任务列表页），全量 `mvn clean test`（385 tests）已通过。
-- 当前推进中：`07`（`frontend` 任务详情与业务面板，`agy` Gemini 4 Hydrogen High）。
+- 已合入 `master`：`01`–`07`（后端全部核心切片及前端列表/发现/任务详情全套改造），`master` 上后端 `385/385` 测试与前端 `158/158` 测试及 `typecheck` / `check:styles` / `build` 均已通过。
+- 当前最后波次推进中：`08`（`pi`，Docker 过时资源定向清理、低资源编排启动探活与面试复盘手册）。
 
 ## Decisions-so-far
 
