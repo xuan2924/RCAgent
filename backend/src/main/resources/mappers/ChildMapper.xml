@@ -10,12 +10,12 @@
     WHERE id=#{child} AND task_id=#{task} AND run_id=#{run} AND status='RUNNING'
   </update>
   <select id="list" resultType="io.rcagent.agent.ChildMapper$Row">
-    SELECT c.id,c.run_id,c.role,c.goal,
-      CASE WHEN c.status='RUNNING' AND (t.lease_token IS DISTINCT FROM c.run_id OR t.status NOT IN ('RUNNING','WAITING_APPROVAL')
-        OR t.lease_until&lt;=clock_timestamp() OR t.started_at&lt;=clock_timestamp()-(#{timeout} * interval '1 second'))
-        THEN 'INTERRUPTED' ELSE c.status END AS status,
-      c.report,c.failure,c.created_at,c.completed_at
-    FROM agent_child c JOIN diagnosis_task t ON t.id=c.task_id WHERE c.task_id=#{task}
-    ORDER BY c.created_at,c.id LIMIT 100
+    SELECT id,run_id,role,goal,status,report,failure,created_at,completed_at
+    FROM agent_child WHERE task_id=#{task}
+    ORDER BY created_at,id LIMIT 100
+  </select>
+  <select id="activeRun" resultType="java.util.UUID">
+    SELECT lease_token FROM diagnosis_task WHERE id=#{task} AND status IN ('RUNNING','WAITING_APPROVAL')
+      AND lease_until&gt;clock_timestamp() AND started_at&gt;clock_timestamp()-(#{timeout} * interval '1 second')
   </select>
 </mapper>

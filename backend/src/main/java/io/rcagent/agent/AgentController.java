@@ -2,59 +2,136 @@ package io.rcagent.agent;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
 import io.rcagent.common.BusinessException;
 import io.rcagent.task.TaskService;
-import java.time.Instant;
-import java.util.*;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.time.Instant;
+import java.util.*;
 
 @RestController
 @RequestMapping("/api")
 public class AgentController {
     public record Event(String id, UUID runId, String type, String summary, Instant createdAt) {}
-    public record Evidence(UUID id, UUID runId, String source, String content, boolean hasObservations, Instant createdAt) {}
+
+    public record Evidence(
+            UUID id,
+            UUID runId,
+            String source,
+            String content,
+            boolean hasObservations,
+            Instant createdAt) {}
+
     public record ReportView(String state, UUID runId, DiagnosticReport report) {}
+
     private final AgentConfigurationService configuration;
     private final TaskService tasks;
     private final AgentMapper mapper;
     private final ObjectMapper json;
     private final AgentEventStreams streams;
     private final ChildExecutions children;
-    public AgentController(AgentConfigurationService configuration, TaskService tasks, AgentMapper mapper,
-                           ObjectMapper json, AgentEventStreams streams, ChildExecutions children) {
-        this.configuration = configuration; this.tasks = tasks; this.mapper = mapper; this.json = json; this.streams = streams; this.children = children;
+
+    public AgentController(
+            AgentConfigurationService configuration,
+            TaskService tasks,
+            AgentMapper mapper,
+            ObjectMapper json,
+            AgentEventStreams streams,
+            ChildExecutions children) {
+        this.configuration = configuration;
+        this.tasks = tasks;
+        this.mapper = mapper;
+        this.json = json;
+        this.streams = streams;
+        this.children = children;
     }
-    @GetMapping("/tasks/{id}/children") public List<ChildExecutions.View> children(@PathVariable UUID id) {
-        tasks.get(id); return children.list(id);
-    }
-    @GetMapping("/configuration/agent") public AgentConfigurationService.View configuration() { return configuration.view(); }
-    @PutMapping("/configuration/agent") public AgentConfigurationService.View configure(@RequestBody AgentSettings settings) { return configuration.update(settings); }
-    @GetMapping("/tasks/{id}/report") public ReportView report(@PathVariable UUID id) {
+
+    @GetMapping("/tasks/{id}/children")
+    public List<ChildExecutions.View> children(@PathVariable UUID id) {
         tasks.get(id);
-        return mapper.finalReport(id).map(value -> {
-            try { return new ReportView("PUBLISHED", value.runId(), json.readValue(value.content(), DiagnosticReport.class)); }
-            catch (JsonProcessingException e) { throw new BusinessException("REPORT_READ_FAILED", "报告无法读取", HttpStatus.INTERNAL_SERVER_ERROR); }
-        }).orElseGet(() -> new ReportView("NOT_PUBLISHED", null, null));
+        return children.list(id);
     }
-    @GetMapping("/tasks/{id}/evidence") public List<Evidence> evidence(@PathVariable UUID id, @RequestParam UUID run) {
+
+    @GetMapping("/configuration/agent")
+    public AgentConfigurationService.View configuration() {
+        return configuration.view();
+    }
+
+    @PutMapping("/configuration/agent")
+    public AgentConfigurationService.View configure(@RequestBody AgentSettings settings) {
+        return configuration.update(settings);
+    }
+
+    @GetMapping("/tasks/{id}/report")
+    public ReportView report(@PathVariable UUID id) {
         tasks.get(id);
-        return mapper.evidenceList(id, run).stream().map(value -> new Evidence(value.id(), value.runId(), value.source(),
-            value.content(), value.hasObservations(), value.createdAt())).toList();
+        return mapper.finalReport(id)
+                .map(
+                        value -> {
+                            try {
+                                return new ReportView(
+                                        "PUBLISHED",
+                                        value.runId(),
+                                        json.readValue(value.content(), DiagnosticReport.class));
+                            } catch (JsonProcessingException e) {
+                                throw new BusinessException(
+                                        "REPORT_READ_FAILED",
+                                        "报告无法读取",
+                                        HttpStatus.INTERNAL_SERVER_ERROR);
+                            }
+                        })
+                .orElseGet(() -> new ReportView("NOT_PUBLISHED", null, null));
     }
-    @GetMapping("/tasks/{id}/events") public List<Event> events(@PathVariable UUID id, @RequestParam(defaultValue="0") long after) {
-        tasks.get(id); validateCursor(after);
+
+    @GetMapping("/tasks/{id}/evidence")
+    public List<Evidence> evidence(@PathVariable UUID id, @RequestParam UUID run) {
+        tasks.get(id);
+        return mapper.evidenceList(id, run).stream()
+                .map(
+                        value ->
+                                new Evidence(
+                                        value.id(),
+                                        value.runId(),
+                                        value.source(),
+                                        value.content(),
+                                        value.hasObservations(),
+                                        value.createdAt()))
+                .toList();
+    }
+
+    @GetMapping("/tasks/{id}/events")
+    public List<Event> events(@PathVariable UUID id, @RequestParam(defaultValue = "0") long after) {
+        tasks.get(id);
+        validateCursor(after);
         return mapper.events(id, after).stream().map(AgentController::event).toList();
     }
-    @GetMapping(value="/tasks/{id}/stream", produces="text/event-stream")
-    public SseEmitter stream(@PathVariable UUID id, @RequestHeader(value="Last-Event-ID", required=false) Long last,
-                             @RequestParam(defaultValue="0") long after) {
-        tasks.get(id); long cursor = last == null ? after : last; validateCursor(cursor);
+
+    @GetMapping(value = "/tasks/{id}/stream", produces = "text/event-stream")
+    public SseEmitter stream(
+            @PathVariable UUID id,
+            @RequestHeader(value = "Last-Event-ID", required = false) Long last,
+            @RequestParam(defaultValue = "0") long after) {
+        tasks.get(id);
+        long cursor = last == null ? after : last;
+        validateCursor(cursor);
         return streams.open(id, cursor);
     }
-    static Event event(AgentMapper.Event value) { return new Event(Long.toString(value.id()), value.runId(), value.type(), value.summary(), value.createdAt()); }
+
+    static Event event(AgentMapper.Event value) {
+        return new Event(
+                Long.toString(value.id()),
+                value.runId(),
+                value.type(),
+                value.summary(),
+                value.createdAt());
+    }
+
     private static void validateCursor(long cursor) {
-        if (cursor < 0) throw new BusinessException("INVALID_EVENT_CURSOR", "事件游标无效", HttpStatus.BAD_REQUEST);
+        if (cursor < 0)
+            throw new BusinessException("INVALID_EVENT_CURSOR", "事件游标无效", HttpStatus.BAD_REQUEST);
     }
 }
