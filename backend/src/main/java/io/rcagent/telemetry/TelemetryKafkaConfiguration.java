@@ -38,7 +38,7 @@ public class TelemetryKafkaConfiguration {
         return factory(options);
     }
     private <V> ConcurrentKafkaListenerContainerFactory<String,V> factory(java.util.Map<String,Object> options) {
-        options.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG,5);
+        options.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG,100);
         options.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG,5*1024*1024);
         var factory=new ConcurrentKafkaListenerContainerFactory<String,V>();
         factory.setConsumerFactory(new DefaultKafkaConsumerFactory<>(options));

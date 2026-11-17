@@ -71,6 +71,27 @@ public class ClickHouseMetrics implements MetricStore {
                 +"AND timestampMillis>={start:Int64} AND timestampMillis<{end:Int64} AND ({instance:String}='' OR instance={instance:String}) "
                 +(raw?"":"GROUP BY service,instance,name,kind,unit,labelsJson,observedMillis ")
                 +"ORDER BY observedMillis ASC,instance ASC,unit ASC,labelsJson ASC"+(raw?",eventId ASC":"")+" LIMIT {limit:UInt32} FORMAT JSONEachRow";
+        // Only idempotent states on whole minutes: AVG remains raw FINAL under Kafka replay.
+        if(query.kind()==MetricKind.GAUGE && Set.of(MetricAggregation.MIN,MetricAggregation.MAX,MetricAggregation.LAST).contains(query.aggregation())
+                && query.start().toEpochMilli()%60000==0 && query.end().toEpochMilli()%60000==0 && query.bucketSeconds()%60==0) {
+            String merge=switch(query.aggregation()) {
+                case MIN -> "minMerge(minimum)";
+                case MAX -> "maxMerge(maximum)";
+                case LAST -> "argMaxMerge(latest)";
+                default -> throw new IllegalStateException("Non-idempotent rollup");
+            };
+            String filter="service={service:String} AND name={name:String} AND kind={kind:String} AND ({instance:String}='' OR instance={instance:String}) ";
+            sql="WITH (SELECT min(startMillis) FROM metrics_1m_epoch) AS cutoff "
+                    +"SELECT service,instance,name,kind,unit,labelsJson,intDiv(minuteMillis,{bucketMillis:Int64})*{bucketMillis:Int64} AS observedMillis,"
+                    +merge+" AS sampleValue,uniqExactMerge(samples) AS sampleCount FROM ("
+                    +"SELECT service,instance,name,kind,unit,labelsJson,minuteMillis,minimum,maximum,latest,samples FROM metrics_1m WHERE "
+                    +filter+"AND minuteMillis>=cutoff AND minuteMillis>={start:Int64} AND minuteMillis<{end:Int64} UNION ALL "
+                    +"SELECT service,instance,name,kind,unit,labelsJson,intDiv(timestampMillis,60000)*60000 AS minuteMillis,"
+                    +"minState(value) AS minimum,maxState(value) AS maximum,argMaxState(value,tuple(timestampMillis,eventId)) AS latest,uniqExactState(eventId) AS samples "
+                    +"FROM metrics FINAL WHERE "+filter+"AND timestampMillis<cutoff AND timestampMillis>={start:Int64} AND timestampMillis<{end:Int64} "
+                    +"GROUP BY service,instance,name,kind,unit,labelsJson,minuteMillis) "
+                    +"GROUP BY service,instance,name,kind,unit,labelsJson,observedMillis ORDER BY observedMillis ASC,instance ASC,unit ASC,labelsJson ASC LIMIT {limit:UInt32} FORMAT JSONEachRow";
+        }
         return new Selection(sql,Map.of("service",query.service(),"name",query.name(),"kind",query.kind().name(),
                 "start",Long.toString(query.start().toEpochMilli()),"end",Long.toString(query.end().toEpochMilli()),
                 "instance",Objects.requireNonNullElse(query.instance(),""),"bucketMillis",Long.toString(query.bucketSeconds()*1000L),"limit",Integer.toString(query.limit()+1)));

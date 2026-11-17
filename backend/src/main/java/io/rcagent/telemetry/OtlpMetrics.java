@@ -87,6 +87,7 @@ final class OtlpMetrics {
     }
     private void sample(List<MetricSample> output,Identity identity,String name,String unit,MetricKind kind,Instant time,Map<String,String> labels,double value) {
         if (!Double.isFinite(value) || kind==MetricKind.COUNTER && value<0) throw invalid("OTLP_NUMBER_INVALID","指标必须有限；累计计数不可为负");
+        if (!MetricIngestion.safeLabels(labels)) throw invalid("OTLP_LABEL_INVALID","指标标签超出边界或包含高基数标识");
         unit=unit.isEmpty()?"unspecified":unit;
         UUID event=values.identity("otlp-metric-v1",identity.service(),identity.instance(),name,unit,kind.name(),time.toString(),labels,value);
         add(output,new MetricSample(event,time.truncatedTo(java.time.temporal.ChronoUnit.MILLIS),identity.service(),identity.instance(),name,kind,unit,labels,value));

@@ -96,7 +96,7 @@ func TestMergedPipelineRetainsAuthenticationAndExporters(t *testing.T) {
 	require.ElementsMatch(t, []string{"kafka"}, traces.ToStringMap()["exporters"])
 	logs, err := merged.Sub("service::pipelines::logs")
 	require.NoError(t, err)
-	require.Equal(t, []any{"memory_limiter"}, logs.ToStringMap()["processors"])
+	require.Equal(t, []any{"memory_limiter", "transform/governance", "batch"}, logs.ToStringMap()["processors"])
 	auth, err := merged.Sub("receivers::otlp::protocols::http::auth")
 	require.NoError(t, err)
 	require.Equal(t, "bearertokenauth", auth.ToStringMap()["authenticator"])

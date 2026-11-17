@@ -30,6 +30,18 @@ class MetricIngestionTest {
                     .isInstanceOf(io.rcagent.common.BusinessException.class);
         assertThat(accepted).hasSize(2);
     }
+    @Test void rejectsHighCardinalityIdentifiersAndOversizedLabels() {
+        var service=new MetricIngestion(samples -> fail("must not publish invalid labels"),validators.getValidator());
+        for(String key:List.of("trace_id","span_id","request_id","user_id","TRACE_ID")) {
+            var sample=new MetricSample(UUID.randomUUID(),Instant.EPOCH,"orders","one","requests",MetricKind.COUNTER,"1",Map.of(key,"abc"),1.0);
+            assertThatThrownBy(() -> service.accept(List.of(sample))).isInstanceOf(io.rcagent.common.BusinessException.class);
+        }
+        assertThat(MetricIngestion.safeLabels(Map.of("route","x".repeat(257)))).isFalse();
+        var labels=new HashMap<String,String>();
+        for(int i=0;i<17;i++) labels.put("label"+i,"value");
+        assertThat(MetricIngestion.safeLabels(labels)).isFalse();
+        assertThat(MetricIngestion.safeLabels(Map.of("route","/orders"))).isTrue();
+    }
     private MetricSample sample(Double value,MetricKind kind) {
         return new MetricSample(UUID.randomUUID(),Instant.EPOCH,"orders","one","requests",kind,"1",Map.of("route","/orders"),value);
     }

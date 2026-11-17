@@ -9,7 +9,9 @@ CREATE TABLE IF NOT EXISTS rcagent.logs (
     message String,
     traceId Nullable(String),
     spanId Nullable(String),
-    ingestedAt DateTime64(3,'UTC') DEFAULT now64(3)
+    ingestedAt DateTime64(3,'UTC') DEFAULT now64(3),
+    INDEX severity_idx severity TYPE set(16) GRANULARITY 1,
+    INDEX message_idx message TYPE ngrambf_v1(3, 10000, 3, 0) GRANULARITY 1
 ) ENGINE=ReplacingMergeTree(ingestedAt)
 PARTITION BY toYYYYMM(observedAt)
 ORDER BY (service,timestampMillis,eventId)

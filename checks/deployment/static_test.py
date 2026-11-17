@@ -75,7 +75,7 @@ class DeploymentContractTest(unittest.TestCase):
                 self.assertFalse(any(v.get('target') == '/var/run/docker.sock' for v in service.get('volumes', [])))
         self.assertIn('USER 10001:10001', (ROOT / 'backend/Dockerfile').read_text(encoding='utf-8'))
         self.assertEqual(services['workspace-image']['profiles'], ['workspace-build'])
-        self.assertEqual(services['workspace-proxy-image']['profiles'], ['workspace-build'])
+        self.assertNotIn('workspace-proxy-image', services)
 
 
 if __name__ == '__main__':

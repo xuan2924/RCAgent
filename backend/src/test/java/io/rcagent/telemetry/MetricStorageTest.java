@@ -18,6 +18,17 @@ class MetricStorageTest {
                 && sql.contains("timestampMillis>={start:Int64}") && sql.contains("timestampMillis<{end:Int64}")),
                 argThat(params -> params.get("start").equals("10000") && params.get("end").equals("130000") && params.get("bucketMillis").equals("60000")));
     }
+    @Test void wholeMinuteIdempotentGaugeAggregatesUseRollupsWithHistoricalFallback() {
+        var transport=mock(ClickHouseTransport.class);
+        when(transport.query(anyString(),anyMap())).thenReturn("");
+        var store=new ClickHouseMetrics(transport,new ObjectMapper());
+        store.query(new MetricQuery("orders","latency",MetricKind.GAUGE,null,Instant.EPOCH,Instant.ofEpochSecond(120),MetricAggregation.MIN,60,100));
+        verify(transport).query(argThat(sql -> sql.contains("minMerge(minimum)") && sql.contains("metrics_1m_epoch")
+                && sql.contains("timestampMillis<cutoff") && sql.contains("minuteMillis>=cutoff") && sql.contains("uniqExactMerge(samples)")),anyMap());
+        clearInvocations(transport);
+        store.query(new MetricQuery("orders","requests",MetricKind.COUNTER,null,Instant.EPOCH,Instant.ofEpochSecond(120),MetricAggregation.LAST,60,100));
+        verify(transport).query(argThat(sql -> !sql.contains("metrics_1m") && sql.contains("FROM metrics FINAL")),anyMap());
+    }
     @Test void missingAggregateValueIsRejectedRatherThanCoercedToZero() {
         var transport=mock(ClickHouseTransport.class);
         when(transport.query(anyString(),anyMap())).thenReturn("{\"service\":\"orders\",\"instance\":\"one\",\"name\":\"latency\",\"kind\":\"GAUGE\",\"unit\":\"ms\",\"labelsJson\":\"{}\",\"observedMillis\":0,\"sampleValue\":null,\"sampleCount\":2}");

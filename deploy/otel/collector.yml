@@ -2,6 +2,13 @@ extensions:
   bearertokenauth:
     token: ${env:INGESTION_TOKEN}
 receivers:
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: otel-collector
+          scrape_interval: 15s
+          static_configs:
+            - targets: [localhost:8888]
   otlp:
     protocols:
       grpc:
@@ -16,6 +23,24 @@ receivers:
         auth:
           authenticator: bearertokenauth
 processors:
+  batch:
+    timeout: 1s
+    send_batch_size: 128
+    send_batch_max_size: 256
+  transform/governance:
+    error_mode: propagate
+    log_statements:
+      - context: log
+        statements:
+          - truncate_all(attributes, 256)
+    metric_statements:
+      - context: datapoint
+        statements:
+          - truncate_all(attributes, 256)
+    trace_statements:
+      - context: span
+        statements:
+          - truncate_all(attributes, 256)
   memory_limiter:
     check_interval: 1s
     limit_mib: 256
@@ -77,13 +102,13 @@ service:
   pipelines:
     logs:
       receivers: [otlp]
-      processors: [memory_limiter]
+      processors: [memory_limiter, transform/governance, batch]
       exporters: [kafka]
     metrics:
-      receivers: [otlp]
-      processors: [memory_limiter]
+      receivers: [otlp, prometheus]
+      processors: [memory_limiter, transform/governance, batch]
       exporters: [kafka, prometheus]
     traces:
       receivers: [otlp]
-      processors: [memory_limiter]
+      processors: [memory_limiter, transform/governance, batch]
       exporters: [kafka]
