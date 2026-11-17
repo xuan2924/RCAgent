@@ -9,20 +9,21 @@
 
 ## Tickets
 
-| 编号 | 任务 | 执行者 | 模块范围 | Blocked by |
-| --- | --- | --- | --- | --- |
-| 01 | [HTTP 采集令牌桶限流与观测目录发现](issues/01-telemetry-token-bucket-and-discovery.md) | `pi` | `telemetry/` | 无 |
-| 02 | [业务表去外键、单请求表向量协调与混合检索降级](issues/02-knowledge-single-ledger-and-hybrid-search.md) | `pi` | `knowledge/` + `V18` | 无 |
-| 03 | [隔离诊断工作区严格离线收敛与读写审批分级](issues/03-workspace-offline-sandbox-convergence.md) | `pi` | `workspace/` + `spec-v0.md` | 无 |
-| 04 | [告警/任务/修复应用层关联组装与可解释模拟恢复校验](issues/04-application-joins-and-explainable-recovery.md) | `pi` | `alert/` + `task/` + `remediation/` | 无 |
-| 05 | [Agent 跨服务证据扩域、只读工具自愈与 SSE 混合推拉事件流](issues/05-agent-cross-service-and-sse-push.md) | `pi` | `agent/` | 01、03 |
-| 06 | [前端观测查询与告警工作台接入真实信号发现](issues/06-frontend-observation-and-alert-discovery.md) | `agy` (Gemini 4 Hydrogen) | `frontend` 观测与告警/任务列表页 | 01 |
-| 07 | [诊断详情页状态驱动改版、可点击证据芯片与修复校验时间线](issues/07-frontend-task-detail-and-recovery-timeline.md) | `agy` (Gemini 4 Hydrogen) | `frontend` 任务详情与业务面板 | 02、03、04、05 |
-| 08 | [Docker 过时资源清理、低资源闭环验证与面试复盘手册](issues/08-docker-cleanup-low-resource-and-playbook.md) | `pi` | `deploy/` + `compose.low-resource.yml` + `docs/` | 05、06、07 |
+| 编号 | 任务 | 状态 | 执行者 | 模块范围 | Blocked by |
+| --- | --- | --- | --- | --- | --- |
+| 01 | [HTTP 采集令牌桶限流与观测目录发现](issues/01-telemetry-token-bucket-and-discovery.md) | `resolved` | `pi` | `telemetry/` | 无 |
+| 02 | [业务表去外键、单请求表向量协调与混合检索降级](issues/02-knowledge-single-ledger-and-hybrid-search.md) | `resolved` | `pi` | `knowledge/` + `V18` | 无 |
+| 03 | [隔离诊断工作区严格离线收敛与读写审批分级](issues/03-workspace-offline-sandbox-convergence.md) | `resolved` | `pi` | `workspace/` + `spec-v0.md` | 无 |
+| 04 | [告警/任务/修复应用层关联组装与可解释模拟恢复校验](issues/04-application-joins-and-explainable-recovery.md) | `resolved` | `pi` | `alert/` + `task/` + `remediation/` | 无 |
+| 05 | [Agent 跨服务证据扩域、只读工具自愈与 SSE 混合推拉事件流](issues/05-agent-cross-service-and-sse-push.md) | `in_progress` | `pi` | `agent/` | 01、03（已合入） |
+| 06 | [前端观测查询与告警工作台接入真实信号发现](issues/06-frontend-observation-and-alert-discovery.md) | `in_progress` | `agy` (Gemini 4 Hydrogen) | `frontend` 观测与告警/任务列表页 | 01（已合入） |
+| 07 | [诊断详情页状态驱动改版、可点击证据芯片与修复校验时间线](issues/07-frontend-task-detail-and-recovery-timeline.md) | `ready_soon` | `agy` (Gemini 4 Hydrogen) | `frontend` 任务详情与业务面板 | 02（已合入）、03（已合入）、04（已合入）、05 |
+| 08 | [Docker 过时资源清理、低资源闭环验证与面试复盘手册](issues/08-docker-cleanup-low-resource-and-playbook.md) | `pending` | `pi` | `deploy/` + `compose.low-resource.yml` + `docs/` | 05、06、07 |
 
 ## Frontier
 
-- 当前可立即并行启动的 Frontier：`01`、`02`、`03`、`04`（四个后端模块互不重叠）。
+- 已合入 `master`：`01`（`telemetry/`）、`02`（`knowledge/` + `V18`）、`03`（`workspace/` + `spec-v0.md`）、`04`（`alert/` + `task/` + `remediation/`），全量 `mvn clean test` 已通过。
+- 当前并行推进中：`05`（`agent/`，`pi`）、`06`（`frontend` 观测列表页，`agy`）。
 
 ## Decisions-so-far
 
