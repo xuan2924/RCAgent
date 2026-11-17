@@ -12,14 +12,17 @@ import java.util.*;
 @RequestMapping("/api/tasks")
 public class TaskController {
     private final TaskService service;
+    private final io.rcagent.telemetry.DiagnosticRateLimit limits;
 
-    public TaskController(TaskService service) {
+    public TaskController(TaskService service, io.rcagent.telemetry.DiagnosticRateLimit limits) {
         this.service = service;
+        this.limits = limits;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TaskView create(@Valid @RequestBody TaskRequest request, Principal principal) {
+        limits.admit(principal.getName());
         return service.create(request, principal.getName());
     }
 

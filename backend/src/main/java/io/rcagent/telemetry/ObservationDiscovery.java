@@ -17,6 +17,17 @@ public class ObservationDiscovery {
     private static final int LABEL_LIMIT = 32;
     private final ClickHouseTransport transport;
     private final ObjectMapper json;
+    private VolatileReadCache cache;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ObservationDiscovery(ClickHouseTransport transport,ObjectMapper json,VolatileReadCache cache) {
+        this(transport,json);
+        this.cache=cache;
+    }
+    private String query(String sql,Map<String,String> parameters) {
+        if(cache==null) return transport.query(sql,parameters);
+        return cache.read("discovery:"+sql+new java.util.TreeMap<>(parameters),() -> transport.query(sql,parameters));
+    }
 
     public record ServicesResult(List<String> services, boolean truncated, Instant start, Instant end) {}
     public record MetricDescriptor(String name, MetricKind kind, String unit,
@@ -39,7 +50,7 @@ public class ObservationDiscovery {
                 + " UNION ALL SELECT service FROM spans WHERE startNanos>={start:Int64}*1000000 "
                 + "AND startNanos<{end:Int64}*1000000"
                 + ") ORDER BY service LIMIT 101 FORMAT JSONEachRow";
-        var rows = decode(transport.query(sql, parameters(start, end)), ServiceRow.class);
+        var rows = decode(query(sql, parameters(start, end)), ServiceRow.class);
         if (rows.stream().anyMatch(row -> row.service() == null)) {
             throw invalidResponse();
         }
@@ -60,7 +71,7 @@ public class ObservationDiscovery {
                 + "GROUP BY name,kind,unit ORDER BY name,kind,unit LIMIT 101 FORMAT JSONEachRow";
         var parameters = new java.util.HashMap<>(parameters(start, end));
         parameters.put("service", service);
-        var rows = decode(transport.query(sql, parameters), MetricRow.class);
+        var rows = decode(query(sql, parameters), MetricRow.class);
         if (rows.stream().anyMatch(row -> row.name() == null || row.kind() == null
                 || row.unit() == null || row.labelKeys() == null)) {
             throw invalidResponse();

@@ -11,12 +11,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 
-@WebMvcTest(controllers={TaskController.class, SessionController.class}, properties={
+@WebMvcTest(controllers={TaskController.class, SessionController.class, io.rcagent.telemetry.KafkaTelemetryHealthController.class}, properties={
     "rcagent.auth.username=admin", "rcagent.auth.password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
 @Import(SecurityConfig.class)
 class SecurityBoundaryTest {
     @Autowired MockMvc mvc;
     @MockitoBean TaskService tasks;
+    @MockitoBean io.rcagent.telemetry.DiagnosticRateLimit limits;
+    @MockitoBean io.rcagent.telemetry.KafkaTelemetryHealth health;
+    @Test void kafkaHealthRequiresAdmin() throws Exception {
+        mvc.perform(get("/api/telemetry/kafka-health")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/telemetry/kafka-health").with(user("reader").roles("USER"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/telemetry/kafka-health").with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
+    }
     @Test void anonymousCannotReadTasks() throws Exception {
         mvc.perform(get("/api/tasks")).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));

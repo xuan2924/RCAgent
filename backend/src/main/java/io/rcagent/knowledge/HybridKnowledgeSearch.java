@@ -18,6 +18,14 @@ public final class HybridKnowledgeSearch implements KnowledgeSearch {
     private final EmbeddingMapper mapper;
     private final EmbeddingProvider provider;
     private final EmbeddingService indexing;
+    private io.rcagent.telemetry.VolatileReadCache cache;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public HybridKnowledgeSearch(KnowledgeMapper knowledge, EmbeddingMapper mapper, EmbeddingProvider provider,
+            EmbeddingService indexing, io.rcagent.telemetry.VolatileReadCache cache) {
+        this(knowledge,mapper,provider,indexing);
+        this.cache=cache;
+    }
 
     public HybridKnowledgeSearch(KnowledgeMapper knowledge, EmbeddingMapper mapper, EmbeddingProvider provider, EmbeddingService indexing) {
         this.knowledge = knowledge;
@@ -46,7 +54,8 @@ public final class HybridKnowledgeSearch implements KnowledgeSearch {
             String vector = null;
             // Only provider availability errors degrade. Database, cancellation and fencing errors propagate.
             try {
-                vector = EmbeddingService.vector(provider.embedQuery(settings, normalized), settings.dimensions());
+                java.util.function.Supplier<String> load=() -> EmbeddingService.vector(provider.embedQuery(settings, normalized), settings.dimensions());
+                vector = cache==null ? load.get() : cache.read("query-vector:"+settings.version()+":"+settings.providerIdentity()+":"+settings.dimensions()+":"+normalized,load);
             } catch (BusinessException failure) {
                 if (!FALLBACK_ERRORS.contains(failure.code())) throw failure;
                 degraded = failure.code();
