@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Ephemeral simulated source state; an acknowledgement is not evidence of downstream recovery. */
 public final class ScenarioControl {
-    public enum Phase { NORMAL, POOL_TIMEOUT }
+    public enum Phase { NORMAL, POOL_TIMEOUT, DOWNSTREAM_SLOW_CASCADE, ERROR_SPIKE_BAD_DEPLOY, CPU_THROTTLE_PRESSURE, HEALTHY_NOISE_TRAFFIC }
     public record State(UUID epoch,long revision,Phase phase,Instant changedAt) {}
     public record Change(@NotNull UUID requestId,@NotNull UUID expectedEpoch,@NotNull @PositiveOrZero Long expectedRevision,@NotNull Phase phase) {}
     public record Receipt(UUID requestId,State appliedState,State currentState,boolean changed,boolean replayed) {}

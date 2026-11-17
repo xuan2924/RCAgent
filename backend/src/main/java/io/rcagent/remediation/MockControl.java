@@ -9,7 +9,11 @@ import java.util.UUID;
 public interface MockControl {
     enum Phase {
         NORMAL,
-        POOL_TIMEOUT
+        POOL_TIMEOUT,
+        DOWNSTREAM_SLOW_CASCADE,
+        ERROR_SPIKE_BAD_DEPLOY,
+        CPU_THROTTLE_PRESSURE,
+        HEALTHY_NOISE_TRAFFIC
     }
 
     record State(UUID epoch, long revision, Phase phase, Instant changedAt) {

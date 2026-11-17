@@ -102,7 +102,7 @@ public class RemediationService {
         var state = catalog.source();
         if (!input.sourceEpoch().equals(state.epoch())
                 || input.expectedRevision() != state.revision()
-                || state.phase() != MockControl.Phase.POOL_TIMEOUT)
+                || state.phase() == MockControl.Phase.NORMAL)
             throw error("MOCK_STATE_CHANGED");
         var prepared = store.prepare(task, input, actor);
         if (!prepared.execute()) return view(prepared.row());

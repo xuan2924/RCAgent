@@ -1,0 +1,165 @@
+import { randomUUID } from 'node:crypto'
+import { pathToFileURL } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
+
+export const scenarios = Object.freeze([
+  'POOL_TIMEOUT', 'DOWNSTREAM_SLOW_CASCADE', 'ERROR_SPIKE_BAD_DEPLOY',
+  'CPU_THROTTLE_PRESSURE', 'HEALTHY_NOISE_TRAFFIC',
+])
+const expected = {
+  POOL_TIMEOUT: /connection.{0,30}(pool|acqui|timeout)|连接池|连接获取/i,
+  DOWNSTREAM_SLOW_CASCADE: /downstream|mock-inventory|下游|级联/i,
+  ERROR_SPIKE_BAD_DEPLOY: /deploy|release|schema|发布|部署|版本|字段/i,
+  CPU_THROTTLE_PRESSURE: /cpu|throttl|quota|限流|配额|节流/i,
+}
+export function settings(env = {}) {
+  const local = (value, fallback) => {
+    const url = new URL(value ?? fallback)
+    if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname)
+        || url.username || url.password || url.pathname !== '/' || url.search || url.hash)
+      throw new Error('Only explicitly authorized localhost HTTP origins are allowed')
+    return url.origin
+  }
+  const integer = (key, fallback, min, max) => {
+    const value = Number(env[key] ?? fallback)
+    if (!Number.isInteger(value) || value < min || value > max) throw new Error(`Invalid ${key}`)
+    return value
+  }
+  return { url: local(env.EVAL_URL, 'http://127.0.0.1:8080'),
+    mockUrl: local(env.EVAL_MOCK_URL, 'http://127.0.0.1:8081'),
+    sampleSeconds: integer('EVAL_SAMPLE_SECONDS', 30, 10, 600),
+    timeoutSeconds: integer('EVAL_TIMEOUT_SECONDS', 600, 30, 1800) }
+}
+export function score(phase, report, evidence = [], events = [], elapsedMs = 0) {
+  if (!scenarios.includes(phase)) throw new Error('Unknown scenario')
+  const healthy = phase === 'HEALTHY_NOISE_TRAFFIC'
+  const published = report != null
+  const causes = report?.causes ?? []
+  const references = [...causes, ...(report?.observations ?? []), ...(report?.suspectedSources ?? []), ...(report?.relatedTraces ?? [])]
+    .flatMap(item => item.evidenceIds ?? [])
+  const strong = new Set(evidence.filter(item => item.hasObservations === true && item.source?.startsWith('CLICKHOUSE_')).map(item => item.id))
+  return { phase, published, rootCauseHit: !healthy && report?.verdict === 'CANDIDATES'
+      && causes.some(cause => expected[phase].test(cause.description)),
+    healthyRefusal: healthy && report?.verdict === 'INSUFFICIENT_EVIDENCE' && causes.length === 0,
+    references: references.length, strongReferences: references.filter(id => strong.has(id)).length,
+    rounds: events.filter(event => event.type === 'MODEL_ROUND').length, elapsedMs }
+}
+export function summarize(results) {
+  const faults = results.filter(item => item.phase !== 'HEALTHY_NOISE_TRAFFIC')
+  const healthy = results.filter(item => item.phase === 'HEALTHY_NOISE_TRAFFIC')
+  const sum = key => results.reduce((total, item) => total + item[key], 0)
+  return { scenarios: results.length, published: results.filter(item => item.published).length,
+    rootCauseHitRate: faults.length ? faults.filter(item => item.rootCauseHit).length / faults.length : null,
+    healthyRefusalRate: healthy.length ? healthy.filter(item => item.healthyRefusal).length / healthy.length : null,
+    strongReferenceRate: sum('references') ? sum('strongReferences') / sum('references') : null,
+    averageRounds: results.length ? sum('rounds') / results.length : null,
+    averageElapsedMs: results.length ? sum('elapsedMs') / results.length : null }
+}
+async function request(url, options = {}) {
+  const response = await fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(10000) })
+  if (!response.ok) throw new Error(`Evaluation HTTP status ${response.status}`)
+  return response
+}
+async function session(config, env) {
+  const cookies = new Map()
+  const update = response => {
+    for (const cookie of response.headers.getSetCookie()) {
+      const pair = cookie.split(';')[0], split = pair.indexOf('=')
+      cookies.set(pair.slice(0, split), pair.slice(split + 1))
+    }
+  }
+  const cookie = () => [...cookies].map(([key, value]) => `${key}=${value}`).join('; ')
+  let response = await request(`${config.url}/api/session/csrf`)
+  update(response)
+  const csrf = await response.json()
+  response = await request(`${config.url}/api/session/login`, { method: 'POST',
+    headers: { Cookie: cookie(), [csrf.headerName]: csrf.token, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ username: env.EVAL_ADMIN_USERNAME ?? 'admin', password: env.EVAL_ADMIN_PASSWORD }) })
+  update(response)
+  // Spring rotates CSRF/session state at authentication. Do not reuse the pre-login token.
+  response = await request(`${config.url}/api/session/csrf`, { headers: { Cookie: cookie() } })
+  update(response)
+  const current = await response.json()
+  return async (path, body) => {
+    const response = await request(`${config.url}${path}`, { method: body === undefined ? 'GET' : 'POST',
+      headers: { Cookie: cookie(), [current.headerName]: current.token, 'Content-Type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+    update(response)
+    return response.status === 204 ? null : response.json()
+  }
+}
+export async function runEvaluation(config, env) {
+  if (env.EVAL_AUTHORIZED !== 'yes' || !env.EVAL_ADMIN_PASSWORD || !env.MOCK_CONTROL_TOKEN)
+    throw new Error('Explicit authorization and environment-only credentials required')
+  const api = await session(config, env)
+  const mock = async (path, body) => {
+    const response = await request(`${config.mockUrl}/api/mock/${path}`, { method: body === undefined ? 'GET' : 'POST',
+      headers: { Authorization: `Bearer ${env.MOCK_CONTROL_TOKEN}`, 'Content-Type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+    return response.json()
+  }
+  let state = await mock('state')
+  if (state.phase !== 'NORMAL') throw new Error('Evaluation requires initial NORMAL state')
+  const change = async phase => {
+    const receipt = await mock('phase', { requestId: randomUUID(), expectedEpoch: state.epoch, expectedRevision: state.revision, phase })
+    state = receipt.currentState
+    if (state.phase !== phase) throw new Error('Mock phase was changed by another operator')
+  }
+  const results = []
+  let taskId
+  try {
+    for (const phase of scenarios) {
+      await change(phase)
+      await delay(3000) // keep prior long spans outside the evaluation window
+      const start = new Date().toISOString()
+      await delay(config.sampleSeconds * 1000)
+      const end = new Date().toISOString(), began = performance.now()
+      const task = await api('/api/tasks', { service: 'mock-orders', start, end,
+        symptom: '检查此窗口是否存在可证实的服务异常；给出有观测证据支撑的候选原因。证据不足时明确拒绝归因。' })
+      taskId = task.id
+      let view
+      while (performance.now() - began < config.timeoutSeconds * 1000) {
+        view = await api(`/api/tasks/${taskId}`)
+        if (['COMPLETED', 'FAILED', 'CANCELLED'].includes(view.status)) break
+        await delay(1000)
+      }
+      if (!['COMPLETED', 'FAILED', 'CANCELLED'].includes(view?.status)) {
+        await api(`/api/tasks/${taskId}/cancel`, {})
+      }
+      const publication = await api(`/api/tasks/${taskId}/report`)
+      const report = publication.state === 'PUBLISHED' ? publication.report : null
+      const evidence = report ? await api(`/api/tasks/${taskId}/evidence?run=${encodeURIComponent(publication.runId)}`) : []
+      const events = []
+      let after = '0'
+      for (let page = 0; page < 100; page++) {
+        const batch = await api(`/api/tasks/${taskId}/events?after=${after}`)
+        if (!batch.length) break
+        events.push(...batch)
+        const next = batch.at(-1).id
+        if (BigInt(next) <= BigInt(after)) throw new Error('Invalid event cursor')
+        after = next
+      }
+      results.push({ ...score(phase, report, evidence, events, performance.now() - began), taskId,
+        state: report ? 'PUBLISHED' : view?.status ?? 'TIMEOUT' })
+      taskId = undefined
+      await change('NORMAL')
+    }
+  } finally {
+    // CAS restoration never overwrites another operator's newer revision. Failures remain visible.
+    try { if (taskId) await api(`/api/tasks/${taskId}/cancel`, {}) }
+    finally { if (state.phase !== 'NORMAL') await change('NORMAL') }
+  }
+  return { results, summary: summarize(results),
+    notice: 'Root matching is a bilingual keyword heuristic, not proof of causality. Strong references require saved ClickHouse observations. Rounds include parent and child model calls. No automatic approvals.' }
+}
+async function main() {
+  const config = settings(process.env)
+  if (!process.argv.includes('--execute')) {
+    console.log(JSON.stringify({ state: 'NOT_RUN', config, scenarios }, null, 2)); return
+  }
+  console.log(JSON.stringify(await runEvaluation(config, process.env), null, 2))
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch(() => {
+  console.error('Evaluation failed; inspect local task and mock state. Credentials and remote payloads are not printed.')
+  process.exitCode = 1
+})

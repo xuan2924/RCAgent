@@ -33,6 +33,24 @@ class ScenarioGeneratorTest {
         assertThat(acquire.getStatus().getCodeValue()).isEqualTo(2);
         assertThat(acquire.getEndTimeUnixNano()-acquire.getStartTimeUnixNano()).isEqualTo(2_500_000_000L);
     }
+    @Test void everyPhaseHasDistinctSignalsAndCanRestoreNormally() {
+        var messages=new java.util.HashSet<String>();
+        for(var phase:ScenarioControl.Phase.values()) {
+            var before=control.snapshot();
+            control.change(new ScenarioControl.Change(UUID.randomUUID(),epoch,before.revision(),phase));
+            var frame=generator.next(control.snapshot());
+            String message=frame.logs().getResourceLogs(1).getScopeLogs(0).getLogRecords(0).getBody().getStringValue();
+            assertThat(messages.add(message)).isTrue();
+            var runtime=frame.metrics().getResourceMetrics(2).getScopeMetrics(0).getMetricsList();
+            assertThat(runtime).extracting(m -> m.getName()).contains("jvm.memory.heap.used","jvm.thread.count");
+            assertThat(runtime).allMatch(m -> m.getGauge().getDataPoints(0).getAsDouble()>=0);
+            if(phase==ScenarioControl.Phase.HEALTHY_NOISE_TRAFFIC)
+                assertThat(frame.logs().getResourceLogs(1).getScopeLogs(0).getLogRecords(0).getSeverityText()).isEqualTo("INFO");
+            before=control.snapshot();
+            control.change(new ScenarioControl.Change(UUID.randomUUID(),epoch,before.revision(),ScenarioControl.Phase.NORMAL));
+            assertThat(control.snapshot().phase()).isEqualTo(ScenarioControl.Phase.NORMAL);
+        }
+    }
     @Test void cumulativeCountersSurvivePhaseChangesAndFramesStayImmutable() {
         var normal=generator.next(control.snapshot()); byte[] before=normal.metrics().toByteArray();
         control.change(new ScenarioControl.Change(UUID.randomUUID(),epoch,0L,ScenarioControl.Phase.POOL_TIMEOUT));

@@ -103,6 +103,18 @@ class RemediationServiceTest {
     }
 
     @Test
+    void everyNonNormalPhaseCanBeRestoredWithTheSameFencedAction() {
+        var applied=new MockControl.State(epoch,4,MockControl.Phase.NORMAL,Instant.EPOCH.plusSeconds(1));
+        when(control.restore(id,epoch,3)).thenReturn(new MockControl.Result("APPLIED",new MockControl.Receipt(id,applied,applied,true,false)));
+        for(var phase:MockControl.Phase.values()) {
+            when(control.snapshot()).thenReturn(new MockControl.State(epoch,3,phase,Instant.EPOCH));
+            if(phase==MockControl.Phase.NORMAL)
+                assertThatThrownBy(() -> service.confirm(task,input,"real-admin")).isInstanceOf(BusinessException.class);
+            else assertThat(service.confirm(task,input,"real-admin").state()).isEqualTo("APPLIED");
+        }
+    }
+
+    @Test
     void uncertainOrCompletedRequestsAreNeverReplayed() {
         for (String state : List.of("APPLIED", "UNCERTAIN", "EXECUTING", "REJECTED")) {
             when(store.find(task, id)).thenReturn(Optional.of(row(state)));
