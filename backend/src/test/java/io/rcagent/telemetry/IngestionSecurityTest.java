@@ -18,13 +18,13 @@ class IngestionSecurityTest {
     @MockitoBean org.springframework.data.redis.core.StringRedisTemplate redis;
     @org.junit.jupiter.api.BeforeEach void allowIntake() {
         org.mockito.Mockito.when(redis.execute(org.mockito.ArgumentMatchers.<org.springframework.data.redis.core.script.RedisScript<Long>>any(),
-            org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString())).thenReturn(1L);
+            org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString())).thenReturn(0L);
     }
     @Test void threeSignalsDistinguishRateLimitFromCoordinationOutageAndRecover() throws Exception {
         for (String signal : new String[]{"logs", "metrics", "spans"}) {
             org.mockito.Mockito.when(redis.execute(org.mockito.ArgumentMatchers.<org.springframework.data.redis.core.script.RedisScript<Long>>any(),
                 org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString()))
-                .thenReturn(0L).thenThrow(new org.springframework.data.redis.RedisConnectionFailureException("synthetic" )).thenReturn(1L);
+                .thenReturn(2L).thenThrow(new org.springframework.data.redis.RedisConnectionFailureException("synthetic" )).thenReturn(0L);
             mvc.perform(post("/api/ingest/"+signal).header("Authorization","Bearer test-ingestion-token-at-least-32-characters")
                 .contentType("application/json").content("[]")).andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("INGESTION_RATE_LIMITED")).andExpect(header().exists("Retry-After"));
