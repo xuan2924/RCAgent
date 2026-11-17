@@ -15,7 +15,7 @@ it('waits for server confirmation, binds original fingerprint and does not optim
   expect(wrapper.find('script').exists()).toBe(false)
   await wrapper.findAll('button').find(button => button.text() === '批准此操作')!.trigger('click'); await flushPromises()
   expect(approvals.decide).toHaveBeenCalledWith('task', 'approval', item.fingerprint, true)
-  expect(wrapper.text()).toContain('待人工确认'); expect(wrapper.find('button').attributes('disabled')).toBeDefined()
+  expect(wrapper.text()).toContain('待人工确认'); expect(wrapper.text()).toContain('审批剩余有效期'); expect(wrapper.find('button').attributes('disabled')).toBeDefined()
   const approved = { ...item, state: 'APPROVED' as const, decidedBy: 'actual-admin' }
   vi.mocked(approvals.list).mockResolvedValue([approved]); finish(approved); await flushPromises()
   expect(wrapper.text()).toContain('actual-admin'); expect(wrapper.text()).toContain('尚未消费授权')

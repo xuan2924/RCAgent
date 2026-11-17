@@ -1,65 +1,130 @@
 <script setup lang="ts">
-import { canCleanTaskWorkspace } from '../api/tasks'
-import { ref } from 'vue'
+import { canCleanTaskWorkspace, isTaskActive } from '../api/tasks'
+import { computed, ref, watch } from 'vue'
 import { useQuery, useMutation } from '@tanstack/vue-query'
 import { workspace, artifactSnapshot, type WorkspaceOperation } from '../api/workspace'
 import Button from './ui/button/Button.vue'
 import PendingButton from './PendingButton.vue'
+import StatusBadge from './StatusBadge.vue'
+import {
+  panelCard, itemCard, noticeBox, formStack, fieldLabel, fieldInput, fieldTextarea,
+  checkboxLabel, checkboxInput, sectionHeader, sectionTitle, subTitle, bodyText, helpText,
+  codeBlock, detailsBox, summaryTrigger,
+} from './ui/recipes'
+
 const props = defineProps<{ taskId: string; status: string }>()
 const path = ref('materials/notes.txt'), content = ref(''), consent = ref(false), cleanupConsent = ref(false)
-const query = useQuery({ queryKey: ['workspace', () => props.taskId], queryFn: () => workspace.get(props.taskId), refetchInterval: 3000 })
-const upload = useMutation({ mutationFn: () => workspace.import(props.taskId, path.value, content.value), onSuccess: () => { content.value = ''; consent.value = false; void query.refetch() } })
-const cleanup = useMutation({ mutationFn: (run: string) => workspace.cleanup(props.taskId, run), onSettled: () => { cleanupConsent.value = false; void query.refetch() } })
+const query = useQuery({
+  queryKey: ['workspace', () => props.taskId],
+  queryFn: () => workspace.get(props.taskId),
+  refetchInterval: () => (isTaskActive(props.status) ? 3000 : false),
+})
+watch(() => props.status, () => { void query.refetch() })
+
+const upload = useMutation({
+  mutationFn: () => workspace.import(props.taskId, path.value, content.value),
+  onSuccess: () => { content.value = ''; consent.value = false; void query.refetch() },
+})
+const cleanup = useMutation({
+  mutationFn: (run: string) => workspace.cleanup(props.taskId, run),
+  onSettled: () => { cleanupConsent.value = false; void query.refetch() },
+})
+
+const isCompactDisabled = computed(() => {
+  const view = query.data.value
+  return !!view && !view.enabled && !view.hasMaterials && !view.hasOperations
+})
+
 function download(operation: WorkspaceOperation) {
   const file = artifactSnapshot(operation)
   if (!file) return
   const url = URL.createObjectURL(new Blob([file.bytes as BlobPart], { type: 'application/octet-stream' }))
-  const link = document.createElement('a'); link.href = url; link.download = `${operation.path.split('/').at(-1)}${file.truncated ? '.partial' : ''}`
-  link.click(); URL.revokeObjectURL(url)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${operation.path.split('/').at(-1)}${file.truncated ? '.partial' : ''}`
+  link.click()
+  URL.revokeObjectURL(url)
 }
 </script>
 <template>
-  <section class="bg-surface p-[1.15rem_1.25rem] border border-border rounded-panel shadow-card min-w-0 flex flex-col [transition:box-shadow_0.25s_var(--ease-out-expo),border-color_0.25s_var(--ease-out-expo)] max-w-full" aria-label="隔离诊断工作区">
-    <h2 class="text-[0.9375rem] font-semibold tracking-[-0.015em] leading-[1.35] text-foreground m-[0_0_0.25rem]">隔离诊断工作区</h2>
-    <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">仅本任务材料与临时产物，不访问宿主目录、Docker Socket、SSH或真实业务命令。所有 Agent 工作区调用须显式审批；默认离线。仅SHELL可携带精确networkTarget，在部署白名单与本次参数审批均允许时，经单目标代理访问公网443，不允许直连或内网。</p>
-    <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0" v-if="query.isPending.value" role="status">正在读取工作区…</p>
-    <p v-else-if="query.error.value" role="alert" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere">{{ query.error.value.message }} <Button variant="outline" @click="query.refetch()">重试</Button></p>
+  <section
+    v-if="isCompactDisabled && query.data.value"
+    class="bg-muted/70 px-4 py-2.5 border border-border-subtle rounded-panel min-w-0 max-w-full"
+    aria-label="隔离诊断工作区"
+  >
+    <details :class="detailsBox">
+      <summary :class="[summaryTrigger, 'flex items-center justify-between gap-2 flex-wrap text-[0.8125rem]']">
+        <span>隔离诊断工作区：未启用（严格离线沙箱 network=none，无历史材料或操作记录）</span>
+        <StatusBadge tone="neutral" :dot="false">工作区未启用</StatusBadge>
+      </summary>
+      <p :class="noticeBox({ tone: 'neutral' })" class="mt-2">
+        部署未启用工作区执行（{{ query.data.value.disabledReason ?? 'WORKSPACE_DISABLED' }}）；工作区恒为严格离线沙箱（network=none），无历史材料或操作记录，不占用主屏视图。
+      </p>
+    </details>
+  </section>
+
+  <section v-else :class="panelCard" aria-label="隔离诊断工作区">
+    <div :class="sectionHeader">
+      <h2 :class="sectionTitle">隔离诊断工作区</h2>
+      <StatusBadge v-if="query.data.value" :tone="query.data.value.enabled ? 'info' : 'warning'" :dot="false">
+        {{ query.data.value.enabled ? '严格离线沙箱 (network=none)' : '历史只读归档' }}
+      </StatusBadge>
+    </div>
+    <p :class="helpText">
+      严格离线沙箱（network=none），仅限本任务材料与临时产物，不访问宿主目录、Docker Socket、SSH 或外部网络。只读操作（READ / LIST）在策略非 DENY 下免审批自动执行，禁止伪造只读参数绕过；写入与命令执行（WRITE / SHELL）须人工确认审批。
+    </p>
+    <p :class="bodyText" v-if="query.isPending.value" role="status">正在读取工作区…</p>
+    <p v-else-if="query.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">
+      {{ query.error.value.message }}
+      <Button variant="outline" @click="query.refetch()">重试</Button>
+    </p>
     <template v-else-if="query.data.value">
-      <p v-if="!query.data.value.enabled" class="m-[0.5rem_0] [&:last-child]:mb-0 bg-evidence-subtle text-evidence-text p-[0.6rem_0.9rem] [border:1px_solid_var(--color-evidence-border)] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem]">部署未启用工作区执行；导入材料不会自动运行。管理员须明确配置可信Docker控制面及本地镜像。</p>
-      <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">首次分配工作区前可导入文本，之后材料冻结。每份最多16000字符/64KiB，总计256KiB/64份；凭证在入库前脱敏。生成脚本不代表获准执行。</p>
-      <form v-if="!query.data.value.materialsFrozen" class="flex flex-col gap-3 flex-[1] [&_>_button]:[align-self:flex-start] [&_>_button]:mt-auto [&_>_span]:[align-self:flex-start] [&_>_span]:mt-auto max-w-full" @submit.prevent="consent && upload.mutate()">
-        <label class="flex flex-col gap-[0.275rem] text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary">材料路径<input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.35rem_0.625rem] text-[0.8125rem] leading-[1.4] min-h-[34px] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] placeholder:text-placeholder hover:border-placeholder focus:border-primary focus:shadow-focus focus:[outline:none]" v-model="path" required pattern="materials/[A-Za-z0-9_./-]+" maxlength="240" /></label>
-        <label class="flex flex-col gap-[0.275rem] text-[0.75rem] font-semibold tracking-[-0.005em] text-secondary">文本材料<textarea class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary bg-surface text-foreground border border-input-border rounded-[0.4375rem] p-[0.45rem_0.65rem] text-[0.8125rem] leading-[1.5] min-h-[4.5rem] w-full min-w-0 shadow-control [transition:border-color_0.18s_var(--ease-out-expo),box-shadow_0.18s_var(--ease-out-expo),background-color_0.18s_var(--ease-out-expo)] [&::placeholder]:text-placeholder [&:hover]:border-placeholder [&:focus]:border-primary [&:focus]:shadow-focus [&:focus]:[outline:none] resize-y" v-model="content" maxlength="16000" rows="5" /></label>
-        <label class="flex text-[0.75rem] tracking-[-0.005em] flex-row items-center gap-[0.45rem] font-medium text-secondary cursor-pointer select-none p-[0.3rem_0.6rem] rounded-[0.4375rem] bg-muted border border-border-subtle w-fit [transition:all_0.18s_var(--ease-out-expo)] hover:border-input-border hover:text-foreground hover:bg-muted-surface"><input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary w-[0.9375rem] h-[0.9375rem] m-0 [accent-color:var(--color-primary)] rounded cursor-pointer shrink-[0]" v-model="consent" type="checkbox" />确认将此文本导入当前任务，不包含真实凭证</label>
-        <PendingButton type="submit" :pending="upload.isPending.value || !consent" reason="导入前须显式确认，提交中请等待">导入材料</PendingButton>
-      </form>
-      <p v-else class="m-[0.5rem_0] [&:last-child]:mb-0 bg-evidence-subtle text-evidence-text p-[0.6rem_0.9rem] [border:1px_solid_var(--color-evidence-border)] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem]">材料已冻结；不会改变已分配工作区的输入。</p>
-      <p v-if="upload.error.value" role="alert" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere">{{ upload.error.value.message }}</p>
-      <ul><li v-for="file in query.data.value.materials" :key="file.path">{{ file.path }} · {{ file.bytes }} 字节 · {{ file.actor }}</li></ul>
-      <h3 class="text-[0.875rem] font-semibold tracking-[-0.01em] leading-[1.4] text-foreground m-[0.85rem_0_0.35rem]">运行与清理</h3><p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">每运行独立限额卷；任务结束后清理，失败保留待处理状态。清理不会重放命令或解除不确定副作用的人工处理护栏。</p>
-      <p v-if="!query.data.value.sessions.length" class="m-[0.5rem_0] [&:last-child]:mb-0 bg-evidence-subtle text-evidence-text p-[0.6rem_0.9rem] [border:1px_solid_var(--color-evidence-border)] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem]">尚未分配隔离资源。</p>
-      <label class="flex text-[0.75rem] tracking-[-0.005em] flex-row items-center gap-[0.45rem] font-medium text-secondary cursor-pointer select-none p-[0.3rem_0.6rem] rounded-[0.4375rem] bg-muted border border-border-subtle w-fit [transition:all_0.18s_var(--ease-out-expo)] hover:border-input-border hover:text-foreground hover:bg-muted-surface" v-if="canCleanTaskWorkspace(status)"><input class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary w-[0.9375rem] h-[0.9375rem] m-0 [accent-color:var(--color-primary)] rounded cursor-pointer shrink-[0]" v-model="cleanupConsent" type="checkbox" />确认仅重试此任务已登记的资源清理</label>
-      <article v-for="session in query.data.value.sessions" :key="session.runId" class="p-[0.85rem_1rem] m-[0.5rem_0] bg-muted border border-border-subtle rounded-[0.625rem] wrap-anywhere [transition:border-color_0.2s_var(--ease-out-expo),background-color_0.2s_var(--ease-out-expo)] [:is(ol,ul)>&]:m-0 [&:hover]:border-border [&_time]:text-secondary [&_time]:text-[length:var(--text-help)] [&_time]:tabular-nums [&_details]:text-secondary [&_details]:text-[length:var(--text-help)] [&_details]:tabular-nums [&_pre]:font-mono [&_pre]:text-[0.78125rem] [&_pre]:leading-[1.55] [&_pre]:whitespace-pre-wrap [&_pre]:wrap-anywhere [&_pre]:bg-foreground [&_pre]:text-border [&_pre]:p-[0.65rem_0.85rem] [&_pre]:rounded-[0.45rem] [&_pre]:[border:1px_solid_var(--color-code)] [&_pre]:m-[0.45rem_0] [&_pre]:overflow-x-auto">
-        <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">{{ session.runId }} · {{ session.state }} · 最迟清理时间 {{ session.expiresAt }}</p>
+      <p v-if="!query.data.value.enabled" :class="noticeBox({ tone: 'warning' })">
+        工作区已禁用（历史只读归档）{{ query.data.value.disabledReason ? ` · ${query.data.value.disabledReason}` : '' }}。仅允许查看已有历史材料与操作记录，禁用新建导入。
+      </p>
+      <template v-else>
+        <p :class="helpText">首次分配工作区前可导入文本，之后材料冻结。每份最多 16000 字符 / 64KiB，总计 256KiB / 64 份；凭证在入库前脱敏。生成脚本不代表获准执行。</p>
+        <form v-if="!query.data.value.materialsFrozen" :class="formStack" @submit.prevent="consent && upload.mutate()">
+          <label :class="fieldLabel">材料路径<input :class="fieldInput" v-model="path" required pattern="materials/[A-Za-z0-9_./-]+" maxlength="240" /></label>
+          <label :class="fieldLabel">文本材料<textarea :class="fieldTextarea" v-model="content" maxlength="16000" rows="5" /></label>
+          <label :class="checkboxLabel"><input :class="checkboxInput" v-model="consent" type="checkbox" />确认将此文本导入当前任务，不包含真实凭证</label>
+          <PendingButton type="submit" :pending="upload.isPending.value || !consent" reason="导入前须显式确认，提交中请等待">导入材料</PendingButton>
+        </form>
+        <p v-else :class="noticeBox({ tone: 'evidence' })">材料已冻结；不会改变已分配工作区的输入。</p>
+        <p v-if="upload.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ upload.error.value.message }}</p>
+      </template>
+
+      <h3 :class="subTitle">已导入材料</h3>
+      <p v-if="!query.data.value.materials.length" :class="noticeBox({ tone: 'neutral' })">暂无已导入材料。</p>
+      <ul v-else class="list-none p-0 m-0 flex flex-col gap-1.5">
+        <li v-for="file in query.data.value.materials" :key="file.path" :class="itemCard()">{{ file.path }} · {{ file.bytes }} 字节 · {{ file.actor }}</li>
+      </ul>
+
+      <h3 :class="subTitle">运行与清理</h3>
+      <p :class="helpText">每运行独立限额卷；任务结束后清理，失败保留待处理状态。清理不会重放命令或解除不确定副作用的人工处理护栏。</p>
+      <p v-if="!query.data.value.sessions.length" :class="noticeBox({ tone: 'evidence' })">尚未分配隔离资源。</p>
+      <label :class="checkboxLabel" v-if="query.data.value.sessions.length && canCleanTaskWorkspace(status)">
+        <input :class="checkboxInput" v-model="cleanupConsent" type="checkbox" />确认仅重试此任务已登记的资源清理
+      </label>
+      <article v-for="session in query.data.value.sessions" :key="session.runId" :class="itemCard()">
+        <p :class="bodyText">{{ session.runId }} · {{ session.state }} · 最迟清理时间 {{ session.expiresAt }}</p>
         <PendingButton v-if="session.state !== 'CLEANED' && canCleanTaskWorkspace(status)" :pending="cleanup.isPending.value || !cleanupConsent" reason="须显式确认清理；不允许清理活动诊断" @click="cleanup.mutate(session.runId)">重试清理</PendingButton>
       </article>
-      <p v-if="cleanup.error.value" role="alert" class="m-[0_0_0.5rem] [&:last-child]:mb-0 text-danger bg-danger-subtle border border-danger-border rounded-lg p-[0.55rem_0.85rem] text-[0.8125rem] font-medium flex items-center justify-between flex-wrap gap-[0.65rem] wrap-anywhere">{{ cleanup.error.value.message }}</p>
-      <h3 class="text-[0.875rem] font-semibold tracking-[-0.01em] leading-[1.4] text-foreground m-[0.85rem_0_0.35rem]">按目标联网</h3>
-      <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">部署允许目标：{{ query.data.value.networkTargets.join('、') || '无（全部离线）' }}。白名单不是执行授权；命令、路径、时限或目标变化均须重新审批。CONNECT隧道不限制目标内的应用操作，审批前须检查完整命令。</p>
-      <p v-if="!query.data.value.networks.length" class="m-[0.5rem_0] [&:last-child]:mb-0 bg-evidence-subtle text-evidence-text p-[0.6rem_0.9rem] [border:1px_solid_var(--color-evidence-border)] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem]">暂无联网资源登记。</p>
-      <details v-for="network in query.data.value.networks" :key="network.operationId" class="rounded-[0.625rem] [&_>_summary]:cursor-pointer [&_>_summary]:font-medium [&_>_summary]:text-foreground [&_>_summary]:p-[0.25rem_0] [&_>_summary]:select-none [&_>_summary]:[transition:color_0.18s_var(--ease-out-expo)] [&_>_summary:hover]:text-primary p-[0.85rem_1rem] m-[0.5rem_0] bg-muted border border-border-subtle wrap-anywhere [transition:border-color_0.2s_var(--ease-out-expo),background-color_0.2s_var(--ease-out-expo)] [:is(ol,ul)>&]:m-0 [&:hover]:border-border [&_time]:text-secondary [&_time]:text-[length:var(--text-help)] [&_time]:tabular-nums [&_details]:text-secondary [&_details]:text-[length:var(--text-help)] [&_details]:tabular-nums [&_pre]:font-mono [&_pre]:text-[0.78125rem] [&_pre]:leading-[1.55] [&_pre]:whitespace-pre-wrap [&_pre]:wrap-anywhere [&_pre]:bg-foreground [&_pre]:text-border [&_pre]:p-[0.65rem_0.85rem] [&_pre]:rounded-[0.45rem] [&_pre]:[border:1px_solid_var(--color-code)] [&_pre]:m-[0.45rem_0] [&_pre]:overflow-x-auto">
-        <summary class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary">{{ network.target }} · {{ network.state }}</summary>
-        <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">运行 {{ network.runId }} · 操作 {{ network.operationId }} · 固定公网IPv4 {{ network.pinnedIpv4 }}</p>
-        <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">网络 {{ network.networkName }} · {{ network.networkId || '创建回执未绑定' }}</p>
-        <p class="m-[0_0_0.5rem] leading-[1.55] [&:last-child]:mb-0">代理 {{ network.proxyName }} · {{ network.proxyId || '创建回执未绑定' }}</p>
-      </details>
-      <h3 class="text-[0.875rem] font-semibold tracking-[-0.01em] leading-[1.4] text-foreground m-[0.85rem_0_0.35rem]">操作记录与保留产物</h3>
-      <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">显示最近50条授权后操作。产物卷是临时的；需要保留时让Agent在结束前READ具体产物，已读快照随审计持久化（最多4096字节，截断明确标注）。下载不会执行脚本。</p>
-      <p v-if="!query.data.value.operations.length" class="m-[0.5rem_0] [&:last-child]:mb-0 bg-evidence-subtle text-evidence-text p-[0.6rem_0.9rem] [border:1px_solid_var(--color-evidence-border)] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem]">暂无已执行工作区操作。</p>
-      <details v-for="operation in query.data.value.operations" :key="operation.id" class="rounded-[0.625rem] [&_>_summary]:cursor-pointer [&_>_summary]:font-medium [&_>_summary]:text-foreground [&_>_summary]:p-[0.25rem_0] [&_>_summary]:select-none [&_>_summary]:[transition:color_0.18s_var(--ease-out-expo)] [&_>_summary:hover]:text-primary p-[0.85rem_1rem] m-[0.5rem_0] bg-muted border border-border-subtle wrap-anywhere [transition:border-color_0.2s_var(--ease-out-expo),background-color_0.2s_var(--ease-out-expo)] [:is(ol,ul)>&]:m-0 [&:hover]:border-border [&_time]:text-secondary [&_time]:text-[length:var(--text-help)] [&_time]:tabular-nums [&_details]:text-secondary [&_details]:text-[length:var(--text-help)] [&_details]:tabular-nums [&_pre]:font-mono [&_pre]:text-[0.78125rem] [&_pre]:leading-[1.55] [&_pre]:whitespace-pre-wrap [&_pre]:wrap-anywhere [&_pre]:bg-foreground [&_pre]:text-border [&_pre]:p-[0.65rem_0.85rem] [&_pre]:rounded-[0.45rem] [&_pre]:[border:1px_solid_var(--color-code)] [&_pre]:m-[0.45rem_0] [&_pre]:overflow-x-auto">
-        <summary class="[&:focus-visible]:[outline:none] [&:focus-visible]:shadow-focus [&:focus-visible]:border-primary">{{ operation.kind }} {{ operation.path }} · {{ operation.state }} · 清理 {{ operation.cleanupState }}</summary>
-        <p class="m-[0_0_0.65rem] [&:last-child]:mb-0 [header_&]:mb-0 [header_&]:text-[0.8125rem] [aside>&]:p-[0_0.6rem] [aside>&]:m-[-0.15rem_0_0.35rem] [aside>&]:text-[0.725rem] [aside>&]:text-tertiary text-secondary text-[length:var(--text-help)] max-w-[82ch] max-[650px]:[aside>&]:hidden">操作 {{ operation.id }} · 运行 {{ operation.runId }} · {{ operation.createdAt }}</p>
-        <pre class="font-mono text-[0.78125rem] leading-[1.55] whitespace-pre-wrap wrap-anywhere bg-foreground text-border p-[0.65rem_0.85rem] rounded-[0.45rem] [border:1px_solid_var(--color-code)] m-[0.45rem_0] overflow-x-auto [&:is(h3,p)]:font-sans [&:is(h3,p)]:bg-transparent [&:is(h3,p)]:text-inherit [&:is(h3,p)]:p-0 [&:is(h3,p)]:border-0 [&:is(h3,p)]:m-[0_0_0.25rem]">{{ operation.request }}</pre><pre v-if="operation.result" class="font-mono text-[0.78125rem] leading-[1.55] whitespace-pre-wrap wrap-anywhere bg-foreground text-border p-[0.65rem_0.85rem] rounded-[0.45rem] [border:1px_solid_var(--color-code)] m-[0.45rem_0] overflow-x-auto [&:is(h3,p)]:font-sans [&:is(h3,p)]:bg-transparent [&:is(h3,p)]:text-inherit [&:is(h3,p)]:p-0 [&:is(h3,p)]:border-0 [&:is(h3,p)]:m-[0_0_0.25rem]">{{ operation.result }}</pre>
+      <p v-if="cleanup.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ cleanup.error.value.message }}</p>
+
+      <h3 :class="subTitle">操作记录与保留产物</h3>
+      <p :class="helpText">显示最近 50 条工作区操作。产物卷是临时的；需要保留时让 Agent 在结束前 READ 具体产物，已读快照随审计持久化（最多 4096 字节，截断明确标注）。下载不会执行脚本。</p>
+      <p v-if="!query.data.value.operations.length" :class="noticeBox({ tone: 'evidence' })">暂无已执行工作区操作。</p>
+      <details v-for="operation in query.data.value.operations" :key="operation.id" :class="[itemCard(), detailsBox]">
+        <summary :class="[summaryTrigger, 'flex items-center justify-between gap-2 flex-wrap']">
+          <span>{{ operation.kind }} {{ operation.path }} · {{ operation.state }} · 清理 {{ operation.cleanupState }}</span>
+          <StatusBadge :tone="operation.requiresApproval ? 'warning' : 'info'" :dot="false">
+            {{ operation.requiresApproval ? '写/命令 · 需人工审批' : '只读 · 免审批' }}
+          </StatusBadge>
+        </summary>
+        <p :class="helpText" class="mt-2">操作 {{ operation.id }} · 运行 {{ operation.runId }} · {{ operation.createdAt }}</p>
+        <pre :class="codeBlock">{{ operation.request }}</pre>
+        <pre v-if="operation.result" :class="codeBlock">{{ operation.result }}</pre>
         <Button v-if="artifactSnapshot(operation)" variant="outline" @click="download(operation)">下载{{ artifactSnapshot(operation)?.truncated ? '截断的' : '' }}产物快照</Button>
       </details>
     </template>

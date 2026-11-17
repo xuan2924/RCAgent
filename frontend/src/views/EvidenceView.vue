@@ -201,7 +201,7 @@ const restrictions: Record<string, string> = {
           <Button variant="outline" @click="topology.refetch()">重试拓扑</Button>
         </div>
         <template v-else-if="topology.data.value">
-          <TraceCoverageNotice :coverage="topology.data.value.traceCoverage" />
+          <TraceCoverageNotice v-if="topology.data.value.traceCoverage" :coverage="topology.data.value.traceCoverage" />
           <p class="m-[0.5rem_0] [&:last-child]:mb-0 bg-evidence-subtle text-evidence-text p-[0.6rem_0.9rem] [border:1px_solid_var(--color-evidence-border)] [border-left:3px_solid_var(--color-evidence)] rounded-lg text-[0.78125rem] mb-0">{{ topology.data.value.completeness === 'INCOMPLETE' ? '当前拓扑存在缺失、异常或截断。' : '当前结构来自已观测关系，完整性仍未知。' }}</p>
           <ul v-if="topology.data.value.restrictions.length" class="mt-2 mb-0">
             <li v-for="code in topology.data.value.restrictions" :key="code">{{ restrictions[code] ?? '查询范围受限' }}</li>

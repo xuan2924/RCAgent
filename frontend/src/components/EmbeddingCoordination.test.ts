@@ -24,7 +24,7 @@ function render(post: (input: Record<string, unknown>) => Promise<Response>, sta
   const consent = async () => { await wrapper.findAll('input[type=checkbox]')[2]!.setValue(true) }
   return { get wrapper() { return wrapper }, submitted, recovered, button, consent, remount: () => { wrapper.unmount(); client.clear(); wrapper = mountPanel() }, dispose: () => { wrapper.unmount(); client.clear() } }
 }
-it.each(['NETWORK', 'EMBEDDING_COORDINATION_UNAVAILABLE', 'EMBEDDING_BUSY'])('retries %s and PROCESSING with one request ID; only a new confirmed action advances', async code => {
+it.each(['NETWORK', 'EMBEDDING_COORDINATION_UNAVAILABLE', 'EMBEDDING_BUSY'])('retries %s and RUNNING with one request ID; only a new confirmed action advances', async code => {
   let calls = 0
   const fixture = render(async () => {
     calls++
@@ -32,17 +32,18 @@ it.each(['NETWORK', 'EMBEDDING_COORDINATION_UNAVAILABLE', 'EMBEDDING_BUSY'])('re
       if (code === 'NETWORK') throw new TypeError('offline')
       return response({ code, message: '生成暂不可用' }, code === 'EMBEDDING_BUSY' ? 409 : 503)
     }
-    return response({ state: calls === 2 ? 'PROCESSING' : 'READY', entryId: 'entry' })
+    return response({ state: calls === 2 ? 'RUNNING' : 'READY', entryId: 'entry' })
   })
   try {
     await flushPromises(); expect(fixture.submitted).toHaveLength(0)
     await fixture.consent(); await fixture.button('建立下一条索引').trigger('click'); await flushPromises()
     const first = fixture.submitted[0]!
     expect(first.requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
-    for (let i = 0; i < 2; i++) {
-      await fixture.button('重试同一索引请求').trigger('click'); await flushPromises()
-      expect(fixture.submitted.at(-1)).toEqual(first)
-    }
+    await fixture.button('重试同一索引请求').trigger('click'); await flushPromises()
+    expect(fixture.submitted.at(-1)).toEqual(first)
+    expect(fixture.wrapper.text()).toContain('同一请求仍在处理中')
+    await fixture.button('重试同一索引请求').trigger('click'); await flushPromises()
+    expect(fixture.submitted.at(-1)).toEqual(first)
     expect(fixture.wrapper.text()).toContain('索引已发布')
     await fixture.consent(); await fixture.button('建立下一条索引').trigger('click'); await flushPromises()
     expect(fixture.submitted.at(-1)!.requestId).not.toBe(first.requestId)
@@ -63,13 +64,16 @@ it('requires explicit expired-request recovery and does not generate from status
     expect(fixture.submitted).toHaveLength(1)
   } finally { fixture.dispose() }
 })
-it.each(['FAILED', 'RETRY_REQUIRED', 'EMBEDDING_GENERATION_FAILED', 'EMBEDDING_RETRY_REQUIRED'])('shows %s without authorizing another generation until recovery', async state => {
+it.each(['FAILED', 'RETRY_REQUIRED', 'UNCERTAIN', 'EMBEDDING_GENERATION_FAILED', 'EMBEDDING_RETRY_REQUIRED', 'EMBEDDING_INTERRUPTED'])('shows %s without authorizing another generation until recovery', async state => {
   const fixture = render(async () => state.startsWith('EMBEDDING_')
     ? response({ code: state, message: '生成结果需核对' }, 409)
     : response({ state, entryId: 'entry' }))
   try {
-    await flushPromises(); await fixture.consent()
+    await flushPromises()
+    expect(fixture.wrapper.text()).toContain('部分索引覆盖')
+    await fixture.consent()
     await fixture.button('建立下一条索引').trigger('click'); await flushPromises()
+    if (state === 'UNCERTAIN') expect(fixture.wrapper.text()).toContain('不会自动重发模型请求')
     await fixture.consent()
     expect(fixture.button('建立下一条索引').attributes('disabled')).toBeDefined()
     await fixture.button('刷新索引状态').trigger('click'); await flushPromises()
