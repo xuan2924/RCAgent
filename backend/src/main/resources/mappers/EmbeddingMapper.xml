@@ -4,32 +4,30 @@
   <select id="lockConfiguration" resultType="int">
     SELECT id FROM embedding_configuration WHERE id=1 FOR UPDATE
   </select>
+  <sql id="requestColumns">
+    request_id,configuration_version AS version,state,entry_id,entry_version,
+    started_at + interval '60 seconds' &lt;= clock_timestamp() AS expired
+  </sql>
   <select id="request" resultType="io.rcagent.knowledge.EmbeddingMapper$Request">
-    SELECT request_id,configuration_version AS version,state,entry_id,lease_until&lt;=clock_timestamp() AS expired
-    FROM embedding_request WHERE request_id=#{requestId}
+    SELECT <include refid="requestColumns"/> FROM embedding_request WHERE request_id=#{requestId}
+  </select>
+  <select id="lockRequest" resultType="io.rcagent.knowledge.EmbeddingMapper$Request">
+    SELECT <include refid="requestColumns"/> FROM embedding_request WHERE request_id=#{requestId} FOR UPDATE
   </select>
   <select id="activeRequest" resultType="io.rcagent.knowledge.EmbeddingMapper$Request">
-    SELECT request_id,configuration_version AS version,state,entry_id,lease_until&lt;=clock_timestamp() AS expired
-    FROM embedding_request WHERE state='PROCESSING' LIMIT 1
-  </select>
-  <select id="hasIndexing" resultType="boolean">
-    SELECT EXISTS(SELECT 1 FROM knowledge_vector WHERE state='INDEXING')
+    SELECT <include refid="requestColumns"/> FROM embedding_request WHERE state='RUNNING' LIMIT 1
   </select>
   <insert id="insertRequest">
-    INSERT INTO embedding_request(request_id,configuration_version,state,lease_until)
-    VALUES(#{requestId},#{version},'PROCESSING',clock_timestamp()+interval '60 seconds')
+    INSERT INTO embedding_request(request_id,configuration_version,entry_id,entry_version,state,actor)
+    VALUES(#{requestId},#{version},#{job.entryId,jdbcType=OTHER},#{job.entryVersion,jdbcType=BIGINT},'RUNNING',#{actor})
   </insert>
   <update id="finishRequest">
-    WITH locked AS MATERIALIZED (
-      SELECT request_id,lease_until FROM embedding_request WHERE request_id=#{requestId} FOR UPDATE
-    )
-    UPDATE embedding_request r SET state=#{state},entry_id=#{entryId}
-    FROM locked WHERE r.request_id=locked.request_id AND r.state='PROCESSING'
-      AND locked.lease_until&gt;clock_timestamp()
+    UPDATE embedding_request SET state=#{state},error_code=#{error,jdbcType=VARCHAR},finished_at=clock_timestamp()
+    WHERE request_id=#{requestId} AND state='RUNNING'
   </update>
   <update id="recoverRequests">
-    UPDATE embedding_request SET state='RETRY_REQUIRED'
-    WHERE state='PROCESSING' AND lease_until&lt;=clock_timestamp()
+    UPDATE embedding_request SET state='UNCERTAIN',error_code='EMBEDDING_TIMEOUT',finished_at=clock_timestamp()
+    WHERE state='RUNNING' AND started_at + interval '60 seconds' &lt;= clock_timestamp()
   </update>
   <select id="settings" resultType="io.rcagent.knowledge.EmbeddingSettings">
     SELECT version,enabled,model,dimensions,minimum_score,provider_identity FROM embedding_configuration WHERE id=1
@@ -39,61 +37,26 @@
       dimensions=#{settings.dimensions},minimum_score=#{settings.minimumScore},provider_identity=#{settings.providerIdentity},
       updated_by=#{actor},updated_at=clock_timestamp() WHERE id=1 AND version=#{settings.version}
   </update>
-  <update id="invalidateAll">
-    UPDATE knowledge_vector SET configuration_version=#{version},state='PENDING',embedding=NULL,claim_token=NULL,
-      lease_until=NULL,error_code=NULL,updated_at=clock_timestamp()
-  </update>
+  <delete id="invalidateAll">DELETE FROM knowledge_vector</delete>
   <insert id="audit">
     INSERT INTO embedding_audit(configuration_version,action,actor) VALUES(#{version},#{action},#{actor})
   </insert>
-  <select id="counts" resultType="io.rcagent.knowledge.EmbeddingMapper$Counts">
-    SELECT count(*) FILTER(WHERE state='PENDING') AS pending,count(*) FILTER(WHERE state='INDEXING') AS indexing,
-      count(*) FILTER(WHERE state='READY') AS ready,count(*) FILTER(WHERE state='FAILED') AS failed
-    FROM knowledge_vector WHERE configuration_version=#{version}
+  <select id="published" resultType="io.rcagent.knowledge.EmbeddingMapper$Scored">
+    SELECT entry_id,entry_version,0.0 AS score FROM knowledge_vector WHERE configuration_version=#{version}
   </select>
-  <select id="claim" resultType="io.rcagent.knowledge.EmbeddingMapper$Job" affectData="true" flushCache="true">
-    WITH candidate AS (
-      SELECT v.entry_id FROM knowledge_vector v JOIN embedding_configuration c ON c.id=1
-      WHERE c.enabled AND c.version=#{version} AND v.configuration_version=#{version}
-        AND v.state='PENDING'
-      ORDER BY v.updated_at,v.entry_id LIMIT 1 FOR UPDATE OF v SKIP LOCKED
-    ), claimed AS (
-      UPDATE knowledge_vector v SET state='INDEXING',claim_token=#{token},lease_until=clock_timestamp()+interval '60 seconds',
-        error_code=NULL,updated_at=clock_timestamp() FROM candidate WHERE v.entry_id=candidate.entry_id
-        AND v.configuration_version=#{version} RETURNING v.entry_id,v.entry_version,v.configuration_version
-    ) SELECT c.entry_id,c.entry_version,c.configuration_version,k.title,k.content,k.source
-      FROM claimed c JOIN knowledge_entry k ON k.id=c.entry_id AND k.version=c.entry_version
-  </select>
-  <sql id="lockedJob">
-    WITH locked AS MATERIALIZED (SELECT entry_id,lease_until FROM knowledge_vector WHERE entry_id=#{job.entryId} FOR UPDATE)
-  </sql>
-  <sql id="jobFence">
-    v.entry_id=locked.entry_id AND v.entry_version=#{job.entryVersion} AND v.configuration_version=#{job.configurationVersion}
-    AND v.claim_token=#{token} AND v.state='INDEXING' AND locked.lease_until&gt;clock_timestamp()
-    AND EXISTS(SELECT 1 FROM embedding_configuration WHERE id=1 AND enabled AND version=#{job.configurationVersion})
-  </sql>
-  <update id="complete">
-    <include refid="lockedJob"/>
-    UPDATE knowledge_vector v SET state='READY',embedding=CAST(#{vector} AS vector),claim_token=NULL,lease_until=NULL,
-      updated_at=clock_timestamp() FROM locked WHERE <include refid="jobFence"/>
-  </update>
-  <update id="fail">
-    <include refid="lockedJob"/>
-    UPDATE knowledge_vector v SET state='FAILED',error_code='EMBEDDING_GENERATION_FAILED',claim_token=NULL,lease_until=NULL,
-      updated_at=clock_timestamp() FROM locked WHERE <include refid="jobFence"/>
-  </update>
-  <update id="retry">
-    UPDATE knowledge_vector SET state='PENDING',error_code=NULL,claim_token=NULL,lease_until=NULL,updated_at=clock_timestamp()
-    WHERE configuration_version=#{version} AND (state='FAILED' OR (state='INDEXING' AND lease_until&lt;=clock_timestamp()))
-  </update>
+  <insert id="publish">
+    INSERT INTO knowledge_vector(entry_id,entry_version,configuration_version,embedding)
+    VALUES(#{job.entryId},#{job.entryVersion},#{job.configurationVersion},CAST(#{vector} AS vector))
+    ON CONFLICT(entry_id) DO UPDATE SET entry_version=EXCLUDED.entry_version,
+      configuration_version=EXCLUDED.configuration_version,embedding=EXCLUDED.embedding,updated_at=clock_timestamp()
+  </insert>
   <select id="nearest" resultType="io.rcagent.knowledge.EmbeddingMapper$Scored" timeout="5">
     WITH eligible AS MATERIALIZED (
-      SELECT k.*,v.embedding FROM knowledge_entry k JOIN knowledge_vector v ON v.entry_id=k.id AND v.entry_version=k.version
-      JOIN embedding_configuration c ON c.id=1 AND c.enabled AND c.version=v.configuration_version
-      WHERE v.configuration_version=#{version} AND v.state='READY' AND vector_dims(v.embedding)=c.dimensions
-    ), scored AS (
-      SELECT id,title,content,source,version,report_task,report_run,created_by,updated_by,created_at,updated_at,
-        1-(embedding &lt;=&gt; CAST(#{vector} AS vector)) AS score FROM eligible
-    ) SELECT * FROM scored WHERE score&gt;=#{minimum} ORDER BY score DESC,id LIMIT #{limit}
+      SELECT entry_id,entry_version,embedding FROM knowledge_vector
+      WHERE configuration_version=#{version} AND vector_dims(embedding)=#{dimensions}
+    )
+    SELECT entry_id,entry_version,1-(embedding &lt;=&gt; CAST(#{vector} AS vector)) AS score FROM eligible
+    WHERE 1-(embedding &lt;=&gt; CAST(#{vector} AS vector)) &gt;= #{minimum}
+    ORDER BY score DESC,entry_id LIMIT #{limit}
   </select>
 </mapper>
