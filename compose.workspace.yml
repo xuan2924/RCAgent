@@ -9,8 +9,6 @@ services:
       WORKSPACE_ENABLED: "true"
       WORKSPACE_DAEMON: unix:///var/run/docker.sock
       WORKSPACE_IMAGE: rcagent-workspace:v0
-      WORKSPACE_PROXY_IMAGE: rcagent-workspace-proxy:v0
-      WORKSPACE_NETWORK_TARGETS: ${WORKSPACE_NETWORK_TARGETS:-}
     volumes:
       - type: bind
         source: /var/run/docker.sock
@@ -25,13 +23,4 @@ services:
     read_only: true
     cap_drop: [ALL]
     user: "65532:65532"
-    entrypoint: ["true"]
-  workspace-proxy-image:
-    image: rcagent-workspace-proxy:v0
-    build: ./workspace/proxy
-    profiles: [workspace-build]
-    network_mode: none
-    read_only: true
-    cap_drop: [ALL]
-    user: proxy
     entrypoint: ["true"]

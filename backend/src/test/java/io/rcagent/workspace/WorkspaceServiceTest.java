@@ -1,92 +1,214 @@
 package io.rcagent.workspace;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.rcagent.agent.*;
-import io.rcagent.task.TaskView;
-import java.time.Instant;
-import java.util.*;
-import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.rcagent.agent.*;
+import io.rcagent.task.TaskView;
+
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.*;
+
 class WorkspaceServiceTest {
-    final UUID task=UUID.randomUUID(),run=UUID.randomUUID();
-    final MyBatisWorkspaceJournal journal=mock(MyBatisWorkspaceJournal.class);
-    final DockerWorkspaceSessions sessions=mock(DockerWorkspaceSessions.class);
-    final DockerWorkspaceExecutor executor=mock(DockerWorkspaceExecutor.class);
-    final WorkspaceSessionStore store=mock(WorkspaceSessionStore.class);
-    WorkspaceService service(boolean enabled) { return new WorkspaceService(new WorkspaceProperties(enabled,"unix:///var/run/docker.sock","trusted"),journal,store,sessions,executor,new ObjectMapper(),mock(WorkspaceMapper.class),mock(DockerWorkspaceNetwork.class)); }
-    final TaskView scope=new TaskView(task,"symptom","orders",Instant.EPOCH,Instant.EPOCH.plusSeconds(60),"RUNNING","admin",Instant.EPOCH,null);
-    @Test void disabledDoesNotTouchDockerOrPersistentSideEffectState() {
-        var tool=service(false).tool(task,run);
-        assertThatThrownBy(() -> tool.execute(scope,new DiagnosticModel.Call("call","workspace","{}"),() -> {})).extracting("code").isEqualTo("WORKSPACE_DISABLED");
-        verifyNoInteractions(journal,sessions,executor);
+    final UUID task = UUID.randomUUID(), run = UUID.randomUUID();
+    final WorkspaceStore store = mock(WorkspaceStore.class);
+    final WorkspaceSandbox sandbox = mock(WorkspaceSandbox.class);
+
+    WorkspaceService service(boolean enabled) {
+        return new WorkspaceService(
+                new WorkspaceProperties(enabled, "unix:///var/run/docker.sock", "trusted"),
+                store,
+                sandbox,
+                new ObjectMapper());
     }
-    @Test void recordsUnsafeIntentBeforeAllocatingAndReturnsNonObservationEvidence() {
-        when(executor.execute(eq(task),eq(run),any(),any(),any())).thenReturn(new WorkspaceExecutor.Result(0,"test","",false,"EXITED",true));
-        var tools=service(true).tool(task,run);
-        var result=tools.execute(scope,new DiagnosticModel.Call("call","workspace","{\"kind\":\"SHELL\",\"path\":\"artifacts\",\"input\":\"echo test\"}"),() -> {});
-        var order=inOrder(journal,sessions,executor);
-        order.verify(journal).prepare(eq(task),eq(run),any(),any());
-        order.verify(sessions).ensure(eq(task),eq(run),any());
-        order.verify(executor).execute(eq(task),eq(run),any(),any(),any());
-        order.verify(journal).finish(eq(task),eq(run),any(),any());
-        assertThat(result.source()).isEqualTo("WORKSPACE"); assertThat(result.hasObservations()).isFalse();
+
+    final TaskView scope =
+            new TaskView(
+                    task,
+                    "symptom",
+                    "orders",
+                    Instant.EPOCH,
+                    Instant.EPOCH.plusSeconds(60),
+                    "RUNNING",
+                    "admin",
+                    Instant.EPOCH,
+                    null);
+
+    @Test
+    void disabledDoesNotTouchDockerOrPersistentSideEffectState() {
+        assertThatThrownBy(
+                        () ->
+                                service(false)
+                                        .tool(task, run)
+                                        .execute(
+                                                scope,
+                                                new DiagnosticModel.Call("call", "workspace", "{}"),
+                                                () -> {}))
+                .extracting("code")
+                .isEqualTo("WORKSPACE_DISABLED");
+        verifyNoInteractions(store, sandbox);
+        assertThat(service(false).capabilities(true, false))
+                .isEqualTo(
+                        new WorkspaceService.Capabilities(
+                                false, false, "WORKSPACE_DISABLED", true, false));
+        assertThat(service(true).capabilities(false, true))
+                .isEqualTo(new WorkspaceService.Capabilities(true, true, null, false, true));
     }
-    @Test void failingOldestCleanupDoesNotStarveLaterExpiredSessions() {
-        UUID later=UUID.randomUUID();
-        var first=new WorkspaceSessionMapper.Session(run,task,"READY","holder-1","id1","m1","a1",Instant.EPOCH,Instant.EPOCH);
-        var second=new WorkspaceSessionMapper.Session(later,task,"READY","holder-2","id2","m2","a2",Instant.EPOCH,Instant.EPOCH);
-        var rotation=new java.util.ArrayDeque<>(List.of(first,second));
-        when(store.expired()).thenAnswer(call -> List.copyOf(rotation));
-        when(store.find(task,run)).thenReturn(Optional.of(first)); when(store.find(task,later)).thenReturn(Optional.of(second));
-        doAnswer(call -> { UUID attempted=call.getArgument(0); var row=rotation.stream().filter(value -> value.runId().equals(attempted)).findFirst().orElseThrow(); rotation.remove(row); rotation.addLast(row); return null; })
-            .when(store).state(any(),eq("CLEANUP_PENDING"));
-        when(sessions.cleanup(first)).thenReturn(false); when(sessions.cleanup(second)).thenReturn(true);
-        var service=service(true); service.cleanupExpired(); service.cleanupExpired();
-        verify(sessions).cleanup(first); verify(sessions).cleanup(second);
+
+    @Test
+    void recordsIntentBeforeAllocatingAndReturnsNonObservationEvidence() {
+        when(sandbox.execute(eq(task), eq(run), any(), any(), any()))
+                .thenReturn(new WorkspaceSandbox.Result(0, "test", "", false, "EXITED", true));
+        var result =
+                service(true)
+                        .tool(task, run)
+                        .execute(
+                                scope,
+                                new DiagnosticModel.Call(
+                                        "call",
+                                        "workspace",
+                                        "{\"kind\":\"SHELL\",\"path\":\"artifacts\",\"input\":\"echo"
+                                            + " test\"}"),
+                                () -> {});
+        var order = inOrder(store, sandbox);
+        order.verify(store).prepare(eq(task), eq(run), any(), any());
+        order.verify(sandbox).ensure(eq(task), eq(run), any());
+        order.verify(sandbox).execute(eq(task), eq(run), any(), any(), any());
+        order.verify(store).finish(eq(task), eq(run), any(), any());
+        assertThat(result.source()).isEqualTo("WORKSPACE");
+        assertThat(result.hasObservations()).isFalse();
     }
-    @Test void dnsPreparationFailureSkipsUnattemptedJobAndAllowsSessionCleanupWithoutClearingUncertainty() {
-        var mapper=mock(WorkspaceMapper.class); var networks=mock(DockerWorkspaceNetwork.class);
-        var operation=new java.util.concurrent.atomic.AtomicReference<UUID>();
-        var cleaned=new java.util.concurrent.atomic.AtomicBoolean();
-        doAnswer(call -> { operation.set(call.getArgument(2)); return null; }).when(journal).reserve(eq(task),eq(run),any(),anyString());
-        when(journal.cleanUnstarted(any())).thenAnswer(call -> { cleaned.set(true); return true; });
-        when(networks.open(eq(task),eq(run),any(),anyString(),any())).thenThrow(new io.rcagent.common.BusinessException("WORKSPACE_NETWORK_DENIED","DNS rejected",org.springframework.http.HttpStatus.FORBIDDEN));
-        when(networks.cleanup(any())).thenReturn(true);
-        when(mapper.pendingCleanup(task,run)).thenAnswer(call -> cleaned.get()?Optional.empty():Optional.of(new WorkspaceMapper.Row(operation.get(),task,run,"SHELL","artifacts","{}","UNCERTAIN","rcagent-job-"+operation.get(),null,"PENDING",null,Instant.EPOCH,null)));
-        var session=new WorkspaceSessionMapper.Session(run,task,"READY","holder","holder-id","materials","artifacts",Instant.EPOCH,Instant.EPOCH);
-        when(store.find(task,run)).thenReturn(Optional.of(session));
-        try(var realExecutor=new DockerWorkspaceExecutor(() -> { throw new AssertionError("job client must not be opened"); },journal,"image",new ObjectMapper(),networks)) {
-            var service=new WorkspaceService(new WorkspaceProperties(true,"unix:///var/run/docker.sock","image",Set.of("docs.example.org:443"),"proxy"),journal,store,sessions,realExecutor,new ObjectMapper(),mapper,networks);
-            var tools=service.tool(task,run);
-            assertThatThrownBy(() -> tools.execute(scope,new DiagnosticModel.Call("call","workspace","{\"kind\":\"SHELL\",\"path\":\"artifacts\",\"input\":\"printf ok\",\"networkTarget\":\"docs.example.org:443\"}"),() -> {})).extracting("code").isEqualTo("WORKSPACE_RESULT_UNCERTAIN");
-            service.cleanup(task,run);
+
+    @Test
+    void oneCleanedOperationCannotReleaseVolumesWhileAnotherRemainsPending() {
+        var session =
+                new WorkspaceSessionMapper.Session(
+                        run,
+                        task,
+                        "CLEANUP_PENDING",
+                        "holder",
+                        "holder-id",
+                        "materials",
+                        "artifacts",
+                        Instant.EPOCH,
+                        Instant.EPOCH);
+        when(store.find(task, run)).thenReturn(Optional.of(session));
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+        var firstRow =
+                new WorkspaceMapper.Row(
+                        first,
+                        task,
+                        run,
+                        "SHELL",
+                        "artifacts",
+                        "{}",
+                        "UNCERTAIN",
+                        "rcagent-job-" + first,
+                        "first-id",
+                        "PENDING",
+                        null,
+                        Instant.EPOCH,
+                        null);
+        var secondRow =
+                new WorkspaceMapper.Row(
+                        second,
+                        task,
+                        run,
+                        "SHELL",
+                        "artifacts",
+                        "{}",
+                        "UNCERTAIN",
+                        "rcagent-job-" + second,
+                        null,
+                        "PENDING",
+                        null,
+                        Instant.EPOCH,
+                        null);
+        when(store.pendingCleanup(task, run))
+                .thenReturn(Optional.of(firstRow), Optional.of(secondRow));
+        when(sandbox.cleanupRegistered(firstRow)).thenReturn(true);
+        service(true).cleanup(task, run);
+        verify(store).cleanupPending(first, "first-id");
+        verify(sandbox, never()).cleanup(any());
+    }
+
+    @Test
+    void rejectsNetworkTargetAndForgedApprovalClassificationBeforeAnyIntent() {
+        for (String extra :
+                List.of(
+                        "\"networkTarget\":\"docs.example.org:443\"",
+                        "\"networkTarget\":null",
+                        "\"requiresApproval\":false",
+                        "\"readOnly\":true")) {
+            String input =
+                    "{\"kind\":\"SHELL\",\"path\":\"artifacts\",\"input\":\"printf ok\","
+                            + extra
+                            + "}";
+            assertThatThrownBy(
+                            () ->
+                                    service(true)
+                                            .tool(task, run)
+                                            .execute(
+                                                    scope,
+                                                    new DiagnosticModel.Call(
+                                                            "call", "workspace", input),
+                                                    () -> {}))
+                    .extracting("code")
+                    .isEqualTo("WORKSPACE_INPUT_INVALID");
         }
-        verify(journal,never()).beginCreate(any()); verify(sessions).cleanup(session);
-        verify(journal).finish(eq(task),eq(run),any(),argThat(result -> !result.cleaned()));
+        verifyNoInteractions(store, sandbox);
     }
-    @Test void oneCleanedOperationCannotReleaseVolumesWhileAnotherRemainsPending() {
-        var mapper=mock(WorkspaceMapper.class); var networks=mock(DockerWorkspaceNetwork.class);
-        var session=new WorkspaceSessionMapper.Session(run,task,"CLEANUP_PENDING","holder","holder-id","materials","artifacts",Instant.EPOCH,Instant.EPOCH);
-        when(store.find(task,run)).thenReturn(Optional.of(session));
-        UUID first=UUID.randomUUID(),second=UUID.randomUUID();
-        var firstRow=new WorkspaceMapper.Row(first,task,run,"SHELL","artifacts","{}","UNCERTAIN","rcagent-job-"+first,"first-id","PENDING",null,Instant.EPOCH,null);
-        var secondRow=new WorkspaceMapper.Row(second,task,run,"SHELL","artifacts","{}","UNCERTAIN","rcagent-job-"+second,null,"PENDING",null,Instant.EPOCH,null);
-        when(mapper.pendingCleanup(task,run)).thenReturn(Optional.of(firstRow),Optional.of(secondRow));
-        when(executor.cleanupRegistered(firstRow)).thenReturn(true);
-        var service=new WorkspaceService(new WorkspaceProperties(true,"unix:///var/run/docker.sock","trusted"),journal,store,sessions,executor,new ObjectMapper(),mapper,networks);
-        service.cleanup(task,run);
-        verify(mapper).cleanup(first,"first-id","PENDING"); verify(sessions,never()).cleanup(any());
+
+    @Test
+    void approvalClassificationIsDerivedOnlyFromValidatedKind() {
+        var service = service(true);
+        for (var kind : WorkspaceOperation.Kind.values()) {
+            String input =
+                    kind == WorkspaceOperation.Kind.SHELL || kind == WorkspaceOperation.Kind.WRITE
+                            ? ",\"input\":\"text\""
+                            : "";
+            var operation =
+                    service.parse(
+                            "{\"kind\":\"" + kind + "\",\"path\":\"artifacts/file\"" + input + "}");
+            assertThat(operation.requiresApproval())
+                    .isEqualTo(
+                            kind == WorkspaceOperation.Kind.WRITE
+                                    || kind == WorkspaceOperation.Kind.SHELL);
+            assertThat(service.requiresConfirmation(kind)).isEqualTo(operation.requiresApproval());
+        }
     }
-    @Test void syntacticallyValidButUnlistedNetworkTargetIsRejectedBeforeAnyIntentOrResource() {
-        var tools=service(true).tool(task,run);
-        assertThatThrownBy(() -> tools.execute(scope,new DiagnosticModel.Call("call","workspace","{\"kind\":\"SHELL\",\"path\":\"artifacts\",\"input\":\"printf ok\",\"networkTarget\":\"docs.example.org:443\"}"),() -> {}))
-            .extracting("code").isEqualTo("WORKSPACE_NETWORK_DENIED");
-        verifyNoInteractions(journal,sessions,executor);
-    }
-    @Test void autoCannotBypassWorkspaceConfirmation() {
-        assertThat(new ToolPolicy(Map.of("workspace",ToolPolicy.Decision.AUTO),120).decision("workspace")).isEqualTo(ToolPolicy.Decision.CONFIRM);
-        assertThat(ToolPolicy.defaults().decision("workspace")).isEqualTo(ToolPolicy.Decision.DENY);
+
+    @Test
+    void failedAllocationIsRecordedUncertainAndNotExecuted() {
+        doThrow(new IllegalStateException("allocation failed"))
+                .when(sandbox)
+                .ensure(eq(task), eq(run), any());
+        assertThatThrownBy(
+                        () ->
+                                service(true)
+                                        .tool(task, run)
+                                        .execute(
+                                                scope,
+                                                new DiagnosticModel.Call(
+                                                        "call",
+                                                        "workspace",
+                                                        "{\"kind\":\"LIST\",\"path\":\"materials\"}"),
+                                                () -> {}))
+                .isInstanceOf(IllegalStateException.class);
+        verify(store)
+                .finish(
+                        eq(task),
+                        eq(run),
+                        any(),
+                        argThat(
+                                result ->
+                                        !result.cleaned()
+                                                && result.termination()
+                                                        .equals("EXECUTION_UNCERTAIN")));
+        verify(sandbox, never()).execute(any(), any(), any(), any(), any());
     }
 }

@@ -6,12 +6,19 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class WorkspaceMaintenance {
-    private static final Logger log=LoggerFactory.getLogger(WorkspaceMaintenance.class);
+    private static final Logger log = LoggerFactory.getLogger(WorkspaceMaintenance.class);
     private final WorkspaceService workspace;
-    public WorkspaceMaintenance(WorkspaceService workspace) { this.workspace=workspace; }
-    @Scheduled(fixedDelay=30000,scheduler="workspaceCleanupScheduler")
+
+    public WorkspaceMaintenance(WorkspaceService workspace) {
+        this.workspace = workspace;
+    }
+
+    @Scheduled(fixedDelay = 30000, scheduler = "workspaceCleanupScheduler")
     public void cleanup() {
-        try { workspace.cleanupExpired(); }
-        catch(RuntimeException problem) { log.warn("Workspace cleanup deferred ({})",problem.getClass().getSimpleName()); }
+        try {
+            workspace.cleanupExpired();
+        } catch (RuntimeException problem) {
+            log.warn("Workspace cleanup deferred ({})", problem.getClass().getSimpleName());
+        }
     }
 }
