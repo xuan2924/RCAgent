@@ -11,10 +11,13 @@
   <select id="list" resultType="io.rcagent.remediation.RemediationMapper$Row">
     SELECT <include refid="columns"/> FROM simulated_remediation WHERE task_id=#{task} ORDER BY confirmed_at DESC,id LIMIT 50
   </select>
+  <select id="reportExists" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM agent_report WHERE task_id=#{task} AND run_id=#{run})
+  </select>
   <insert id="insert">
     INSERT INTO simulated_remediation(id,task_id,run_id,action,target,source_epoch,expected_revision,state,actor)
     SELECT #{input.requestId},t.id,#{input.runId},'RESTORE_MOCK_OUTPUT','mock-orders',#{input.sourceEpoch},#{input.expectedRevision},'EXECUTING',#{actor}
-    FROM diagnosis_task t JOIN agent_report r ON r.task_id=t.id AND r.run_id=t.completed_run
+    FROM diagnosis_task t
     WHERE t.id=#{task} AND t.status='COMPLETED' AND t.completed_run=#{input.runId} AND t.service IN ('mock-orders','mock-gateway')
     ON CONFLICT DO NOTHING
   </insert>
