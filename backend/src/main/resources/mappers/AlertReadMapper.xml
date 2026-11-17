@@ -33,9 +33,9 @@
       <arg column="truncated_alerts" javaType="_long"/>
     </constructor>
   </resultMap>
-  <sql id="columns">a.id,a.source,a.service,a.name,a.status,a.starts_at_nanos,a.ends_at_nanos,a.created_at,a.last_received_at,a.task_id,t.status AS task_status</sql>
+  <sql id="columns">a.id,a.source,a.service,a.name,a.status,a.starts_at_nanos,a.ends_at_nanos,a.created_at,a.last_received_at,a.task_id,NULL AS task_status</sql>
   <select id="list" resultMap="view">
-    SELECT <include refid="columns"/> FROM alert_record a LEFT JOIN diagnosis_task t ON t.id=a.task_id
+    SELECT <include refid="columns"/> FROM alert_record a
     WHERE true
     <if test="service != null">AND a.service=#{service}</if>
     <if test="status != null">AND a.status=#{status}</if>
@@ -43,7 +43,11 @@
     ORDER BY a.created_at DESC,a.id DESC LIMIT #{limit}
   </select>
   <select id="find" resultMap="view">
-    SELECT <include refid="columns"/> FROM alert_record a LEFT JOIN diagnosis_task t ON t.id=a.task_id WHERE a.id=#{id}
+    SELECT <include refid="columns"/> FROM alert_record a WHERE a.id=#{id}
+  </select>
+  <select id="taskStates" resultType="io.rcagent.alert.AlertReadMapper$TaskState">
+    SELECT id,status FROM diagnosis_task WHERE id IN
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
   </select>
   <select id="labels" resultType="java.lang.String">SELECT labels FROM alert_record WHERE id=#{id}</select>
   <select id="events" resultMap="event">

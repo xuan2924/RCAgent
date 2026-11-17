@@ -2,8 +2,19 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.rcagent.remediation.VerificationMapper">
   <select id="unregistered" resultType="io.rcagent.remediation.RemediationMapper$Row">
-    SELECT r.* FROM simulated_remediation r LEFT JOIN simulated_verification v ON v.action_id=r.id
-    WHERE r.state='APPLIED' AND v.action_id IS NULL ORDER BY r.confirmed_at,r.id LIMIT 1
+    SELECT * FROM simulated_remediation
+    WHERE state='APPLIED'
+    <if test="after != null">AND id &gt; #{after}</if>
+    ORDER BY id LIMIT 100
+  </select>
+  <select id="registered" resultType="java.util.UUID">
+    SELECT action_id FROM simulated_verification WHERE action_id IN
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+  <select id="claimRecheck" resultType="io.rcagent.remediation.VerificationMapper$Row" affectData="true" flushCache="true">
+    UPDATE simulated_verification SET state='CHECKING',claim_token=#{token},claim_until=clock_timestamp()+interval '120 seconds'
+    WHERE task_id=#{task} AND action_id=#{action} AND state IN ('COMPLETE','WAITING') AND evaluate_after&lt;=clock_timestamp()
+    RETURNING *
   </select>
   <insert id="insert">
     INSERT INTO simulated_verification(action_id,task_id,source_epoch,revision,window_start,window_end,evaluate_after,criteria)
