@@ -11,6 +11,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 class RunBudgetTest {
     @Test
+    void concurrentRolesCanAcquireOnlyOneRepairPermit() {
+        var budget = new RunBudget(AgentLimits.defaults());
+        assertThat(java.util.stream.IntStream.range(0, 20).parallel().filter(i -> budget.reserveRepair()).count()).isOne();
+    }
+
+    @Test
     void rejectedBatchLeavesWholeRemainderAvailable() {
         var budget = new RunBudget(new AgentLimits(3, 4, 4000, 2000));
         assertThat(budget.reserveTools(3)).isTrue();

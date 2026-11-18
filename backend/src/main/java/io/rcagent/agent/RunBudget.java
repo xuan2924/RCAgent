@@ -15,8 +15,11 @@ public final class RunBudget {
         this.limits = limits;
     }
 
-    public void modelCall(boolean child) {
-        claim(models, limits.rounds() - (child ? 1 : 0), "AGENT_ROUND_BUDGET");
+    private final java.util.concurrent.atomic.AtomicBoolean repairUsed = new java.util.concurrent.atomic.AtomicBoolean();
+    boolean reserveRepair() { return repairUsed.compareAndSet(false, true); }
+
+    public int modelCall(boolean child) {
+        return claim(models, limits.rounds() - (child ? 1 : 0), "AGENT_ROUND_BUDGET");
     }
 
     int remainingModels(boolean child) { return limits.rounds() - (child ? 1 : 0) - models.get(); }
@@ -34,12 +37,12 @@ public final class RunBudget {
         if (!reserveTools(1)) throw new BusinessException("AGENT_TOOL_BUDGET", "父运行共享预算已耗尽", HttpStatus.UNPROCESSABLE_ENTITY);
     }
 
-    private static void claim(AtomicInteger used, int maximum, String code) {
+    private static int claim(AtomicInteger used, int maximum, String code) {
         while (true) {
             int value = used.get();
             if (value >= maximum)
                 throw new BusinessException(code, "父运行共享预算已耗尽", HttpStatus.UNPROCESSABLE_ENTITY);
-            if (used.compareAndSet(value, value + 1)) return;
+            if (used.compareAndSet(value, value + 1)) return maximum - value - 1;
         }
     }
 }

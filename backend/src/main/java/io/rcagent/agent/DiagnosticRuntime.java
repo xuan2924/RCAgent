@@ -62,11 +62,13 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
             try {
                 journal.event(taskId, runId, "RUN_METRICS", encode(metrics.summary()));
             } catch (RuntimeException e) {
-                if (primary == null) throw e;
-                primary.addSuppressed(e);
+                if (primary != null) primary.addSuppressed(e);
+                else org.slf4j.LoggerFactory.getLogger(DiagnosticRuntime.class).warn("Run metrics unavailable ({})", e.getClass().getSimpleName());
             }
         }
     }
+
+    private record ModelOutput(String content, List<DiagnosticModel.Call> calls) {}
 
     private static final class Metrics {
         long modelNs, toolNs;
@@ -137,13 +139,13 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
         boolean reportOnly = false;
         journal.event(taskId, runId, "RUN_STARTED", "开始诊断；覆盖完整性未知");
         for (int round = 0; round < limits.rounds(); round++) {
-            if (!reportOnly && round > 0 && context.evidence().hasObservationQuery() && (round + 1 == limits.rounds() || context.budget().remainingModels(context.child()) == 1)) {
+            checkContext(messages, savedReplies, metrics);
+            active.run();
+            int remaining = context.budget().modelCall(context.child());
+            if (!reportOnly && limits.rounds() > 1 && context.evidence().hasObservationQuery() && (round + 1 == limits.rounds() || remaining == 0)) {
                 reportOnly = true;
                 journal.event(taskId, runId, "REPORT_ONLY", "最后模型轮次仅生成报告");
             }
-            checkContext(messages, savedReplies, metrics);
-            active.run();
-            context.budget().modelCall(context.child());
             journal.event(taskId, runId, "MODEL_ROUND", context.child() ? "子角色模型调用" : "主角色模型调用");
             DiagnosticModel.Turn turn;
             long began = System.nanoTime();
@@ -156,7 +158,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 metrics.add("totalTokens", turn.usage().totalTokens());
             }
             active.run();
-            if (turn == null || encode(turn).length() > limits.responseCharacters())
+            if (turn == null || encode(new ModelOutput(turn.content(), turn.calls())).length() > limits.responseCharacters())
                 throw failure("AGENT_RESPONSE_LIMIT");
             if (turn.calls().isEmpty()) {
                 // A report cannot substitute for actually querying the data source.
@@ -171,8 +173,9 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                     context.evidence().validate(report);
                 } catch (BusinessException e) {
                     if (!(e.code().equals("AGENT_REPORT_INVALID") || e.code().startsWith("REPORT_")) || metrics.repairs > 0
-                            || round + 1 >= limits.rounds() || context.budget().remainingModels(context.child()) <= 0) throw e;
+                            || round + 1 >= limits.rounds() || context.budget().remainingModels(context.child()) <= 0 || !context.budget().reserveRepair()) throw e;
                     metrics.repairs++;
+                    if (!reportOnly) journal.event(taskId, runId, "REPORT_ONLY", "纠正报告，仅生成报告");
                     journal.event(taskId, runId, "REPORT_REPAIR_REQUESTED", e.code());
                     messages.add(DiagnosticModel.Message.text("user", "报告校验失败：" + e.code() + "。重新生成完整单一JSON；严格按结构，仅引用当前证据索引：" + encode(evidenceIndex(context.evidence()))));
                     reportOnly = true;
@@ -383,7 +386,10 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
             String omitted = encode(Map.of("evidenceId", id, "truncated", true, "contentOmitted", true, "source", result.source()));
             saved.put(index, omitted);
             String full = untrusted(id, result);
-            return full.length() > limits.contextCharacters() / 2 ? omitted : full;
+            if (full.length() <= limits.contextCharacters() / 2) return full;
+            int bound = Math.min(result.content().length(), limits.contextCharacters() / 16);
+            return encode(Map.of("evidenceId", id, "truncated", true, "source", result.source(),
+                    "untrustedExcerpt", result.content().substring(0, bound)));
         } catch (JsonProcessingException | IllegalArgumentException e) {
             throw failure("AGENT_TOOL_INVALID");
         }

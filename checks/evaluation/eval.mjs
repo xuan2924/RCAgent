@@ -169,7 +169,7 @@ export async function runEvaluation(config, env) {
     }
   } finally {
     // CAS restoration never overwrites another operator's newer revision. Failures remain visible.
-    try { if (needsCleanup && !terminal((await api(`/api/tasks/${taskId}`)).status)) await cancelAndConfirm(api, taskId) }
+    try { if (needsCleanup) await cancelAndConfirm(api, taskId) }
     finally { if (state.phase !== 'NORMAL') await change('NORMAL') }
   }
   return { results, summary: summarize(results),

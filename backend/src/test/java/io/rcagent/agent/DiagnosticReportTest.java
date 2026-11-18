@@ -61,6 +61,17 @@ class DiagnosticReportTest {
     }
 
     @Test
+    void anotherUncitedObservationCannotJustifySuspectedSource() {
+        var ledger = new RunEvidence(UUID.randomUUID(), UUID.randomUUID());
+        ledger.saved(evidence, new DiagnosticTools.Result("CLICKHOUSE_LOGS", "orders", true, Set.of("orders")));
+        ledger.saved(UUID.randomUUID(), new DiagnosticTools.Result("CLICKHOUSE_LOGS", "payments", true, Set.of("payments")));
+        var base = candidate(evidence);
+        var result = new DiagnosticReport(base.verdict(), base.summary(), base.affectedServices(), base.causes(), base.observations(), base.missingData(), base.uncertainties(), List.of(),
+                List.of(new DiagnosticReport.SuspectedSource("payments", List.of(evidence))), List.of());
+        assertThatThrownBy(() -> ledger.validate(result)).extracting("code").isEqualTo("REPORT_SERVICE_INVALID");
+    }
+
+    @Test
     void acceptsCurrentRunEvidenceWithoutClaimingCausalVerification() {
         assertThatCode(() -> candidate(evidence).validate(Map.of(evidence, true), Set.of("orders")))
                 .doesNotThrowAnyException();

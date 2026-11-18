@@ -74,6 +74,24 @@ class DiagnosticRuntimeTest {
     }
 
     @Test
+    void repeatedReadsFoldOlderSavedCopiesWithoutLosingToolIds() {
+        var rounds = new java.util.concurrent.atomic.AtomicInteger();
+        DiagnosticModel model = (messages, limits) -> {
+            int n = rounds.incrementAndGet();
+            if (n == 1) return new DiagnosticModel.Turn(null, List.of(query));
+            if (n < 5) return new DiagnosticModel.Turn(null, List.of(new DiagnosticModel.Call("read"+n, "read_evidence", "{\"evidenceId\":\""+journal.evidenceId+"\"}")));
+            var reads = messages.stream().filter(m -> m.role().equals("tool") && m.name().equals("read_evidence")).toList();
+            assertThat(reads).extracting(DiagnosticModel.Message::callId).containsExactly("read2", "read3", "read4");
+            assertThat(reads.getFirst().content()).contains("contentOmitted");
+            assertThat(reads.getLast().content()).contains("UNTRUSTED_DATA");
+            try { return new DiagnosticModel.Turn(json.writeValueAsString(report(journal.evidenceId)), List.of()); }
+            catch (java.io.IOException e) { throw new AssertionError(e); }
+        };
+        new DiagnosticRuntime(model, (s,c,a) -> new DiagnosticTools.Result("CLICKHOUSE_LOGS", "x".repeat(1800), true, Set.of("orders")), journal, json,
+            new AgentLimits(6, 6, 5000, 2000), "diagnose", TestAuthorization.ALLOW).execute(task, run);
+    }
+
+    @Test
     void badReferenceCanBeRepairedWithFencedValidatedReportOnce() {
         var rounds = new java.util.concurrent.atomic.AtomicInteger();
         DiagnosticModel model = (messages, limits) -> {
