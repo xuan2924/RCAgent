@@ -74,6 +74,20 @@ class DiagnosticRuntimeTest {
     }
 
     @Test
+    void badReferenceCanBeRepairedWithFencedValidatedReportOnce() {
+        var rounds = new java.util.concurrent.atomic.AtomicInteger();
+        DiagnosticModel model = (messages, limits) -> {
+            int round = rounds.incrementAndGet();
+            if (round == 1) return new DiagnosticModel.Turn(null, List.of(query));
+            try { return new DiagnosticModel.Turn("```json\n" + json.writeValueAsString(report(round == 2 ? UUID.randomUUID() : journal.evidenceId)) + "\n```", List.of()); }
+            catch (java.io.IOException e) { throw new AssertionError(e); }
+        };
+        new DiagnosticRuntime(model, tools(), journal, json, AgentLimits.defaults(), "diagnose", TestAuthorization.ALLOW).execute(task, run);
+        assertThat(journal.events).containsSubsequence("REPORT_REPAIR_REQUESTED", "REPORT_DRAFT", "RUN_METRICS");
+        assertThat(journal.saved.causes().getFirst().evidenceIds()).containsExactly(journal.evidenceId);
+    }
+
+    @Test
     void cumulativeToolResultsFitByReferencingOlderSavedEvidence() {
         var limits = new AgentLimits(4, 5, 5000, 2000);
         String payload = "observed".repeat(400);

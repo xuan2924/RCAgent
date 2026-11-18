@@ -19,8 +19,19 @@ public final class RunBudget {
         claim(models, limits.rounds() - (child ? 1 : 0), "AGENT_ROUND_BUDGET");
     }
 
+    int remainingModels(boolean child) { return limits.rounds() - (child ? 1 : 0) - models.get(); }
+
+    boolean reserveTools(int count) {
+        if (count < 1) throw new IllegalArgumentException("Empty batch");
+        while (true) {
+            int used = tools.get();
+            if (count > limits.toolCalls() - used) return false;
+            if (tools.compareAndSet(used, used + count)) return true;
+        }
+    }
+
     public void toolCall() {
-        claim(tools, limits.toolCalls(), "AGENT_TOOL_BUDGET");
+        if (!reserveTools(1)) throw new BusinessException("AGENT_TOOL_BUDGET", "父运行共享预算已耗尽", HttpStatus.UNPROCESSABLE_ENTITY);
     }
 
     private static void claim(AtomicInteger used, int maximum, String code) {

@@ -35,7 +35,7 @@ class DeepSeekDiagnosticModelTest {
                                                 .build()))
                         .build();
         when(sdk.chat(any(ChatRequest.class)))
-                .thenReturn(ChatResponse.builder().aiMessage(response).build());
+                .thenReturn(ChatResponse.builder().aiMessage(response).tokenUsage(new dev.langchain4j.model.output.TokenUsage(12, 5)).finishReason(dev.langchain4j.model.output.FinishReason.TOOL_EXECUTION).build());
         var adapter = new DeepSeekDiagnosticModel(sdk);
         var turn =
                 adapter.chat(
@@ -53,6 +53,7 @@ class DeepSeekDiagnosticModelTest {
                                 new DiagnosticModel.Message(
                                         "tool", "call1", "query_logs", "evidence", List.of())),
                         AgentLimits.defaults());
+        assertThat(turn.usage()).isEqualTo(new DiagnosticModel.Usage(12, 5, 17, "TOOL_EXECUTION"));
         assertThat(turn.content()).isEqualTo("summary");
         assertThat(turn.toString()).doesNotContain("private reasoning");
         assertThat(turn.calls())

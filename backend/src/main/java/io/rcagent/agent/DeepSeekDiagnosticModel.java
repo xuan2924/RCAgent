@@ -94,13 +94,16 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
                                     ChatRequest.builder()
                                             .messages(messages)
                                             .toolSpecifications(tools)
-                                            .build())
-                            .aiMessage();
+                                            .build());
+            var tokens = response.tokenUsage();
+            var usage = new Usage(tokens == null ? null : tokens.inputTokenCount(),
+                    tokens == null ? null : tokens.outputTokenCount(), tokens == null ? null : tokens.totalTokenCount(),
+                    response.finishReason() == null ? null : response.finishReason().name());
             return new Turn(
-                    response.text(),
-                    response.toolExecutionRequests().stream()
+                    response.aiMessage().text(),
+                    response.aiMessage().toolExecutionRequests().stream()
                             .map(call -> new Call(call.id(), call.name(), call.arguments()))
-                            .toList());
+                            .toList(), usage);
         } catch (BusinessException e) {
             throw e;
         } catch (RuntimeException e) {

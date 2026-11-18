@@ -139,6 +139,11 @@ public final class RunEvidence {
                     services.addAll(result.services());
                 });
         report.validate(observed, services, traces);
+        for (var source : report.suspectedSources()) {
+            if (source.evidenceIds().stream().map(snapshot::get).noneMatch(result ->
+                    observationQuery(result) && result.hasObservations() && result.services().contains(source.service())))
+                throw new BusinessException("REPORT_SERVICE_INVALID", "所引观测不包含疑似来源服务", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
         for (var observation : report.observations()) {
             if (observation.evidenceIds().stream()
                     .noneMatch(id -> observationQuery(snapshot.get(id))))

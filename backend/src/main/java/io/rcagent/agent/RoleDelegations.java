@@ -133,7 +133,7 @@ public final class RoleDelegations implements DiagnosticTools {
                                 task,
                                 run,
                                 type.equals("REPORT_DRAFT") ? "CHILD_REPORT_READY" : type,
-                                request.role()
+                                type.equals("RUN_METRICS") ? summary : request.role()
                                         + " "
                                         + child
                                         + "："

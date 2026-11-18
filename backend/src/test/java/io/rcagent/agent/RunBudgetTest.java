@@ -11,6 +11,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 class RunBudgetTest {
     @Test
+    void rejectedBatchLeavesWholeRemainderAvailable() {
+        var budget = new RunBudget(new AgentLimits(3, 4, 4000, 2000));
+        assertThat(budget.reserveTools(3)).isTrue();
+        assertThat(budget.reserveTools(2)).isFalse();
+        assertThat(budget.reserveTools(1)).isTrue();
+        assertThat(budget.reserveTools(1)).isFalse();
+    }
+    @Test
     void childrenCannotSpendTheParentsFinalModelRound() {
         var budget = new RunBudget(new AgentLimits(3, 2, 1000, 1000));
         budget.modelCall(false);
