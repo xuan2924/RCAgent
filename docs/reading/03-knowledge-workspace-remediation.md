@@ -23,4 +23,4 @@
 | 顺序 | 路径 (`backend/src/main/java/io/rcagent/remediation/`) | 职责与核心看点 |
 |---|---|---|
 | 1 | `RemediationService.java` / `HttpMockControl.java` | 仅在任务 `COMPLETED` 且报告已发布后允许管理员确认预定义动作 `RESTORE_MOCK_OUTPUT`。先落库唯一动作意图，再在事务外调用 `mock-source` 控制接口；网络不确定记为 `UNCERTAIN`，不换 ID 盲目重放。 |
-| 2 | `VerificationWorker.java` / `RecoveryObservation.java` | 回执拿到目标 `epoch/revision` 后，等待 `settle(5s) + observation(60s) + grace(20s)`，再用 `MetricQueries.queryBatch` 批量重查 `mock-orders` / `mock-gateway` 的真实请求量、错误率、连接池等待等指标，输出逐项 `CriterionResult` 和最终结论（`SIMULATED_RECOVERED` / `NOT_RECOVERED` / `INSUFFICIENT_DATA`）。 |
+| 2 | `VerificationWorker.java` / `RecoveryObservation.java` / `VerificationMapper.xml` | 回执拿到目标 `epoch/revision` 后，等待 `settle(5s) + observation(60s) + grace(20s)`，再用 `MetricQueries.queryBatch` 批量重查 `mock-orders` / `mock-gateway` 的真实请求量、错误率、连接池等待等指标，输出逐项 `CriterionResult` 和最终结论（`SIMULATED_RECOVERED` / `NOT_RECOVERED` / `INSUFFICIENT_DATA`）。`VerificationMapper.xml` 采用显式列清单防物理列序错位，并在 `claimRecheck` 与 `expire` 时原子清空历史 `observations`/`verdict`/`reason`/`checked_at`。 |

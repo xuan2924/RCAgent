@@ -1,5 +1,7 @@
 # RCAgent 面试复盘与现场 Demo 手册
 
+> 还没读过源码？先花 5 分钟看 [零黑话大白话导读](onboarding-plain-guide.md) 再回来背本页 Q&A。
+
 ## 1. 一分钟项目定位
 
 RCAgent 是一个**基于确定性围栏的运维多信号诊断原型**：
@@ -10,9 +12,9 @@ RCAgent 是一个**基于确定性围栏的运维多信号诊断原型**：
 ## 2. 简历表述（基于实际代码与实测，不虚构指标）
 
 - **统一遥测治理与 ClickHouse 建模**：设计 OTLP -> Kafka -> ClickHouse 异步管道并接入 OTel Collector `:8888` 自监控与 Mock 真实 JVM 指标；实施高基数属性拦截（写入 `.invalid` 死信隔离）、Kafka 批消费调优、`logs` 跳表索引（`bloom_filter`/`tokenbf_v1`）、OTLP `body` 正文模式聚合并构建 `metrics_1m` GAUGE 分钟级物化视图（AVG 保留 Raw `FINAL` 防重放偏差）。实测 20s 稳态压测（`batchSize=500`）HTTP `202` 接入 **80,500 行（3,997.6 rows/s）**、Redis Lua 令牌桶拒绝超额 **136 次 `429`**；评测前后 Kafka 保持 **0 积压、0 `.invalid` 死信**。
-- **受控 ReAct Agent 运行时与工具体系**：以 PostgreSQL + Outbox + Kafka + `lease_token` fencing 驱动异步诊断，提供日志模式聚合、重置感知 `COUNTER` 增量/速率、直方图分位数、等长基线对比等分析工具；实现参数级指纹一次性审批、不可信数据边界隔离、上下文超限折叠旧证据 ID（保留 `read_evidence` 权限回读）与工具批次超预算转 `REPORT_ONLY` 安全收敛，辅以严格 `network=none` 离线分析沙箱。基于 5 类 Mock 故障真实接入 DeepSeek 实测：**5/5 发布、4/4 故障根因命中、1/1 健康拒诊、ClickHouse 强引用率 96.6%（86/89），平均 4.2 轮 / 19.5s**。
-- **Redis 热路径优化与混合检索收敛**：新增 `VolatileReadCache`（20s 易失 TTL + 单机请求合并 + Fail-open 降级）加速服务发现与查询向量缓存（实测 `/api/telemetry/services` 冷→热耗时从 **160.35 ms 降至 6.92–24.92 ms**，稳态压测 Redis 命中 **160 hits / 1 miss**）；落地“关键词 + pgvector”RRF 混合检索与 `embedding_request` 单账本管理，补齐管理员只读 `/api/telemetry/kafka-health` 与手动诊断限流（429/503）。
-- **可靠状态推送与低资源工程落地**：基于 `AFTER_COMMIT` + Redis Pub/Sub 唤醒 + PostgreSQL 游标补读实现可断线续传 SSE；全栈 10 容器（含 Kafka/ClickHouse/OTel/Prometheus/Alertmanager/Mock/前后端）可在 Docker 低资源限额配置下同步启动并完成全链路闭环。
+- **受控 ReAct Agent 运行时与工具体系**：以 PostgreSQL + Outbox + Kafka + `lease_token` fencing 驱动异步诊断（任务取消同步保护 `replay_safe=false` 进入 `NEEDS_ATTENTION`），提供日志模式聚合、重置感知 `COUNTER` 增量/速率、直方图分位数、等长基线对比等分析工具；实现参数级指纹一次性审批、不可信数据边界隔离、上下文超限折叠旧证据 ID（含 `read_evidence` 有界摘录与折叠）、`RunBudget` 原子批量预留、工具批次超预算/末轮转 `REPORT_ONLY` 及报告 JSON 围栏剥离与单次有界自愈，并通过 `RUN_METRICS` 持久化真实 Token 与分阶段毫秒耗时。基于 5 类 Mock 场景真实接入 DeepSeek 实测（HEAD `ceb4b51`）：**5/5 `PUBLISHED`、4/4 故障根因命中、1/1 健康拒诊、ClickHouse 强引用率 99.07%（106/107）、终态延迟 P50 `19.28s` / P95 `21.35s`、5 场景共消耗 `346,803` Tokens（工具 0 报错）**。
+- **Redis 热路径优化与混合检索收敛**：新增 `VolatileReadCache`（20s 易失 TTL + 单机请求合并 + Fail-open 降级）加速服务发现与查询向量缓存（实测 `/api/telemetry/services` 冷→热耗时从 **160.35 ms 降至 6.92–24.92 ms**，稳态压测 Redis 命中 **160 hits / 1 miss**）；落地“关键词 + pgvector”RRF 混合检索与 `embedding_request` 单账本管理（无向量 Key 下工具路径实测无缝降级为 `KEYWORD` / `EMBEDDING_NOT_CONFIGURED`），补齐管理员只读 `/api/telemetry/kafka-health` 与手动诊断限流（429/503）。
+- **可靠状态推送、模拟恢复闭环与低资源落地**：基于 `AFTER_COMMIT` + Redis Pub/Sub 唤醒 + PostgreSQL 游标补读实现可断线续传 SSE；全栈 10 容器可在低资源限额（核心 3520 MiB）下同步启动，实测完成 **`POOL_TIMEOUT` 诊断 → `RESTORE_MOCK_OUTPUT`（`APPLIED`） → 默认 85 秒观察窗独立重查 `SIMULATED_RECOVERED`（8/8 判据 PASS）→ `/recheck` 复核 PASS** 全链路闭环。
 
 ## 3. 面试高频深挖 Q&A
 
@@ -46,6 +48,19 @@ RCAgent 是一个**基于确定性围栏的运维多信号诊断原型**：
 **Q10：为什么模拟修复执行成功了，还要等 80 多秒才做恢复校验？**
 > 调用 Mock 控制面返回 `APPLIED` 只代表模拟器接受了指令，不代表系统已经恢复。`VerificationWorker` 故意等过 `5s 稳定期 + 60s 观察窗 + 20s 入库宽限`，再去 ClickHouse 批量重查两个服务的真实请求数、错误率和连接池指标，输出逐项阈值对比（`CriterionResult`），把“动作回执”和“观测恢复”彻底解耦。
 
+**Q11：你们真正接上 DeepSeek 和真实数据库跑评测时踩过哪些坑？怎么解决的？**
+> 单元测试全绿后，上真实 DeepSeek 与真实容器一跑连续暴露并修掉了 4 类硬核问题：
+> 1. **上下文撑爆（`dcb7460`）**：`aggregate_log_patterns` 最初返回约 1.89 万字符，随后几轮查 Trace/指标直接超过 60k 字符限额失败（`AGENT_CONTEXT_LIMIT`）。后来改为按最旧顺序把已落库的工具正文折叠为仅含 `evidenceId` 的占位索引，保留 `read_evidence` 按需翻原文。
+> 2. **OTLP 信封拆组 + 批预算误杀（`aa1d2af`）**：发现 SQL 原先对完整 OTLP JSON 信封做正则聚簇，导致同一条报错因时间戳不同被拆成 20 组，改为提取 `body` 正文后 25 条错误收敛为 1 组；同时发现模型剩 1–3 次工具额度时一次发多个工具会被 `AGENT_TOOL_BUDGET` 直接杀单，改为整批拒绝并切换空工具列表的 `REPORT_ONLY` 轮次收尾。
+> 3. **真实数据库物理列序错位（`5db388a` / `ceb4b51`）**：静态深度审查揪出 `VerificationMapper.xml` 用 `SELECT *` / `RETURNING *` 映射到 Java `record`，而 `V9`/`V11` 表多了 `deadline_at`、`claim_token` 等中间列（单测 Mock 掉了 Mapper 没发现，真跑恢复校验必崩），改为显式列清单并补齐 JDBC 物理列序替身测试，修复后首次端到端跑通 `SIMULATED_RECOVERED` 8/8 判据全 PASS。
+> 4. **最终 JSON 围栏与单次失误脆点（`148be76`）**：为报告解析加入单一 Markdown 围栏剥离与预算内至多 1 次 `REPORT_REPAIR_REQUESTED` 纠错（不放宽任何证据引用校验），并在真实评测的 `POOL_TIMEOUT` 用例上现场验证过一次自愈成功。
+
+**Q12：怎么观测和控制 Agent 的 Token 成本与尾延迟？**
+> 一是靠硬边界和减噪：用 `aggregate_log_patterns`、指标均值/分位数聚合代替原始全量翻页，配合上下文证据引用折叠避免历史工具正文滚雪球；二是靠真实度量：`DeepSeekDiagnosticModel` 从 LangChain4j `ChatResponse` 提取真实 `tokenUsage` 与 `finishReason`（缺失留空不估算），`DiagnosticRuntime` 用 `System.nanoTime()` 分开统计模型等待与工具执行耗时并写入 `RUN_METRICS` 事件，`eval.mjs` 在首次观察到终态时定格 `elapsedMs` 输出 P50/P95（最终实测 5 场景共 `346,803` Tokens、P50 `19.28s`、P95 `21.35s`）。
+
+**Q13：为什么 `TaskMapper` 的取消（`cancel`）也要检查 `replay_safe`？**
+> 当任务进入受控工作区执行过不可幂等写操作（`replay_safe = false`）但还没正常写回结束状态时，如果管理员此时点了“取消”，简单改成 `CANCELLED` 并清掉租约会让界面误以为操作安全终止。修改后 `cancel` 与 `finish`/`recover` 保持同一条不变量：只要 `NOT replay_safe` 就进入 `NEEDS_ATTENTION`（`SIDE_EFFECT_UNCERTAIN`），重复取消幂等保留该警示状态，绝不静默丢弃潜在副作用。
+
 ## 4. 现场 Demo 路线（约 5 分钟）
 
 1. **讲定位与架构**：打开 `README.md` 架构图，区分“数据面（ClickHouse）”与“控制面（PG + 租约 + Agent）”。
@@ -59,6 +74,6 @@ RCAgent 是一个**基于确定性围栏的运维多信号诊断原型**：
 
 | 维度 | 当前已验证 | 尚未验证 / 需人工验收 |
 |---|---|---|
-| **单元测试与静态检查** | 后端全量单测（含参数风控、指标分析、上下文折叠与超预算回归）、Mock 单测、前端 `typecheck` / `check:styles` / 单测 / `build`、部署静态校验、Collector Tail-Sampling Go 单测、评测/压测脚本单测 | 真实生产多节点高并发、PostgreSQL 多连接复杂锁竞争 |
-| **本地容器与性能压测** | 低资源 Compose + Mock 10 容器全栈运行、Flyway 迁移、`004` ClickHouse 索引/物化视图生效、OTel 自监控 61 指标与 Mock JVM 指标零死信入库、`v1-burst`/`v1-steady` 压测与 Redis 冷/热缓存命中实测 | 跨机 TLS 集群接入、长周期磁盘保留与冷热分层淘汰 |
-| **端到端与 AI 效果** | 真实 DeepSeek API 跑通 5 场景 Live Eval（5/5 `PUBLISHED`，4/4 故障根因命中，1/1 健康拒诊，96.6% 强引用，0 积压/0 死信）及 `AGENT_CONTEXT_LIMIT` / `AGENT_TOOL_BUDGET` 修复复测 | 人工登录浏览器的视觉与审批交互全走查、生产规模未知复杂故障泛化、Linux Docker 28+ 工作区隔离 |
+| **单元测试与静态检查** | 最终 HEAD `ceb4b51` 全仓 **627 项离线测试全绿**（后端 Maven `406` 含 JDBC 列序/原子预算/自愈/引用/折叠回归、Mock `22`、前端 `typecheck` / `check:styles` / `177` 单测 / `build`、部署静态 `5`、Collector Go `6`、评测 `7`、压测 `4`） | 真实生产多节点高并发、PostgreSQL 多连接复杂锁竞争 |
+| **本地容器与性能压测** | 低资源 Compose + Mock 10 容器全栈运行、Flyway 迁移、`004` ClickHouse 索引/物化视图生效、OTel 自监控与 Mock JVM 指标零死信入库、`v1-burst`/`v1-steady` 压测与 Redis 冷/热缓存命中实测、无向量 Key 下真实 `KEYWORD / EMBEDDING_NOT_CONFIGURED` 工具降级记录 | 跨机 TLS 集群接入、长周期磁盘保留与冷热分层淘汰、真实外部 Embedding 向量模型索引 |
+| **端到端与 AI 效果** | 真实 DeepSeek API 跑通终版 `ceb4b51` 5 场景 Live Eval（**5/5 `PUBLISHED`，4/4 故障命中，1/1 健康拒诊，99.07% 强引用，P50 19.28s / P95 21.35s，346,803 Tokens**）及首次完整 **`POOL_TIMEOUT → RESTORE_MOCK_OUTPUT → SIMULATED_RECOVERED`（8/8 判据 PASS + `/recheck` PASS）** | 人工登录浏览器的视觉与审批交互全走查、生产规模未知复杂故障泛化、Linux Docker 28+ 工作区隔离 |

@@ -26,6 +26,7 @@ docker compose --project-name rcagent --env-file .env -f compose.yml -f compose.
 
 ## 文档阅读导航（按顺序读，每篇都很短）
 
+0. **首次接手 / 还没看过代码，先读这篇**：[零黑话大白话导读（含 6 个必看核心类与实测战绩）](docs/onboarding-plain-guide.md)
 1. **搞懂系统定位**：[精简功能规格](docs/spec-v0.md) · [领域术语表](GLOSSARY.md)
 2. **理解演进脉络（为什么长成今天这样）**：
    - [阶段 1：V0 垂直切片与完整闭环](docs/evolution/stage-1-v0.md)
