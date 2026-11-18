@@ -11,8 +11,8 @@ import java.util.concurrent.*;
 public class RoleExecutorPool {
     private final ThreadPoolExecutor executor =
             new ThreadPoolExecutor(
-                    2,
-                    2,
+                    4,
+                    4,
                     0,
                     TimeUnit.MILLISECONDS,
                     new ArrayBlockingQueue<>(2),

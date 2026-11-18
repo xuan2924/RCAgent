@@ -19,11 +19,14 @@ public class MyBatisChildExecutions implements ChildExecutions {
     private final SchedulingProperties scheduling;
     private final ObjectMapper json;
 
+    private final org.springframework.context.ApplicationEventPublisher events;
+
     public MyBatisChildExecutions(
             ChildMapper children,
             AgentMapper journal,
             SchedulingProperties scheduling,
-            ObjectMapper json) {
+            ObjectMapper json, org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
         this.children = children;
         this.journal = journal;
         this.scheduling = scheduling;
@@ -36,6 +39,7 @@ public class MyBatisChildExecutions implements ChildExecutions {
         UUID id = UUID.randomUUID();
         children.begin(id, task, run, role.name(), ObservationRedaction.redact(goal));
         journal.event(task, run, "CHILD_STARTED", role + " " + id + "：开始独立分析");
+        events.publishEvent(new TaskEventCreated(task));
         return id;
     }
 
@@ -56,6 +60,7 @@ public class MyBatisChildExecutions implements ChildExecutions {
                 run,
                 failure == null ? "CHILD_COMPLETED" : "CHILD_FAILED",
                 child + (failure == null ? "：分析完成；不是任务最终报告" : "：分析失败 " + failure));
+        events.publishEvent(new TaskEventCreated(task));
     }
 
     public List<View> list(UUID task) {

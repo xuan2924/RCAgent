@@ -70,7 +70,8 @@ it('computes trace durations, relative bars, and cached root operations accurate
 
   expect(enriched[1]!.durationLabel).toBe('20ms')
   expect(enriched[1]!.relativePct).toBe(25)
-  expect(enriched[1]!.status).toBe('OK')
+  expect(enriched[1]!.status).toBe('NO_MATCHED_ERROR')
+  expect(enriched[1]!.statusLabel).toBe('匹配无报错')
   expect(enriched[1]!.rootOperation).toBeNull()
 })
 

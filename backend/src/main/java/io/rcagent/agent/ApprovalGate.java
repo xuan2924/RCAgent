@@ -56,7 +56,14 @@ public final class ApprovalGate implements ToolAuthorization {
         active.run();
         var decision = policy.decision(call.name());
         if (decision == ToolPolicy.Decision.DENY) throw failure("AGENT_TOOL_DENIED");
-        if (decision == ToolPolicy.Decision.AUTO && !broadWindow && !risky(call)) return;
+        if (decision == ToolPolicy.Decision.AUTO && !broadWindow) {
+            try {
+                if (!risky(call)) return;
+            } catch (BusinessException e) {
+                if (!"AGENT_TOOL_INVALID".equals(e.code())) throw e;
+                throw new InvalidAutoParameters();
+            }
+        }
         if ("workspace".equals(call.name())
                 && workspace != null
                 && !workspace.parse(call.arguments()).requiresApproval()) return;
@@ -87,6 +94,10 @@ public final class ApprovalGate implements ToolAuthorization {
                 throw failure("AGENT_INTERRUPTED");
             }
         }
+    }
+
+    static final class InvalidAutoParameters extends BusinessException {
+        InvalidAutoParameters() { super("AGENT_TOOL_INVALID", "工具参数无效", HttpStatus.BAD_REQUEST); }
     }
 
     private boolean risky(DiagnosticModel.Call call) {

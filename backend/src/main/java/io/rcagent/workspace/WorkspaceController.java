@@ -91,6 +91,7 @@ public class WorkspaceController {
     }
 
     @PostMapping("/materials")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public void importText(
             @PathVariable UUID task, @RequestBody Import input, Principal principal) {
         if (!input.confirmed()) throw denied();
@@ -98,6 +99,7 @@ public class WorkspaceController {
     }
 
     @PostMapping("/sessions/{run}/cleanup")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cleanup(
             @PathVariable UUID task,
             @PathVariable UUID run,

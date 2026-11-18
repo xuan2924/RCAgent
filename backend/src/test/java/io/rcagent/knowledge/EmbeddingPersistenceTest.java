@@ -46,6 +46,33 @@ class EmbeddingPersistenceTest {
             .getBoundSql(Map.of("ids", List.of(UUID.randomUUID(), UUID.randomUUID()))).getSql();
         assertThat(batch).contains("WHERE id IN").doesNotContain("JOIN");
     }
+    @Test void failedVersionSkipsToSecondEntryUntilExplicitRetryAndRetainsFailureHistory() throws Exception {
+        var source = new org.h2.jdbcx.JdbcDataSource();
+        source.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL");
+        var config = configuration();
+        config.setEnvironment(new org.apache.ibatis.mapping.Environment("test", new org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory(), source));
+        try (var session = new org.apache.ibatis.session.SqlSessionFactoryBuilder().build(config).openSession(true);
+             var sql = session.getConnection().createStatement()) {
+            UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+            sql.execute("CREATE TABLE knowledge_entry(id uuid,version bigint,updated_at integer)");
+            sql.execute("CREATE TABLE knowledge_vector(configuration_version bigint,entry_id uuid,entry_version bigint)");
+            sql.execute("CREATE TABLE embedding_request(configuration_version bigint,entry_id uuid,entry_version bigint,state varchar,retry_released boolean default false)");
+            sql.execute("INSERT INTO knowledge_entry VALUES ('" + first + "',3,1),('" + second + "',1,2)");
+            var entries = session.getMapper(KnowledgeMapper.class);
+            assertThat(entries.nextPending(1)).contains(new KnowledgeMapper.Version(first, 3));
+            sql.execute("INSERT INTO embedding_request(configuration_version,entry_id,entry_version,state) VALUES (1,'" + first + "',3,'FAILED')");
+            session.clearCache();
+            assertThat(entries.nextPending(1)).contains(new KnowledgeMapper.Version(second, 1));
+            assertThat(entries.nextPending(2)).contains(new KnowledgeMapper.Version(first, 3));
+            assertThat(session.getMapper(EmbeddingMapper.class).releaseFailed(1)).isOne();
+            assertThat(entries.nextPending(1)).contains(new KnowledgeMapper.Version(first, 3));
+            try (var result = sql.executeQuery("SELECT state FROM embedding_request")) {
+                assertThat(result.next()).isTrue();
+                assertThat(result.getString(1)).isEqualTo("FAILED");
+            }
+        }
+    }
+
     @Test void incrementalMigrationRemovesBusinessForeignKeysAndSecondExecutionLedger() throws Exception {
         String migration = resource("db/migration/V18__v0_convergence_simplification.sql");
         assertThat(migration).contains("pg_constraint", "contype = 'f'", "spring_session_attributes", "DROP CONSTRAINT %I",

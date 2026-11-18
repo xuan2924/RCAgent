@@ -32,6 +32,13 @@
   <select id="lockGuard" resultType="java.lang.Boolean" flushCache="true" useCache="false">
     SELECT singleton FROM alert_ingestion_guard WHERE singleton=true FOR UPDATE
   </select>
+  <select id="taskContext" resultType="io.rcagent.alert.AlertMapper$Context">
+    SELECT e.id AS event_id, a.source, e.starts_at_nanos, a.name, a.status AS current_status, e.status AS event_status,
+           COALESCE(e.annotations::jsonb->>'summary',e.annotations::jsonb->>'description') AS summary,
+           e.truncated_alerts AS upstream_truncated
+    FROM task_alert_context c JOIN alert_event e ON e.id=c.event_id JOIN alert_record a ON a.id=e.alert_id
+    WHERE c.task_id=#{task} ORDER BY c.linked_at DESC,c.event_id DESC LIMIT 9
+  </select>
   <select id="archives" resultMap="archive">
     SELECT id,source,service,name,labels,status,starts_at_nanos,ends_at_nanos,task_id,created_at,last_received_at
     FROM alert_record WHERE id IN

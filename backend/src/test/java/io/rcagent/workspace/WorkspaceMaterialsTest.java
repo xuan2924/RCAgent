@@ -21,7 +21,7 @@ class WorkspaceMaterialsTest {
                     mock(io.rcagent.agent.AgentMapper.class),
                     tasks,
                     new SchedulingProperties(60, 600, 3, "tasks"),
-                    new com.fasterxml.jackson.databind.ObjectMapper());
+                    new com.fasterxml.jackson.databind.ObjectMapper(), event -> {});
 
     void taskExists() {
         when(tasks.lockMany(Set.of(task)))

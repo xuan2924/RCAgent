@@ -31,34 +31,55 @@ const save = useMutation({ mutationFn: (input: EmbeddingUpdate) => embedding.con
 function refreshed() { consent.value = false; void client.invalidateQueries({ queryKey: ['embedding'] }) }
 const intent = useEmbeddingIntent()
 const { pendingRequest } = storeToRefs(intent)
+const lookupNotice = ref<string | null>(null)
 const index = useMutation({ mutationFn: (input: EmbeddingIndexRequest) => embedding.index(input), retry: false,
+  onMutate: () => { lookupNotice.value = null; lookup.reset() },
   onSuccess: (result, input) => { if (result.state !== 'RUNNING' && result.state !== 'PROCESSING') intent.clear(input.requestId) },
   onSettled: refreshed })
+const lookup = useMutation({ mutationFn: (requestId: string) => embedding.requestStatus(requestId), retry: false,
+  onMutate: () => { lookupNotice.value = null; index.reset(); retry.reset() },
+  onSuccess: (result, requestId) => {
+    if (result.state !== 'RUNNING' && result.state !== 'PROCESSING') intent.clear(requestId)
+  },
+  onError: (err, requestId) => {
+    if (err instanceof ApiError && err.status === 404) {
+      intent.clear(requestId)
+      lookupNotice.value = '该请求从未在服务端受理（可能上次因忙碌或校验被拒），未触发新索引'
+    }
+  },
+  onSettled: refreshed })
 const retry = useMutation({ mutationFn: (input: EmbeddingConfirmation) => embedding.retry(input), retry: false,
-  onMutate: () => ({ requestId: pendingRequest.value?.requestId }),
-  onSuccess: (_result, _input, context) => { intent.clear(context?.requestId); index.reset() }, onSettled: refreshed })
+  onMutate: () => { lookupNotice.value = null; return { requestId: pendingRequest.value?.requestId } },
+  onSuccess: (_result, _input, context) => { intent.clear(context?.requestId); index.reset(); lookup.reset() }, onSettled: refreshed })
 
 const requiresRecovery = computed(() => query.data.value?.executionState === 'RETRY_REQUIRED'
-  || ['RETRY_REQUIRED', 'UNCERTAIN', 'FAILED'].includes(index.data.value?.state ?? '')
+  || ['RETRY_REQUIRED', 'UNCERTAIN', 'FAILED'].includes((index.data.value ?? lookup.data.value)?.state ?? '')
   || (index.error.value instanceof ApiError && ['EMBEDDING_RETRY_REQUIRED', 'EMBEDDING_GENERATION_FAILED', 'EMBEDDING_INTERRUPTED'].includes(index.error.value.code)))
 const canStart = computed(() => !!consent.value && !!query.data.value?.settings.enabled
   && query.data.value.executionState === 'IDLE' && !pendingRequest.value && !requiresRecovery.value
-  && !index.isPending.value && !retry.isPending.value)
+  && !index.isPending.value && !lookup.isPending.value && !retry.isPending.value)
 
 function startIndex() {
   if (!canStart.value || !query.data.value) return
   const input = { version: query.data.value.settings.version, confirmed: true, requestId: crypto.randomUUID() }
   pendingRequest.value = { version: input.version, requestId: input.requestId }
+  lookup.reset()
   index.mutate(input)
 }
+function checkPendingRequest() {
+  if (!pendingRequest.value || index.isPending.value || lookup.isPending.value || retry.isPending.value) return
+  lookup.mutate(pendingRequest.value.requestId)
+}
 function repeatIndex() {
-  if (!pendingRequest.value || index.isPending.value || retry.isPending.value || requiresRecovery.value) return
+  if (!pendingRequest.value || index.isPending.value || lookup.isPending.value || retry.isPending.value || requiresRecovery.value) return
+  lookup.reset()
   index.mutate({ ...pendingRequest.value, confirmed: true })
 }
 function recoverIndex() {
-  if (!consent.value || !query.data.value || query.data.value.executionState === 'PROCESSING' || index.isPending.value || retry.isPending.value) return
+  if (!consent.value || !query.data.value || query.data.value.executionState === 'PROCESSING' || index.isPending.value || lookup.isPending.value || retry.isPending.value) return
   retry.mutate({ version: query.data.value.settings.version, confirmed: true })
 }
+const displayedIndexResult = computed(() => lookup.data.value ?? index.data.value)
 
 const totalEntries = computed(() => {
   const counts = query.data.value?.counts
@@ -163,8 +184,11 @@ const indexReason = computed(() => pendingRequest.value ? '上一请求结果未
         </div>
 
         <div v-if="pendingRequest" :class="noticeBox({ tone: 'warning' })" class="flex-col items-start">
-          <span>在途请求 {{ pendingRequest.requestId }} 尚未确认，点击重试仅查询当前状态：</span>
-          <PendingButton variant="outline" :pending="index.isPending.value || retry.isPending.value || requiresRecovery" reason="等待当前请求或显式恢复" @click="repeatIndex()">重试同一索引请求</PendingButton>
+          <span>在途请求 {{ pendingRequest.requestId }} 结果未确认（仅查询不触发生成；若上次未受理，重试将按同 ID 发起请求）：</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <PendingButton variant="outline" :pending="lookup.isPending.value || index.isPending.value || retry.isPending.value" reason="正在查询或执行" @click="checkPendingRequest()">仅查询请求状态</PendingButton>
+            <PendingButton variant="outline" :pending="index.isPending.value || lookup.isPending.value || retry.isPending.value || requiresRecovery" reason="等待当前请求或显式恢复" @click="repeatIndex()">重试同一索引请求</PendingButton>
+          </div>
         </div>
 
         <div v-if="totalEntries === 0" :class="emptyState">
@@ -180,9 +204,10 @@ const indexReason = computed(() => pendingRequest.value ? '上一请求结果未
           </div>
         </div>
 
-        <p v-if="index.error.value || retry.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ index.error.value?.message ?? retry.error.value?.message }}</p>
-        <p v-else-if="index.data.value" role="status" :class="noticeBox({ tone: ['UNCERTAIN', 'RETRY_REQUIRED', 'FAILED'].includes(index.data.value.state) ? 'warning' : 'info' })">
-          {{ states[index.data.value.state] }}{{ index.data.value.entryId ? ` · ${index.data.value.entryId}` : '' }}
+        <p v-if="index.error.value || retry.error.value || (lookup.error.value && !lookupNotice)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ index.error.value?.message ?? retry.error.value?.message ?? lookup.error.value?.message }}</p>
+        <p v-else-if="lookupNotice" role="status" :class="noticeBox({ tone: 'info' })">{{ lookupNotice }}</p>
+        <p v-else-if="displayedIndexResult" role="status" :class="noticeBox({ tone: ['UNCERTAIN', 'RETRY_REQUIRED', 'FAILED'].includes(displayedIndexResult.state) ? 'warning' : 'info' })">
+          {{ states[displayedIndexResult.state] }}{{ displayedIndexResult.entryId ? ` · ${displayedIndexResult.entryId}` : '' }}
         </p>
       </div>
     </template>

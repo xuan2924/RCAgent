@@ -33,13 +33,16 @@ public class WorkspaceStore {
     private final SchedulingProperties scheduling;
     private final ObjectMapper json;
 
+    private final org.springframework.context.ApplicationEventPublisher events;
+
     public WorkspaceStore(
             WorkspaceMapper mapper,
             WorkspaceSessionMapper sessions,
             AgentMapper leases,
             TaskMapper tasks,
             SchedulingProperties scheduling,
-            ObjectMapper json) {
+            ObjectMapper json, org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
         this.mapper = mapper;
         this.sessions = sessions;
         this.leases = leases;
@@ -125,6 +128,7 @@ public class WorkspaceStore {
                         + " "
                         + request.path().value()
                         + "；资源与执行结果未确认前不可自动恢复");
+        events.publishEvent(new io.rcagent.agent.TaskEventCreated(task));
     }
 
     @Transactional

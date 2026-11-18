@@ -418,7 +418,7 @@ class RoleDelegationsTest {
 
     @Test
     void poolSaturationIsARecordedFailureNotUnboundedAdmission() throws Exception {
-        var entered = new CountDownLatch(2);
+        var entered = new CountDownLatch(4);
         var release = new CountDownLatch(1);
         try {
             Callable<Void> block =
@@ -427,6 +427,10 @@ class RoleDelegationsTest {
                         release.await();
                         return null;
                     };
+            pool.submit(block);
+            pool.submit(block);
+            // Two waiting approvals cannot starve the next AUTO role.
+            assertThat(pool.submit(() -> "AUTO").get(5, TimeUnit.SECONDS)).isEqualTo("AUTO");
             pool.submit(block);
             pool.submit(block);
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();

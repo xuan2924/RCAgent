@@ -14,6 +14,10 @@ public class EmbeddingController {
     @PutMapping public EmbeddingService.Status configure(@RequestBody EmbeddingService.Update input, Principal actor) {
         return service.configure(input,actor.getName());
     }
+    @GetMapping("/requests/{requestId}")
+    public EmbeddingService.IndexResult request(@PathVariable java.util.UUID requestId) {
+        return service.request(requestId);
+    }
     @PostMapping("/index-next") public EmbeddingService.IndexResult index(@jakarta.validation.Valid @RequestBody IndexRequest input, Principal actor) {
         return service.indexNext(input.version(),input.confirmed(),actor.getName(),input.requestId());
     }

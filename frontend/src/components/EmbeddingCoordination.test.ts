@@ -156,3 +156,44 @@ it('does not let a late response from an unmounted panel discard a newer explici
     expect(fixture.wrapper.text()).toContain('new-entry')
   } finally { fixture.dispose() }
 })
+
+it('queries pending request status via GET without posting index-next and clears unaccepted 404 intents', async () => {
+  const lookups: string[] = []
+  const submitted: Record<string, unknown>[] = []
+  let nextLookup: () => Response = () => response({ state: 'RUNNING', entryId: 'entry-1' })
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.endsWith('/session/csrf')) return response({ headerName: 'X-CSRF-TOKEN', token: 'test-csrf' })
+    if (url.includes('/knowledge/embedding/requests/')) {
+      lookups.push(url)
+      return nextLookup()
+    }
+    if (url.endsWith('/index-next')) {
+      submitted.push(JSON.parse(String(options?.body)))
+      return response({ code: 'EMBEDDING_BUSY', message: 'busy' }, 409)
+    }
+    return response(idle)
+  }))
+
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const wrapper = mount(EmbeddingPanel, { global: { plugins: [createPinia(), [VueQueryPlugin, { queryClient: client }]] } })
+  try {
+    await flushPromises()
+    await wrapper.findAll('input[type=checkbox]')[2]!.setValue(true)
+    await wrapper.findAll('button').find(b => b.text() === '建立下一条索引')!.trigger('click'); await flushPromises()
+    expect(submitted).toHaveLength(1)
+
+    await wrapper.findAll('button').find(b => b.text() === '仅查询请求状态')!.trigger('click'); await flushPromises()
+    expect(lookups).toHaveLength(1)
+    expect(submitted).toHaveLength(1)
+    expect(wrapper.text()).toContain('同一请求仍在处理中')
+
+    nextLookup = () => response({ code: 'EMBEDDING_REQUEST_NOT_FOUND', message: '索引请求不存在' }, 404)
+    await wrapper.findAll('button').find(b => b.text() === '仅查询请求状态')!.trigger('click'); await flushPromises()
+    expect(lookups).toHaveLength(2)
+    expect(submitted).toHaveLength(1)
+    expect(wrapper.text()).toContain('从未在服务端受理')
+    expect(wrapper.findAll('button').some(b => b.text() === '仅查询请求状态')).toBe(false)
+  } finally {
+    wrapper.unmount(); client.clear()
+  }
+})

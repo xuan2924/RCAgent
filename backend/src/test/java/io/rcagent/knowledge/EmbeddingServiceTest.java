@@ -31,6 +31,7 @@ class EmbeddingServiceTest {
         when(provider.configured()).thenReturn(true);
         when(provider.identity()).thenReturn("provider");
         when(provider.embed(any(), any())).thenReturn(new float[]{1, 0});
+        when(knowledge.nextPending(1)).thenReturn(Optional.of(new KnowledgeMapper.Version(entry, 3)));
         when(knowledge.versions()).thenReturn(List.of(new KnowledgeMapper.Version(entry, 3)));
         when(knowledge.lockEntry(entry)).thenReturn(Optional.of(row(3)));
         when(mapper.request(requestId)).thenAnswer(call -> Optional.ofNullable(saved.get()));
@@ -64,6 +65,15 @@ class EmbeddingServiceTest {
         order.verify(mapper).finishRequest(requestId, "READY", null);
         order.verify(transactions).commit(any());
         assertThatThrownBy(() -> restarted.indexNext(2, true, "admin", requestId)).extracting("code").isEqualTo("EMBEDDING_REQUEST_CONFLICT");
+    }
+
+    @Test void requestLookupIsReadOnlyIncludingWhenMissing() {
+        assertThatThrownBy(() -> service.request(requestId)).extracting("code").isEqualTo("EMBEDDING_REQUEST_NOT_FOUND");
+        saved.set(new EmbeddingMapper.Request(requestId, 1, "FAILED", entry, 3L, false));
+        assertThat(service.request(requestId)).isEqualTo(new EmbeddingService.IndexResult("FAILED", entry));
+        verify(mapper, times(2)).request(requestId);
+        verifyNoMoreInteractions(mapper);
+        verifyNoInteractions(provider, transactions);
     }
 
     @Test void zeroRowFinalizationRollsBackVectorPublication() {
@@ -118,6 +128,7 @@ class EmbeddingServiceTest {
         }
         service.retryFailed(1, true, "admin");
         verify(mapper).recoverRequests();
+        verify(mapper).releaseFailed(1);
         verify(provider, never()).embed(any(), any());
     }
 
@@ -130,7 +141,7 @@ class EmbeddingServiceTest {
     }
 
     @Test void noPendingIsDurableAndDoesNotCallProvider() {
-        when(mapper.published(1)).thenReturn(List.of(new EmbeddingMapper.Scored(entry, 3, 0)));
+        when(knowledge.nextPending(1)).thenReturn(Optional.empty());
         assertThat(service.indexNext(1, true, "admin", requestId).state()).isEqualTo("NO_PENDING");
         assertThat(service.indexNext(1, true, "admin", requestId).state()).isEqualTo("NO_PENDING");
         verify(provider, never()).embed(any(), any());

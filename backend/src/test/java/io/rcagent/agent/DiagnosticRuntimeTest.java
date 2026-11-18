@@ -547,7 +547,21 @@ class DiagnosticRuntimeTest {
     }
 
     @Test
-    void resumesAnalysisFromSavedQueryWithoutReplayingAnyTool() {
+    void linkedAlertsAreBoundedUntrustedHintsAndDoNotCountAsObservations() {
+        journal.alerts = java.util.Collections.nCopies(9, new io.rcagent.alert.AlertMapper.Context(
+                "event", "prometheus", 1L, "ErrorLogRateHigh", "RESOLVED", "FIRING", "password=sensitive", 3));
+        DiagnosticModel model = (messages, limits) -> {
+            assertThat(messages).anySatisfy(message -> assertThat(message.content())
+                    .contains("untrustedAlertContext", "\"resolved\":true", "\"truncated\":true", "[REDACTED]")
+                    .doesNotContain("sensitive"));
+            return new DiagnosticModel.Turn("{}", List.of());
+        };
+        assertThatThrownBy(() -> new DiagnosticRuntime(model, tools(), journal, json, AgentLimits.defaults(), "diagnose",
+                TestAuthorization.ALLOW).execute(task, run)).extracting("code").isEqualTo("AGENT_NO_QUERY");
+    }
+
+    @Test
+    void restoredEvidenceIsVisibleButCannotReplaceCurrentRunQuery() {
         UUID retained = UUID.randomUUID();
         journal.recovered =
                 Map.of(
@@ -570,7 +584,7 @@ class DiagnosticRuntimeTest {
                         throw new AssertionError(e);
                     }
                 };
-        new DiagnosticRuntime(
+        assertThatThrownBy(() -> new DiagnosticRuntime(
                         model,
                         (scope, call, active) -> {
                             throw new AssertionError("No pending tool may be replayed");
@@ -580,8 +594,8 @@ class DiagnosticRuntimeTest {
                         AgentLimits.defaults(),
                         "diagnose",
                         TestAuthorization.ALLOW)
-                .execute(task, run);
-        assertThat(journal.saved).isNotNull();
+                .execute(task, run)).extracting("code").isEqualTo("AGENT_NO_QUERY");
+        assertThat(journal.saved).isNull();
         assertThat(journal.evidenceWrites).isZero();
     }
 
@@ -853,11 +867,15 @@ class DiagnosticRuntimeTest {
                         json,
                         AgentLimits.defaults(),
                         "diagnose",
-                        TestAuthorization.ALLOW)
+                        new ApprovalGate(new ToolPolicy(Map.of("query_logs", ToolPolicy.Decision.AUTO), 120),
+                                org.mockito.Mockito.mock(ApprovalStore.class), json))
                 .execute(task, run);
         assertThat(journal.saved).isNotNull();
         assertThat(journal.evidenceWrites).isEqualTo(1);
         assertThat(journal.events).contains("TOOL_ERROR", "REPORT_DRAFT");
+        assertThat(journal.summaries.get("TOOL_ERROR")).endsWith(" [call:bad]");
+        assertThat(journal.summaries.get("TOOL_STARTED")).endsWith(" [call:call1]");
+        assertThat(journal.summaries.get("RUN_METRICS")).contains("\"scope\":\"PARENT\"", "delegationWaitMs");
     }
 
     @Test
@@ -946,6 +964,8 @@ class DiagnosticRuntimeTest {
     }
 
     private static class Journal implements AgentJournal {
+        List<io.rcagent.alert.AlertMapper.Context> alerts = List.of();
+        public List<io.rcagent.alert.AlertMapper.Context> alertContext(UUID task) { return alerts; }
         Map<UUID, DiagnosticTools.Result> recovered = Map.of();
 
         public Map<UUID, DiagnosticTools.Result> resume(UUID task, UUID run) {
@@ -959,6 +979,7 @@ class DiagnosticRuntimeTest {
         String status = "RUNNING";
         DiagnosticReport saved;
         List<String> events = new ArrayList<>();
+        Map<String,String> summaries = new HashMap<>();
 
         public TaskView checkActive(UUID task, UUID run) {
             if (cancelled)
@@ -978,6 +999,7 @@ class DiagnosticRuntimeTest {
         public void event(UUID task, UUID run, String type, String summary) {
             checkActive(task, run);
             events.add(type);
+            summaries.put(type, summary);
         }
 
         public UUID evidence(UUID task, UUID run, DiagnosticTools.Result result) {

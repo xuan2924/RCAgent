@@ -27,6 +27,17 @@ class EmbeddingControllerTest {
             .contentType("application/json").content("{\"version\":1,\"confirmed\":true,\"requestId\":\"00000000-0000-0000-0000-000000000001\",\"actor\":\"spoofed\"}")).andExpect(status().isOk());
         verify(service).indexNext(1,true,"real-admin",java.util.UUID.fromString("00000000-0000-0000-0000-000000000001"));
     }
+    @Test void lookupNeverAdmitsAnIndexingCommand() throws Exception {
+        var id = java.util.UUID.randomUUID();
+        String url = "/api/knowledge/embedding/requests/" + id;
+        when(service.request(id)).thenReturn(new EmbeddingService.IndexResult("FAILED", id))
+                .thenThrow(new io.rcagent.common.BusinessException("EMBEDDING_REQUEST_NOT_FOUND", "索引请求不存在", org.springframework.http.HttpStatus.NOT_FOUND));
+        mvc.perform(get(url).with(user("admin").roles("ADMIN"))).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("FAILED"));
+        mvc.perform(get(url).with(user("admin").roles("ADMIN"))).andExpect(status().isNotFound());
+        verify(service, times(2)).request(id);
+        verifyNoMoreInteractions(service);
+    }
+
     @Test void generationRequiresStableRequestIdentity() throws Exception {
         mvc.perform(post("/api/knowledge/embedding/index-next").with(user("admin").roles("ADMIN")).with(csrf())
             .contentType("application/json").content("{\"version\":1,\"confirmed\":true}"))

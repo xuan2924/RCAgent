@@ -23,7 +23,7 @@ class WorkspaceSessionStoreTest {
                     leases,
                     mock(TaskMapper.class),
                     new SchedulingProperties(60, 600, 3, "tasks"),
-                    new ObjectMapper());
+                    new ObjectMapper(), event -> {});
 
     @Test
     void expiredLeaseAfterLockDoesNotAllocate() {

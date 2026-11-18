@@ -22,9 +22,10 @@ class ApprovalPersistenceTest {
     final String fingerprint = "a".repeat(64);
     final ApprovalMapper mapper = mock(ApprovalMapper.class);
     final AgentMapper journal = mock(AgentMapper.class);
+    final org.springframework.context.ApplicationEventPublisher events = mock(org.springframework.context.ApplicationEventPublisher.class);
     final MyBatisApprovalStore store =
             new MyBatisApprovalStore(
-                    mapper, journal, new SchedulingProperties(60, 600, 3, "tasks"));
+                    mapper, journal, new SchedulingProperties(60, 600, 3, "tasks"), events);
 
     ApprovalMapper.Row row(ApprovalStore.State state) {
         return new ApprovalMapper.Row(
@@ -173,6 +174,7 @@ class ApprovalPersistenceTest {
             var reject = pool.submit(() -> decide(false));
             assertThat(List.of(approve.get(5, TimeUnit.SECONDS), reject.get(5, TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(true, false);
+            verify(events).publishEvent(new TaskEventCreated(task));
             verify(journal, times(1)).event(any(), any(), any(), any());
         } finally {
             pool.shutdownNow();

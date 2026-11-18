@@ -3,6 +3,7 @@ groups:
     interval: 15s
     rules:
       # Collector uses UnderscoreEscapingWithoutSuffixes: no automatic _total suffix.
+      # job identifies the scrape target, not the OTel service (exported_job).
       # Rate each counter before aggregating instances, so resets do not corrupt the rate.
       - alert: ErrorLogRateHigh
         expr: sum by (service_name) (rate(log_error_count{job="otel-applications",service_name!=""}[2m])) > 0.1

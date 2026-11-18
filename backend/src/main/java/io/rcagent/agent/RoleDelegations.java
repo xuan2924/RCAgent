@@ -155,7 +155,11 @@ public final class RoleDelegations implements DiagnosticTools {
                             UUID run,
                             DiagnosticTools.Result result,
                             boolean checkpoint) {
-                        UUID id = journal.evidence(task, run, result, checkpoint);
+                        return evidence(task, run, result, checkpoint, null);
+                    }
+
+                    public UUID evidence(UUID task, UUID run, Result result, boolean checkpoint, String callId) {
+                        UUID id = journal.evidence(task, run, result, checkpoint, callId);
                         journal.event(
                                 task,
                                 run,

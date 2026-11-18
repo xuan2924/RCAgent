@@ -10,6 +10,18 @@ import java.util.*;
 
 class RunEvidenceTest {
     @Test
+    void clippedTopologyNeverExpandsServiceAuthority() {
+        var ledger = new RunEvidence(UUID.randomUUID(), UUID.randomUUID());
+        ledger.initializeService("orders");
+        String graph = "\"nodes\":[{\"service\":\"orders\"},{\"service\":\"db\"}],\"edges\":[{\"source\":\"orders\",\"target\":\"db\"}]";
+        for (String content : List.of("{\"truncated\":true,\"observations\":{" + graph + "}}",
+                "{\"observations\":{\"truncated\":true," + graph + "}}")) {
+            ledger.saved(UUID.randomUUID(), new DiagnosticTools.Result("CLICKHOUSE_QUERY_TOPOLOGY", content, true, Set.of("db")));
+            assertThat(ledger.investigationServices()).doesNotContainKey("db");
+        }
+    }
+
+    @Test
     void unknownSourcesCannotSatisfyTheObservationQueryRequirement() {
         var ledger = new RunEvidence(UUID.randomUUID(), UUID.randomUUID());
         ledger.saved(

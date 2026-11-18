@@ -12,6 +12,7 @@ public interface KnowledgeMapper {
     }
     record Version(UUID id, long version) {}
     List<Version> versions();
+    Optional<Version> nextPending(long version);
     List<Row> listEntries(@Param("query") String query, @Param("offset") int offset, @Param("limit") int limit);
     List<Row> lexicalCandidates(@Param("terms") List<String> terms);
     List<Row> findAll(@Param("ids") List<UUID> ids);

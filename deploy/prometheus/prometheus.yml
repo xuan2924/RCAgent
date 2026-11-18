@@ -10,7 +10,7 @@ alerting:
         - targets: [alertmanager:9093]
 scrape_configs:
   - job_name: otel-applications
-    honor_labels: true
+    honor_labels: false  # Preserve scrape job; exporter service job becomes exported_job.
     sample_limit: 100000
     label_limit: 32
     label_name_length_limit: 128

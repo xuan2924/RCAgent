@@ -60,9 +60,12 @@ export interface ParsedMetricQueryEvidence extends EvidenceBase {
   kind: 'QUERY_METRICS'
   service: string
   readiness: string
+  agentViewTruncated: boolean
   series: {
     identity: MetricSeries['identity']
     pointCount: number
+    totalPoints: number
+    pointsTruncated: boolean
     latest: number | null
     min: number | null
     max: number | null
@@ -161,6 +164,11 @@ function extractNav(obj: Record<string, unknown> | null): { path: string; query:
   }
   if (!query.start || !query.end) return null
   return { path, query }
+}
+
+/** Single production whitelist validator for evidence navigation payloads. */
+export function evidenceNavigation(content: string): { path: string; query: Record<string, string> } | null {
+  return extractNav(asObj(tryParseJsonRecursive(content)))
 }
 
 export function parseEvidenceItem(item: Evidence): ParsedEvidence {
@@ -276,6 +284,17 @@ export function parseEvidenceItem(item: Evidence): ParsedEvidence {
         const labelsObj = asObj(idObj?.labels) ?? {}
         const labels: Record<string, string> = {}
         for (const [k, v] of Object.entries(labelsObj)) labels[k] = String(v)
+        const totalPoints = typeof s.totalPoints === 'number' && Number.isFinite(s.totalPoints) ? s.totalPoints : points.length
+        const pointsTruncated = Boolean(s.pointsTruncated) || totalPoints > points.length
+        const latest = typeof s.windowLatest === 'number' && Number.isFinite(s.windowLatest)
+          ? s.windowLatest
+          : (points.length ? points[points.length - 1]! : null)
+        const min = typeof s.windowMin === 'number' && Number.isFinite(s.windowMin)
+          ? s.windowMin
+          : (points.length ? Math.min(...points) : null)
+        const max = typeof s.windowMax === 'number' && Number.isFinite(s.windowMax)
+          ? s.windowMax
+          : (points.length ? Math.max(...points) : null)
         return {
           identity: {
             service: asStr(idObj?.service, asStr(obj.service)),
@@ -286,9 +305,11 @@ export function parseEvidenceItem(item: Evidence): ParsedEvidence {
             labels,
           },
           pointCount: points.length,
-          latest: points.length ? points[points.length - 1]! : null,
-          min: points.length ? Math.min(...points) : null,
-          max: points.length ? Math.max(...points) : null,
+          totalPoints,
+          pointsTruncated,
+          latest,
+          min,
+          max,
         }
       })
     return {
@@ -296,6 +317,7 @@ export function parseEvidenceItem(item: Evidence): ParsedEvidence {
       kind: 'QUERY_METRICS',
       service: asStr(obj.service),
       readiness: asStr(obj.readiness),
+      agentViewTruncated: Boolean(obj.agentViewTruncated),
       series,
     }
   }

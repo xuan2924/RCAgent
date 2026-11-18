@@ -218,6 +218,21 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
         active.run();
         var projection = json.valueToTree(observed);
         boolean[] excerpted = {false};
+        if (call.name().equals("query_metrics")) {
+            for (var series : projection.path("series")) {
+                var points = series.path("points");
+                var summary = (ObjectNode) series;
+                summary.put("totalPoints", points.size());
+                summary.put("pointsTruncated", points.size() > 30);
+                if (!points.isEmpty()) {
+                    var values = new DoubleSummaryStatistics();
+                    for (var point : points) values.accept(point.get("value").asDouble());
+                    summary.put("windowLatest", points.get(points.size()-1).get("value").asDouble());
+                    summary.put("windowMin", values.getMin());
+                    summary.put("windowMax", values.getMax());
+                }
+            }
+        }
         sanitize(projection, excerpted);
         // Only retained observations can contribute service and trace references.
         if (projection.has("nodes"))

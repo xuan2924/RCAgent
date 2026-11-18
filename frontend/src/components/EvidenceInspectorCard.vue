@@ -175,9 +175,12 @@ const statusPill = computed(() => {
               <div class="flex items-center gap-3 font-mono text-[11px] tabular-nums">
                 <span>最新 <strong>{{ s.latest ?? '-' }}</strong></span>
                 <span>峰值 <strong>{{ s.max ?? '-' }}</strong></span>
-                <span class="text-tertiary">{{ s.pointCount }} 点</span>
+                <span class="text-tertiary">{{ s.pointsTruncated ? `${s.pointCount}/${s.totalPoints} 点（已截断）` : `${s.pointCount} 点` }}</span>
               </div>
             </div>
+            <p v-if="parsed.agentViewTruncated" class="m-0 text-[11px] text-tertiary">
+              视图已裁剪部分明细；最新与峰值仍基于工具返回的完整窗口统计。
+            </p>
           </div>
           <p v-else class="m-0 text-tertiary">该指标暂无采样点</p>
         </div>
@@ -189,9 +192,9 @@ const statusPill = computed(() => {
           <div v-if="parsed.traces.length" class="border border-border-subtle rounded bg-surface divide-y divide-border-subtle">
             <div v-for="t in parsed.traces.slice(0, 6)" :key="t.traceId" class="px-2.5 py-1.5 flex items-center justify-between gap-2 font-mono text-[11px]">
               <div class="flex items-center gap-2">
-                <span class="size-2 rounded-full" :class="t.status === 'ERROR' ? 'bg-danger' : 'bg-success'" aria-hidden="true" />
+                <span class="size-2 rounded-full" :class="t.status === 'ERROR' ? 'bg-danger' : 'bg-tertiary'" :title="t.statusLabel" aria-hidden="true" />
                 <span>{{ shortId(t.traceId, 12) }}</span>
-                <span class="text-tertiary">{{ t.matchedSpanCount }} spans</span>
+                <span class="text-tertiary">{{ t.matchedSpanCount }} spans · {{ t.statusLabel }}</span>
               </div>
               <span class="font-semibold tabular-nums">{{ t.durationLabel }}</span>
             </div>

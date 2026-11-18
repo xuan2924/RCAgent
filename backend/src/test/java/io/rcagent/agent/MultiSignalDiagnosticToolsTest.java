@@ -90,6 +90,22 @@ class MultiSignalDiagnosticToolsTest {
     }
 
     @Test
+    void metricWindowStatisticsRetainTailBeyondModelExcerpt() throws Exception {
+        var points = java.util.stream.IntStream.range(0, 32).mapToObj(i ->
+                new MetricQueries.Point(start.plusSeconds(i), i == 30 ? -4 : i, 1, false)).toList();
+        when(metrics.query(any())).thenReturn(new MetricQueries.Result(List.of(new MetricQueries.Series(null, points)),
+                false, "READY", start, end, MetricAggregation.RAW, 60));
+        var result = tools.execute(task, new DiagnosticModel.Call("c", "query_metrics", "{\"name\":\"pool\",\"kind\":\"GAUGE\"}"), () -> {});
+        var series = json.readTree(result.content()).at("/observations/series/0");
+        assertThat(series.path("totalPoints").asInt()).isEqualTo(32);
+        assertThat(series.path("pointsTruncated").asBoolean()).isTrue();
+        assertThat(series.path("points").size()).isEqualTo(30);
+        assertThat(series.path("windowLatest").asDouble()).isEqualTo(31);
+        assertThat(series.path("windowMax").asDouble()).isEqualTo(31);
+        assertThat(series.path("windowMin").asDouble()).isEqualTo(-4);
+    }
+
+    @Test
     void modelCanChooseMetricFirstAndEmptyResultsRemainInsufficient() throws Exception {
         when(metrics.query(any()))
                 .thenReturn(

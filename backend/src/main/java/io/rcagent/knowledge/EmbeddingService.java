@@ -66,7 +66,14 @@ public class EmbeddingService {
         if (mapper.settings().version() != version) throw error("EMBEDDING_CONFIGURATION_CONFLICT");
         if (mapper.activeRequest().filter(r -> !r.expired()).isPresent()) throw error("EMBEDDING_BUSY");
         mapper.recoverRequests();
+        mapper.releaseFailed(version);
         mapper.audit(version, "RETRY_FAILED", actor);
+    }
+
+    public IndexResult request(UUID requestId) {
+        var request = mapper.request(requestId).orElseThrow(() -> new BusinessException(
+                "EMBEDDING_REQUEST_NOT_FOUND", "索引请求不存在", HttpStatus.NOT_FOUND));
+        return replay(request, request.version());
     }
 
     private record Admission(EmbeddingMapper.Job job, EmbeddingSettings settings, IndexResult replay) {}
@@ -87,9 +94,7 @@ public class EmbeddingService {
             mapper.activeRequest().ifPresent(active -> {
                 throw error(active.expired() ? "EMBEDDING_RETRY_REQUIRED" : "EMBEDDING_BUSY");
             });
-            var published = publishedVersions(version);
-            var candidate = knowledge.versions().stream()
-                .filter(e -> !Objects.equals(published.get(e.id()), e.version())).findFirst();
+            var candidate = knowledge.nextPending(version);
             var row = candidate.flatMap(e -> knowledge.lockEntry(e.id()));
             var job = row.map(e -> new EmbeddingMapper.Job(e.id(), e.version(), version, e.title(), e.content(), e.source()))
                 .orElseGet(() -> candidate.map(e -> new EmbeddingMapper.Job(e.id(), e.version(), version, "", "", "")).orElse(null));

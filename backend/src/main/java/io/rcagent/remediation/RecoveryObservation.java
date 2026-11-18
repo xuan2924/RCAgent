@@ -136,6 +136,8 @@ public class RecoveryObservation {
                                         MetricKind.COUNTER,
                                         "1",
                                         Map.of("source", "mock"));
+                        checkMonotonic(requests, requests.navigableKeySet(), "COUNTER_RESET_OR_NO_REQUESTS");
+                        checkMonotonic(errors, errors.navigableKeySet(), "COUNTER_RESET_OR_NO_REQUESTS");
                         var times = new TreeSet<>(requests.keySet());
                         times.retainAll(errors.keySet());
                         coverage(scope, times);
@@ -348,15 +350,19 @@ public class RecoveryObservation {
     }
 
     private static double delta(Map<Instant, Double> values, NavigableSet<Instant> times) {
+        checkMonotonic(values, times, "COUNTER_RESET");
+        return values.get(times.last()) - values.get(times.first());
+    }
+
+    private static void checkMonotonic(Map<Instant, Double> values, NavigableSet<Instant> times, String reason) {
         Double prior = null;
         for (var time : times) {
             double value = values.get(time);
             if (value < 0 || prior != null && value < prior) {
-                throw new Insufficient("COUNTER_RESET", times.size());
+                throw new Insufficient(reason, times.size());
             }
             prior = value;
         }
-        return values.get(times.last()) - values.get(times.first());
     }
 
     private static final class Insufficient extends IllegalArgumentException {

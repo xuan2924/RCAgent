@@ -340,10 +340,10 @@ const traceBoundaryDetails = computed(() => {
             <div class="flex items-center gap-2.5 min-w-[240px] flex-1">
               <span
                 class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold shrink-0"
-                :class="match.status === 'ERROR' ? 'bg-danger-subtle text-danger border border-danger-border' : 'bg-success-subtle text-success border border-success-border'"
+                :class="match.status === 'ERROR' ? 'bg-danger-subtle text-danger border border-danger-border' : 'bg-muted text-secondary border border-border-subtle'"
               >
                 <span class="size-1.5 rounded-full bg-current" aria-hidden="true" />
-                {{ match.status }}
+                {{ match.statusLabel }}
               </span>
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap text-xs">

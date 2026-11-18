@@ -70,6 +70,18 @@ class WorkspaceControllerTest {
     }
 
     @Test
+    void confirmedCleanupReturnsNoContent() throws Exception {
+        UUID task = UUID.randomUUID(), run = UUID.randomUUID();
+        when(tasks.get(task)).thenReturn(new io.rcagent.task.TaskView(task,"","orders",Instant.EPOCH,Instant.EPOCH,
+                "COMPLETED","admin",Instant.EPOCH,null));
+        when(workspace.hasSession(task,run)).thenReturn(true);
+        mvc.perform(post("/api/tasks/" + task + "/workspace/sessions/" + run + "/cleanup")
+                .with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json").content("{\"confirmed\":true}"))
+                .andExpect(status().isNoContent()).andExpect(content().string(""));
+        verify(workspace).cleanup(task, run);
+    }
+
+    @Test
     void importRequiresCsrfConfirmationAndUsesAuthenticatedActor() throws Exception {
         UUID task = UUID.randomUUID();
         String path = "/api/tasks/" + task + "/workspace/materials";
@@ -90,7 +102,7 @@ class WorkspaceControllerTest {
                                 .with(csrf())
                                 .contentType("application/json")
                                 .content(input))
-                .andExpect(status().isOk());
+                .andExpect(status().isNoContent());
         verify(workspace).importText(task, "materials/notes.txt", "data", "real-admin");
     }
 }

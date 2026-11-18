@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { routeLocationKey, useRouter } from 'vue-router'
 import { DialogRoot, DialogOverlay, DialogContent, DialogTitle, DialogDescription, DialogClose } from 'reka-ui'
@@ -20,11 +20,14 @@ const modalOpen = ref(false)
 const draftService = ref(''), draftSymptom = ref(''), draftStart = ref(''), draftEnd = ref('')
 const serviceDiscovery = useServiceDiscovery()
 
+const PAGE_SIZE = 20
 const query = useQuery({
   queryKey: ['tasks', before],
-  queryFn: () => tasks.list(before.value),
+  queryFn: () => tasks.list(before.value, PAGE_SIZE + 1),
   refetchInterval: 5000,
 })
+const visibleTasks = computed(() => (query.data.value ?? []).slice(0, PAGE_SIZE))
+const hasMore = computed(() => (query.data.value?.length ?? 0) > PAGE_SIZE)
 
 function openModal(service = '', symptom = '', start = '', end = '') {
   draftService.value = service
@@ -58,8 +61,8 @@ function onCreated(id: string) {
 <template>
   <div class="flex-1 flex flex-col min-h-0">
     <ObservabilityToolbar title="诊断任务">
-      <span v-if="query.data.value?.length" class="text-xs font-mono text-tertiary">
-        {{ query.data.value.length }} 条
+      <span v-if="visibleTasks.length" class="text-xs font-mono text-tertiary">
+        {{ visibleTasks.length }} 条
       </span>
       <div class="flex items-center gap-2 ml-auto">
         <Button variant="outline" type="button" @click="query.refetch()">
@@ -108,18 +111,21 @@ function onCreated(id: string) {
       <div v-else-if="query.error.value" class="p-4">
         <p :class="noticeBox({ tone: 'danger' })" role="alert">{{ query.error.value.message }}</p>
       </div>
-      <div v-else-if="!query.data.value?.length" class="p-6">
+      <div v-else-if="!visibleTasks.length" class="p-6">
         <div :class="emptyState">
           <ClipboardList :size="24" aria-hidden="true" />
-          <p class="m-0 text-xs">暂无诊断任务</p>
-          <Button variant="outline" type="button" @click="openModal()">
+          <p class="m-0 text-xs">{{ before ? '该页暂无更早诊断任务' : '暂无诊断任务' }}</p>
+          <Button v-if="before" variant="outline" type="button" @click="before = undefined">
+            返回最新
+          </Button>
+          <Button v-else variant="outline" type="button" @click="openModal()">
             <Plus :size="13" aria-hidden="true" />发起诊断
           </Button>
         </div>
       </div>
       <template v-else>
         <ul class="list-none p-0 m-0 divide-y divide-border-subtle border-b border-border">
-          <li v-for="task in query.data.value" :key="task.id" class="transition-colors hover:bg-muted/70">
+          <li v-for="task in visibleTasks" :key="task.id" class="transition-colors hover:bg-muted/70">
             <RouterLink :to="`/tasks/${task.id}`" class="block px-4 py-3 text-inherit no-underline focus-visible:outline-none focus-visible:bg-selected/40">
               <div class="flex items-center justify-between gap-3 flex-wrap mb-1">
                 <div class="flex items-center gap-2 min-w-0">
@@ -139,9 +145,9 @@ function onCreated(id: string) {
           </li>
         </ul>
 
-        <div v-if="before || query.data.value.length === 20" class="px-4 py-2.5 bg-muted/40 flex items-center gap-2">
+        <div v-if="before || hasMore" class="px-4 py-2.5 bg-muted/40 flex items-center gap-2">
           <Button v-if="before" variant="outline" class="h-7 text-xs" @click="before = undefined">返回最新</Button>
-          <Button v-if="query.data.value.length === 20" variant="outline" class="h-7 text-xs" @click="before = query.data.value.at(-1)?.id">更早任务</Button>
+          <Button v-if="hasMore" variant="outline" class="h-7 text-xs" @click="before = visibleTasks.at(-1)?.id">更早任务</Button>
         </div>
       </template>
     </section>

@@ -7,6 +7,14 @@
     WHERE POSITION(LOWER(#{query}) IN LOWER(title || E'\n' || content || E'\n' || source))&gt;0
     ORDER BY updated_at DESC,id DESC LIMIT #{limit} OFFSET #{offset}
   </select>
+  <select id="nextPending" resultType="io.rcagent.knowledge.KnowledgeMapper$Version">
+    SELECT e.id,e.version FROM knowledge_entry e
+    WHERE NOT EXISTS (SELECT 1 FROM knowledge_vector v WHERE v.configuration_version=#{version}
+                      AND v.entry_id=e.id AND v.entry_version=e.version)
+      AND NOT EXISTS (SELECT 1 FROM embedding_request r WHERE r.configuration_version=#{version}
+                      AND r.entry_id=e.id AND r.entry_version=e.version AND r.state='FAILED' AND NOT r.retry_released)
+    ORDER BY e.updated_at,e.id LIMIT 1
+  </select>
   <select id="versions" resultType="io.rcagent.knowledge.KnowledgeMapper$Version">
     SELECT id,version FROM knowledge_entry ORDER BY updated_at,id
   </select>

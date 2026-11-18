@@ -35,20 +35,6 @@ export const agent = {
   evidence: (id: string, run: string) => api<Evidence[]>(`/tasks/${encodeURIComponent(id)}/evidence?run=${encodeURIComponent(run)}`),
   events: (id: string, after = '0', signal?: AbortSignal) => api<RunEvent[]>(`/tasks/${encodeURIComponent(id)}/events?after=${encodeURIComponent(after)}`, { signal }),
 }
-export function evidenceNavigation(content: string): { path: string; query: Record<string, string> } | null {
-  try {
-    const navigation = JSON.parse(content).navigation
-    if (!navigation || !['/logs', '/metrics', '/traces', '/evidence'].includes(navigation.path)
-      || !navigation.query || typeof navigation.query !== 'object') return null
-    const query: Record<string, string> = {}
-    for (const key of ['service', 'start', 'end', 'traceId', 'metricName', 'metricKind']) {
-      const value = navigation.query[key]
-      if (typeof value === 'string' && value.length <= 256) query[key] = value
-    }
-    if (!query.start || !query.end) return null
-    return { path: navigation.path, query }
-  } catch { return null }
-}
 export type StreamState = 'connecting' | 'connected' | 'reconnecting' | 'failed' | 'closed'
 /** Transport only: native EventSource owns Last-Event-ID; the query synchronizer merges replay. */
 export function subscribeRun(id: string, receive: (event: RunEvent) => void, state: (state: StreamState) => void,

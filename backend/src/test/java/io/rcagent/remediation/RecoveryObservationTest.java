@@ -23,6 +23,7 @@ class RecoveryObservationTest {
             late,
             conflicting,
             partial,
+            hiddenErrorReset,
             zeroRequests,
             wrongEpoch;
 
@@ -37,6 +38,11 @@ class RecoveryObservationTest {
                 .evaluate(
                         new RecoveryObservation.Scope(
                                 epoch, 2, start, start.plusSeconds(60), criteria));
+    }
+
+    @Test void resetOutsideAlignedSamplesPreventsRecovery() {
+        hiddenErrorReset = true;
+        assertThat(assess().reason()).isEqualTo("COUNTER_RESET_OR_NO_REQUESTS");
     }
 
     MetricQueries.Result data(MetricQuery query) {
@@ -85,6 +91,8 @@ class RecoveryObservationTest {
                         new MetricQueries.Point(
                                 start.plusSeconds(late ? 40 + i * 3 : i * 10), value, 1, false));
             }
+        if (hiddenErrorReset && query.name().equals("log.error.count"))
+            points.add(new MetricQueries.Point(start.plusSeconds(15), 1, 1, false));
         if (conflicting && !points.isEmpty())
             points.add(new MetricQueries.Point(points.getFirst().timestamp(), 999, 1, false));
         return new MetricQueries.Result(

@@ -25,6 +25,9 @@
     UPDATE embedding_request SET state=#{state},error_code=#{error,jdbcType=VARCHAR},finished_at=clock_timestamp()
     WHERE request_id=#{requestId} AND state='RUNNING'
   </update>
+  <update id="releaseFailed">
+    UPDATE embedding_request SET retry_released=true WHERE configuration_version=#{version} AND state='FAILED' AND NOT retry_released
+  </update>
   <update id="recoverRequests">
     UPDATE embedding_request SET state='UNCERTAIN',error_code='EMBEDDING_TIMEOUT',finished_at=clock_timestamp()
     WHERE state='RUNNING' AND started_at + interval '60 seconds' &lt;= clock_timestamp()

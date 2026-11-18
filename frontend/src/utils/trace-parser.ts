@@ -4,7 +4,8 @@ export interface EnrichedTraceMatch extends TraceMatch {
   durationMillis: number
   durationLabel: string
   relativePct: number
-  status: 'OK' | 'ERROR'
+  status: 'ERROR' | 'NO_MATCHED_ERROR'
+  statusLabel: string
   rootService: string | null
   rootOperation: string | null
   participatingServices: string[]
@@ -62,7 +63,8 @@ export function enrichTraceMatches(
       durationMillis,
       durationLabel: formatTraceDuration(durationMillis),
       relativePct: maxDuration > 0 ? Math.max(4, Math.round((durationMillis / maxDuration) * 100)) : 0,
-      status: m.matchedErrorCount > 0 ? 'ERROR' : 'OK',
+      status: m.matchedErrorCount > 0 ? 'ERROR' : 'NO_MATCHED_ERROR',
+      statusLabel: m.matchedErrorCount > 0 ? 'ERROR' : '匹配无报错',
       rootService: rootSpan?.service ?? null,
       rootOperation: rootSpan?.name ?? null,
       participatingServices: services,

@@ -7,7 +7,6 @@ import { agent, subscribeRun } from '../api/agent'
 
 vi.mock('../api/agent', () => ({
   agent: { report: vi.fn(), events: vi.fn(), evidence: vi.fn(), children: vi.fn(), recovery: vi.fn() },
-  evidenceNavigation: vi.fn(() => null),
   subscribeRun: vi.fn(),
 }))
 

@@ -10,6 +10,7 @@ export interface IndexResult { state: IndexResultState; entryId: string | null }
 
 export const embedding = {
   status: () => api<EmbeddingStatus>('/knowledge/embedding'),
+  requestStatus: (requestId: string) => api<IndexResult>(`/knowledge/embedding/requests/${encodeURIComponent(requestId)}`),
   configure: (input: EmbeddingUpdate) => api<EmbeddingStatus>('/knowledge/embedding', { ...json(input), method: 'PUT' }),
   index: (input: EmbeddingIndexRequest) => api<IndexResult>('/knowledge/embedding/index-next', json(input)),
   retry: (input: EmbeddingConfirmation) => api<void>('/knowledge/embedding/retry-failed', json(input)),

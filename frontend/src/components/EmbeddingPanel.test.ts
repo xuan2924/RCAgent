@@ -4,7 +4,7 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import EmbeddingPanel from './EmbeddingPanel.vue'
 import { embedding, type EmbeddingStatus } from '../api/embedding'
-vi.mock('../api/embedding', () => ({ embedding: { status: vi.fn(), configure: vi.fn(), index: vi.fn(), retry: vi.fn() } }))
+vi.mock('../api/embedding', () => ({ embedding: { status: vi.fn(), requestStatus: vi.fn(), configure: vi.fn(), index: vi.fn(), retry: vi.fn() } }))
 const status: EmbeddingStatus = { settings: { version: 1, enabled: true, model: 'independent-embedding', dimensions: 2, minimumScore: 0, providerIdentity: 'space' }, keyConfigured: true, providerMatches: true, executionState: 'IDLE', counts: { pending: 0, indexing: 0, ready: 0, failed: 0 } }
 beforeEach(() => { vi.resetAllMocks(); vi.mocked(embedding.status).mockResolvedValue(structuredClone(status)) })
 function render() { return mount(EmbeddingPanel, { global: { plugins: [createPinia(), [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }) }]] } }) }

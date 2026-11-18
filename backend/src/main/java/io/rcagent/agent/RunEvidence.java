@@ -44,15 +44,26 @@ public final class RunEvidence {
     }
 
     public synchronized void saved(UUID id, DiagnosticTools.Result result) {
+        currentRunObservation |= observationQuery(result);
+        restored(id, result);
+    }
+
+    private boolean currentRunObservation;
+
+    public synchronized boolean hasCurrentRunObservationQuery() {
+        return currentRunObservation;
+    }
+
+    public synchronized void restored(UUID id, DiagnosticTools.Result result) {
         records.put(id, result);
         if (taskService == null
                 || !Set.of("CLICKHOUSE_GET_TRACE", "CLICKHOUSE_QUERY_TOPOLOGY")
                         .contains(result.source())) return;
         try {
-            var observed =
-                    new com.fasterxml.jackson.databind.ObjectMapper()
-                            .readTree(result.content())
-                            .path("observations");
+            var root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(result.content());
+            var observed = root.path("observations");
+            if (root.path("truncated").asBoolean() || root.path("agentViewTruncated").asBoolean()
+                    || observed.path("truncated").asBoolean()) return;
             var graph = new LinkedHashMap<String, Set<String>>();
             var services = new HashMap<String, String>();
             if (result.source().equals("CLICKHOUSE_GET_TRACE")) {

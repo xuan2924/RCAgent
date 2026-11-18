@@ -5,7 +5,13 @@ export interface Task {
 }
 export interface TaskInput { symptom: string; service: string; start: string; end: string }
 export const tasks = {
-  list: (before?: string) => api<Task[]>(`/tasks${before ? `?before=${encodeURIComponent(before)}` : ''}`),
+  list: (before?: string, limit = 20) => {
+    const params = new URLSearchParams()
+    if (before) params.set('before', before)
+    if (limit !== 20) params.set('limit', String(limit))
+    const query = params.toString()
+    return api<Task[]>(`/tasks${query ? `?${query}` : ''}`)
+  },
   get: (id: string) => api<Task>(`/tasks/${encodeURIComponent(id)}`),
   create: (input: TaskInput) => api<Task>('/tasks', json(input)),
   cancel: (id: string) => api<void>(`/tasks/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),

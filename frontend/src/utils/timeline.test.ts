@@ -8,9 +8,9 @@ it('maps all backend tool sources accurately, deduplicates identical events, and
     { id: '3', runId: 'r1', type: 'EVIDENCE_SAVED', summary: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa: CLICKHOUSE_LIST_METRICS 未获得观测', createdAt: '2026-01-01T00:00:01.050Z' },
     { id: '4', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限', createdAt: '2026-01-01T00:00:02.000Z' },
     { id: '5', runId: 'r1', type: 'EVIDENCE_SAVED', summary: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb: KNOWLEDGE 未获得观测', createdAt: '2026-01-01T00:00:02.020Z' },
-    // Duplicate event in same millisecond should be removed
+    // Duplicate event replay with the same event id should be removed
     { id: '6', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限', createdAt: '2026-01-01T00:00:03.000Z' },
-    { id: '7', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限', createdAt: '2026-01-01T00:00:03.000Z' },
+    { id: '6', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限', createdAt: '2026-01-01T00:00:03.000Z' },
     { id: '8', runId: 'r1', type: 'EVIDENCE_SAVED', summary: 'cccccccc-cccc-cccc-cccc-cccccccccccc: CLICKHOUSE_GET_TRACE 有观测；覆盖未知', createdAt: '2026-01-01T00:00:03.090Z' },
   ])
 
@@ -25,4 +25,17 @@ it('maps all backend tool sources accurately, deduplicates identical events, and
   if (grouped[1]!.kind === 'empty-group') {
     expect(grouped[1]!.count).toBe(2)
   }
+})
+
+it('pairs interleaved concurrent tool calls by callId instead of adjacency', () => {
+  const steps = aggregateTimelineSteps([
+    { id: '10', runId: 'r1', type: 'TOOL_STARTED', summary: 'query_logs：执行任务范围内日志查询 [call:c1]', createdAt: '2026-01-01T00:00:01.000Z' },
+    { id: '11', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限 [call:c2]', createdAt: '2026-01-01T00:00:01.000Z' },
+    { id: '12', runId: 'r1', type: 'EVIDENCE_SAVED', summary: 'dddddddd-dddd-dddd-dddd-dddddddddddd: CLICKHOUSE_METRICS 有观测；覆盖未知 [call:c2]', createdAt: '2026-01-01T00:00:01.200Z' },
+    { id: '13', runId: 'r1', type: 'TOOL_ERROR', summary: 'query_logs: AGENT_TOOL_INVALID [call:c1]', createdAt: '2026-01-01T00:00:01.300Z' },
+  ])
+
+  expect(steps).toHaveLength(2)
+  expect(steps[0]).toMatchObject({ id: '10', kind: 'error', status: 'error', durationLabel: '300ms' })
+  expect(steps[1]).toMatchObject({ id: '11', kind: 'tool', status: 'done', title: '指标查询', durationLabel: '200ms' })
 })

@@ -147,7 +147,8 @@ class AgentPersistenceTest {
                         publisher);
         journal.event(task, run, "TOOL_STARTED", "query");
         journal.evidence(
-                task, run, new DiagnosticTools.Result("CLICKHOUSE_LOGS", "empty", false, Set.of()));
+                task, run, new DiagnosticTools.Result("CLICKHOUSE_LOGS", "empty", false, Set.of()), false, "c2");
+        verify(mapper).event(eq(task), eq(run), eq("EVIDENCE_SAVED"), endsWith(" [call:c2]"));
         journal.resume(task, run);
         verify(publisher, times(3)).publishEvent(new TaskEventCreated(task));
         verify(mapper, times(3)).active(task, run, 600, true);

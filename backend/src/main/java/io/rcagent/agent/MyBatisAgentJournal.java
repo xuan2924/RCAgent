@@ -20,7 +20,17 @@ public class MyBatisAgentJournal implements AgentJournal {
     private final ObjectMapper json;
     private org.springframework.context.ApplicationEventPublisher events = event -> {};
 
+    private io.rcagent.alert.AlertMapper alerts;
+
     @org.springframework.beans.factory.annotation.Autowired
+    public MyBatisAgentJournal(AgentMapper mapper, TaskMapper tasks, SchedulingProperties scheduling,
+            ObjectMapper json, org.springframework.context.ApplicationEventPublisher events, io.rcagent.alert.AlertMapper alerts) {
+        this(mapper, tasks, scheduling, json, events);
+        this.alerts = alerts;
+    }
+
+    public List<io.rcagent.alert.AlertMapper.Context> alertContext(UUID task) { return alerts.taskContext(task); }
+
     public MyBatisAgentJournal(
             AgentMapper mapper,
             TaskMapper tasks,
@@ -67,17 +77,23 @@ public class MyBatisAgentJournal implements AgentJournal {
     @Transactional
     public UUID evidence(UUID task, UUID run, DiagnosticTools.Result result) {
         fence(task, run, true);
-        return saveEvidence(task, run, result, false);
+        return saveEvidence(task, run, result, false, null);
     }
 
     @Transactional
     public UUID evidence(UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint) {
         fence(task, run, true);
-        return saveEvidence(task, run, result, checkpoint);
+        return saveEvidence(task, run, result, checkpoint, null);
+    }
+
+    @Transactional
+    public UUID evidence(UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint, String callId) {
+        fence(task, run, true);
+        return saveEvidence(task, run, result, checkpoint, callId);
     }
 
     private UUID saveEvidence(
-            UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint) {
+            UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint, String callId) {
         if (checkpoint && !ToolDefinitions.checkpointSource(result.source()))
             throw checkpointFailure();
         UUID id = UUID.randomUUID();
@@ -93,7 +109,8 @@ public class MyBatisAgentJournal implements AgentJournal {
                 task,
                 run,
                 "EVIDENCE_SAVED",
-                id + ": " + result.source() + (result.hasObservations() ? " 有观测；覆盖未知" : " 未获得观测"));
+                id + ": " + result.source() + (result.hasObservations() ? " 有观测；覆盖未知" : " 未获得观测")
+                        + (callId == null ? "" : " [call:" + callId + "]"));
         events.publishEvent(new TaskEventCreated(task));
         return id;
     }

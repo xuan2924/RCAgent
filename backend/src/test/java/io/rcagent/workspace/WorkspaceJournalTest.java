@@ -17,6 +17,7 @@ class WorkspaceJournalTest {
     final WorkspaceMapper mapper = mock(WorkspaceMapper.class);
     final AgentMapper leases = mock(AgentMapper.class);
     final UUID task = UUID.randomUUID(), run = UUID.randomUUID(), operation = UUID.randomUUID();
+    final org.springframework.context.ApplicationEventPublisher events = mock(org.springframework.context.ApplicationEventPublisher.class);
     final WorkspaceStore journal =
             new WorkspaceStore(
                     mapper,
@@ -24,7 +25,7 @@ class WorkspaceJournalTest {
                     leases,
                     mock(io.rcagent.task.TaskMapper.class),
                     new SchedulingProperties(60, 600, 3, "tasks"),
-                    new ObjectMapper());
+                    new ObjectMapper(), events);
 
     @Test
     void marksUnsafeBeforePersistingOperationAndRequiresLiveLease() {
@@ -40,6 +41,7 @@ class WorkspaceJournalTest {
                         new WorkspacePath("artifacts"),
                         "echo test",
                         1));
+        verify(events).publishEvent(new io.rcagent.agent.TaskEventCreated(task));
         var order = inOrder(mapper);
         order.verify(mapper).unsafe(task, run);
         order.verify(mapper)

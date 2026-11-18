@@ -18,7 +18,7 @@
 | **低资源核心（推荐日常读码）** | PG、Redis、Kafka、ClickHouse、Backend、Frontend | `docker compose --project-name rcagent --env-file .env -f compose.yml -f compose.low-resource.yml up -d --build` |
 | **低资源核心 + Mock 观测（推荐看效果）** | 以上 + OTel Collector、Prometheus、Alertmanager、Mock | `docker compose --project-name rcagent --env-file .env -f compose.yml -f compose.low-resource.yml --profile mock up -d --build` |
 | **标准资源核心** | 同核心组合（默认高配限额） | `docker compose --project-name rcagent --env-file .env up -d --build` |
-| **离线工作区（仅 Linux Docker 28+）** | 额外启用严格离线容器沙箱 | 需先设宿主机 `WORKSPACE_DOCKER_GID`，再叠加 `-f compose.workspace.yml` |
+| **离线工作区（仅 Linux Docker 28+）** | 额外启用严格离线容器沙箱（`network=none`） | 需先构建镜像（`docker compose -f compose.workspace.yml --profile workspace-build build workspace-image`）并设宿主机 `WORKSPACE_DOCKER_GID`，再叠加 `-f compose.workspace.yml` |
 
 默认端口：`http://127.0.0.1:8080`（前端与同源 API）、`4317/4318`（OTLP）、`9090`（Prometheus）、`8091`（Mock 控制）。
 

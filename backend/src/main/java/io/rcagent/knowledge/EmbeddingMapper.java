@@ -19,6 +19,7 @@ public interface EmbeddingMapper {
                        @Param("job") Job job, @Param("actor") String actor);
     int finishRequest(@Param("requestId") UUID requestId, @Param("state") String state, @Param("error") String error);
     int recoverRequests();
+    int releaseFailed(long version);
     EmbeddingSettings settings();
     int configure(@Param("settings") EmbeddingSettings settings, @Param("actor") String actor);
     void invalidateAll(@Param("version") long version);

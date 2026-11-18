@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { subscribeRun, evidenceNavigation } from './agent'
+import { subscribeRun } from './agent'
+import { evidenceNavigation } from '../utils/evidence-parser'
 it('allows only internal observed-evidence navigation and never propagates credentials', () => {
   expect(evidenceNavigation(JSON.stringify({ navigation: { path: 'https://untrusted.invalid', query: {} } }))).toBeNull()
   expect(evidenceNavigation(JSON.stringify({ navigation: { path: '/traces', query: { start: 'start', end: 'end', traceId: 'trace', token: 'secret' } } })))

@@ -15,8 +15,12 @@ public class MyBatisApprovalStore implements ApprovalStore {
     private final AgentMapper journal;
     private final SchedulingProperties scheduling;
 
+    private final org.springframework.context.ApplicationEventPublisher events;
+
     public MyBatisApprovalStore(
-            ApprovalMapper approvals, AgentMapper journal, SchedulingProperties scheduling) {
+            ApprovalMapper approvals, AgentMapper journal, SchedulingProperties scheduling,
+            org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
         this.approvals = approvals;
         this.journal = journal;
         this.scheduling = scheduling;
@@ -39,7 +43,7 @@ public class MyBatisApprovalStore implements ApprovalStore {
                         seconds,
                         scheduling.timeoutSeconds())
                 != 1) throw conflict("LEASE_LOST");
-        journal.event(task, run, "APPROVAL_REQUESTED", tool + "：等待人工确认 " + id);
+        event(task, run, "APPROVAL_REQUESTED", tool + "：等待人工确认 " + id);
         return id;
     }
 
@@ -51,14 +55,14 @@ public class MyBatisApprovalStore implements ApprovalStore {
             throw conflict("APPROVAL_MISMATCH");
         if (approvals.expire(task, approval) == 1) {
             approvals.resume(task, run, scheduling.timeoutSeconds());
-            journal.event(task, run, "APPROVAL_EXPIRED", "申请已过期 " + approval);
+            event(task, run, "APPROVAL_EXPIRED", "申请已过期 " + approval);
             return State.EXPIRED;
         }
         if (row.state() == State.CONSUMED) throw conflict("APPROVAL_ALREADY_USED");
         if (row.state() == State.APPROVED) {
             if (approvals.consume(task, run, approval, fingerprint, scheduling.timeoutSeconds())
                     != 1) throw conflict("APPROVAL_EXPIRED");
-            journal.event(task, run, "APPROVAL_CONSUMED", "一次性授权已消费；不代表操作已成功 " + approval);
+            event(task, run, "APPROVAL_CONSUMED", "一次性授权已消费；不代表操作已成功 " + approval);
             return State.CONSUMED;
         }
         return row.state();
@@ -90,12 +94,17 @@ public class MyBatisApprovalStore implements ApprovalStore {
                         scheduling.timeoutSeconds())
                 != 1) throw conflict("APPROVAL_EXPIRED");
         approvals.resume(task, row.runId(), scheduling.timeoutSeconds());
-        journal.event(
+        event(
                 task,
                 row.runId(),
                 approve ? "APPROVAL_APPROVED" : "APPROVAL_REJECTED",
                 "管理员已决策 " + approval);
         return find(task, approval).view();
+    }
+
+    private void event(UUID task, UUID run, String type, String summary) {
+        journal.event(task, run, type, summary);
+        events.publishEvent(new TaskEventCreated(task));
     }
 
     public List<View> list(UUID task) {

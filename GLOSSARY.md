@@ -8,5 +8,5 @@
 - **指标序列（Metric Series）**：由服务、实例、指标名、类型（`GAUGE`/`COUNTER`）、单位和完整排序标签共同唯一标识的一组指标样本。
 - **调用链与拓扑（Trace & Topology）**：依据 `trace_id`、`span_id`、`parent_span_id` 从已观测 Span 重建的调用树及跨服务无歧义父子边聚合图，受尾部采样策略和查询窗口限制。
 - **证据（Evidence）**：每次运行（以 `lease_token` 标识的 `runId`）内通过真实查询或工具保存、带有来源与观测范围的可引用材料。
-- **模拟阶段（Mock Phase）**：`mock-source` 当前用于合成观测的配置状态（`NORMAL` 或 `POOL_TIMEOUT`）。
+- **模拟阶段（Mock Phase）**：`mock-source` 当前用于合成观测的配置状态，包括正常基线 `NORMAL` 与五类预设场景：`POOL_TIMEOUT`、`DOWNSTREAM_SLOW_CASCADE`、`ERROR_SPIKE_BAD_DEPLOY`、`CPU_THROTTLE_PRESSURE`、`HEALTHY_NOISE_TRAFFIC`。
 - **模拟恢复校验（Recovery Observation）**：管理员确认 `RESTORE_MOCK_OUTPUT` 并收到控制面回执后，校验器在独立观察窗口内重查后续真实指标，综合请求量、错误率与连接池压力给出 `SIMULATED_RECOVERED`、`NOT_RECOVERED` 或 `INSUFFICIENT_DATA` 结论。

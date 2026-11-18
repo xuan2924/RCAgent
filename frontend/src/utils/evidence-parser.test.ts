@@ -77,3 +77,44 @@ it('falls back gracefully on plain text or malformed evidence payloads', () => {
     expect(parsed.rawText).toBe('HikariPool timeout')
   }
 })
+
+it('prefers full-window metric summaries over truncated 30-point excerpts', () => {
+  const parsed = parseEvidenceItem({
+    id: 'ev-4',
+    runId: 'run-1',
+    source: 'CLICKHOUSE_QUERY_METRICS',
+    hasObservations: true,
+    createdAt: '2026-01-01T00:00:00Z',
+    content: JSON.stringify({
+      service: 'mock-orders',
+      readiness: 'READY',
+      agentViewTruncated: true,
+      observations: {
+        series: [
+          {
+            identity: { service: 'mock-orders', instance: 'i-1', name: 'pool.usage', kind: 'GAUGE', unit: '1', labels: {} },
+            totalPoints: 45,
+            pointsTruncated: true,
+            windowLatest: 0.95,
+            windowMin: 0.1,
+            windowMax: 0.98,
+            points: [{ value: 0.2 }, { value: 0.3 }],
+          },
+        ],
+      },
+    }),
+  })
+
+  expect(parsed.kind).toBe('QUERY_METRICS')
+  if (parsed.kind === 'QUERY_METRICS') {
+    expect(parsed.agentViewTruncated).toBe(true)
+    expect(parsed.series[0]).toMatchObject({
+      pointCount: 2,
+      totalPoints: 45,
+      pointsTruncated: true,
+      latest: 0.95,
+      min: 0.1,
+      max: 0.98,
+    })
+  }
+})
