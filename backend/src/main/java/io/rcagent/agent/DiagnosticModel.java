@@ -23,4 +23,6 @@ public interface DiagnosticModel {
     }
 
     Turn chat(List<Message> context, AgentLimits limits);
+
+    default Turn reportOnly(List<Message> context, AgentLimits limits) { return chat(context, limits); }
 }

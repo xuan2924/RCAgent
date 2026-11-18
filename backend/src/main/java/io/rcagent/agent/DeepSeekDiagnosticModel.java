@@ -56,6 +56,14 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
     }
 
     public Turn chat(List<Message> context, AgentLimits limits) {
+        return request(context, specifications);
+    }
+
+    @Override public Turn reportOnly(List<Message> context, AgentLimits limits) {
+        return request(context, List.of());
+    }
+
+    private Turn request(List<Message> context, List<ToolSpecification> tools) {
         var messages = new ArrayList<ChatMessage>();
         for (var item : context) {
             messages.add(
@@ -85,7 +93,7 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
                     model.chat(
                                     ChatRequest.builder()
                                             .messages(messages)
-                                            .toolSpecifications(specifications)
+                                            .toolSpecifications(tools)
                                             .build())
                             .aiMessage();
             return new Turn(

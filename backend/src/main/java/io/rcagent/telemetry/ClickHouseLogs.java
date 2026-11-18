@@ -29,8 +29,11 @@ public class ClickHouseLogs implements LogStore {
     }
     public List<LogStore.Pattern> patterns(LogQuery query) {
         String sql="""
-            SELECT replaceRegexpAll(message,'[0-9]+','<n>') AS pattern,count() AS count,
-                   min(message) AS example FROM logs FINAL
+            WITH if(JSONHas(message,'timestampBasis') AND JSONHas(message,'body'),
+                    if(JSONType(message,'body')='String',JSONExtractString(message,'body'),JSONExtractRaw(message,'body')),
+                    message) AS bodyText
+            SELECT replaceRegexpAll(bodyText,'[0-9]+','<n>') AS pattern,count() AS count,
+                   min(bodyText) AS example FROM logs FINAL
             WHERE service={service:String} AND timestampMillis>={start:Int64} AND timestampMillis<{end:Int64}
               AND ({severity:String}='' OR severity={severity:String})
               AND ({instance:String}='' OR instance={instance:String})

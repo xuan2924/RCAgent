@@ -102,13 +102,14 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                             evidenceIndex(context.evidence())))));
         Set<String> callIds = new HashSet<>();
         int calls = 0;
+        boolean reportOnly = false;
         journal.event(taskId, runId, "RUN_STARTED", "开始诊断；覆盖完整性未知");
         for (int round = 0; round < limits.rounds(); round++) {
             checkContext(messages, savedReplies);
             active.run();
             context.budget().modelCall(context.child());
             journal.event(taskId, runId, "MODEL_ROUND", context.child() ? "子角色模型调用" : "主角色模型调用");
-            var turn = model.chat(List.copyOf(messages), limits);
+            var turn = reportOnly ? model.reportOnly(List.copyOf(messages), limits) : model.chat(List.copyOf(messages), limits);
             active.run();
             if (turn == null || encode(turn).length() > limits.responseCharacters())
                 throw failure("AGENT_RESPONSE_LIMIT");
@@ -130,8 +131,16 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 journal.event(taskId, runId, "REPORT_DRAFT", "报告已保存；最终发布以任务完成为准");
                 return;
             }
-            if (turn.calls().size() > limits.toolCalls() - calls)
-                throw failure("AGENT_TOOL_BUDGET");
+            if (reportOnly) throw failure("AGENT_TOOL_BUDGET");
+            if (turn.calls().size() > limits.toolCalls() - calls) {
+                if (!context.evidence().hasObservationQuery() || round + 1 >= limits.rounds())
+                    throw failure("AGENT_TOOL_BUDGET");
+                // Reject the entire batch. A report still costs a normal model round.
+                reportOnly = true;
+                messages.add(DiagnosticModel.Message.text("user", "本批工具请求超过剩余预算，全部未执行。仅生成报告：基于已有证据，明确缺失和不确定性。"));
+                journal.event(taskId, runId, "REPORT_ONLY", "工具批次超过预算；不执行，转为仅报告轮次");
+                continue;
+            }
             messages.add(
                     new DiagnosticModel.Message(
                             "assistant", null, null, turn.content(), turn.calls()));

@@ -172,6 +172,27 @@ class DiagnosticRuntimeTest {
     }
 
     @Test
+    void oversizedBatchIsNotExecutedAndRemainingRoundCanProduceValidatedReport() {
+        var turns = new java.util.concurrent.atomic.AtomicInteger();
+        DiagnosticModel model = (context, limits) -> {
+            switch (turns.incrementAndGet()) {
+                case 1: return new DiagnosticModel.Turn(null, List.of(query));
+                case 2: return new DiagnosticModel.Turn(null, List.of(
+                        new DiagnosticModel.Call("a", "query_logs", "{}"),
+                        new DiagnosticModel.Call("b", "query_logs", "{}")));
+                default:
+                    assertThat(context.getLast().content()).contains("仅生成报告");
+                    try { return new DiagnosticModel.Turn(json.writeValueAsString(report(journal.evidenceId)), List.of()); }
+                    catch (java.io.IOException e) { throw new AssertionError(e); }
+            }
+        };
+        new DiagnosticRuntime(model, tools(), journal, json, new AgentLimits(3, 2, 60000, 16000),
+                "diagnose", TestAuthorization.ALLOW).execute(task, run);
+        assertThat(journal.evidenceWrites).isEqualTo(1);
+        assertThat(journal.saved).isNotNull();
+    }
+
+    @Test
     void repeatedToolsCannotExceedBudget() {
         DiagnosticModel model = (context, limits) -> new DiagnosticModel.Turn(null, List.of(query));
         assertThatThrownBy(
