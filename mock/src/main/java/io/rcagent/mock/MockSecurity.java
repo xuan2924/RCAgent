@@ -18,7 +18,7 @@ import java.util.Map;
 
 @Configuration
 public class MockSecurity {
-    @Bean SecurityFilterChain mockSecurity(HttpSecurity http,MockProperties config) throws Exception {
+    @Bean SecurityFilterChain mockSecurityFilterChain(HttpSecurity http,MockProperties config) throws Exception {
         http.csrf(csrf -> csrf.disable()).sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable()).formLogin(form -> form.disable()).httpBasic(basic -> basic.disable())
                 .authorizeHttpRequests(auth -> auth.requestMatchers("/api/mock/**").hasRole("MOCK_CONTROL").anyRequest().denyAll())
