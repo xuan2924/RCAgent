@@ -9,10 +9,10 @@ RCAgent 是一个**基于确定性围栏的运维多信号诊断原型**：
 
 ## 2. 简历表述（基于实际代码与实测，不虚构指标）
 
-- 设计并实现多信号运维诊断平台：PostgreSQL + Outbox + Kafka 驱动任务调度，以数据库 `lease_token` fencing 阻止过期 Worker 回写与虚假报告发布。
-- 实现受控 ReAct Agent 运行时：支持子角色并行委派（权限交集与共享预算）、一次性参数指纹审批、受证据图约束的跨服务扩域（上限 20 个服务）及严格 `network=none` 离线分析沙箱。
-- 落地“关键词 + pgvector”RRF 混合检索与短超时关键词降级，并将向量生成收敛为 `embedding_request` 单请求账本，处理迟到响应与配置版本漂移。
-- 使用 Redis Lua 令牌桶控制 HTTP 采集入口预算，采用 `AFTER_COMMIT` + Redis Pub/Sub 唤醒 + PostgreSQL 游标补读实现可靠 SSE 推送，并完成低资源 Compose 调优（核心常驻限额 3520 MiB）。
+- **统一遥测治理与 ClickHouse 建模**：设计 OTLP -> Kafka -> ClickHouse 异步管道并接入 OTel Collector `:8888` 自监控与 Mock 真实 JVM 指标；实施高基数属性拦截（写入 `.invalid` 死信隔离）、Kafka 批消费调优、`logs` 跳表索引（`bloom_filter`/`tokenbf_v1`）、OTLP `body` 正文模式聚合并构建 `metrics_1m` GAUGE 分钟级物化视图（AVG 保留 Raw `FINAL` 防重放偏差）。实测 20s 稳态压测（`batchSize=500`）HTTP `202` 接入 **80,500 行（3,997.6 rows/s）**、Redis Lua 令牌桶拒绝超额 **136 次 `429`**；评测前后 Kafka 保持 **0 积压、0 `.invalid` 死信**。
+- **受控 ReAct Agent 运行时与工具体系**：以 PostgreSQL + Outbox + Kafka + `lease_token` fencing 驱动异步诊断，提供日志模式聚合、重置感知 `COUNTER` 增量/速率、直方图分位数、等长基线对比等分析工具；实现参数级指纹一次性审批、不可信数据边界隔离、上下文超限折叠旧证据 ID（保留 `read_evidence` 权限回读）与工具批次超预算转 `REPORT_ONLY` 安全收敛，辅以严格 `network=none` 离线分析沙箱。基于 5 类 Mock 故障真实接入 DeepSeek 实测：**5/5 发布、4/4 故障根因命中、1/1 健康拒诊、ClickHouse 强引用率 96.6%（86/89），平均 4.2 轮 / 19.5s**。
+- **Redis 热路径优化与混合检索收敛**：新增 `VolatileReadCache`（20s 易失 TTL + 单机请求合并 + Fail-open 降级）加速服务发现与查询向量缓存（实测 `/api/telemetry/services` 冷→热耗时从 **160.35 ms 降至 6.92–24.92 ms**，稳态压测 Redis 命中 **160 hits / 1 miss**）；落地“关键词 + pgvector”RRF 混合检索与 `embedding_request` 单账本管理，补齐管理员只读 `/api/telemetry/kafka-health` 与手动诊断限流（429/503）。
+- **可靠状态推送与低资源工程落地**：基于 `AFTER_COMMIT` + Redis Pub/Sub 唤醒 + PostgreSQL 游标补读实现可断线续传 SSE；全栈 10 容器（含 Kafka/ClickHouse/OTel/Prometheus/Alertmanager/Mock/前后端）可在 Docker 低资源限额配置下同步启动并完成全链路闭环。
 
 ## 3. 面试高频深挖 Q&A
 
@@ -59,6 +59,6 @@ RCAgent 是一个**基于确定性围栏的运维多信号诊断原型**：
 
 | 维度 | 当前已验证 | 尚未验证 / 需人工验收 |
 |---|---|---|
-| **单元测试与静态检查** | 后端全量单测（含 MyBatis 映射、状态机交错、安全扫描）、Mock 单测、前端 `typecheck` / `check:styles` / 单测 / `build`、部署静态校验 | 真实生产高并发、PostgreSQL 多连接真实锁等待 |
-| **本地容器部署** | 低资源核心栈 + Mock 组合启动、Flyway `V1–V18` 迁移、ClickHouse 建表、Redis `PONG`、前端静态与未认证 401 门禁 | 持续高吞吐压测（`checks/performance/` 未跑负载）、跨机 TLS 接入 |
-| **端到端与 AI 效果** | 离线确定性模型替身覆盖多轮/预算/审批/恢复逻辑 | 你本人登录浏览器的视觉与交互体验、真实 DeepSeek 推理效果、完整 `POOL_TIMEOUT` → `RESTORE_MOCK_OUTPUT` 模拟闭环、Linux Docker 28+ 工作区隔离 |
+| **单元测试与静态检查** | 后端全量单测（含参数风控、指标分析、上下文折叠与超预算回归）、Mock 单测、前端 `typecheck` / `check:styles` / 单测 / `build`、部署静态校验、Collector Tail-Sampling Go 单测、评测/压测脚本单测 | 真实生产多节点高并发、PostgreSQL 多连接复杂锁竞争 |
+| **本地容器与性能压测** | 低资源 Compose + Mock 10 容器全栈运行、Flyway 迁移、`004` ClickHouse 索引/物化视图生效、OTel 自监控 61 指标与 Mock JVM 指标零死信入库、`v1-burst`/`v1-steady` 压测与 Redis 冷/热缓存命中实测 | 跨机 TLS 集群接入、长周期磁盘保留与冷热分层淘汰 |
+| **端到端与 AI 效果** | 真实 DeepSeek API 跑通 5 场景 Live Eval（5/5 `PUBLISHED`，4/4 故障根因命中，1/1 健康拒诊，96.6% 强引用，0 积压/0 死信）及 `AGENT_CONTEXT_LIMIT` / `AGENT_TOOL_BUDGET` 修复复测 | 人工登录浏览器的视觉与审批交互全走查、生产规模未知复杂故障泛化、Linux Docker 28+ 工作区隔离 |
