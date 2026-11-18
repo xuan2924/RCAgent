@@ -38,17 +38,38 @@ export function score(phase, report, evidence = [], events = [], elapsedMs = 0) 
   const references = [...causes, ...(report?.observations ?? []), ...(report?.suspectedSources ?? []), ...(report?.relatedTraces ?? [])]
     .flatMap(item => item.evidenceIds ?? [])
   const strong = new Set(evidence.filter(item => item.hasObservations === true && item.source?.startsWith('CLICKHOUSE_')).map(item => item.id))
-  return { phase, published, rootCauseHit: !healthy && report?.verdict === 'CANDIDATES'
+  const metrics = events.filter(e => e.type === 'RUN_METRICS').map(e => JSON.parse(e.summary))
+  const count = type => events.filter(e => e.type === type).length
+  return { phase, published, totalTokens: tokenTotals(metrics), toolErrors: count('TOOL_ERROR'),
+    reportOnlyCount: count('REPORT_ONLY'), selfRepairs: count('REPORT_REPAIR_REQUESTED'), rootCauseHit: !healthy && report?.verdict === 'CANDIDATES'
       && causes.some(cause => expected[phase].test(cause.description)),
     healthyRefusal: healthy && report?.verdict === 'INSUFFICIENT_EVIDENCE' && causes.length === 0,
     references: references.length, strongReferences: references.filter(id => strong.has(id)).length,
     rounds: events.filter(event => event.type === 'MODEL_ROUND').length, elapsedMs }
 }
+function tokenTotals(rows) {
+  return Object.fromEntries(['inputTokens', 'outputTokens', 'totalTokens'].map(key => {
+    const known = rows.map(row => row[key]).filter(Number.isSafeInteger)
+    return [key, known.length ? known.reduce((a, b) => a + b, 0) : null]
+  }))
+}
+const terminal = status => ['COMPLETED', 'FAILED', 'CANCELLED', 'NEEDS_ATTENTION'].includes(status)
+export async function cancelAndConfirm(api, taskId) {
+  try { await api(`/api/tasks/${taskId}/cancel`, {}) }
+  catch (e) { if (e.status !== 409) throw e }
+  const view = await api(`/api/tasks/${taskId}`)
+  if (!terminal(view.status)) throw new Error('Task cancellation not confirmed')
+  return view
+}
 export function summarize(results) {
   const faults = results.filter(item => item.phase !== 'HEALTHY_NOISE_TRAFFIC')
   const healthy = results.filter(item => item.phase === 'HEALTHY_NOISE_TRAFFIC')
   const sum = key => results.reduce((total, item) => total + item[key], 0)
-  return { scenarios: results.length, published: results.filter(item => item.published).length,
+  const times = results.map(item => item.elapsedMs).sort((a, b) => a - b)
+  const percentile = p => times.length ? times[Math.ceil(times.length * p) - 1] : null
+  return { totalTokens: tokenTotals(results.map(item => item.totalTokens)), toolErrors: sum('toolErrors'),
+    reportOnlyCount: sum('reportOnlyCount'), selfRepairs: sum('selfRepairs'),
+    p50ElapsedMs: percentile(0.50), p95ElapsedMs: percentile(0.95), scenarios: results.length, published: results.filter(item => item.published).length,
     rootCauseHitRate: faults.length ? faults.filter(item => item.rootCauseHit).length / faults.length : null,
     healthyRefusalRate: healthy.length ? healthy.filter(item => item.healthyRefusal).length / healthy.length : null,
     strongReferenceRate: sum('references') ? sum('strongReferences') / sum('references') : null,
@@ -57,7 +78,7 @@ export function summarize(results) {
 }
 async function request(url, options = {}) {
   const response = await fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(10000) })
-  if (!response.ok) throw new Error(`Evaluation HTTP status ${response.status}`)
+  if (!response.ok) throw Object.assign(new Error(`Evaluation HTTP status ${response.status}`), { status: response.status })
   return response
 }
 async function session(config, env) {
@@ -106,7 +127,7 @@ export async function runEvaluation(config, env) {
     if (state.phase !== phase) throw new Error('Mock phase was changed by another operator')
   }
   const results = []
-  let taskId
+  let taskId, needsCleanup = false
   try {
     for (const phase of scenarios) {
       await change(phase)
@@ -117,15 +138,17 @@ export async function runEvaluation(config, env) {
       const task = await api('/api/tasks', { service: 'mock-orders', start, end,
         symptom: '检查此窗口是否存在可证实的服务异常；给出有观测证据支撑的候选原因。证据不足时明确拒绝归因。' })
       taskId = task.id
+      needsCleanup = true
       let view
       while (performance.now() - began < config.timeoutSeconds * 1000) {
         view = await api(`/api/tasks/${taskId}`)
-        if (['COMPLETED', 'FAILED', 'CANCELLED'].includes(view.status)) break
+        if (terminal(view.status)) break
         await delay(1000)
       }
-      if (!['COMPLETED', 'FAILED', 'CANCELLED'].includes(view?.status)) {
-        await api(`/api/tasks/${taskId}/cancel`, {})
-      }
+      const timedOut = !terminal(view?.status)
+      if (timedOut) view = await cancelAndConfirm(api, taskId)
+      const elapsedMs = performance.now() - began
+      needsCleanup = false
       const publication = await api(`/api/tasks/${taskId}/report`)
       const report = publication.state === 'PUBLISHED' ? publication.report : null
       const evidence = report ? await api(`/api/tasks/${taskId}/evidence?run=${encodeURIComponent(publication.runId)}`) : []
@@ -139,14 +162,14 @@ export async function runEvaluation(config, env) {
         if (BigInt(next) <= BigInt(after)) throw new Error('Invalid event cursor')
         after = next
       }
-      results.push({ ...score(phase, report, evidence, events, performance.now() - began), taskId,
+      results.push({ ...score(phase, report, evidence, events, elapsedMs), taskId, timedOut,
         state: report ? 'PUBLISHED' : view?.status ?? 'TIMEOUT' })
       taskId = undefined
       await change('NORMAL')
     }
   } finally {
     // CAS restoration never overwrites another operator's newer revision. Failures remain visible.
-    try { if (taskId) await api(`/api/tasks/${taskId}/cancel`, {}) }
+    try { if (needsCleanup && !terminal((await api(`/api/tasks/${taskId}`)).status)) await cancelAndConfirm(api, taskId) }
     finally { if (state.phase !== 'NORMAL') await change('NORMAL') }
   }
   return { results, summary: summarize(results),

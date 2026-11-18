@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { settings, scenarios, score, summarize, runEvaluation } from './eval.mjs'
+import { settings, scenarios, score, summarize, runEvaluation, cancelAndConfirm } from './eval.mjs'
 
 test('configuration is offline, bounded and local-only', () => {
   assert.equal(scenarios.length, 5)
@@ -27,6 +27,17 @@ test('strong reference rate excludes invented and reference-only IDs', () => {
   assert.equal(result.strongReferences, 1)
   assert.equal(result.rounds, 1)
   assert.equal(summarize([result]).strongReferenceRate, 1 / 3)
+})
+test('timeout accepts a raced terminal state only after confirming it', async () => {
+  const api = status => async (path, body) => { if (body) throw Object.assign(new Error(), { status: 409 }); return { status } }
+  assert.equal((await cancelAndConfirm(api('NEEDS_ATTENTION'), 't')).status, 'NEEDS_ATTENTION')
+  await assert.rejects(cancelAndConfirm(api('RUNNING'), 't'), /not confirmed/)
+})
+test('token totals ignore absent usage; percentiles use terminal observation times', () => {
+  const a = score('POOL_TIMEOUT', null, [], [{type:'RUN_METRICS',summary:'{"inputTokens":11,"totalTokens":18}'}, {type:'REPORT_REPAIR_REQUESTED'}, {type:'TOOL_ERROR'}, {type:'REPORT_ONLY'}], 100)
+  const b = score('POOL_TIMEOUT', null, [], [], 900)
+  const s = summarize([a,b]); assert.deepEqual(s.totalTokens, {inputTokens:11,outputTokens:null,totalTokens:18})
+  assert.deepEqual([s.toolErrors,s.selfRepairs,s.reportOnlyCount,s.p50ElapsedMs,s.p95ElapsedMs], [1,1,1,100,900])
 })
 test('healthy refusal and failures are not fabricated successes', () => {
   const refusal = score('HEALTHY_NOISE_TRAFFIC', { verdict: 'INSUFFICIENT_EVIDENCE', causes: [] })
