@@ -74,6 +74,31 @@ class DiagnosticRuntimeTest {
     }
 
     @Test
+    void cumulativeToolResultsFitByReferencingOlderSavedEvidence() {
+        var limits = new AgentLimits(4, 5, 5000, 2000);
+        String payload = "observed".repeat(400);
+        var second = new DiagnosticModel.Call("call2", "query_logs", "{}");
+        DiagnosticModel model = (messages, budget) -> {
+            if (journal.evidenceWrites == 0) return new DiagnosticModel.Turn(null, List.of(query, second));
+            try {
+                assertThat(json.writeValueAsString(messages).length()).isLessThanOrEqualTo(budget.contextCharacters());
+                var replies = messages.stream().filter(m -> m.role().equals("tool")).toList();
+                assertThat(replies).extracting(DiagnosticModel.Message::callId).containsExactly("call1", "call2");
+                var older = json.readTree(replies.getFirst().content());
+                var id = UUID.fromString(older.get("evidenceId").asText());
+                assertThat(older.get("contentOmitted").asBoolean()).isTrue();
+                assertThat(journal.checkpoints.get(id).content()).isEqualTo(payload);
+                assertThat(replies.getLast().content()).contains(payload, "UNTRUSTED_DATA");
+                return new DiagnosticModel.Turn(json.writeValueAsString(report(id)), List.of());
+            } catch (java.io.IOException e) { throw new AssertionError(e); }
+        };
+        new DiagnosticRuntime(model, (scope, call, active) -> new DiagnosticTools.Result(
+                "CLICKHOUSE_LOGS", payload, true, Set.of("orders")), journal, json, limits,
+                "diagnose", TestAuthorization.ALLOW).execute(task, run);
+        assertThat(journal.saved).isNotNull();
+    }
+
+    @Test
     void modelChoosesMultipleSignalsWithoutMandatoryLogFirstAndCanCiteBoth() {
         String trace = "0123456789abcdef0123456789abcdef";
         DiagnosticModel model =
