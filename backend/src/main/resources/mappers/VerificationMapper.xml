@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.rcagent.remediation.VerificationMapper">
+  <sql id="verificationColumns">action_id,task_id,source_epoch,revision,window_start,window_end,evaluate_after,criteria,state,verdict,reason,observations,checked_at</sql>
   <select id="unregistered" resultType="io.rcagent.remediation.RemediationMapper$Row">
-    SELECT * FROM simulated_remediation
+    SELECT id,task_id,run_id,action,target,source_epoch,expected_revision,state,actor,confirmed_at,completed_at,receipt,failure FROM simulated_remediation
     WHERE state='APPLIED'
     <if test="after != null">AND id &gt; #{after}</if>
     ORDER BY id LIMIT 100
@@ -13,8 +14,9 @@
   </select>
   <select id="claimRecheck" resultType="io.rcagent.remediation.VerificationMapper$Row" affectData="true" flushCache="true">
     UPDATE simulated_verification SET state='CHECKING',claim_token=#{token},claim_until=clock_timestamp()+interval '120 seconds'
+    ,verdict=NULL,reason=NULL,observations=NULL,checked_at=NULL
     WHERE task_id=#{task} AND action_id=#{action} AND state IN ('COMPLETE','WAITING') AND evaluate_after&lt;=clock_timestamp()
-    RETURNING *
+    RETURNING <include refid="verificationColumns"/>
   </select>
   <insert id="insert">
     INSERT INTO simulated_verification(action_id,task_id,source_epoch,revision,window_start,window_end,evaluate_after,criteria)
@@ -24,17 +26,17 @@
     UPDATE simulated_verification SET state='CHECKING',claim_token=#{token},claim_until=clock_timestamp()+interval '120 seconds'
     WHERE action_id IN (SELECT action_id FROM simulated_verification WHERE state='WAITING' AND evaluate_after&lt;=clock_timestamp()
       ORDER BY evaluate_after,action_id FOR UPDATE SKIP LOCKED LIMIT 1)
-    RETURNING *
+    RETURNING <include refid="verificationColumns"/>
   </select>
   <update id="finish">
     UPDATE simulated_verification SET state='COMPLETE',verdict=#{verdict},reason=#{reason},observations=#{observations},checked_at=clock_timestamp(),claim_token=NULL,claim_until=NULL
     WHERE action_id=#{action} AND state='CHECKING' AND claim_token=#{token} AND claim_until&gt;clock_timestamp()
   </update>
   <update id="expire">
-    UPDATE simulated_verification SET state='COMPLETE',verdict='INSUFFICIENT_DATA',reason='CHECK_INTERRUPTED',checked_at=clock_timestamp(),claim_token=NULL,claim_until=NULL
+    UPDATE simulated_verification SET state='COMPLETE',verdict='INSUFFICIENT_DATA',reason='CHECK_INTERRUPTED',observations=NULL,checked_at=clock_timestamp(),claim_token=NULL,claim_until=NULL
     WHERE state='CHECKING' AND claim_until&lt;=clock_timestamp()
   </update>
   <select id="list" resultType="io.rcagent.remediation.VerificationMapper$Row">
-    SELECT * FROM simulated_verification WHERE task_id=#{task} ORDER BY window_start DESC,action_id LIMIT 50
+    SELECT <include refid="verificationColumns"/> FROM simulated_verification WHERE task_id=#{task} ORDER BY window_start DESC,action_id LIMIT 50
   </select>
 </mapper>

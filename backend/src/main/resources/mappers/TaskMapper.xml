@@ -81,7 +81,8 @@
     RETURNING lease_token
   </select>
   <update id="cancel">
-    UPDATE diagnosis_task SET status='CANCELLED',lease_token=NULL,lease_until=NULL
+    UPDATE diagnosis_task SET status=CASE WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' ELSE 'CANCELLED' END,
+      failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' ELSE failure END,lease_token=NULL,lease_until=NULL
     WHERE id=#{id} AND status IN ('QUEUED','RUNNING','WAITING_APPROVAL')
   </update>
   <insert id="recover">

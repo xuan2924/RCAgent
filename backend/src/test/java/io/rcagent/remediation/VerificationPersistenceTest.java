@@ -44,12 +44,13 @@ class VerificationPersistenceTest {
                 config.getMappedStatement(VerificationMapper.class.getName() + ".expire")
                         .getBoundSql(params)
                         .getSql();
-        assertThat(expire).contains("INSUFFICIENT_DATA", "CHECK_INTERRUPTED");
+        assertThat(expire).contains("INSUFFICIENT_DATA", "CHECK_INTERRUPTED", "observations=NULL");
+        assertThat(claim).contains("action_id,task_id,source_epoch,revision,window_start,window_end,evaluate_after,criteria,state,verdict,reason,observations,checked_at");
         String register =
                 config.getMappedStatement(VerificationMapper.class.getName() + ".unregistered")
                         .getBoundSql(params)
                         .getSql();
-        assertThat(register).contains("state='APPLIED'", "LIMIT 100").doesNotContain("JOIN");
+        assertThat(register).contains("state='APPLIED'", "LIMIT 100", "actor,confirmed_at,completed_at,receipt,failure").doesNotContain("JOIN", "SELECT *");
         String registered =
                 config.getMappedStatement(VerificationMapper.class.getName() + ".registered")
                         .getBoundSql(Map.of("ids", List.of(UUID.randomUUID(), UUID.randomUUID())))
@@ -59,7 +60,7 @@ class VerificationPersistenceTest {
                 config.getMappedStatement(VerificationMapper.class.getName() + ".claimRecheck")
                         .getBoundSql(params)
                         .getSql();
-        assertThat(recheck)
+        assertThat(recheck).contains("verdict=NULL,reason=NULL,observations=NULL,checked_at=NULL")
                 .contains(
                         "task_id=?",
                         "action_id=?",

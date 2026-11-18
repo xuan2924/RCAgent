@@ -111,6 +111,14 @@ class TaskMapperTest {
     }
 
     @Test
+    void cancellationPreservesUncertainSideEffects() throws Exception {
+        try (var session = session()) {
+            session.getMapper(TaskMapper.class).cancel(id);
+            verify(connection).prepareStatement(argThat(sql -> sql.contains("WHEN NOT replay_safe THEN 'NEEDS_ATTENTION'") && sql.contains("SIDE_EFFECT_UNCERTAIN")));
+        }
+    }
+
+    @Test
     void failedLeaseClaimReturnsZeroAndBindsFencingParameters() throws Exception {
         when(statement.getUpdateCount()).thenReturn(0);
         try (var session = session()) {

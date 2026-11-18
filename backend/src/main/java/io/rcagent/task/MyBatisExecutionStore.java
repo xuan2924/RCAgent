@@ -48,7 +48,7 @@ public class MyBatisExecutionStore implements ExecutionStore {
                                                     "TASK_NOT_FOUND",
                                                     "诊断任务不存在",
                                                     HttpStatus.NOT_FOUND));
-            if (!state.equals("CANCELLED"))
+            if (!state.equals("CANCELLED") && !state.equals("NEEDS_ATTENTION"))
                 throw new BusinessException("TASK_TERMINAL", "任务已结束，不能取消", HttpStatus.CONFLICT);
         }
     }

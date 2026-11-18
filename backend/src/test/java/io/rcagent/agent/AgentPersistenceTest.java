@@ -84,6 +84,8 @@ class AgentPersistenceTest {
                         "status='RUNNING'",
                         "lease_until>clock_timestamp()",
                         "started_at>clock_timestamp()");
+        String cancel = configuration.getMappedStatement("io.rcagent.task.TaskMapper.cancel").getBoundSql(Map.of()).getSql();
+        assertThat(cancel).contains("WHEN NOT replay_safe THEN 'NEEDS_ATTENTION'", "lease_token=NULL", "SIDE_EFFECT_UNCERTAIN");
         String lock =
                 configuration
                         .getMappedStatement("io.rcagent.task.TaskMapper.lockExecution")
