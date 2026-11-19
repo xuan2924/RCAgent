@@ -90,6 +90,7 @@ it('prefers full-window metric summaries over truncated 30-point excerpts', () =
       readiness: 'READY',
       agentViewTruncated: true,
       observations: {
+        truncated: true,
         series: [
           {
             identity: { service: 'mock-orders', instance: 'i-1', name: 'pool.usage', kind: 'GAUGE', unit: '1', labels: {} },
@@ -107,6 +108,7 @@ it('prefers full-window metric summaries over truncated 30-point excerpts', () =
 
   expect(parsed.kind).toBe('QUERY_METRICS')
   if (parsed.kind === 'QUERY_METRICS') {
+    expect(parsed.sourceTruncated).toBe(true)
     expect(parsed.agentViewTruncated).toBe(true)
     expect(parsed.series[0]).toMatchObject({
       pointCount: 2,

@@ -39,3 +39,17 @@ it('pairs interleaved concurrent tool calls by callId instead of adjacency', () 
   expect(steps[0]).toMatchObject({ id: '10', kind: 'error', status: 'error', durationLabel: '300ms' })
   expect(steps[1]).toMatchObject({ id: '11', kind: 'tool', status: 'done', title: '指标查询', durationLabel: '200ms' })
 })
+
+it('maps new analysis tools and TOOL_APPROVAL_DENIED events accurately', () => {
+  const steps = aggregateTimelineSteps([
+    { id: '20', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限 [call:p1]', createdAt: '2026-01-01T00:00:01.000Z' },
+    { id: '21', runId: 'r1', type: 'EVIDENCE_SAVED', summary: '11111111-1111-1111-1111-111111111111: CLICKHOUSE_LOG_PATTERNS 有观测 [call:p1]', createdAt: '2026-01-01T00:00:01.100Z' },
+    { id: '22', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限 [call:b1]', createdAt: '2026-01-01T00:00:02.000Z' },
+    { id: '23', runId: 'r1', type: 'EVIDENCE_SAVED', summary: '22222222-2222-2222-2222-222222222222: CLICKHOUSE_METRIC_BASELINE 有观测 [call:b1]', createdAt: '2026-01-01T00:00:02.150Z' },
+    { id: '24', runId: 'r1', type: 'TOOL_APPROVAL_DENIED', summary: 'query_logs: APPROVAL_REJECTED [call:r1]', createdAt: '2026-01-01T00:00:03.000Z' },
+  ])
+
+  expect(steps[0]).toMatchObject({ title: '日志模式聚类', toolName: 'aggregate_log_patterns', status: 'done' })
+  expect(steps[1]).toMatchObject({ title: '指标基线对比', toolName: 'compare_metric_baseline', status: 'done' })
+  expect(steps[2]).toMatchObject({ title: '审批拒绝或过期（未执行）', kind: 'error', status: 'error' })
+})

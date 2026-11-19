@@ -32,9 +32,12 @@ export type TimelineDisplayItem =
 
 const SOURCE_TO_TOOL: Record<string, { title: string; toolName: string }> = {
   CLICKHOUSE_LOGS: { title: '日志检索', toolName: 'query_logs' },
+  CLICKHOUSE_LOG_PATTERNS: { title: '日志模式聚类', toolName: 'aggregate_log_patterns' },
   CLICKHOUSE_LIST_METRICS: { title: '指标枚举', toolName: 'list_metrics' },
   CLICKHOUSE_METRICS: { title: '指标查询', toolName: 'query_metrics' },
   CLICKHOUSE_QUERY_METRICS: { title: '指标查询', toolName: 'query_metrics' },
+  CLICKHOUSE_METRIC_BASELINE: { title: '指标基线对比', toolName: 'compare_metric_baseline' },
+  CLICKHOUSE_HISTOGRAM_QUANTILES: { title: '直方图分位数', toolName: 'query_histogram_quantiles' },
   CLICKHOUSE_SEARCH_TRACES: { title: '调用链检索', toolName: 'search_traces' },
   CLICKHOUSE_TRACE: { title: '调用链重建', toolName: 'get_trace' },
   CLICKHOUSE_GET_TRACE: { title: '调用链重建', toolName: 'get_trace' },
@@ -114,7 +117,7 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
           if (consumed.has(j)) continue
           const candidate = events[j]!
           if (candidate.runId !== cur.runId) continue
-          if (candidate.type !== 'EVIDENCE_SAVED' && candidate.type !== 'TOOL_ERROR') continue
+          if (candidate.type !== 'EVIDENCE_SAVED' && candidate.type !== 'TOOL_ERROR' && candidate.type !== 'TOOL_APPROVAL_DENIED') continue
           if (extractCallId(candidate.summary).callId === curCall.callId) {
             matchIdx = j
             break
@@ -126,7 +129,7 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
           next &&
           !consumed.has(i + 1) &&
           next.runId === cur.runId &&
-          (next.type === 'EVIDENCE_SAVED' || next.type === 'TOOL_ERROR') &&
+          (next.type === 'EVIDENCE_SAVED' || next.type === 'TOOL_ERROR' || next.type === 'TOOL_APPROVAL_DENIED') &&
           !extractCallId(next.summary).callId
         ) {
           matchIdx = i + 1
@@ -166,7 +169,7 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
             runId: cur.runId,
             kind: 'error',
             status: 'error',
-            title: '工具调用异常',
+            title: next.type === 'TOOL_APPROVAL_DENIED' ? '审批拒绝或过期（未执行）' : '工具调用异常',
             summary: nextClean,
             startedAt: cur.createdAt,
             completedAt: next.createdAt,
@@ -215,7 +218,7 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
       continue
     }
 
-    const isError = cur.type.includes('FAIL') || cur.type.includes('ERROR')
+    const isError = cur.type.includes('FAIL') || cur.type.includes('ERROR') || cur.type === 'TOOL_APPROVAL_DENIED'
     const isChild = cur.type.startsWith('CHILD_')
     const isReport = cur.type.includes('REPORT')
     steps.push({
@@ -283,6 +286,7 @@ function stepTitleForEvent(type: string): string {
     case 'CHILD_REPORT_READY': return '子分析就绪'
     case 'CHILD_EVIDENCE': return '子角色证据'
     case 'TOOL_ERROR': return '工具调用异常'
+    case 'TOOL_APPROVAL_DENIED': return '审批拒绝或过期（未执行）'
     default: return type
   }
 }

@@ -60,6 +60,7 @@ export interface ParsedMetricQueryEvidence extends EvidenceBase {
   kind: 'QUERY_METRICS'
   service: string
   readiness: string
+  sourceTruncated: boolean
   agentViewTruncated: boolean
   series: {
     identity: MetricSeries['identity']
@@ -317,6 +318,7 @@ export function parseEvidenceItem(item: Evidence): ParsedEvidence {
       kind: 'QUERY_METRICS',
       service: asStr(obj.service),
       readiness: asStr(obj.readiness),
+      sourceTruncated: Boolean(obs.truncated),
       agentViewTruncated: Boolean(obj.agentViewTruncated),
       series,
     }
