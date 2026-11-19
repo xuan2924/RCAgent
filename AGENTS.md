@@ -21,3 +21,7 @@
 - 优先复用现有框架与仓库已有工具类/组件，同一职责不引入重复主依赖。
 - 接口变更同步核对生产者、消费者、持久化格式与前后端契约，明确空数据与错误语义。
 - Git 提交信息使用 `<type>: <中文描述>`（`feat`、`fix`、`docs`、`refactor`、`test`、`chore`）。
+
+## 协作辅助文档
+
+- GPT 专属准则（**仅限 GPT / Codex / Astra / Sol 模型必读，Gemini / Claude 等其他模型请勿读取**）：[GPT 模型专属指令](docs/agents/gpt-codex.md)
