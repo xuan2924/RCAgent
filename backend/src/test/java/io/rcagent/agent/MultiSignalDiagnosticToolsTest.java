@@ -75,7 +75,7 @@ class MultiSignalDiagnosticToolsTest {
                 adapter.execute(
                         task, new DiagnosticModel.Call("list", "list_metrics", "{}"), () -> {});
         assertThat(result.source()).isEqualTo("CLICKHOUSE_LIST_METRICS");
-        assertThat(result.hasObservations()).isTrue();
+        assertThat(result.hasObservations()).isFalse();
         assertThat(result.content()).contains("latency", "GAUGE", "ms", "NOT_CHECKED");
         assertThat(
                         json.readTree(result.content())
@@ -87,6 +87,73 @@ class MultiSignalDiagnosticToolsTest {
         verify(discovery).metrics("orders", start, end);
         verifyNoInteractions(readiness);
         assertThat(ToolDefinitions.checkpoint("list_metrics", result)).isTrue();
+        var evidence = UUID.randomUUID();
+        var report = new DiagnosticReport(
+                DiagnosticReport.Verdict.CANDIDATES,
+                "误用指标目录当证据",
+                List.of(),
+                List.of(new DiagnosticReport.Hypothesis("CPU饱和", List.of(evidence))),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of());
+        assertThatThrownBy(() -> report.validate(Map.of(evidence, result.hasObservations()), result.services(), Map.of()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo("REPORT_SUPPORT_MISSING");
+    }
+
+    @Test
+    void metricToolsSupportInstanceLabelAndSubWindowDrillDownWithinTaskBounds() throws Exception {
+        var subStart = start.plusSeconds(10);
+        var subEnd = start.plusSeconds(40);
+        when(metrics.query(any()))
+                .thenReturn(
+                        new MetricQueries.Result(
+                                List.of(),
+                                false,
+                                "NO_DATA",
+                                subStart,
+                                subEnd,
+                                MetricAggregation.RAW,
+                                60));
+        tools.execute(
+                task,
+                new DiagnosticModel.Call(
+                        "drill",
+                        "query_metrics",
+                        "{\"name\":\"db.client.connection.count\",\"kind\":\"GAUGE\",\"instance\":\"orders-1\","
+                                + "\"labelKey\":\"state\",\"labelValue\":\"used\",\"start\":\""
+                                + subStart + "\",\"end\":\"" + subEnd + "\"}"),
+                () -> {});
+        verify(metrics)
+                .query(
+                        new MetricQuery(
+                                "orders",
+                                "db.client.connection.count",
+                                MetricKind.GAUGE,
+                                "orders-1",
+                                subStart,
+                                subEnd,
+                                MetricAggregation.RAW,
+                                60,
+                                100,
+                                "state",
+                                "used"));
+        // Sub-window expanding outside task window is rejected.
+        assertThatThrownBy(
+                        () ->
+                                tools.execute(
+                                        task,
+                                        new DiagnosticModel.Call(
+                                                "oob",
+                                                "query_metrics",
+                                                "{\"name\":\"db.client.connection.count\",\"kind\":\"GAUGE\",\"start\":\""
+                                                        + start.minusSeconds(1) + "\"}"),
+                                        () -> {}))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo("AGENT_TOOL_INVALID");
     }
 
     @Test

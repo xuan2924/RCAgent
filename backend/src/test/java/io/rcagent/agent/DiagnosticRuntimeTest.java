@@ -247,10 +247,10 @@ class DiagnosticRuntimeTest {
 
     @Test
     void authorizationFailurePreventsQueryAndRuntimeLocalToolExecution() {
-        ToolAuthorization rejected =
+        ToolAuthorization interrupted =
                 (task, run, call, active) -> {
                     throw new BusinessException(
-                            "APPROVAL_REJECTED", "rejected", HttpStatus.CONFLICT);
+                            "APPROVAL_INTERRUPTED", "interrupted", HttpStatus.CONFLICT);
                 };
         for (String tool : List.of("query_logs", "read_evidence", "delegate_roles")) {
             assertThatThrownBy(
@@ -273,14 +273,52 @@ class DiagnosticRuntimeTest {
                                                     json,
                                                     AgentLimits.defaults(),
                                                     "diagnose",
-                                                    rejected)
+                                                    interrupted)
                                             .execute(task, run))
                     .isInstanceOf(BusinessException.class)
                     .extracting("code")
-                    .isEqualTo("APPROVAL_REJECTED");
+                    .isEqualTo("APPROVAL_INTERRUPTED");
         }
         assertThat(journal.evidenceWrites).isZero();
         assertThat(journal.saved).isNull();
+    }
+
+    @Test
+    void operatorApprovalRejectionFeedsBackUnexecutedResultSoAgentCanPivot() {
+        ToolAuthorization rejectFirst =
+                (t, r, call, active) -> {
+                    if ("bad_risky".equals(call.id()))
+                        throw new BusinessException("APPROVAL_REJECTED", "rejected", HttpStatus.CONFLICT);
+                };
+        var rounds = new java.util.concurrent.atomic.AtomicInteger();
+        DiagnosticModel model =
+                (messages, limits) -> {
+                    int n = rounds.getAndIncrement();
+                    if (n == 0)
+                        return new DiagnosticModel.Turn(
+                                null, List.of(new DiagnosticModel.Call("bad_risky", "query_logs", "{\"offset\":2000}")));
+                    if (n == 1) {
+                        assertThat(messages.getLast().content()).contains("APPROVAL_REJECTED", "\"executed\":false");
+                        return new DiagnosticModel.Turn(
+                                null, List.of(new DiagnosticModel.Call("safe_alt", "query_logs", "{\"severity\":\"ERROR\"}")));
+                    }
+                    UUID id = journal.evidenceId;
+                    return new DiagnosticModel.Turn(
+                            "{\"verdict\":\"NO_ANOMALY_OBSERVED\",\"summary\":\"窗口正常\",\"affectedServices\":[\"orders\"],"
+                                    + "\"causes\":[],\"observations\":[{\"description\":\"无报错\",\"evidenceIds\":[\"" + id + "\"]}],"
+                                    + "\"missingData\":[],\"uncertainties\":[\"高风险深翻页被拒绝\"],\"recommendations\":[]}",
+                            List.of());
+                };
+        DiagnosticTools tools =
+                (scope, call, active) -> {
+                    if ("bad_risky".equals(call.id()))
+                        throw new AssertionError("Rejected tool must never execute");
+                    return new DiagnosticTools.Result("CLICKHOUSE_LOGS", "{\"rows\":[{\"msg\":\"ok\"}]}", true, Set.of("orders"));
+                };
+        new DiagnosticRuntime(model, tools, journal, json, AgentLimits.defaults(), "diagnose", rejectFirst)
+                .execute(task, run);
+        assertThat(journal.events).contains("TOOL_APPROVAL_DENIED", "REPORT_DRAFT");
+        assertThat(journal.saved.verdict()).isEqualTo(DiagnosticReport.Verdict.NO_ANOMALY_OBSERVED);
     }
 
     @Test

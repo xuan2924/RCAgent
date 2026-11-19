@@ -312,10 +312,12 @@ class RoleDelegationsTest {
 
     @Test
     void childInheritsTheParentAuthorizationGateRatherThanBypassingApproval() {
+        var sawRejectionFeedback = new java.util.concurrent.atomic.AtomicBoolean();
         ToolAuthorization denied =
                 (task, run, call, active) -> {
                     throw new BusinessException("APPROVAL_REJECTED", "denied", HttpStatus.CONFLICT);
                 };
+        var rounds = new java.util.concurrent.atomic.AtomicInteger();
         var delegation =
                 new RoleDelegations(
                         task,
@@ -326,12 +328,24 @@ class RoleDelegationsTest {
                         journal,
                         children,
                         pool,
-                        (role, allowed) -> (messages, limits) -> query("query_logs"),
+                        (role, allowed) ->
+                                (messages, limits) -> {
+                                    if (rounds.getAndIncrement() == 0) return query("query_logs");
+                                    if (messages.getLast().content().contains("APPROVAL_REJECTED")
+                                            && messages.getLast().content().contains("\"executed\":false"))
+                                        sawRejectionFeedback.set(true);
+                                    return new DiagnosticModel.Turn(
+                                            "{\"verdict\":\"INSUFFICIENT_EVIDENCE\",\"summary\":\"审批被拒未执行\","
+                                                    + "\"affectedServices\":[],\"causes\":[],\"observations\":[],"
+                                                    + "\"missingData\":[\"日志查询未获批准\"],\"uncertainties\":[],\"recommendations\":[]}",
+                                            List.of());
+                                },
                         json,
                         denied);
         var result = delegation.execute(scope, request(role("LOGS")), this::active);
-        assertThat(result.content()).contains("APPROVAL_REJECTED");
+        assertThat(sawRejectionFeedback).isTrue();
         assertThat(queries).hasValue(0);
+        assertThat(result.content()).contains("FAILED");
     }
 
     @Test

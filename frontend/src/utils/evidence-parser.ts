@@ -157,7 +157,7 @@ function extractNav(obj: Record<string, unknown> | null): { path: string; query:
   const qObj = asObj(nav.query)
   if (!qObj) return null
   const query: Record<string, string> = {}
-  for (const key of ['service', 'start', 'end', 'traceId', 'metricName', 'metricKind']) {
+  for (const key of ['service', 'start', 'end', 'traceId', 'metricName', 'metricKind', 'keyword', 'instance', 'severity']) {
     if (typeof qObj[key] === 'string' && (qObj[key] as string).length <= 256) {
       query[key] = qObj[key] as string
     }

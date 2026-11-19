@@ -154,10 +154,15 @@ class EmbeddingServiceTest {
         verify(provider, never()).embed(any(), any());
     }
 
-    @Test void configurationRequiresConsentAndInvalidatesPublishedVectors() {
+    @Test void configurationRequiresConsentAndInvalidatesOnlyWhenVectorSpaceChanges() {
         assertThatThrownBy(() -> service.configure(new EmbeddingService.Update(1, true, "new", 2, 0.2, false), "admin"));
         verify(mapper, never()).configure(any(), any());
         when(mapper.configure(any(), eq("admin"))).thenReturn(1);
+        // Changing only threshold / enabled preserves existing vectors under the new configuration version.
+        service.configure(new EmbeddingService.Update(1, true, "test", 2, 0.45, true), "admin");
+        verify(mapper).carryForwardVectors(1, 2);
+        verify(mapper, never()).invalidateAll(anyLong());
+        // Changing model / dimensions / provider invalidates published vectors.
         service.configure(new EmbeddingService.Update(1, true, "new", 2, 0.2, true), "admin");
         verify(mapper).invalidateAll(2);
     }

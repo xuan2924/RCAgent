@@ -71,6 +71,14 @@ public class LogDiagnosticTools implements DiagnosticTools {
             throw new BusinessException("AGENT_INTERRUPTED", "诊断已中断", HttpStatus.CONFLICT);
         }
         checkActive.run();
+        var navQuery = new LinkedHashMap<String, String>();
+        navQuery.put("service", task.service());
+        navQuery.put("start", start.toString());
+        navQuery.put("end", end.toString());
+        if (keyword != null && !keyword.isBlank()) navQuery.put("keyword", ObservationRedaction.redact(keyword));
+        if (instance != null && !instance.isBlank()) navQuery.put("instance", ObservationRedaction.redact(instance));
+        if (traceId != null && !traceId.isBlank()) navQuery.put("traceId", traceId);
+        if (severity != null && !severity.isBlank()) navQuery.put("severity", severity);
         if ("aggregate_log_patterns".equals(call.name())) {
             if (offset != 0) throw invalid();
             var patterns = logs.patterns(new LogQuery(task.service(), instance, start, end, keyword, traceId, 20, 0, severity));
@@ -78,7 +86,7 @@ public class LogDiagnosticTools implements DiagnosticTools {
                     "count", p.count(), "example", excerpt(p.example()),
                     "textTruncated", p.pattern().length()>400 || p.example().length()>400)).toList();
             return new Result("CLICKHOUSE_LOG_PATTERNS", encode(Map.of("patterns", safe, "coverage", "UNKNOWN",
-                    "topN", 20, "readiness", available.state())), !patterns.isEmpty(),
+                    "topN", 20, "readiness", available.state(), "navigation", Map.of("path", "/logs", "query", navQuery))), !patterns.isEmpty(),
                     patterns.isEmpty() ? Set.of() : Set.of(task.service()), Set.of());
         }
         var page =
@@ -136,19 +144,7 @@ public class LogDiagnosticTools implements DiagnosticTools {
             rows.removeLast();
         } while (true);
         data.put("returnedRowsOmitted", !page.rows().isEmpty() && rows.isEmpty());
-        data.put(
-                "navigation",
-                Map.of(
-                        "path",
-                        "/logs",
-                        "query",
-                        Map.of(
-                                "service",
-                                task.service(),
-                                "start",
-                                start.toString(),
-                                "end",
-                                end.toString())));
+        data.put("navigation", Map.of("path", "/logs", "query", navQuery));
         Set<String> traceIds = new HashSet<>();
         rows.forEach(
                 row -> {

@@ -46,7 +46,7 @@ RCAgent 是一个**基于确定性围栏的运维多信号诊断原型**：
 > 避免多应用实例本地时钟不一致或发生小幅时钟回拨导致令牌补充错乱。Lua 脚本读取 Redis 服务器 `TIME` 并用 `max(serverNowMs, lastRefillMs)` 钳制倒退，原子完成补充、扣减、按缺额算 `Retry-After` 和动态续期 TTL。
 
 **Q10：为什么模拟修复执行成功了，还要等 80 多秒才做恢复校验？**
-> 调用 Mock 控制面返回 `APPLIED` 只代表模拟器接受了指令，不代表系统已经恢复。`VerificationWorker` 故意等过 `5s 稳定期 + 60s 观察窗 + 20s 入库宽限`，再去 ClickHouse 批量重查两个服务的真实请求数、错误率和连接池指标，输出逐项阈值对比（`CriterionResult`），把“动作回执”和“观测恢复”彻底解耦。
+> 调用 Mock 控制面返回 `APPLIED` 只代表模拟器接受并应用了预案指令（`revision` 递增），不代表系统真的恢复——例如在 `DOWNSTREAM_SLOW_CASCADE` 故障下如果错选了 `EXPAND_DB_POOL`，控制面仍返回 `APPLIED`，但底层故障并未解除。`VerificationWorker` 故意等过 `5s 稳定期 + 60s 观察窗 + 20s 入库宽限`，再去 ClickHouse 批量重查两个服务的真实请求数、错误率和连接池指标，输出逐项阈值对比（`CriterionResult`），错选预案将被客观判定为 `NOT_RECOVERED`，把“动作执行回执”和“观测恢复结论”彻底解耦。
 
 **Q11：你们真正接上 DeepSeek 和真实数据库跑评测时踩过哪些坑？怎么解决的？**
 > 单元测试全绿后，上真实 DeepSeek 与真实容器一跑连续暴露并修掉了 4 类硬核问题：
@@ -67,13 +67,13 @@ RCAgent 是一个**基于确定性围栏的运维多信号诊断原型**：
 2. **看真实运行效果（`http://127.0.0.1:8080`）**：
    - 登录工作台，展示 `/logs`、`/metrics`、`/traces` 的服务/指标真实发现与链路瀑布图。
    - 在 `/tasks` 发起一次手动诊断，进入详情页展示 SSE 实时工具调用、证据芯片点击定位和最终结构化报告。
-   - （可选）切到 Mock 故障 `POOL_TIMEOUT`，演示告警自动归档与任务合并，再点击确认 `RESTORE_MOCK_OUTPUT` 展示恢复校验时间线。
+   - （可选）切到 Mock 故障 `DOWNSTREAM_SLOW_CASCADE`（与 `POOL_TIMEOUT` 共享模糊 504 日志，需靠 Trace/指标鉴别），演示错选 `EXPAND_DB_POOL` 返回 `APPLIED` 但独立观察窗判定 `NOT_RECOVERED`，再执行正确预案 `ISOLATE_SLOW_DOWNSTREAM` 验证 `SIMULATED_RECOVERED`。
 3. **带看 3 个核心源码文件**：`TaskExecution.java`（租约 fencing）、`DiagnosticRuntime.java`（有界 ReAct + 审批）、`HybridKnowledgeSearch.java`（RRF 与降级）。
 
 ## 5. 验证边界汇总表（集中记录，不散落正文）
 
 | 维度 | 当前已验证 | 尚未验证 / 需人工验收 |
 |---|---|---|
-| **单元测试与静态检查** | 最终 HEAD `ceb4b51` 全仓 **627 项离线测试全绿**（后端 Maven `406` 含 JDBC 列序/原子预算/自愈/引用/折叠回归、Mock `22`、前端 `typecheck` / `check:styles` / `177` 单测 / `build`、部署静态 `5`、Collector Go `6`、评测 `7`、压测 `4`） | 真实生产多节点高并发、PostgreSQL 多连接复杂锁竞争 |
-| **本地容器与性能压测** | 低资源 Compose + Mock 10 容器全栈运行、Flyway 迁移、`004` ClickHouse 索引/物化视图生效、OTel 自监控与 Mock JVM 指标零死信入库、`v1-burst`/`v1-steady` 压测与 Redis 冷/热缓存命中实测、无向量 Key 下真实 `KEYWORD / EMBEDDING_NOT_CONFIGURED` 工具降级记录 | 跨机 TLS 集群接入、长周期磁盘保留与冷热分层淘汰、真实外部 Embedding 向量模型索引 |
-| **端到端与 AI 效果** | 真实 DeepSeek API 跑通终版 `ceb4b51` 5 场景 Live Eval（**5/5 `PUBLISHED`，4/4 故障命中，1/1 健康拒诊，99.07% 强引用，P50 19.28s / P95 21.35s，346,803 Tokens**）及首次完整 **`POOL_TIMEOUT → RESTORE_MOCK_OUTPUT → SIMULATED_RECOVERED`（8/8 判据 PASS + `/recheck` PASS）** | 人工登录浏览器的视觉与审批交互全走查、生产规模未知复杂故障泛化、Linux Docker 28+ 工作区隔离 |
+| **单元测试与静态检查** | 当前工作树全仓 **645 项离线测试全绿**（后端 Maven `418` 含 JDBC 列序/多维指标下钻/元数据边界/`NO_ANOMALY_OBSERVED`/审批拒绝恢复/定向预案回归、Mock `23`、前端 `typecheck` / `check:styles` / `182` 单测 / `build`、部署静态 `5`、Collector Go `6`、评测 `7`、压测 `4`） | 真实生产多节点高并发、PostgreSQL 多连接复杂锁竞争 |
+| **本地容器与性能压测** | 历史基线 `ceb4b51` 已验证低资源 Compose + Mock 10 容器全栈运行、Flyway `V1–V18`、`004` ClickHouse 索引/物化视图、`v1-burst`/`v1-steady` 压测与 Redis 冷/热缓存命中、无向量 Key 降级 | 本次新增的 `V19__targeted_remediation_actions.sql` 真库容器迁移与定向预案端到端联调尚未起栈重跑；跨机 TLS、长周期磁盘淘汰、真实外部 Embedding 模型索引 |
+| **端到端与 AI 效果** | 历史基线 `ceb4b51` 真实 DeepSeek API 跑通 5 场景 Live Eval（5/5 `PUBLISHED`，4/4 故障命中，1/1 健康拒诊，99.07% 强引用，P50 19.28s / P95 21.35s）及 `POOL_TIMEOUT → RESTORE_MOCK_OUTPUT → SIMULATED_RECOVERED` 闭环 | 本次去剧透同症日志与 `NO_ANOMALY_OBSERVED` / 错误预案 `NOT_RECOVERED` 改造后的新一轮真实 DeepSeek Live Eval 尚未重跑；人工登录浏览器走查与 Linux Docker 28+ 工作区隔离 |

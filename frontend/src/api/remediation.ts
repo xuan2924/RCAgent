@@ -1,9 +1,11 @@
 import { api, json } from './client'
 
 export type MockPhase = 'NORMAL' | 'POOL_TIMEOUT' | 'DOWNSTREAM_SLOW_CASCADE' | 'ERROR_SPIKE_BAD_DEPLOY' | 'CPU_THROTTLE_PRESSURE' | 'HEALTHY_NOISE_TRAFFIC'
+export type RemediationActionCode = 'EXPAND_DB_POOL' | 'ISOLATE_SLOW_DOWNSTREAM' | 'ROLLBACK_BAD_DEPLOY' | 'RELIEVE_CPU_THROTTLE' | 'RESTORE_MOCK_OUTPUT'
+export interface RemediationActionOption { code: RemediationActionCode; label: string; description: string }
 export interface MockState { epoch: string; revision: number; phase: MockPhase; changedAt: string }
-export interface RemediationCatalog { configured: boolean; eligible: boolean; runId: string | null; action: 'RESTORE_MOCK_OUTPUT'; target: string; source: MockState | null; note: string }
-export interface RemediationConfirmation { requestId: string; runId: string; sourceEpoch: string; expectedRevision: number; confirmed: boolean }
+export interface RemediationCatalog { configured: boolean; eligible: boolean; runId: string | null; action: RemediationActionCode; target: string; source: MockState | null; note: string; actions?: RemediationActionOption[] }
+export interface RemediationConfirmation { requestId: string; runId: string; sourceEpoch: string; expectedRevision: number; confirmed: boolean; action?: RemediationActionCode }
 export interface RemediationAction { id: string; runId: string; action: string; target: string; sourceEpoch: string; expectedRevision: number; state: 'EXECUTING' | 'APPLIED' | 'REJECTED' | 'UNCERTAIN'; actor: string; confirmedAt: string; completedAt: string | null; receipt: string | null; failure: string | null }
 
 export interface CriterionResult {

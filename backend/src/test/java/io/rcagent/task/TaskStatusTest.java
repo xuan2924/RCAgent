@@ -6,9 +6,9 @@ import org.junit.jupiter.api.Test;
 
 class TaskStatusTest {
     @Test
-    void manualAttentionKeepsInvestigationOpenWithoutLeaseOrRecovery() {
+    void manualAttentionHaltsAlertAbsorptionWithoutLeaseOrRecovery() {
         var status = TaskStatus.fromWire("NEEDS_ATTENTION");
-        assertThat(status.canReceiveAlertContext()).isTrue();
+        assertThat(status.canReceiveAlertContext()).isFalse();
         assertThat(status.canBeClaimed()).isFalse();
         assertThat(status.canHoldLease()).isFalse();
         assertThat(status.canCancel()).isFalse();

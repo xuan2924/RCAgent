@@ -12,11 +12,13 @@ class MetricStorageTest {
         var transport=mock(ClickHouseTransport.class);
         when(transport.query(anyString(),anyMap())).thenReturn("{\"service\":\"orders\",\"instance\":\"one\",\"name\":\"latency\",\"kind\":\"GAUGE\",\"unit\":\"ms\",\"labelsJson\":\"{}\",\"observedMillis\":0,\"sampleValue\":2,\"sampleCount\":2}");
         var store=new ClickHouseMetrics(transport,new ObjectMapper());
-        var query=new MetricQuery("orders","latency",MetricKind.GAUGE,null,Instant.ofEpochSecond(10),Instant.ofEpochSecond(130),MetricAggregation.AVG,60,100);
+        var query=new MetricQuery("orders","latency",MetricKind.GAUGE,null,Instant.ofEpochSecond(10),Instant.ofEpochSecond(130),MetricAggregation.AVG,60,100,"state","used");
         assertThat(store.query(query).getFirst().value()).isEqualTo(2);
         verify(transport).query(argThat(sql -> sql.contains("avg(value) AS sampleValue") && sql.contains("AS observedMillis")
+                && sql.contains("JSONExtractString(labelsJson,{labelKey:String})={labelValue:String}")
                 && sql.contains("timestampMillis>={start:Int64}") && sql.contains("timestampMillis<{end:Int64}")),
-                argThat(params -> params.get("start").equals("10000") && params.get("end").equals("130000") && params.get("bucketMillis").equals("60000")));
+                argThat(params -> params.get("start").equals("10000") && params.get("end").equals("130000")
+                        && params.get("bucketMillis").equals("60000") && params.get("labelKey").equals("state") && params.get("labelValue").equals("used")));
     }
     @Test void wholeMinuteIdempotentGaugeAggregatesUseRollupsWithHistoricalFallback() {
         var transport=mock(ClickHouseTransport.class);

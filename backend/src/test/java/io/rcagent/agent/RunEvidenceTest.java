@@ -19,6 +19,10 @@ class RunEvidenceTest {
             ledger.saved(UUID.randomUUID(), new DiagnosticTools.Result("CLICKHOUSE_QUERY_TOPOLOGY", content, true, Set.of("db")));
             assertThat(ledger.investigationServices()).doesNotContainKey("db");
         }
+        // Display excerpt truncation (agentViewTruncated) still allows unambiguous retained edges to expand scope.
+        String excerpted = "{\"agentViewTruncated\":true,\"observations\":{" + graph + "}}";
+        ledger.saved(UUID.randomUUID(), new DiagnosticTools.Result("CLICKHOUSE_QUERY_TOPOLOGY", excerpted, true, Set.of("db")));
+        assertThat(ledger.investigationServices()).containsKey("db");
     }
 
     @Test

@@ -91,7 +91,7 @@ public class MetricQueries {
     public Baseline compareBaseline(MetricQuery query) {
         var duration=Duration.between(query.start(),query.end());
         var before=new MetricQuery(query.service(),query.name(),query.kind(),query.instance(),query.start().minus(duration),
-                query.start(),query.aggregation(),query.bucketSeconds(),query.limit());
+                query.start(),query.aggregation(),query.bucketSeconds(),query.limit(),query.labelKey(),query.labelValue());
         if(query.kind()==MetricKind.COUNTER)
             return new Baseline(counterChanges(query),counterChanges(before),"Observed reset-aware rate; no extrapolation across missing boundaries");
         return new Baseline(means(query),means(before),"GAUGE sample means; compare matching full series identities, absent data is not zero");
@@ -113,6 +113,10 @@ public class MetricQueries {
         return List.copyOf(projected);
     }
     private void validate(MetricQuery query) {
+        boolean hasKey=query.labelKey()!=null && !query.labelKey().isBlank();
+        boolean hasVal=query.labelValue()!=null && !query.labelValue().isBlank();
+        if (hasKey!=hasVal || (hasKey && !query.labelKey().matches("[a-zA-Z0-9._:-]{1,128}")))
+            throw new BusinessException("INVALID_QUERY","标签筛选必须成对提供合法的 labelKey 与 labelValue",HttpStatus.BAD_REQUEST);
         if (!validator.validate(query).isEmpty() || !TelemetryTime.supported(query.start()) || !TelemetryTime.supportedEnd(query.end())
                 || query.start().getNano()%1000000!=0 || query.end().getNano()%1000000!=0 || !query.start().isBefore(query.end())
                 || Duration.between(query.start(),query.end()).compareTo(Duration.ofHours(24))>0)

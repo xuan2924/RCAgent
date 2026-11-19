@@ -38,7 +38,7 @@ class AlertTaskPolicyTest {
     @Test
     void existingInvestigationsReceiveContextEvenWhenAResolvedNotificationArrives() {
         for (String status :
-                new String[] {"QUEUED", "RUNNING", "WAITING_APPROVAL", "NEEDS_ATTENTION"}) {
+                new String[] {"QUEUED", "RUNNING", "WAITING_APPROVAL"}) {
             assertThat(
                             policy.decide(
                                     "orders",
@@ -49,6 +49,19 @@ class AlertTaskPolicyTest {
                                     now))
                     .isEqualTo(AlertTaskPolicy.Action.LINK_EXISTING);
         }
+    }
+
+    @Test
+    void needsAttentionTasksDoNotSwallowNewFiringAlerts() {
+        assertThat(
+                        policy.decide(
+                                "orders",
+                                event(AlertLifecycle.Status.FIRING),
+                                true,
+                                task("NEEDS_ATTENTION"),
+                                now.minusSeconds(300),
+                                now))
+                .isEqualTo(AlertTaskPolicy.Action.CREATE);
     }
 
     @Test

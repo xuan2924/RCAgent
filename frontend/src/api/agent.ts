@@ -15,7 +15,7 @@ export interface Recommendation {
   action: string; risk: string; target?: string | null; steps?: string[]; commandExamples?: string[]; preconditions?: string[]; rollback?: string | null
 }
 export interface Report {
-  verdict: 'CANDIDATES' | 'INSUFFICIENT_EVIDENCE'; summary: string; affectedServices: string[]
+  verdict: 'CANDIDATES' | 'NO_ANOMALY_OBSERVED' | 'INSUFFICIENT_EVIDENCE'; summary: string; affectedServices: string[]
   causes: { description: string; evidenceIds: string[] }[]
   observations: { description: string; evidenceIds: string[] }[]
   missingData: string[]; uncertainties: string[]; recommendations: Recommendation[]

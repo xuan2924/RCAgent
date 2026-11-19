@@ -79,17 +79,16 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
         switch (call.name()) {
             case "list_metrics" -> {
                 fields(args, Set.of());
-                // Discovery is itself the query: readiness cannot select an unknown metric yet.
+                // Discovery is metadata only: never counts as an observed anomaly fact supporting a root cause.
                 availability = null;
                 active.run();
                 var result = discovery.metrics(task.service(), start, end);
                 observed = result;
-                hasObservations = !result.metrics().isEmpty();
-                if (hasObservations) services.add(task.service());
+                hasObservations = false;
                 path = "/evidence";
             }
             case "query_metrics", "compare_metric_baseline", "query_histogram_quantiles" -> {
-                fields(args, Set.of("name", "kind", "aggregation", "bucketSeconds"));
+                fields(args, Set.of("name", "kind", "aggregation", "bucketSeconds", "instance", "labelKey", "labelValue", "start", "end"));
                 String name = required(args, "name"), kindValue = required(args, "kind");
                 MetricKind kind;
                 try {
@@ -97,11 +96,19 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 } catch (IllegalArgumentException e) {
                     throw invalid();
                 }
+                String instance = optionalText(args, "instance", 128);
+                String labelKey = optionalText(args, "labelKey", 128);
+                String labelValue = optionalText(args, "labelValue", 256);
+                if ((labelKey != null) != (labelValue != null)) throw invalid();
+                if (labelKey != null && !labelKey.matches("[a-zA-Z0-9._:-]{1,128}")) throw invalid();
+                Instant queryStart = optionalSubInstant(args, "start", start, end, true);
+                Instant queryEnd = optionalSubInstant(args, "end", start, end, false);
+                if (!queryStart.isBefore(queryEnd)) throw invalid();
                 availability =
                         await(
                                 task.service(),
-                                start,
-                                end,
+                                queryStart,
+                                queryEnd,
                                 DataReadiness.Signal.METRICS,
                                 new DataReadiness.MetricSelection(name, kind),
                                 active);
@@ -115,12 +122,14 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                                         task.service(),
                                         name,
                                         kind,
-                                        null,
-                                        start,
-                                        end,
+                                        instance,
+                                        queryStart,
+                                        queryEnd,
                                         aggregation,
                                         bucketSeconds,
-                                        "query_metrics".equals(call.name()) ? 100 : 2000);
+                                        "query_metrics".equals(call.name()) ? 100 : 2000,
+                                        labelKey,
+                                        labelValue);
                 if ("compare_metric_baseline".equals(call.name())) {
                     var result=metrics.compareBaseline(selection);
                     observed=result;
@@ -135,8 +144,11 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                     hasObservations=!result.series().isEmpty();
                 }
                 if (hasObservations) services.add(task.service());
+                query.put("start", queryStart.toString());
+                query.put("end", queryEnd.toString());
                 query.put("metricName", name);
                 query.put("metricKind", kind.name());
+                if (instance != null) query.put("instance", ObservationRedaction.redact(instance));
                 path = "/evidence";
             }
             case "search_traces" -> {
@@ -319,6 +331,33 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
         var value = args.get(key);
         if (value == null || !value.isTextual() || value.textValue().isBlank()) throw invalid();
         return value.textValue();
+    }
+
+    private static String optionalText(JsonNode args, String key, int maxLength) {
+        if (!args.has(key) || args.get(key).isNull()) return null;
+        var value = args.get(key);
+        if (!value.isTextual()) throw invalid();
+        String text = value.textValue();
+        if (text.isBlank()) return null;
+        if (text.length() > maxLength) throw invalid();
+        return text;
+    }
+
+    private static Instant optionalSubInstant(
+            JsonNode args, String key, Instant lowerBound, Instant upperBound, boolean isStart) {
+        if (!args.has(key) || args.get(key).isNull()) return isStart ? lowerBound : upperBound;
+        var value = args.get(key);
+        if (!value.isTextual()) throw invalid();
+        Instant parsed;
+        try {
+            parsed = Instant.parse(value.textValue());
+        } catch (DateTimeException e) {
+            throw invalid();
+        }
+        Instant rounded = parsed.truncatedTo(ChronoUnit.MILLIS);
+        if (isStart && !rounded.equals(parsed)) rounded = rounded.plusMillis(1);
+        if (rounded.isBefore(lowerBound) || rounded.isAfter(upperBound)) throw invalid();
+        return rounded;
     }
 
     private static void sanitize(JsonNode node, boolean[] excerpted) {

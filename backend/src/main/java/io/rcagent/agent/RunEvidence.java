@@ -62,8 +62,7 @@ public final class RunEvidence {
         try {
             var root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(result.content());
             var observed = root.path("observations");
-            if (root.path("truncated").asBoolean() || root.path("agentViewTruncated").asBoolean()
-                    || observed.path("truncated").asBoolean()) return;
+            if (root.path("truncated").asBoolean() || observed.path("truncated").asBoolean()) return;
             var graph = new LinkedHashMap<String, Set<String>>();
             var services = new HashMap<String, String>();
             if (result.source().equals("CLICKHOUSE_GET_TRACE")) {

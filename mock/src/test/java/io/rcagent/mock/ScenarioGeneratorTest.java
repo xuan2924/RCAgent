@@ -24,23 +24,32 @@ class ScenarioGeneratorTest {
         assertThat(frame.logs().toString()).doesNotContain("504");
         assertThat(frame.logs().toString()).contains("mock-gateway");
     }
-    @Test void timeoutStageGeneratesObservationsNotADiagnosticConclusion() {
+    @Test void timeoutStageGeneratesAmbiguousSurfaceLogsDifferentiatedByTracesAndMetrics() {
         control.change(new ScenarioControl.Change(UUID.randomUUID(),epoch,0L,ScenarioControl.Phase.POOL_TIMEOUT));
-        var frame=generator.next(control.snapshot());
-        assertThat(frame.logs().toString()).contains("504", "connection acquisition timed out");
-        assertThat(frame.logs().toString()).doesNotContain("root cause", "connection leak");
-        var acquire=frame.traces().getResourceSpans(1).getScopeSpans(0).getSpans(1);
+        var poolFrame=generator.next(control.snapshot());
+        assertThat(poolFrame.logs().toString()).contains("504", "exceeded 2500ms processing deadline");
+        assertThat(poolFrame.logs().toString()).doesNotContain("root cause", "connection leak", "connection acquisition timed out");
+        var acquire=poolFrame.traces().getResourceSpans(1).getScopeSpans(0).getSpans(1);
+        assertThat(acquire.getName()).isEqualTo("connection.acquire");
         assertThat(acquire.getStatus().getCodeValue()).isEqualTo(2);
         assertThat(acquire.getEndTimeUnixNano()-acquire.getStartTimeUnixNano()).isEqualTo(2_500_000_000L);
+
+        control.change(new ScenarioControl.Change(UUID.randomUUID(),epoch,1L,ScenarioControl.Phase.DOWNSTREAM_SLOW_CASCADE));
+        var downstreamFrame=generator.next(control.snapshot());
+        // Same-symptom different-cause: gateway and orders logs match POOL_TIMEOUT, but span name & metrics diverge.
+        assertThat(downstreamFrame.logs().getResourceLogs(1).getScopeLogs(0).getLogRecords(0).getBody().getStringValue())
+                .isEqualTo(poolFrame.logs().getResourceLogs(1).getScopeLogs(0).getLogRecords(0).getBody().getStringValue());
+        assertThat(downstreamFrame.traces().getResourceSpans(1).getScopeSpans(0).getSpans(1).getName()).isEqualTo("HTTP mock-inventory");
     }
-    @Test void everyPhaseHasDistinctSignalsAndCanRestoreNormally() {
-        var messages=new java.util.HashSet<String>();
+    @Test void everyPhaseHasDistinctTraceOrMetricSignalsAndCanRestoreNormally() {
+        var signatures=new java.util.HashSet<String>();
         for(var phase:ScenarioControl.Phase.values()) {
             var before=control.snapshot();
             control.change(new ScenarioControl.Change(UUID.randomUUID(),epoch,before.revision(),phase));
             var frame=generator.next(control.snapshot());
             String message=frame.logs().getResourceLogs(1).getScopeLogs(0).getLogRecords(0).getBody().getStringValue();
-            assertThat(messages.add(message)).isTrue();
+            String spanName=frame.traces().getResourceSpans(1).getScopeSpans(0).getSpans(1).getName();
+            assertThat(signatures.add(message + "|" + spanName)).isTrue();
             var runtime=frame.metrics().getResourceMetrics(2).getScopeMetrics(0).getMetricsList();
             assertThat(runtime).extracting(m -> m.getName()).contains("jvm.memory.heap.used","jvm.thread.count");
             assertThat(runtime).allMatch(m -> m.getGauge().getDataPoints(0).getAsDouble()>=0);

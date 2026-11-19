@@ -95,5 +95,22 @@ class HttpMockControlTest {
         assertThat(control.restore(id, epoch, 1).state()).isEqualTo("REJECTED");
         when(reply.statusCode()).thenReturn(500);
         assertThat(control.restore(id, epoch, 1).state()).isEqualTo("UNCERTAIN");
+
+        // Targeted remediation posts to /api/mock/remediate and accepts non-NORMAL applied receipt.
+        var stillFaulting =
+                new MockControl.State(
+                        epoch, 2, MockControl.Phase.DOWNSTREAM_SLOW_CASCADE, Instant.EPOCH);
+        when(reply.statusCode()).thenReturn(200);
+        when(reply.body())
+                .thenReturn(
+                        json.writeValueAsBytes(
+                                new MockControl.Receipt(
+                                        id, stillFaulting, stillFaulting, true, false)));
+        assertThat(control.execute(id, epoch, 1, "EXPAND_DB_POOL").state()).isEqualTo("APPLIED");
+        var targeted = ArgumentCaptor.forClass(HttpRequest.class);
+        verify(client, atLeastOnce()).sendAsync(targeted.capture(), any(HttpResponse.BodyHandler.class));
+        assertThat(targeted.getValue().uri().toString())
+                .isEqualTo("http://mock-source:8091/api/mock/remediate");
+        assertThat(control.execute(id, epoch, 1, "ARBITRARY_SHELL").state()).isEqualTo("REJECTED");
     }
 }

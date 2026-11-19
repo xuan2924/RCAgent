@@ -41,6 +41,10 @@
       updated_by=#{actor},updated_at=clock_timestamp() WHERE id=1 AND version=#{settings.version}
   </update>
   <delete id="invalidateAll">DELETE FROM knowledge_vector</delete>
+  <update id="carryForwardVectors">
+    UPDATE knowledge_vector SET configuration_version=#{toVersion},updated_at=clock_timestamp()
+    WHERE configuration_version=#{fromVersion}
+  </update>
   <insert id="audit">
     INSERT INTO embedding_audit(configuration_version,action,actor) VALUES(#{version},#{action},#{actor})
   </insert>

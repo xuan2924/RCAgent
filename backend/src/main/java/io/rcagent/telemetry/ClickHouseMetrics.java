@@ -65,10 +65,12 @@ public class ClickHouseMetrics implements MetricStore {
             case LAST -> "argMax(value,tuple(timestampMillis,eventId))";
         };
         String time=raw?"timestampMillis":"intDiv(timestampMillis,{bucketMillis:Int64})*{bucketMillis:Int64}";
+        String labelPredicate="AND ({labelKey:String}='' OR (JSONHas(labelsJson,{labelKey:String}) AND JSONExtractString(labelsJson,{labelKey:String})={labelValue:String})) ";
         String sql="SELECT service,instance,name,kind,unit,labelsJson,"+time+" AS observedMillis,"+aggregate+" AS sampleValue,"
                 +(raw?"toUInt64(1)":"count()")+" AS sampleCount FROM metrics FINAL "
                 +"WHERE service={service:String} AND name={name:String} AND kind={kind:String} "
                 +"AND timestampMillis>={start:Int64} AND timestampMillis<{end:Int64} AND ({instance:String}='' OR instance={instance:String}) "
+                +labelPredicate
                 +(raw?"":"GROUP BY service,instance,name,kind,unit,labelsJson,observedMillis ")
                 +"ORDER BY observedMillis ASC,instance ASC,unit ASC,labelsJson ASC"+(raw?",eventId ASC":"")+" LIMIT {limit:UInt32} FORMAT JSONEachRow";
         // Only idempotent states on whole minutes: AVG remains raw FINAL under Kafka replay.
@@ -80,7 +82,7 @@ public class ClickHouseMetrics implements MetricStore {
                 case LAST -> "argMaxMerge(latest)";
                 default -> throw new IllegalStateException("Non-idempotent rollup");
             };
-            String filter="service={service:String} AND name={name:String} AND kind={kind:String} AND ({instance:String}='' OR instance={instance:String}) ";
+            String filter="service={service:String} AND name={name:String} AND kind={kind:String} AND ({instance:String}='' OR instance={instance:String}) "+labelPredicate;
             sql="WITH (SELECT min(startMillis) FROM metrics_1m_epoch) AS cutoff "
                     +"SELECT service,instance,name,kind,unit,labelsJson,intDiv(minuteMillis,{bucketMillis:Int64})*{bucketMillis:Int64} AS observedMillis,"
                     +merge+" AS sampleValue,uniqExactMerge(samples) AS sampleCount FROM ("
@@ -94,7 +96,10 @@ public class ClickHouseMetrics implements MetricStore {
         }
         return new Selection(sql,Map.of("service",query.service(),"name",query.name(),"kind",query.kind().name(),
                 "start",Long.toString(query.start().toEpochMilli()),"end",Long.toString(query.end().toEpochMilli()),
-                "instance",Objects.requireNonNullElse(query.instance(),""),"bucketMillis",Long.toString(query.bucketSeconds()*1000L),"limit",Integer.toString(query.limit()+1)));
+                "instance",Objects.requireNonNullElse(query.instance(),""),
+                "labelKey",Objects.requireNonNullElse(query.labelKey(),""),
+                "labelValue",Objects.requireNonNullElse(query.labelValue(),""),
+                "bucketMillis",Long.toString(query.bucketSeconds()*1000L),"limit",Integer.toString(query.limit()+1)));
     }
     private List<MetricObservation> decode(String response) {
         try (var reader=json.readerFor(Row.class).<Row>readValues(response)) {

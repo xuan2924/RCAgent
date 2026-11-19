@@ -493,10 +493,10 @@ const streamLabels = {
           <h2 :class="sectionTitle">根因诊断报告</h2>
           <StatusBadge
             v-if="report.data.value?.report"
-            :tone="report.data.value.report.verdict === 'CANDIDATES' ? 'info' : 'warning'"
+            :tone="report.data.value.report.verdict === 'CANDIDATES' ? 'info' : report.data.value.report.verdict === 'NO_ANOMALY_OBSERVED' ? 'success' : 'warning'"
             :dot="false"
           >
-            {{ report.data.value.report.verdict === 'CANDIDATES' ? '候选根因' : '证据不足' }}
+            {{ report.data.value.report.verdict === 'CANDIDATES' ? '候选根因' : report.data.value.report.verdict === 'NO_ANOMALY_OBSERVED' ? '未观测到异常' : '证据不足' }}
           </StatusBadge>
         </div>
 

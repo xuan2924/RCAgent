@@ -16,7 +16,7 @@
   </select>
   <insert id="insert">
     INSERT INTO simulated_remediation(id,task_id,run_id,action,target,source_epoch,expected_revision,state,actor)
-    SELECT #{input.requestId},t.id,#{input.runId},'RESTORE_MOCK_OUTPUT','mock-orders',#{input.sourceEpoch},#{input.expectedRevision},'EXECUTING',#{actor}
+    SELECT #{input.requestId},t.id,#{input.runId},#{input.resolvedAction},'mock-orders',#{input.sourceEpoch},#{input.expectedRevision},'EXECUTING',#{actor}
     FROM diagnosis_task t
     WHERE t.id=#{task} AND t.status='COMPLETED' AND t.completed_run=#{input.runId} AND t.service IN ('mock-orders','mock-gateway')
     ON CONFLICT DO NOTHING

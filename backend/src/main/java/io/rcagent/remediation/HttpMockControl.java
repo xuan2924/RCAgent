@@ -74,20 +74,50 @@ public final class HttpMockControl implements MockControl {
     }
 
     public Result restore(UUID requestId, UUID epoch, long revision) {
+        return dispatch(
+                "api/mock/phase",
+                Map.of(
+                        "requestId",
+                        requestId,
+                        "expectedEpoch",
+                        epoch,
+                        "expectedRevision",
+                        revision,
+                        "phase",
+                        "NORMAL"),
+                requestId,
+                epoch,
+                revision);
+    }
+
+    @Override
+    public Result execute(UUID requestId, UUID epoch, long revision, String action) {
+        if (action == null || "RESTORE_MOCK_OUTPUT".equals(action)) {
+            return restore(requestId, epoch, revision);
+        }
+        if (!ALLOWED_ACTIONS.contains(action)) return new Result("REJECTED", null);
+        return dispatch(
+                "api/mock/remediate",
+                Map.of(
+                        "requestId",
+                        requestId,
+                        "expectedEpoch",
+                        epoch,
+                        "expectedRevision",
+                        revision,
+                        "action",
+                        action),
+                requestId,
+                epoch,
+                revision);
+    }
+
+    private Result dispatch(
+            String path, Map<String, Object> payload, UUID requestId, UUID epoch, long revision) {
         if (!configured()) return new Result("REJECTED", null);
         try {
-            byte[] body =
-                    json.writeValueAsBytes(
-                            Map.of(
-                                    "requestId",
-                                    requestId,
-                                    "expectedEpoch",
-                                    epoch,
-                                    "expectedRevision",
-                                    revision,
-                                    "phase",
-                                    "NORMAL"));
-            var response = send("api/mock/phase", body);
+            byte[] body = json.writeValueAsBytes(payload);
+            var response = send(path, body);
             if (Set.of(400, 401, 403, 409, 411, 413).contains(response.statusCode()))
                 return new Result("REJECTED", null);
             if (response.statusCode() != 200) return new Result("UNCERTAIN", null);

@@ -23,6 +23,7 @@ public record DiagnosticReport(
         List<RelatedTrace> relatedTraces) {
     public enum Verdict {
         CANDIDATES,
+        NO_ANOMALY_OBSERVED,
         INSUFFICIENT_EVIDENCE
     }
 
@@ -60,6 +61,9 @@ public record DiagnosticReport(
         suspectedSources = suspectedSources == null ? List.of() : bounded(suspectedSources);
         relatedTraces = relatedTraces == null ? List.of() : bounded(relatedTraces);
         if (verdict == Verdict.CANDIDATES && causes.isEmpty()) throw invalid();
+        if (verdict == Verdict.NO_ANOMALY_OBSERVED
+                && (!causes.isEmpty() || !suspectedSources.isEmpty() || observations.isEmpty()))
+            throw invalid();
         if (verdict == Verdict.INSUFFICIENT_EVIDENCE
                 && (!causes.isEmpty() || !suspectedSources.isEmpty() || missingData.isEmpty()))
             throw invalid();
@@ -166,6 +170,12 @@ public record DiagnosticReport(
         }
         for (Observation observation : observations)
             checkReferences(observation.evidenceIds(), currentRunEvidence);
+        if (verdict == Verdict.NO_ANOMALY_OBSERVED
+                && observations.stream()
+                        .flatMap(observation -> observation.evidenceIds().stream())
+                        .noneMatch(id -> Boolean.TRUE.equals(currentRunEvidence.get(id)))) {
+            throw failure("REPORT_SUPPORT_MISSING", "未观测到异常结论至少须引用一项非空观测");
+        }
         for (Hypothesis cause : causes) {
             checkReferences(cause.evidenceIds(), currentRunEvidence);
             if (cause.evidenceIds().stream()

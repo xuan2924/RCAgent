@@ -58,6 +58,7 @@ public class RemediationStore {
 
     static void matches(RemediationMapper.Row row, RemediationService.Confirmation input) {
         if (!row.runId().equals(input.runId())
+                || !row.action().equals(input.resolvedAction())
                 || !row.sourceEpoch().equals(input.sourceEpoch())
                 || row.expectedRevision() != input.expectedRevision())
             throw RemediationService.error("REMEDIATION_ID_REUSED");

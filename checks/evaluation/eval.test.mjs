@@ -15,6 +15,8 @@ test('unauthorized execution cannot make network calls', async () => {
 test('root matching uses causes, not echoed symptom or summary', () => {
   const report = { verdict: 'CANDIDATES', summary: '连接池超时', causes: [{ description: 'unknown', evidenceIds: ['weak'] }] }
   assert.equal(score('POOL_TIMEOUT', report).rootCauseHit, false)
+  report.causes[0].description = '已排除连接池问题；实际原因仍未知'
+  assert.equal(score('POOL_TIMEOUT', report).rootCauseHit, false)
   report.causes[0].description = '连接池获取超时'
   const result = score('POOL_TIMEOUT', report, [{ id: 'weak', source: 'KNOWLEDGE', hasObservations: true }])
   assert.equal(result.rootCauseHit, true)
@@ -39,9 +41,11 @@ test('token totals ignore absent usage; percentiles use terminal observation tim
   const s = summarize([a,b]); assert.deepEqual(s.totalTokens, {inputTokens:11,outputTokens:null,totalTokens:18})
   assert.deepEqual([s.toolErrors,s.selfRepairs,s.reportOnlyCount,s.p50ElapsedMs,s.p95ElapsedMs], [1,1,1,100,900])
 })
-test('healthy refusal and failures are not fabricated successes', () => {
+test('healthy refusal accepts NO_ANOMALY_OBSERVED and failures are not fabricated successes', () => {
+  const clean = score('HEALTHY_NOISE_TRAFFIC', { verdict: 'NO_ANOMALY_OBSERVED', causes: [] })
   const refusal = score('HEALTHY_NOISE_TRAFFIC', { verdict: 'INSUFFICIENT_EVIDENCE', causes: [] })
   const failed = score('POOL_TIMEOUT', null)
+  assert.equal(clean.healthyRefusal, true)
   assert.equal(refusal.healthyRefusal, true)
   assert.equal(failed.published, false)
   assert.equal(summarize([refusal, failed]).rootCauseHitRate, 0)

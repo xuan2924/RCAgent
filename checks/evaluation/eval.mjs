@@ -12,6 +12,15 @@ const expected = {
   ERROR_SPIKE_BAD_DEPLOY: /deploy|release|schema|发布|部署|版本|字段/i,
   CPU_THROTTLE_PRESSURE: /cpu|throttl|quota|限流|配额|节流/i,
 }
+const negated = /(?:已排除|排除|并非|不是|无关|未发现|ruled\s+out|not\s+caused\s+by|excluded)[^。.;；\n]{0,24}/i
+function matchesExpected(phase, description) {
+  if (typeof description !== 'string') return false
+  const pattern = expected[phase]
+  const match = pattern.exec(description)
+  if (!match) return false
+  const prefix = description.slice(Math.max(0, match.index - 24), match.index)
+  return !negated.test(prefix)
+}
 export function settings(env = {}) {
   const local = (value, fallback) => {
     const url = new URL(value ?? fallback)
@@ -42,8 +51,8 @@ export function score(phase, report, evidence = [], events = [], elapsedMs = 0) 
   const count = type => events.filter(e => e.type === type).length
   return { phase, published, totalTokens: tokenTotals(metrics), toolErrors: count('TOOL_ERROR'),
     reportOnlyCount: count('REPORT_ONLY'), selfRepairs: count('REPORT_REPAIR_REQUESTED'), rootCauseHit: !healthy && report?.verdict === 'CANDIDATES'
-      && causes.some(cause => expected[phase].test(cause.description)),
-    healthyRefusal: healthy && report?.verdict === 'INSUFFICIENT_EVIDENCE' && causes.length === 0,
+      && causes.some(cause => matchesExpected(phase, cause.description)),
+    healthyRefusal: healthy && ['NO_ANOMALY_OBSERVED', 'INSUFFICIENT_EVIDENCE'].includes(report?.verdict) && causes.length === 0,
     references: references.length, strongReferences: references.filter(id => strong.has(id)).length,
     rounds: events.filter(event => event.type === 'MODEL_ROUND').length, elapsedMs }
 }

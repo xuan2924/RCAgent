@@ -31,8 +31,7 @@ public enum TaskStatus {
     public boolean canReceiveAlertContext() {
         return this == QUEUED
                 || this == RUNNING
-                || this == WAITING_APPROVAL
-                || this == NEEDS_ATTENTION;
+                || this == WAITING_APPROVAL;
     }
 
     public boolean canHoldLease() {

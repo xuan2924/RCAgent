@@ -179,6 +179,35 @@ class RemediationServiceTest {
     }
 
     @Test
+    void targetedActionRoutesToExecuteAndAcceptsNonNormalAppliedReceiptForIndependentVerification() {
+        var targeted =
+                new RemediationService.Confirmation(
+                        id, run, epoch, 3, true, "EXPAND_DB_POOL");
+        when(control.snapshot())
+                .thenReturn(
+                        new MockControl.State(
+                                epoch, 3, MockControl.Phase.DOWNSTREAM_SLOW_CASCADE, Instant.EPOCH));
+        var row =
+                new RemediationMapper.Row(
+                        id, task, run, "EXPAND_DB_POOL", "mock-orders", epoch, 3, "EXECUTING",
+                        "real-admin", Instant.EPOCH, null, null, null);
+        when(store.prepare(task, targeted, "real-admin"))
+                .thenReturn(new RemediationStore.Prepared(row, true));
+        // Wrong action applied on control plane: revision increments, fault stays active until VerificationWorker checks ClickHouse.
+        var stillFaulting =
+                new MockControl.State(
+                        epoch, 4, MockControl.Phase.DOWNSTREAM_SLOW_CASCADE, Instant.EPOCH.plusSeconds(1));
+        when(control.execute(id, epoch, 3, "EXPAND_DB_POOL"))
+                .thenReturn(
+                        new MockControl.Result(
+                                "APPLIED",
+                                new MockControl.Receipt(id, stillFaulting, stillFaulting, true, false)));
+        assertThat(service.confirm(task, targeted, "real-admin").state()).isEqualTo("APPLIED");
+        verify(control).execute(id, epoch, 3, "EXPAND_DB_POOL");
+        verify(control, never()).restore(any(), any(), anyLong());
+    }
+
+    @Test
     void lostConcurrentClaimDoesNotCallControlTwice() {
         when(store.prepare(task, input, "real-admin"))
                 .thenReturn(new RemediationStore.Prepared(row("EXECUTING"), false));

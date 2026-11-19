@@ -106,11 +106,16 @@ final class ToolDefinitions {
                             OBSERVATION,
                             "CLICKHOUSE_QUERY_METRICS",
                             true,
-                            "查询任务窗口内指标，service可选且限已保存观测证据授权的服务。必须明确指标name和kind（GAUGE或COUNTER）。返回RAW样本，不把计数器值当作速率。",
+                            "查询任务窗口内指标，service可选且限已保存观测证据授权的服务。必须明确指标name和kind（GAUGE或COUNTER）。可选instance、成对labelKey/labelValue、以及任务窗口内的start/end子时间窗做实例/标签下钻。返回RAW样本，不把计数器值当作速率。",
                             JsonObjectSchema.builder()
                                     .addStringProperty("service")
                                     .addStringProperty("name")
                                     .addStringProperty("kind")
+                                    .addStringProperty("instance")
+                                    .addStringProperty("labelKey")
+                                    .addStringProperty("labelValue")
+                                    .addStringProperty("start")
+                                    .addStringProperty("end")
                                     .addStringProperty("aggregation")
                                     .addIntegerProperty("bucketSeconds")
                                     .required("name", "kind")
@@ -240,8 +245,18 @@ final class ToolDefinitions {
                                     .build()));
 
     private static JsonObjectSchema metricAnalysisSchema() {
-        return JsonObjectSchema.builder().addStringProperty("service").addStringProperty("name")
-                .addStringProperty("kind").required("name", "kind").additionalProperties(false).build();
+        return JsonObjectSchema.builder()
+                .addStringProperty("service")
+                .addStringProperty("name")
+                .addStringProperty("kind")
+                .addStringProperty("instance")
+                .addStringProperty("labelKey")
+                .addStringProperty("labelValue")
+                .addStringProperty("start")
+                .addStringProperty("end")
+                .required("name", "kind")
+                .additionalProperties(false)
+                .build();
     }
 
     private static Definition tool(

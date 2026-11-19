@@ -17,7 +17,27 @@ public class RemediationService {
             UUID runId,
             UUID sourceEpoch,
             long expectedRevision,
-            boolean confirmed) {}
+            boolean confirmed,
+            String action) {
+        public Confirmation {
+            action = (action == null || action.isBlank()) ? "RESTORE_MOCK_OUTPUT" : action;
+        }
+
+        public Confirmation(
+                UUID requestId,
+                UUID runId,
+                UUID sourceEpoch,
+                long expectedRevision,
+                boolean confirmed) {
+            this(requestId, runId, sourceEpoch, expectedRevision, confirmed, "RESTORE_MOCK_OUTPUT");
+        }
+
+        public String resolvedAction() {
+            return action;
+        }
+    }
+
+    public record ActionOption(String code, String label, String description) {}
 
     public record Catalog(
             boolean configured,
@@ -26,7 +46,27 @@ public class RemediationService {
             String action,
             String target,
             MockControl.State source,
-            String note) {}
+            String note,
+            List<ActionOption> actions) {
+        public Catalog(
+                boolean configured,
+                boolean eligible,
+                UUID runId,
+                String action,
+                String target,
+                MockControl.State source,
+                String note) {
+            this(configured, eligible, runId, action, target, source, note, PREDEFINED_ACTIONS);
+        }
+    }
+
+    static final List<ActionOption> PREDEFINED_ACTIONS =
+            List.of(
+                    new ActionOption("EXPAND_DB_POOL", "扩容/重置数据库连接池", "针对连接池耗尽（POOL_TIMEOUT）释放阻塞并扩容连接池"),
+                    new ActionOption("ISOLATE_SLOW_DOWNSTREAM", "熔断/降级慢下游依赖", "针对下游慢级联（DOWNSTREAM_SLOW_CASCADE）隔离 mock-inventory 慢调用"),
+                    new ActionOption("ROLLBACK_BAD_DEPLOY", "回滚异常发布版本 v2", "针对错误发布（ERROR_SPIKE_BAD_DEPLOY）将 mock-orders 从 v2 回滚至 v1"),
+                    new ActionOption("RELIEVE_CPU_THROTTLE", "解除 CPU 配额限流", "针对 CPU 节流（CPU_THROTTLE_PRESSURE）恢复容器 CPU 配额"),
+                    new ActionOption("RESTORE_MOCK_OUTPUT", "通用模拟源复位", "兜底复位模拟源至 NORMAL 阶段"));
 
     public record Action(
             UUID id,
@@ -75,7 +115,8 @@ public class RemediationService {
                 "RESTORE_MOCK_OUTPUT",
                 "mock-orders",
                 eligible && configured ? control.snapshot() : null,
-                "仅恢复此模拟源的后续正常数据输出，影响mock-orders及上游mock-gateway的新帧；不执行报告命令，不触碰真实业务。动作成功不等于观测恢复，仅支持已发布报告的mock任务。");
+                "仅执行预定义的模拟预案动作，影响mock-orders及上游mock-gateway的新帧；不执行报告命令，不触碰真实业务。动作执行成功（APPLIED）不等于故障恢复，若预案与真实根因不匹配将在观察窗口校验为 NOT_RECOVERED。",
+                PREDEFINED_ACTIONS);
     }
 
     public List<Action> list(UUID task) {
@@ -89,7 +130,8 @@ public class RemediationService {
                 || input.runId() == null
                 || input.sourceEpoch() == null
                 || input.expectedRevision() < 0
-                || input.expectedRevision() >= 9007199254740991L)
+                || input.expectedRevision() >= 9007199254740991L
+                || !MockControl.ALLOWED_ACTIONS.contains(input.resolvedAction()))
             throw error("REMEDIATION_INPUT_INVALID");
         var previous = store.find(task, input.requestId());
         if (previous.isPresent()) {
@@ -111,8 +153,16 @@ public class RemediationService {
         MockControl.Result result;
         try {
             result =
-                    control.restore(
-                            input.requestId(), input.sourceEpoch(), input.expectedRevision());
+                    "RESTORE_MOCK_OUTPUT".equals(input.resolvedAction())
+                            ? control.restore(
+                                    input.requestId(),
+                                    input.sourceEpoch(),
+                                    input.expectedRevision())
+                            : control.execute(
+                                    input.requestId(),
+                                    input.sourceEpoch(),
+                                    input.expectedRevision(),
+                                    input.resolvedAction());
             if (result == null
                     || !Set.of("APPLIED", "REJECTED", "UNCERTAIN").contains(result.state())
                     || "APPLIED".equals(result.state())

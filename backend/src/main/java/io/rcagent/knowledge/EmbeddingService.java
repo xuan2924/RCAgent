@@ -50,12 +50,23 @@ public class EmbeddingService {
     @Transactional
     public Status configure(Update input, String actor) {
         confirmed(input.confirmed());
+        mapper.lockConfiguration();
+        var current = mapper.settings();
         var next = new EmbeddingSettings(input.version(), input.enabled(), input.model(), input.dimensions(), input.minimumScore(), provider.identity());
         next.validate();
         if (next.enabled() && !provider.configured()) throw error("EMBEDDING_NOT_CONFIGURED");
         if (mapper.configure(next, actor) != 1) throw error("EMBEDDING_CONFIGURATION_CONFLICT");
-        mapper.invalidateAll(next.version() + 1);
-        mapper.audit(next.version() + 1, "CONFIGURE_REINDEX", actor);
+        boolean spaceChanged = !Objects.equals(current.model(), next.model())
+                || current.dimensions() != next.dimensions()
+                || !Objects.equals(current.providerIdentity(), next.providerIdentity());
+        long nextVersion = next.version() + 1;
+        if (spaceChanged) {
+            mapper.invalidateAll(nextVersion);
+            mapper.audit(nextVersion, "CONFIGURE_REINDEX", actor);
+        } else {
+            mapper.carryForwardVectors(current.version(), nextVersion);
+            mapper.audit(nextVersion, "CONFIGURE_POLICY", actor);
+        }
         return status();
     }
 

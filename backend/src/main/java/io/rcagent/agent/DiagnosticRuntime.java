@@ -253,6 +253,28 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                     : "请求受控工具；服务端校验权限") + " [call:" + call.id() + "]");
                     result = executeQuery(task, call, active, context.evidence());
                 } catch (BusinessException e) {
+                    if (!authorized && Set.of("APPROVAL_REJECTED", "APPROVAL_EXPIRED").contains(e.code())) {
+                        active.run();
+                        journal.event(taskId, runId, "TOOL_APPROVAL_DENIED", call.name() + ": " + e.code() + " [call:" + call.id() + "]");
+                        messages.add(
+                                new DiagnosticModel.Message(
+                                        "tool",
+                                        call.id(),
+                                        call.name(),
+                                        encode(
+                                                Map.of(
+                                                        "status",
+                                                        e.code(),
+                                                        "executed",
+                                                        false,
+                                                        "tool",
+                                                        call.name(),
+                                                        "message",
+                                                        "人工拒绝或审批已过期，操作未执行；请改用只读或更小范围替代查询继续调查，或在不确定性中说明")),
+                                        List.of()));
+                        calls++;
+                        continue;
+                    }
                     if ((!authorized && !(e instanceof ApprovalGate.InvalidAutoParameters)) || !recoverable(call.name(), e)) throw e;
                     active.run();
                     journal.event(taskId, runId, "TOOL_ERROR", call.name() + ": " + e.code() + " [call:" + call.id() + "]");

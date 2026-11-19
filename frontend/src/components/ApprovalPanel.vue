@@ -62,7 +62,7 @@ const labels: Record<Approval['state'], string> = {
   PENDING: '待人工确认',
   APPROVED: '已批准（待消费）',
   REJECTED: '已拒绝',
-  CONSUMED: '已执行消费',
+  CONSUMED: '授权已消费（结果见时间线）',
   EXPIRED: '已过期',
   INTERRUPTED: '已中断或失效',
 }
@@ -70,7 +70,7 @@ const tones: Record<Approval['state'], 'warning' | 'info' | 'danger' | 'success'
   PENDING: 'warning',
   APPROVED: 'info',
   REJECTED: 'danger',
-  CONSUMED: 'success',
+  CONSUMED: 'info',
   EXPIRED: 'neutral',
   INTERRUPTED: 'neutral',
 }

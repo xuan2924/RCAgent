@@ -2,7 +2,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { RefreshCw, ShieldCheck } from 'lucide-vue-next'
-import { remediation, verification, type RemediationAction, type RemediationConfirmation, type Verification } from '../api/remediation'
+import { remediation, verification, type RemediationAction, type RemediationActionCode, type RemediationConfirmation, type Verification } from '../api/remediation'
 import { ApiError } from '../api/client'
 import Button from './ui/button/Button.vue'
 import PendingButton from './PendingButton.vue'
@@ -11,13 +11,14 @@ import CriterionResultTable from './CriterionResultTable.vue'
 import {
   itemCard, noticeBox, emptyState,
   checkboxLabel, checkboxInput, sectionHeader, sectionTitle, subTitle, itemTitle, bodyText,
-  codeBlock, detailsBox, summaryTrigger,
+  codeBlock, detailsBox, summaryTrigger, fieldInput, fieldLabel,
 } from './ui/recipes'
 import { formatCompactTime, shortId } from '../utils/format'
 
 const props = defineProps<{ taskId: string }>()
 const client = useQueryClient()
 const consent = ref(false)
+const selectedAction = ref<RemediationActionCode>('RESTORE_MOCK_OUTPUT')
 const requestId = ref(crypto.randomUUID())
 const recheckingActionId = ref<string | null>(null)
 const recheckErrorActionId = ref<string | null>(null)
@@ -78,8 +79,18 @@ watch(hasWaitingCountdown, active => {
 }, { immediate: true })
 onScopeDispose(() => { if (countdownTimer) clearInterval(countdownTimer) })
 
-watch(() => [props.taskId, catalog.data.value?.runId, catalog.data.value?.source?.epoch, catalog.data.value?.source?.revision, catalog.data.value?.configured, catalog.data.value?.eligible],
+watch(() => [props.taskId, catalog.data.value?.runId, catalog.data.value?.source?.epoch, catalog.data.value?.source?.revision, catalog.data.value?.configured, catalog.data.value?.eligible, selectedAction.value],
   () => { consent.value = false; requestId.value = crypto.randomUUID() }, { flush: 'sync' })
+
+watch(() => catalog.data.value?.actions, options => {
+  if (options?.length && !options.some(option => option.code === selectedAction.value)) {
+    selectedAction.value = options[0]!.code
+  }
+}, { immediate: true })
+
+const selectedOption = computed(() =>
+  catalog.data.value?.actions?.find(option => option.code === selectedAction.value) ?? null,
+)
 
 const blocked = computed(() => actions.data.value?.some(action => action.sourceEpoch === catalog.data.value?.source?.epoch && action.expectedRevision === catalog.data.value?.source?.revision && ['EXECUTING', 'UNCERTAIN'].includes(action.state)))
 const ready = computed(() => catalog.data.value?.eligible && catalog.data.value.configured && catalog.data.value.source?.phase !== undefined && catalog.data.value.source.phase !== 'NORMAL' && !blocked.value && !actions.error.value && !actions.isPending.value)
@@ -118,7 +129,15 @@ const recheck = useMutation({
 function confirm() {
   const value = catalog.data.value
   if (!value?.runId || !value.source) return
-  restore.mutate({ requestId: requestId.value, runId: value.runId, sourceEpoch: value.source.epoch, expectedRevision: value.source.revision, confirmed: consent.value })
+  const payload: RemediationConfirmation = {
+    requestId: requestId.value,
+    runId: value.runId,
+    sourceEpoch: value.source.epoch,
+    expectedRevision: value.source.revision,
+    confirmed: consent.value,
+  }
+  if (value.actions?.length) payload.action = selectedAction.value
+  restore.mutate(payload)
 }
 
 function refreshAll() {
@@ -211,13 +230,24 @@ function checkTone(check: Verification): 'success' | 'danger' | 'warning' | 'inf
       <p v-else-if="catalog.data.value.source?.phase === 'NORMAL'" :class="noticeBox({ tone: 'info' })">mock-orders 已处于 NORMAL 阶段</p>
       <p v-if="blocked" :class="noticeBox({ tone: 'warning' })" role="alert">当前版本存在未决或不确定动作，已锁定重复触发</p>
 
-      <form class="flex flex-wrap items-center justify-between gap-2 pt-1" @submit.prevent="confirm">
-        <label :class="checkboxLabel">
-          <input :class="checkboxInput" v-model="consent" type="checkbox" />确认将 mock-orders 恢复为正常输出
-        </label>
-        <PendingButton type="submit" :pending="restore.isPending.value || !consent || !ready" reason="需处于非 NORMAL 模拟阶段并勾选确认">
-          确认恢复模拟输出
-        </PendingButton>
+      <form class="flex flex-col gap-2 pt-1" @submit.prevent="confirm">
+        <div v-if="catalog.data.value.actions?.length" class="flex flex-col gap-1">
+          <label :class="fieldLabel" for="remediation-action-select">选择预定义模拟预案（动作 APPLIED 不代表已恢复，选错预案将在观察窗判为 NOT_RECOVERED）</label>
+          <select id="remediation-action-select" v-model="selectedAction" :class="fieldInput">
+            <option v-for="opt in catalog.data.value.actions" :key="opt.code" :value="opt.code">
+              {{ opt.label }} ({{ opt.code }})
+            </option>
+          </select>
+          <p v-if="selectedOption" class="m-0 text-[11px] text-tertiary">{{ selectedOption.description }}</p>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label :class="checkboxLabel">
+            <input :class="checkboxInput" v-model="consent" type="checkbox" />确认对 mock-orders 执行所选模拟预案
+          </label>
+          <PendingButton type="submit" :pending="restore.isPending.value || !consent || !ready" reason="需处于非 NORMAL 模拟阶段并勾选确认">
+            确认执行模拟预案
+          </PendingButton>
+        </div>
       </form>
     </div>
     <p v-if="restore.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ restore.error.value.message }}</p>
@@ -244,7 +274,7 @@ function checkTone(check: Verification): 'success' | 'danger' | 'warning' | 'inf
               <StatusBadge :tone="actionTones[entry.action.state]" :dot="false">{{ entry.action.state }}</StatusBadge>
             </div>
             <p class="text-xs font-mono text-tertiary m-0 mb-1.5">
-              {{ entry.action.target }} · {{ entry.action.actor }} · {{ formatCompactTime(entry.action.confirmedAt) }} · #{{ shortId(entry.action.id) }}
+              {{ entry.action.action }} · {{ entry.action.target }} · {{ entry.action.actor }} · {{ formatCompactTime(entry.action.confirmedAt) }} · #{{ shortId(entry.action.id) }}
             </p>
             <p v-if="entry.action.failure" :class="noticeBox({ tone: 'danger' })">{{ entry.action.failure }}</p>
 

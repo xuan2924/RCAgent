@@ -91,7 +91,7 @@ func TestMergedPipelineRetainsAuthenticationAndExporters(t *testing.T) {
 	require.NoError(t, err)
 	traces, err := merged.Sub("service::pipelines::traces")
 	require.NoError(t, err)
-	require.Equal(t, []any{"memory_limiter", "tail_sampling"}, traces.ToStringMap()["processors"])
+	require.Equal(t, []any{"memory_limiter", "transform/governance", "tail_sampling", "batch"}, traces.ToStringMap()["processors"])
 	require.ElementsMatch(t, []string{"otlp"}, traces.ToStringMap()["receivers"])
 	require.ElementsMatch(t, []string{"kafka"}, traces.ToStringMap()["exporters"])
 	logs, err := merged.Sub("service::pipelines::logs")

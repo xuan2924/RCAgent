@@ -54,9 +54,9 @@ public final class ScenarioGenerator {
                 .addResourceSpans(ResourceSpans.newBuilder().setResource(ordersResource).addScopeSpans(ScopeSpans.newBuilder().setScope(SCOPE).addSpans(orders).addSpans(acquire))).build();
         var logs=ExportLogsServiceRequest.newBuilder()
                 .addResourceLogs(ResourceLogs.newBuilder().setResource(gatewayResource).addScopeLogs(ScopeLogs.newBuilder().setScope(SCOPE)
-                        .addLogRecords(log(trace,gatewayId,end,fault,frameId,"gateway",state,deploy?"simulated gateway returned HTTP 500 from mock-orders release v2":fault?"simulated gateway returned HTTP 504 waiting for mock-orders":"simulated gateway returned HTTP 200"))))
+                        .addLogRecords(log(trace,gatewayId,end,fault,frameId,"gateway",state,deploy?"gateway received HTTP 500 from mock-orders on POST /orders":fault?"gateway received HTTP 504 waiting for mock-orders on POST /orders":"gateway completed GET /orders/example with HTTP 200"))))
                 .addResourceLogs(ResourceLogs.newBuilder().setResource(ordersResource).addScopeLogs(ScopeLogs.newBuilder().setScope(SCOPE)
-                        .addLogRecords(log(trace,acquireId,acquireEnd,fault,frameId,"orders",state,pool?"simulated connection acquisition timed out after 2500 ms":downstream?"simulated downstream mock-inventory response exceeded 2500 ms":deploy?"simulated release v2 order schema mismatch: required field missing":cpu?"simulated CPU quota exhausted; runnable queue delayed order computation":state.phase()==ScenarioControl.Phase.HEALTHY_NOISE_TRAFFIC?"simulated routine health probe and cache refresh completed; no failed request":"simulated connection acquired from mock-main")))).build();
+                        .addLogRecords(log(trace,acquireId,acquireEnd,fault,frameId,"orders",state,slow?"POST /orders exceeded 2500ms processing deadline":deploy?"POST /orders failed with HTTP 500 during order payload processing":state.phase()==ScenarioControl.Phase.HEALTHY_NOISE_TRAFFIC?"routine health probe and cache refresh completed with HTTP 200":"POST /orders completed with HTTP 200")))).build();
         var gatewayMetrics=commonMetrics(end,gatewayDurationSum,state);
         var ordersMetrics=commonMetrics(end,ordersDurationSum,state)
                 .addMetrics(gauge("db.client.connection.count","{connection}",end,pool?20:6,attribute("state","used")))
@@ -66,7 +66,9 @@ public final class ScenarioGenerator {
         ordersMetrics.addMetrics(gauge("mock.cpu.utilization","%",end,cpu?98:20))
                 .addMetrics(gauge("mock.cpu.throttled","1",end,cpu?1:0))
                 .addMetrics(gauge("mock.downstream.duration","ms",end,downstream?2500:15))
-                .addMetrics(gauge("mock.deployment.version","1",end,deploy?2:1));
+                .addMetrics(gauge("mock.deployment.version","1",end,deploy?2:1))
+                .addMetrics(gauge("mock.release.error_ratio","%",end,0,attribute("version","v1")))
+                .addMetrics(gauge("mock.release.error_ratio","%",end,deploy?100:0,attribute("version","v2")));
         var metrics=ExportMetricsServiceRequest.newBuilder()
                 .addResourceMetrics(ResourceMetrics.newBuilder().setResource(gatewayResource).addScopeMetrics(gatewayMetrics))
                 .addResourceMetrics(ResourceMetrics.newBuilder().setResource(ordersResource).addScopeMetrics(ordersMetrics))

@@ -187,3 +187,25 @@ it('allows restoring any non-NORMAL simulated fault phase', async () => {
   expect(remediation.restore).toHaveBeenCalledTimes(1)
   wrapper.unmount()
 })
+
+it('lets the operator select a targeted remediation action when catalog exposes predefined actions', async () => {
+  vi.mocked(remediation.catalog).mockResolvedValue({
+    ...catalog,
+    actions: [
+      { code: 'EXPAND_DB_POOL', label: '扩容连接池', description: '针对连接池耗尽' },
+      { code: 'ISOLATE_SLOW_DOWNSTREAM', label: '隔离慢下游', description: '针对下游慢级联' },
+    ],
+  })
+  vi.mocked(remediation.restore).mockResolvedValue({ ...action, action: 'ISOLATE_SLOW_DOWNSTREAM' })
+  const wrapper = render()
+  await flushPromises()
+  await wrapper.find('select').setValue('ISOLATE_SLOW_DOWNSTREAM')
+  await wrapper.find('input[type=checkbox]').setValue(true)
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  expect(remediation.restore).toHaveBeenCalledExactlyOnceWith(
+    'task',
+    expect.objectContaining({ action: 'ISOLATE_SLOW_DOWNSTREAM', confirmed: true }),
+  )
+  wrapper.unmount()
+})
