@@ -74,6 +74,6 @@ RCAgent 是一个**基于确定性围栏的运维多信号诊断原型**：
 
 | 维度 | 当前已验证 | 尚未验证 / 需人工验收 |
 |---|---|---|
-| **单元测试与静态检查** | 当前工作树全仓 **645 项离线测试全绿**（后端 Maven `418` 含 JDBC 列序/多维指标下钻/元数据边界/`NO_ANOMALY_OBSERVED`/审批拒绝恢复/定向预案回归、Mock `23`、前端 `typecheck` / `check:styles` / `182` 单测 / `build`、部署静态 `5`、Collector Go `6`、评测 `7`、压测 `4`） | 真实生产多节点高并发、PostgreSQL 多连接复杂锁竞争 |
-| **本地容器与性能压测** | 历史基线 `ceb4b51` 已验证低资源 Compose + Mock 10 容器全栈运行、Flyway `V1–V18`、`004` ClickHouse 索引/物化视图、`v1-burst`/`v1-steady` 压测与 Redis 冷/热缓存命中、无向量 Key 降级 | 本次新增的 `V19__targeted_remediation_actions.sql` 真库容器迁移与定向预案端到端联调尚未起栈重跑；跨机 TLS、长周期磁盘淘汰、真实外部 Embedding 模型索引 |
+| **单元测试与静态检查** | 当前工作树全仓 **646 项离线测试全绿**（后端 Maven `419` 含 `MigrationVersionTest` / JDBC 列序 / 多维指标下钻 / 元数据发现隔离 / `NO_ANOMALY_OBSERVED` / 审批拒绝恢复 / 定向预案回归、Mock `23`、前端 `typecheck` / `check:styles` / `40` 文件 `182` 单测 / `build`、部署静态 `5`、Collector Go `6`、评测 `7`、压测 `4`） | 真实生产多节点高并发、PostgreSQL 多连接复杂锁竞争 |
+| **本地容器与性能压测** | 历史基线 `ceb4b51` 已验证低资源 Compose + Mock 10 容器全栈运行、Flyway `V1–V18`、`004` ClickHouse 索引/物化视图、`v1-burst`/`v1-steady` 压测与 Redis 冷/热缓存命中、无向量 Key 降级 | 本次新增的 `V20__targeted_remediation_actions.sql` 真库容器迁移与定向预案端到端联调尚未起栈重跑；跨机 TLS、长周期磁盘淘汰、真实外部 Embedding 模型索引 |
 | **端到端与 AI 效果** | 历史基线 `ceb4b51` 真实 DeepSeek API 跑通 5 场景 Live Eval（5/5 `PUBLISHED`，4/4 故障命中，1/1 健康拒诊，99.07% 强引用，P50 19.28s / P95 21.35s）及 `POOL_TIMEOUT → RESTORE_MOCK_OUTPUT → SIMULATED_RECOVERED` 闭环 | 本次去剧透同症日志与 `NO_ANOMALY_OBSERVED` / 错误预案 `NOT_RECOVERED` 改造后的新一轮真实 DeepSeek Live Eval 尚未重跑；人工登录浏览器走查与 Linux Docker 28+ 工作区隔离 |

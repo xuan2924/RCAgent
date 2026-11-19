@@ -32,6 +32,7 @@ docker compose --project-name rcagent --env-file .env -f compose.yml -f compose.
    - [阶段 1：V0 垂直切片与完整闭环](docs/evolution/stage-1-v0.md)
    - [阶段 2：架构与可维护性收敛](docs/evolution/stage-2-architecture-convergence.md)
    - [阶段 3：V0 收官与去冗减负](docs/evolution/stage-3-v0-convergence.md)
+   - [阶段 4：调查能力解绑、因果闭环与深度审查加固](docs/evolution/stage-4-causal-loop-and-hardening.md)
 3. **对照着读核心源码**：
    - [01：观测数据面与告警接入](docs/reading/01-telemetry-and-alerts.md)
    - [02：任务调度、Agent 运行时与 SSE](docs/reading/02-task-and-agent.md)

@@ -40,7 +40,7 @@ HTTP JSON / OTLP ─▶ Collector(尾部采样) ─┬─▶ Kafka ─▶ 批量
    - Alertmanager 负责分组去重，RCAgent 负责按完整标签归档、冷却期合并与有界数据就绪检查；告警 `resolved` 与诊断任务完成相互独立；已停止运行的 `NEEDS_ATTENTION` 任务不再吸收新告警上下文。
    - 任务领取生成随机 `lease_token` 作为 `runId`，心跳/完成/失败均带租约与状态条件校验；最终报告必须绑定 `completed_run` 才对外可见。
 3. **Agent 运行时、审批与沙箱**：
-   - 每次运行至少执行一次真实观测查询；提供日志模式聚合、重置感知 `COUNTER` 速率、直方图分位数及等长前置基线对比等分析工具；`list_metrics` 仅作为元数据发现（`hasObservations=false`），不可充当候选根因支撑证据；跨服务扩域仅由本运行已保存的 Trace/拓扑无歧义边授予（不受 `agentViewTruncated` 展示裁剪误杀），上限 20 个服务。
+   - 每次运行至少执行一次真实观测查询；模型可见工具目录在装配期按 `ToolPolicy` 预过滤 `DENY` 工具（服务端仍强校验）；提供日志模式聚合、重置感知 `COUNTER` 速率、直方图分位数及等长前置基线对比等分析工具；`list_metrics` 归类为 `DISCOVERY` 元数据发现（`hasObservations=false`），既不满足本轮样本查询门槛也不可充当候选根因支撑证据；跨服务扩域仅由本运行已保存的 Trace/拓扑无歧义边授予（不受 `agentViewTruncated` 展示裁剪误杀），上限 20 个服务。
    - 报告支持 `CANDIDATES`（候选根因）、`NO_ANOMALY_OBSERVED`（所查窗口内非空观测正常）与 `INSUFFICIENT_EVIDENCE`（证据不足）三类严格结论；上下文超限（默认 60k 字符）按最旧顺序把已入库旧工具正文折叠为 `contentOmitted` 引用（支持 `read_evidence` 有界回读）；工具批次超预算或只剩末轮时切 `REPORT_ONLY` 收口；最终 JSON 报告支持围栏剥离与预算内至多 1 次自愈纠错，`RUN_METRICS` 持久化真实 `TokenUsage` 与分阶段毫秒耗时。
    - 高风险操作（含参数级风险：超 1h 宽窗口、深翻页、未过滤 `INFO` 模式扫描、`WRITE`/`SHELL`）通过 `ApprovalGate` 绑定 `(task, run, toolName, SHA-256(参数))` 一次性授权；等待审批时不占用数据库事务，也不冻结同任务其他子角色的合法只读 `AUTO` 调用；人工拒绝或审批过期后向 Agent 返回结构化未执行反馈以改用替代只读查询，而非直接杀死任务；任务取消时若存在未决副作用（`replay_safe=false`）进入 `NEEDS_ATTENTION`（`SIDE_EFFECT_UNCERTAIN`）。
    - 工作区默认关闭；开启后恒为 `network=none` 离线容器，仅挂载本运行临时卷（`READ`/`LIST` 自动放行，`WRITE`/`SHELL` 需审批），不接入宿主机或生产环境。
