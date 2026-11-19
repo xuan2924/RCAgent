@@ -46,11 +46,8 @@ class RunBudgetTest {
                     () -> {
                         start.await();
                         for (int i = 0; i < 10; i++) {
-                            try {
-                                budget.toolCall();
+                            if (budget.reserveTools(1)) {
                                 admitted.incrementAndGet();
-                            } catch (BusinessException exhausted) {
-                                assertThat(exhausted.code()).isEqualTo("AGENT_TOOL_BUDGET");
                             }
                         }
                         return null;

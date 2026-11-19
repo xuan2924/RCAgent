@@ -68,9 +68,13 @@ class ToolPolicyTest {
                                             "bounded role", Set.of(tool), AgentLimits.defaults()))
                     .isInstanceOf(IllegalArgumentException.class);
         assertThat(RoleSettings.defaults().get(DiagnosticRole.LOGS).tools())
-                .containsExactly("query_logs");
+                .containsExactlyInAnyOrder("query_logs", "aggregate_log_patterns");
         assertThat(RoleSettings.defaults().get(DiagnosticRole.METRICS).tools())
-                .containsExactly("query_metrics");
+                .containsExactlyInAnyOrder(
+                        "list_metrics",
+                        "query_metrics",
+                        "compare_metric_baseline",
+                        "query_histogram_quantiles");
         assertThat(RoleSettings.defaults().get(DiagnosticRole.TRACES).tools())
                 .containsExactlyInAnyOrder("search_traces", "get_trace", "query_topology");
     }

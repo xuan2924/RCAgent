@@ -44,12 +44,22 @@ public interface MockControl {
             boolean changed,
             boolean replayed) {
         public boolean matches(UUID request, UUID epoch, long revision) {
-            return request.equals(requestId)
-                    && appliedState != null
-                    && currentState != null
-                    && epoch.equals(appliedState.epoch())
-                    && appliedState.revision() == revision + 1
-                    && changed;
+            return matches(request, epoch, revision, "RESTORE_MOCK_OUTPUT");
+        }
+
+        public boolean matches(UUID request, UUID epoch, long revision, String action) {
+            boolean base =
+                    request.equals(requestId)
+                            && appliedState != null
+                            && currentState != null
+                            && epoch.equals(appliedState.epoch())
+                            && appliedState.revision() == revision + 1
+                            && changed;
+            if (!base) return false;
+            if (action == null || "RESTORE_MOCK_OUTPUT".equals(action)) {
+                return appliedState.phase() == Phase.NORMAL;
+            }
+            return ALLOWED_ACTIONS.contains(action);
         }
     }
 
@@ -62,6 +72,7 @@ public interface MockControl {
     Result restore(UUID requestId, UUID epoch, long revision);
 
     default Result execute(UUID requestId, UUID epoch, long revision, String action) {
-        return restore(requestId, epoch, revision);
+        throw new UnsupportedOperationException(
+                "Targeted remediation action is not implemented by this MockControl adapter");
     }
 }

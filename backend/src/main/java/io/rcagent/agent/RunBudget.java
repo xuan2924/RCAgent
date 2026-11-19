@@ -33,10 +33,6 @@ public final class RunBudget {
         }
     }
 
-    public void toolCall() {
-        if (!reserveTools(1)) throw new BusinessException("AGENT_TOOL_BUDGET", "父运行共享预算已耗尽", HttpStatus.UNPROCESSABLE_ENTITY);
-    }
-
     private static int claim(AtomicInteger used, int maximum, String code) {
         while (true) {
             int value = used.get();

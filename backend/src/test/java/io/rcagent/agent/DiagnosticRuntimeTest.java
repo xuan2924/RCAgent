@@ -837,7 +837,7 @@ class DiagnosticRuntimeTest {
                     if (rounds.getAndIncrement() > 0) {
                         assertThat(messages.getLast().content())
                                 .contains("errorCode", "TELEMETRY_UNAVAILABLE", "retryHint");
-                        assertThat(evidence.hasObservationQuery()).isFalse();
+                        assertThat(evidence.hasCurrentRunObservationQuery()).isFalse();
                     }
                     return new DiagnosticModel.Turn(
                             null,

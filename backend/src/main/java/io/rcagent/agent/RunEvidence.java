@@ -132,10 +132,6 @@ public final class RunEvidence {
         return result != null && ToolDefinitions.observationSource(result.source());
     }
 
-    public boolean hasObservationQuery() {
-        return records.values().stream().anyMatch(RunEvidence::observationQuery);
-    }
-
     public void validate(DiagnosticReport report) {
         report.validateRecommendations();
         var snapshot = snapshot();

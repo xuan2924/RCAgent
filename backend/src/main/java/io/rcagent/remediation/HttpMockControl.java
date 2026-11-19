@@ -87,7 +87,8 @@ public final class HttpMockControl implements MockControl {
                         "NORMAL"),
                 requestId,
                 epoch,
-                revision);
+                revision,
+                "RESTORE_MOCK_OUTPUT");
     }
 
     @Override
@@ -109,11 +110,17 @@ public final class HttpMockControl implements MockControl {
                         action),
                 requestId,
                 epoch,
-                revision);
+                revision,
+                action);
     }
 
     private Result dispatch(
-            String path, Map<String, Object> payload, UUID requestId, UUID epoch, long revision) {
+            String path,
+            Map<String, Object> payload,
+            UUID requestId,
+            UUID epoch,
+            long revision,
+            String action) {
         if (!configured()) return new Result("REJECTED", null);
         try {
             byte[] body = json.writeValueAsBytes(payload);
@@ -122,7 +129,7 @@ public final class HttpMockControl implements MockControl {
                 return new Result("REJECTED", null);
             if (response.statusCode() != 200) return new Result("UNCERTAIN", null);
             var receipt = json.readValue(response.body(), Receipt.class);
-            if (!receipt.matches(requestId, epoch, revision)) return new Result("UNCERTAIN", null);
+            if (!receipt.matches(requestId, epoch, revision, action)) return new Result("UNCERTAIN", null);
             return new Result("APPLIED", receipt);
         } catch (BusinessException failure) {
             return new Result(

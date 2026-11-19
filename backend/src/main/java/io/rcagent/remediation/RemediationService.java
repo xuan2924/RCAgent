@@ -171,7 +171,8 @@ public class RemediationService {
                                             .matches(
                                                     input.requestId(),
                                                     input.sourceEpoch(),
-                                                    input.expectedRevision())))
+                                                    input.expectedRevision(),
+                                                    input.resolvedAction())))
                 result = new MockControl.Result("UNCERTAIN", null);
         } catch (RuntimeException uncertain) {
             result = new MockControl.Result("UNCERTAIN", null);

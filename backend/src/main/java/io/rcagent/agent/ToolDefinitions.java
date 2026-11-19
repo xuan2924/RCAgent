@@ -28,6 +28,7 @@ final class ToolDefinitions {
 
     enum EvidenceKind {
         OBSERVATION,
+        DISCOVERY,
         REFERENCE,
         MATERIAL,
         SUMMARY,
@@ -39,7 +40,6 @@ final class ToolDefinitions {
             Handler handler,
             boolean roleConfigurable,
             ToolPolicy.Decision defaultPolicy,
-            boolean requiresConfirmation,
             EvidenceKind evidenceKind,
             String source,
             boolean checkpoint) {
@@ -57,7 +57,6 @@ final class ToolDefinitions {
                             WORKSPACE,
                             true,
                             DENY,
-                            true,
                             MATERIAL,
                             "WORKSPACE",
                             false,
@@ -76,7 +75,6 @@ final class ToolDefinitions {
                             LOGS,
                             true,
                             AUTO,
-                            false,
                             OBSERVATION,
                             "CLICKHOUSE_LOGS",
                             true,
@@ -90,7 +88,7 @@ final class ToolDefinitions {
                                     .addIntegerProperty("offset")
                                     .additionalProperties(false)
                                     .build()),
-                    tool("aggregate_log_patterns", LOGS, true, AUTO, false, OBSERVATION,
+                    tool("aggregate_log_patterns", LOGS, true, AUTO, OBSERVATION,
                             "CLICKHOUSE_LOG_PATTERNS", true,
                             "在任务窗口内聚合日志数字归一化模式，返回Top20及代表样例；建议指定severity为ERROR或WARN（全量或INFO级扫描需参数审批）。不是完整日志清单。",
                             JsonObjectSchema.builder().addStringProperty("service")
@@ -102,7 +100,6 @@ final class ToolDefinitions {
                             OBSERVATIONS,
                             true,
                             AUTO,
-                            false,
                             OBSERVATION,
                             "CLICKHOUSE_QUERY_METRICS",
                             true,
@@ -121,11 +118,11 @@ final class ToolDefinitions {
                                     .required("name", "kind")
                                     .additionalProperties(false)
                                     .build()),
-                    tool("compare_metric_baseline", OBSERVATIONS, true, AUTO, false, OBSERVATION,
+                    tool("compare_metric_baseline", OBSERVATIONS, true, AUTO, OBSERVATION,
                             "CLICKHOUSE_METRIC_BASELINE", true,
                             "比较当前窗口与紧邻前置等长窗口；GAUGE返回样本均值，COUNTER返回重置感知增量/秒速率（超过1小时窗口需审批）。无数据不是零。",
                             metricAnalysisSchema()),
-                    tool("query_histogram_quantiles", OBSERVATIONS, true, AUTO, false, OBSERVATION,
+                    tool("query_histogram_quantiles", OBSERVATIONS, true, AUTO, OBSERVATION,
                             "CLICKHOUSE_HISTOGRAM_QUANTILES", true,
                             "基于.bucket累计桶窗口增量线性插值P50/P95/P99，仅非负桶；+Inf内分位数或不足样本返回null。kind须为COUNTER。",
                             metricAnalysisSchema()),
@@ -134,11 +131,10 @@ final class ToolDefinitions {
                             OBSERVATIONS,
                             true,
                             AUTO,
-                            false,
-                            OBSERVATION,
+                            DISCOVERY,
                             "CLICKHOUSE_LIST_METRICS",
                             true,
-                            "在任务时间窗口内发现已入库指标名称、类型与单位；service可选，限任务服务或已保存观测证据授权的关联服务。",
+                            "在任务时间窗口内发现已入库指标名称、类型与单位；仅作元数据发现，不计作异常样本观测。service可选，限任务服务或已保存观测证据授权的关联服务。",
                             JsonObjectSchema.builder()
                                     .addStringProperty("service")
                                     .additionalProperties(false)
@@ -148,7 +144,6 @@ final class ToolDefinitions {
                             OBSERVATIONS,
                             true,
                             AUTO,
-                            false,
                             OBSERVATION,
                             "CLICKHOUSE_SEARCH_TRACES",
                             true,
@@ -162,7 +157,6 @@ final class ToolDefinitions {
                             OBSERVATIONS,
                             true,
                             AUTO,
-                            false,
                             OBSERVATION,
                             "CLICKHOUSE_GET_TRACE",
                             true,
@@ -177,7 +171,6 @@ final class ToolDefinitions {
                             OBSERVATIONS,
                             true,
                             AUTO,
-                            false,
                             OBSERVATION,
                             "CLICKHOUSE_QUERY_TOPOLOGY",
                             true,
@@ -188,7 +181,6 @@ final class ToolDefinitions {
                             KNOWLEDGE,
                             true,
                             AUTO,
-                            false,
                             REFERENCE,
                             "KNOWLEDGE",
                             false,
@@ -204,7 +196,6 @@ final class ToolDefinitions {
                             READ_EVIDENCE,
                             false,
                             AUTO,
-                            false,
                             NONE,
                             null,
                             false,
@@ -218,7 +209,6 @@ final class ToolDefinitions {
                             DELEGATION,
                             false,
                             AUTO,
-                            false,
                             SUMMARY,
                             "ROLE_SUMMARIES",
                             false,
@@ -264,7 +254,6 @@ final class ToolDefinitions {
             Handler handler,
             boolean roleConfigurable,
             ToolPolicy.Decision policy,
-            boolean requiresConfirmation,
             EvidenceKind kind,
             String source,
             boolean checkpoint,
@@ -279,7 +268,6 @@ final class ToolDefinitions {
                 handler,
                 roleConfigurable,
                 policy,
-                requiresConfirmation,
                 kind,
                 source,
                 checkpoint);

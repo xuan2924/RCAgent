@@ -26,8 +26,12 @@ public class AgentRuntimeConfiguration {
         return (task, run) -> {
             journal.checkActive(task, run);
             var settings = configuration.settings();
-            var authorization = new ApprovalGate(policies.settings(), approvals, json, workspace);
-            var allowedTools = ToolDefinitions.rootNames(workspace.isEnabled());
+            var policy = policies.settings();
+            var authorization = new ApprovalGate(policy, approvals, json, workspace);
+            var allowedTools =
+                    ToolDefinitions.rootNames(workspace.isEnabled()).stream()
+                            .filter(name -> policy.decision(name) != ToolPolicy.Decision.DENY)
+                            .collect(java.util.stream.Collectors.toUnmodifiableSet());
             var model = new DeepSeekDiagnosticModel(secrets, settings, allowedTools);
             var context =
                     new AnalysisContext(

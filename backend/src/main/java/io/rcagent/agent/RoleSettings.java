@@ -18,9 +18,19 @@ public record RoleSettings(String prompt, Set<String> tools, AgentLimits limits)
         var limits = new AgentLimits(2, 4, 20000, 12000);
         return Map.of(
                 DiagnosticRole.LOGS,
-                new RoleSettings("分析日志观测，区分异常现象与候选原因。", Set.of("query_logs"), limits),
+                new RoleSettings(
+                        "分析日志观测，区分异常现象与候选原因。",
+                        Set.of("query_logs", "aggregate_log_patterns"),
+                        limits),
                 DiagnosticRole.METRICS,
-                new RoleSettings("分析明确名称和类型的指标；不要把计数器绝对值当作速率。", Set.of("query_metrics"), limits),
+                new RoleSettings(
+                        "先发现再按实例/标签下钻指标并分析基线或分位数；不要把计数器绝对值当作速率。",
+                        Set.of(
+                                "list_metrics",
+                                "query_metrics",
+                                "compare_metric_baseline",
+                                "query_histogram_quantiles"),
+                        limits),
                 DiagnosticRole.TRACES,
                 new RoleSettings(
                         "分析已观测链路和依赖，保留采样、缺失及歧义。",

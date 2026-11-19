@@ -26,13 +26,18 @@ class RunEvidenceTest {
     }
 
     @Test
-    void unknownSourcesCannotSatisfyTheObservationQueryRequirement() {
+    void unknownAndDiscoveryOnlySourcesCannotSatisfyTheObservationQueryRequirement() {
         var ledger = new RunEvidence(UUID.randomUUID(), UUID.randomUUID());
         ledger.saved(
                 UUID.randomUUID(),
                 new DiagnosticTools.Result(
                         "FUTURE_TOOL", "not classified", true, Set.of("orders")));
-        assertThat(ledger.hasObservationQuery()).isFalse();
+        assertThat(ledger.hasCurrentRunObservationQuery()).isFalse();
+        ledger.saved(
+                UUID.randomUUID(),
+                new DiagnosticTools.Result(
+                        "CLICKHOUSE_LIST_METRICS", "{\"metrics\":[{\"name\":\"cpu\"}]}", false, Set.of()));
+        assertThat(ledger.hasCurrentRunObservationQuery()).isFalse();
     }
 
     @Test

@@ -110,7 +110,8 @@ public class VerificationWorker {
             }
             var receipt = json.readValue(row.receipt(), MockControl.Receipt.class);
             if (receipt == null
-                    || !receipt.matches(row.id(), row.sourceEpoch(), row.expectedRevision())) {
+                    || !receipt.matches(
+                            row.id(), row.sourceEpoch(), row.expectedRevision(), row.action())) {
                 log.warn("Invalid stored simulated receipt for {}", row.id());
                 continue;
             }
