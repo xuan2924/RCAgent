@@ -41,21 +41,10 @@ class MyBatisAlertStoreTest {
     }
 
     @Test
-    void guardPrecedesSnapshotAndFreshTaskLocks() {
+    void guardPrecedesSnapshotWithoutLockingPriorTasks() {
         var batch = batch();
         var notice = batch.notices().getFirst();
         UUID taskId = UUID.randomUUID();
-        var task =
-                new TaskView(
-                        taskId,
-                        "old task",
-                        "orders",
-                        now.minusSeconds(60),
-                        now,
-                        "COMPLETED",
-                        "system:alertmanager:primary",
-                        now,
-                        null);
         when(mapper.lockGuard()).thenReturn(true);
         when(mapper.archives(any()))
                 .thenReturn(
@@ -83,16 +72,16 @@ class MyBatisAlertStoreTest {
                                         taskId,
                                         now)));
         when(mapper.knownEvents(any())).thenReturn(Set.of());
-        when(tasks.lockMany(Set.of(taskId))).thenReturn(List.of(task));
+
         var snapshot = store.lockSnapshot(batch);
-        assertThat(snapshot.tasks()).containsExactly(task);
+        assertThat(snapshot.alerts().getFirst().taskId()).isEqualTo(taskId);
         var order = inOrder(mapper, tasks);
         order.verify(mapper).lockTimeout();
         order.verify(mapper).lockGuard();
         order.verify(mapper).archives(any());
         order.verify(mapper).groups(any());
         order.verify(mapper).knownEvents(any());
-        order.verify(tasks).lockMany(Set.of(taskId));
+        verifyNoInteractions(tasks);
     }
 
     @Test
@@ -107,12 +96,12 @@ class MyBatisAlertStoreTest {
     void newTasksUseTheExistingStoreBeforeForeignKeysAndAWriteMismatchEscapes() {
         var plan =
                 new AlertPlanner(
-                                new AlertTaskPolicy(Duration.ofMinutes(5)),
+                                new AlertTaskPolicy(),
                                 Duration.ofMinutes(15),
                                 UUID::randomUUID)
                         .plan(
                                 batch(),
-                                new AlertPlan.Snapshot(List.of(), List.of(), Set.of(), List.of()),
+                                new AlertPlan.Snapshot(List.of(), List.of(), Set.of()),
                                 now);
         when(mapper.upsertGroups(any())).thenReturn(0);
         assertThatThrownBy(() -> store.persist(plan))

@@ -31,10 +31,13 @@ public final class AlertNormalizer {
             String annotations,
             Delivery delivery) {}
 
-    public record Batch(List<Notice> notices, int duplicatesInRequest) {
+    public record Batch(List<Notice> notices, List<String> repeats) {
         public Batch {
             notices = List.copyOf(notices);
+            repeats = List.copyOf(repeats);
         }
+        public int duplicatesInRequest() { return repeats.size(); }
+        public int deliveries(String key) { return 1 + Collections.frequency(repeats,key); }
     }
 
     private static final Instant MAX_TIME = Instant.parse("2106-01-01T00:00:00Z");
@@ -62,6 +65,7 @@ public final class AlertNormalizer {
         if (truncated < 0 || truncated > 1_000_000) throw invalid();
         String groupJson = encode(groupLabels);
         var notices = new LinkedHashMap<String, Notice>();
+        var repeats = new ArrayList<String>();
         for (var alert : webhook.alerts()) {
             if (alert == null) throw invalid();
             var labels = fields(alert.labels(), 32, 128, 512);
@@ -92,7 +96,7 @@ public final class AlertNormalizer {
                                             ? ""
                                             : occurrence.endsAt().toString(),
                                     annotationJson));
-            notices.putIfAbsent(
+            if (notices.putIfAbsent(
                     key,
                     new Notice(
                             key,
@@ -102,10 +106,10 @@ public final class AlertNormalizer {
                             labels.get("alertname"),
                             labelJson,
                             annotationJson,
-                            new Delivery(webhook.groupKey(), webhook.receiver(), truncated)));
+                            new Delivery(webhook.groupKey(), webhook.receiver(), truncated))) != null) repeats.add(key);
         }
         return new Batch(
-                new ArrayList<>(notices.values()), webhook.alerts().size() - notices.size());
+                new ArrayList<>(notices.values()), repeats);
     }
 
     private static String service(Map<String, String> labels) {

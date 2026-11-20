@@ -93,8 +93,8 @@ class TaskServiceTest {
             rows.put(task.id(), task);
         }
 
-        public void insertMany(List<TaskView> tasks) {
-            tasks.forEach(this::insert);
+        public void insertMany(List<TaskInputSnapshot> tasks) {
+            tasks.forEach(input -> insert(input.task()));
         }
 
         public List<TaskView> lockMany(Set<UUID> ids) {

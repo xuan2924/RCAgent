@@ -19,7 +19,7 @@ public class MyBatisTaskStore implements TaskStore {
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public void insertManual(TaskView task, String requestId, String digest) {
-        mapper.insertManual(task, requestId, digest);
+        mapper.insertManual(TaskInputSnapshot.capture(task, List.of()), requestId, digest);
         mapper.enqueue(UUID.randomUUID(), task.id());
     }
 
@@ -30,11 +30,11 @@ public class MyBatisTaskStore implements TaskStore {
     }
 
     @Transactional
-    public void insertMany(List<TaskView> tasks) {
+    public void insertMany(List<TaskInputSnapshot> tasks) {
         if (tasks.size() > 50) throw new IllegalArgumentException("Task batch exceeds 50 entries");
         var batch = List.copyOf(tasks);
         if (batch.isEmpty()) return;
-        if (mapper.insertMany(batch) != batch.size() || mapper.enqueueMany(batch) != batch.size())
+        if (mapper.insertMany(batch) != batch.size() || mapper.enqueueMany(batch.stream().map(TaskInputSnapshot::task).toList()) != batch.size())
             throw new org.springframework.dao.DataIntegrityViolationException(
                     "Task/outbox batch row count mismatch");
     }

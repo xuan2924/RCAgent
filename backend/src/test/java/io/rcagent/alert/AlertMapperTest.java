@@ -71,6 +71,14 @@ class AlertMapperTest {
     }
 
     @Test
+    void runtimeReadsFrozenEventsWithoutConsultingLiveAlertState() throws Exception {
+        try (var session=session()) {
+            var sql=session.getConfiguration().getMappedStatement("io.rcagent.alert.AlertMapper.taskContext").getBoundSql(UUID.randomUUID()).getSql();
+            assertThat(sql).contains("input_snapshot", "statusAtIntake", "ORDER BY ordinal").doesNotContain("alert_record", "LIMIT 9");
+        }
+    }
+
+    @Test
     void groupPersistenceBindsNativeUuidAndUntrustedMetadataAsValues() throws Exception {
         when(statement.getUpdateCount()).thenReturn(1);
         UUID task = UUID.randomUUID();

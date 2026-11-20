@@ -1,6 +1,6 @@
 package io.rcagent.alert;
 
-import io.rcagent.task.TaskView;
+import io.rcagent.task.TaskInputSnapshot;
 
 import java.util.*;
 
@@ -9,7 +9,7 @@ public record AlertPlan(
         List<AlertRows.Group> groups,
         List<AlertRows.Event> events,
         List<AlertRows.Context> contexts,
-        List<TaskView> tasks,
+        List<TaskInputSnapshot> tasks,
         Receipt receipt) {
     public AlertPlan {
         alerts = List.copyOf(alerts);
@@ -22,13 +22,11 @@ public record AlertPlan(
     public record Snapshot(
             List<AlertRows.Archive> alerts,
             List<AlertRows.Group> groups,
-            Set<String> knownEvents,
-            List<TaskView> tasks) {
+            Set<String> knownEvents) {
         public Snapshot {
             alerts = List.copyOf(alerts);
             groups = List.copyOf(groups);
             knownEvents = Set.copyOf(knownEvents);
-            tasks = List.copyOf(tasks);
         }
     }
 

@@ -15,7 +15,7 @@ class AlertPlannerTest {
     private final AtomicLong ids = new AtomicLong(1);
     private final AlertPlanner planner =
             new AlertPlanner(
-                    new AlertTaskPolicy(Duration.ofMinutes(5)),
+                    new AlertTaskPolicy(),
                     Duration.ofMinutes(15),
                     () -> new UUID(0, ids.getAndIncrement()));
     private final AlertNormalizer normalizer = new AlertNormalizer(new ObjectMapper(), "primary");
@@ -48,7 +48,7 @@ class AlertPlannerTest {
     }
 
     private AlertPlan.Snapshot empty() {
-        return new AlertPlan.Snapshot(List.of(), List.of(), Set.of(), List.of());
+        return new AlertPlan.Snapshot(List.of(), List.of(), Set.of());
     }
 
     @Test
@@ -57,9 +57,9 @@ class AlertPlannerTest {
         assertThat(plan.tasks()).hasSize(1);
         assertThat(plan.contexts()).hasSize(2);
         assertThat(plan.contexts())
-                .allMatch(context -> context.taskId().equals(plan.tasks().getFirst().id()));
-        assertThat(plan.tasks().getFirst().start()).isEqualTo(now.minusSeconds(900));
-        assertThat(plan.tasks().getFirst().status()).isEqualTo("QUEUED");
+                .allMatch(context -> context.taskId().equals(plan.tasks().getFirst().task().id()));
+        assertThat(plan.tasks().getFirst().task().start()).isEqualTo(now.minusSeconds(900));
+        assertThat(plan.tasks().getFirst().task().status()).isEqualTo("QUEUED");
     }
 
     @Test
@@ -71,17 +71,32 @@ class AlertPlannerTest {
         assertThat(plan.alerts().getFirst().status()).isEqualTo("RESOLVED");
     }
 
+    @Test void nineFreshOccurrencesFreezeExactlyTheirOwnEightPlusOneEvidenceIds() throws Exception {
+        var input = normalizer.normalize(new AlertWebhook("4","g","firing","receiver",Map.of(),0L,
+                java.util.stream.IntStream.range(0,9).mapToObj(i -> new AlertWebhook.Alert("firing",Map.of("alertname","alarm"+i,"service_name","orders"),Map.of("summary","text"),now,null,null)).toList()));
+        var plan = planner.plan(input,empty(),now);
+        assertThat(plan.tasks()).hasSize(2);
+        var json = new ObjectMapper();
+        for (int i=0;i<2;i++) {
+            var task=plan.tasks().get(i); var events=json.readTree(task.snapshot()).path("events");
+            assertThat(events.size()).isEqualTo(i==0?8:1);
+            var assigned=plan.receipt().items().stream().filter(item -> task.task().id().equals(item.taskId())).map(AlertPlan.Item::eventId).toList();
+            assertThat(events).extracting(event -> event.path("eventId").asText()).containsExactlyElementsOf(assigned);
+            assertThat(events).allMatch(event -> event.path("statusAtIntake").asText().equals("FIRING") && event.path("annotations").path("summary").asText().equals("text"));
+        }
+    }
+
     @Test
-    void aRetryLinksTheExistingTaskWithoutCreatingAnotherOutboxCandidate() {
+    void aRetryUpdatesOnlyDeliveryAndNeverReturnsThePriorTaskId() {
         var input = batch(false);
         var first = planner.plan(input, empty(), now);
         var known = new HashSet<String>();
         first.events().forEach(event -> known.add(event.id()));
-        var snapshot = new AlertPlan.Snapshot(first.alerts(), first.groups(), known, first.tasks());
+        var snapshot = new AlertPlan.Snapshot(first.alerts(), first.groups(), known);
         var retry = planner.plan(input, snapshot, now.plusSeconds(1));
         assertThat(retry.tasks()).isEmpty();
         assertThat(retry.receipt().duplicateEvents()).isEqualTo(2);
-        assertThat(retry.contexts())
-                .allMatch(context -> context.taskId().equals(first.tasks().getFirst().id()));
+        assertThat(retry.contexts()).isEmpty();
+        assertThat(retry.receipt().items()).allMatch(item -> item.taskId()==null && item.action()==AlertTaskPolicy.Action.DUPLICATE);
     }
 }

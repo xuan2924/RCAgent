@@ -24,7 +24,7 @@ class AlertIngestionTest {
         return new AlertIngestion(
                 new AlertNormalizer(new ObjectMapper(), "primary"),
                 new AlertPlanner(
-                        new AlertTaskPolicy(Duration.ofMinutes(5)),
+                        new AlertTaskPolicy(),
                         Duration.ofMinutes(15),
                         UUID::randomUUID),
                 store,
@@ -85,13 +85,14 @@ class AlertIngestionTest {
     }
 
     @Test
-    void resolutionAppendsContextWithoutCompletingTheDiagnosis() {
+    void resolutionIsArchivedWithoutChangingTaskInputs() {
         var store = new MemoryStore();
         var service = service(store, new SerializedTransactions());
         service.accept(notification(false));
         var resolved = service.accept(notification(true));
         assertThat(resolved.createdTasks()).isZero();
-        assertThat(store.contexts).hasSize(2);
+        assertThat(store.contexts).hasSize(1);
+        assertThat(resolved.items().getFirst().taskId()).isNull();
         assertThat(store.alerts.values()).allMatch(alert -> alert.status().equals("RESOLVED"));
         assertThat(store.tasks.values()).allMatch(task -> task.status().equals("QUEUED"));
     }
@@ -131,8 +132,7 @@ class AlertIngestionTest {
             return new AlertPlan.Snapshot(
                     new ArrayList<>(alerts.values()),
                     new ArrayList<>(groups.values()),
-                    events,
-                    new ArrayList<>(tasks.values()));
+                    events);
         }
 
         public void persist(AlertPlan plan) {
@@ -141,7 +141,7 @@ class AlertIngestionTest {
             plan.events().forEach(event -> events.add(event.id()));
             plan.contexts()
                     .forEach(context -> contexts.add(context.taskId() + ":" + context.eventId()));
-            plan.tasks().forEach(task -> tasks.put(task.id(), task));
+            plan.tasks().forEach(input -> tasks.put(input.task().id(), input.task()));
         }
     }
 }

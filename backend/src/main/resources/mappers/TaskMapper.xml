@@ -22,17 +22,17 @@
     SELECT id,request_digest AS digest FROM diagnosis_task WHERE created_by=#{actor} AND request_id=#{requestId}
   </select>
   <insert id="insertManual">
-    INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at,request_id,request_digest)
-    VALUES (#{task.id},#{task.symptom},#{task.service},#{task.start},#{task.end},#{task.status},#{task.createdBy},#{task.createdAt},#{requestId},#{digest})
+    INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at,request_id,request_digest,input_snapshot,input_digest)
+    VALUES (#{input.task.id},#{input.task.symptom},#{input.task.service},#{input.task.start},#{input.task.end},#{input.task.status},#{input.task.createdBy},#{input.task.createdAt},#{requestId},#{digest},#{input.snapshot},#{input.digest})
   </insert>
   <insert id="insert">
     INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at)
     VALUES (#{id},#{symptom},#{service},#{start},#{end},#{status},#{createdBy},#{createdAt})
   </insert>
   <insert id="insertMany">
-    INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at) VALUES
-    <foreach collection="tasks" item="task" separator=",">
-      (#{task.id},#{task.symptom},#{task.service},#{task.start},#{task.end},#{task.status},#{task.createdBy},#{task.createdAt})
+    INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at,input_snapshot,input_digest) VALUES
+    <foreach collection="tasks" item="input" separator=",">
+      (#{input.task.id},#{input.task.symptom},#{input.task.service},#{input.task.start},#{input.task.end},#{input.task.status},#{input.task.createdBy},#{input.task.createdAt},#{input.snapshot},#{input.digest})
     </foreach>
   </insert>
   <insert id="enqueueMany">

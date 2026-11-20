@@ -94,9 +94,12 @@ class TaskMapperTest {
                                 time,
                                 null));
         try (var session = session()) {
-            assertThat(session.getMapper(TaskMapper.class).insertMany(tasks)).isEqualTo(2);
+            var inputs=tasks.stream().map(task -> TaskInputSnapshot.capture(task,java.util.List.of())).toList();
+            assertThat(session.getMapper(TaskMapper.class).insertMany(inputs)).isEqualTo(2);
+            verify(statement).setString(9,inputs.getFirst().snapshot());
+            verify(statement).setString(10,inputs.getFirst().digest());
             assertThat(session.getMapper(TaskMapper.class).enqueueMany(tasks)).isEqualTo(2);
-            verify(statement).setObject(9, second, Types.OTHER);
+            verify(statement).setObject(11, second, Types.OTHER);
             verify(statement).setObject(2, second, Types.OTHER);
             var sql = org.mockito.ArgumentCaptor.forClass(String.class);
             verify(connection, times(2)).prepareStatement(sql.capture());

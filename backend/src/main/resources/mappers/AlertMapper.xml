@@ -33,11 +33,12 @@
     SELECT singleton FROM alert_ingestion_guard WHERE singleton=true FOR UPDATE
   </select>
   <select id="taskContext" resultType="io.rcagent.alert.AlertMapper$Context">
-    SELECT e.id AS event_id, a.source, e.starts_at_nanos, a.name, a.status AS current_status, e.status AS event_status,
-           COALESCE(e.annotations::jsonb->>'summary',e.annotations::jsonb->>'description') AS summary,
-           e.truncated_alerts AS upstream_truncated
-    FROM task_alert_context c JOIN alert_event e ON e.id=c.event_id JOIN alert_record a ON a.id=e.alert_id
-    WHERE c.task_id=#{task} ORDER BY c.linked_at DESC,c.event_id DESC LIMIT 9
+    SELECT e->>'eventId' AS event_id,e->>'alertId' AS alert_id,e->>'source' AS source,e->>'startsAt' AS starts_at,
+           e->>'receivedAt' AS received_at,e->>'name' AS name,e->>'statusAtIntake' AS status_at_intake,
+           COALESCE(e->'annotations'->>'summary',e->'annotations'->>'description') AS summary,
+           (e->>'upstreamTruncated')::bigint AS upstream_truncated
+    FROM diagnosis_task t CROSS JOIN LATERAL jsonb_array_elements(t.input_snapshot::jsonb->'events') WITH ORDINALITY AS src(e,ordinal)
+    WHERE t.id=#{task} ORDER BY ordinal
   </select>
   <select id="archives" resultMap="archive">
     SELECT id,source,service,name,labels,status,starts_at_nanos,ends_at_nanos,task_id,created_at,last_received_at
@@ -75,9 +76,8 @@
       (#{row.id},#{row.alertId},#{row.groupId},#{row.status},#{row.startsAt,jdbcType=BIGINT,typeHandler=io.rcagent.alert.AlertInstantTypeHandler},#{row.endsAt,jdbcType=BIGINT,typeHandler=io.rcagent.alert.AlertInstantTypeHandler},
        #{row.annotations},#{row.groupKey},#{row.receiver},#{row.firstReceivedAt},#{row.lastReceivedAt},#{row.deliveries},#{row.truncatedAlerts})
     </foreach>
-    ON CONFLICT(id) DO UPDATE SET deliveries=alert_event.deliveries+1,
-      last_received_at=GREATEST(alert_event.last_received_at,EXCLUDED.last_received_at),
-      truncated_alerts=GREATEST(alert_event.truncated_alerts,EXCLUDED.truncated_alerts)
+    ON CONFLICT(id) DO UPDATE SET deliveries=alert_event.deliveries+EXCLUDED.deliveries,
+      last_received_at=GREATEST(alert_event.last_received_at,EXCLUDED.last_received_at)
   </insert>
   <insert id="appendContexts">
     INSERT INTO task_alert_context(task_id,event_id,disposition_at_link,linked_at) VALUES

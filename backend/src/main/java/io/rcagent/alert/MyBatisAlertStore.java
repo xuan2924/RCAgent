@@ -39,24 +39,15 @@ public class MyBatisAlertStore implements AlertStore {
         var alerts = mapper.archives(alertIds);
         var groups = mapper.groups(groupIds);
         var known = mapper.knownEvents(eventIds);
-        var candidates = new HashSet<UUID>();
-        alerts.forEach(
-                alert -> {
-                    if (alert.taskId() != null) candidates.add(alert.taskId());
-                });
-        groups.forEach(
-                group -> {
-                    if (group.taskId() != null) candidates.add(group.taskId());
-                });
-        return new AlertPlan.Snapshot(alerts, groups, known, tasks.lockMany(candidates));
+        return new AlertPlan.Snapshot(alerts, groups, known);
     }
 
     public void persist(AlertPlan plan) {
         tasks.insertMany(plan.tasks());
-        check(mapper.upsertGroups(plan.groups()), plan.groups().size());
-        check(mapper.upsertAlerts(plan.alerts()), plan.alerts().size());
+        if (!plan.groups().isEmpty()) check(mapper.upsertGroups(plan.groups()), plan.groups().size());
+        if (!plan.alerts().isEmpty()) check(mapper.upsertAlerts(plan.alerts()), plan.alerts().size());
         check(mapper.upsertEvents(plan.events()), plan.events().size());
-        if (!plan.contexts().isEmpty()) mapper.appendContexts(plan.contexts());
+        if (!plan.contexts().isEmpty()) check(mapper.appendContexts(plan.contexts()), plan.contexts().size());
     }
 
     private static void check(int actual, int expected) {

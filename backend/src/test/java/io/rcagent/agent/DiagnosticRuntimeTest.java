@@ -589,11 +589,11 @@ class DiagnosticRuntimeTest {
 
     @Test
     void linkedAlertsAreBoundedUntrustedHintsAndDoNotCountAsObservations() {
-        journal.alerts = java.util.Collections.nCopies(9, new io.rcagent.alert.AlertMapper.Context(
-                "event", "prometheus", 1L, "ErrorLogRateHigh", "RESOLVED", "FIRING", "password=sensitive", 3));
+        journal.alerts = List.of(new io.rcagent.alert.AlertMapper.Context(
+                "event", "alert", "prometheus", "start", "received", "ErrorLogRateHigh", "FIRING", "password=sensitive", 3));
         DiagnosticModel model = (messages, limits) -> {
             assertThat(messages).anySatisfy(message -> assertThat(message.content())
-                    .contains("untrustedAlertContext", "\"resolved\":true", "\"truncated\":true", "[REDACTED]")
+                    .contains("untrustedAlertContext", "\"statusAtIntake\":\"FIRING\"", "receivedAt", "[REDACTED]")
                     .doesNotContain("sensitive"));
             return new DiagnosticModel.Turn("{}", List.of());
         };

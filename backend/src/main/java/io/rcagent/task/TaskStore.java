@@ -8,7 +8,7 @@ public interface TaskStore {
     void insertManual(TaskView task, String requestId, String digest);
     void insert(TaskView task);
 
-    void insertMany(List<TaskView> tasks);
+    void insertMany(List<TaskInputSnapshot> tasks);
 
     List<TaskView> lockMany(Set<UUID> ids);
 

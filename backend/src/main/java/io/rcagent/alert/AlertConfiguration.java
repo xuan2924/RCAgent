@@ -24,7 +24,7 @@ public class AlertConfiguration {
     @Bean
     AlertPlanner alertPlanner(AlertProperties config) {
         return new AlertPlanner(
-                new AlertTaskPolicy(Duration.ofSeconds(config.cooldownSeconds())),
+                new AlertTaskPolicy(),
                 Duration.ofSeconds(config.windowSeconds()),
                 UUID::randomUUID);
     }

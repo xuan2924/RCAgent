@@ -6,8 +6,8 @@ import java.util.*;
 
 @Mapper
 public interface AlertMapper {
-    record Context(String eventId, String source, long startsAtNanos, String name,
-                   String currentStatus, String eventStatus, String summary, long upstreamTruncated) {}
+    record Context(String eventId, String alertId, String source, String startsAt, String receivedAt, String name,
+                   String statusAtIntake, String summary, long upstreamTruncated) {}
     List<Context> taskContext(UUID task);
 
     String lockTimeout();
