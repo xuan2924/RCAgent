@@ -1,16 +1,17 @@
 # RCAgent（脉策）
 
-面向日志、指标与调用链的多信号运维诊断原型：统一数据接入、规则告警关联、有界 ReAct Agent 与子角色协同、隔离沙箱分析，以及人工确认的模拟修复和独立观测恢复校验。
+面向日志、指标与调用链的多信号运维诊断原型：统一数据接入、不可变告警分批、PG 有界任务引擎、默认单角色只读 ReAct 取证（保留子角色与离线沙箱隔离开关），以及人工确认的模拟修复与独立观测恢复校验。
 
 ## 架构一览
 
 ```text
 HTTP / OTLP ─▶ Kafka ─▶ 标准化投影 ─▶ ClickHouse（日志 / 指标 / Span）
-                  └─▶ Prometheus ─▶ Alertmanager ─▶ 告警归档与任务派发（PostgreSQL + Outbox）
-管理员工作台 ─▶ 有界 Agent 运行时（DeepSeek / LangChain4j）
-                  ├── 只读查询 / 证据扩域 / RRF 知识检索 / 离线工作区沙箱
-                  ├── 审批与报告发布（PostgreSQL 租约 fencing）
-                  └── 事务提交后唤醒 ─▶ Redis Pub/Sub ─▶ SSE 游标推拉
+                  └─▶ Prometheus ─▶ Alertmanager ─▶ 不可变告警归档与分批建单（PostgreSQL）
+管理员工作台 ─▶ PostgreSQL 有界任务队列 ─▶ PG 领取器（租约 fencing）
+                  └── 有界 ReAct 运行时（默认单 Agent 只读取证，DeepSeek / LangChain4j）
+                        ├── 多维观测 / 证据范围 / 调用账本（扩展能力按策略冻结）
+                        ├── 报告校验与条件发布（PostgreSQL）
+                        └── 事务提交后唤醒 ─▶ Redis Pub/Sub ─▶ SSE 游标推拉
 ```
 
 ## 快速启动
@@ -33,6 +34,7 @@ docker compose --project-name rcagent --env-file .env -f compose.yml -f compose.
    - [阶段 2：架构与可维护性收敛](docs/evolution/stage-2-architecture-convergence.md)
    - [阶段 3：V0 收官与去冗减负](docs/evolution/stage-3-v0-convergence.md)
    - [阶段 4：调查能力解绑、因果闭环与深度审查加固](docs/evolution/stage-4-causal-loop-and-hardening.md)
+   - [阶段 5：控制面收回 PG、可归因取证与可证伪自证](docs/evolution/stage-5-hardening.md) · [后续指南与契约速查](docs/plans/stage-5-followups.md)
 3. **对照着读核心源码**：
    - [01：观测数据面与告警接入](docs/reading/01-telemetry-and-alerts.md)
    - [02：任务调度、Agent 运行时与 SSE](docs/reading/02-task-and-agent.md)
