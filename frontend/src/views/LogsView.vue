@@ -24,6 +24,8 @@ import { noticeBox, emptyState, fieldInput, fieldLabel } from '../components/ui/
 type DrawerTab = 'structured' | 'raw'
 
 const service = ref(''), instance = ref(''), start = ref(''), end = ref(''), keyword = ref(''), traceId = ref(''), validation = ref('')
+const severity = ref('')
+const severities = ['TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL']
 const timeWindow = useObservationWindow(start, end)
 const submitted = ref<LogQuery | null>(null)
 const selectedLog = ref<LogEntry | null>(null)
@@ -95,6 +97,7 @@ function search() {
     instance: instance.value,
     ...window,
     keyword: keyword.value,
+    severity: severity.value || undefined,
     traceId: traceId.value || undefined,
     offset: 0,
   }
@@ -121,6 +124,8 @@ watch(useObservationQuery(), scope => {
   service.value = queryText(scope.service); instance.value = queryText(scope.instance)
   timeWindow.restore(scope.start, scope.end)
   keyword.value = queryText(scope.keyword); traceId.value = queryText(scope.traceId); validation.value = ''
+  severity.value = queryText(scope.severity).toUpperCase()
+  if (scope.severity !== undefined && !severities.includes(severity.value)) { validation.value = '证据导航中的日志级别无效'; severity.value = ''; return }
   if (scope.traceId !== undefined && !isTraceId(traceId.value)) { validation.value = traceIdMessage; return }
   if (!scope.service && !scope.start && !scope.end) return
   if (!/^[a-zA-Z0-9._:-]{1,128}$/.test(service.value)) { validation.value = '证据导航中的服务无效'; return }
@@ -129,7 +134,7 @@ watch(useObservationQuery(), scope => {
   if (!Number.isFinite(lower) || !Number.isFinite(upper) || upper <= lower || upper - lower > 86400000) {
     validation.value = '时间范围须递增且不超过 24 小时'; return
   }
-  submitted.value = { service: service.value, instance: instance.value, start: from, end: to, keyword: keyword.value, traceId: traceId.value || undefined, offset: 0 }
+  submitted.value = { service: service.value, instance: instance.value, start: from, end: to, severity: severity.value || undefined, keyword: keyword.value, traceId: traceId.value || undefined, offset: 0 }
 }, { immediate: true })
 
 const serviceDiscovery = useServiceDiscovery(start, end, computed(() => !validation.value))
@@ -178,6 +183,12 @@ async function copyField(key: string, value: string) {
             :class="fieldInput"
           />
         </div>
+        <label :class="fieldLabel">日志级别
+          <select v-model="severity" aria-label="日志级别" :class="fieldInput">
+            <option value="">全部级别</option>
+            <option v-for="level in severities" :key="level" :value="level">{{ level }}</option>
+          </select>
+        </label>
         <TimeRangePicker v-model:start="start" v-model:end="end" />
 
         <MoreFiltersPopover :active-count="secondaryFilterCount">

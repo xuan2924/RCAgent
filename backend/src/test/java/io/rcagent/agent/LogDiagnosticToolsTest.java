@@ -81,6 +81,21 @@ class LogDiagnosticToolsTest {
     }
 
     @Test
+    void logQueryReadinessAndNavigationUseTheRequestedSubwindow() throws Exception {
+        var start = task.start().plusSeconds(5).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        var end = start.plusSeconds(10);
+        var target = new DataReadiness.Target(task.service(),start,end,Set.of(DataReadiness.Signal.LOGS),null);
+        when(readiness.await(eq(target),any(),any())).thenReturn(new DataReadiness.Result(DataReadiness.State.INSUFFICIENT_DATA,target,1,0,Map.of()));
+        when(logs.query(any())).thenReturn(new LogQueries.Page(List.of(),false,null,"NO_DATA"));
+        var args = json.writeValueAsString(Map.of("start",start.toString(),"end",end.toString()));
+        var result = tools.execute(task,new DiagnosticModel.Call("id","query_logs",args),() -> {});
+        verify(logs).query(argThat(q -> start.equals(q.start()) && end.equals(q.end())));
+        var navigation = json.readTree(result.content()).at("/navigation/query");
+        assertThat(navigation.path("start").asText()).isEqualTo(start.toString());
+        assertThat(navigation.path("end").asText()).isEqualTo(end.toString());
+    }
+
+    @Test
     void rejectsScopeOverrideBeforeAnyQueries() {
         assertThatThrownBy(
                         () ->

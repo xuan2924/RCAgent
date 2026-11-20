@@ -63,6 +63,9 @@ mybatis:
     local-cache-scope: statement
     default-statement-timeout: 5
 rcagent:
+  agent:
+    allow-delegation: false
+    interactive-approval: false
   ingestion-limits:
     window-seconds: ${INGESTION_LIMIT_WINDOW_SECONDS:60}
     requests-per-window: ${INGESTION_LIMIT_REQUESTS:120}

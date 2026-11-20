@@ -185,7 +185,7 @@ public final class RoleDelegations implements DiagnosticTools {
             var limits = role.within(settings.limits());
             var model = models.create(request.role(), request.tools());
             String prompt =
-                    settings.systemPrompt()
+                    settings.systemPrompt(request.tools())
                             + "\n当前为预定义子角色 "
                             + request.role()
                             + "，禁止委派；只使用服务器授予的工具。\n"

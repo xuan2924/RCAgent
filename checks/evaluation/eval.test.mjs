@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { settings, scenarios, score, summarize, runEvaluation, cancelAndConfirm } from './eval.mjs'
+import { settings, scenarios, score, qualityPass, summarize, runEvaluation, cancelAndConfirm } from './eval.mjs'
 
 test('configuration is offline, bounded and local-only', () => {
   assert.equal(scenarios.length, 5)
@@ -21,6 +21,19 @@ test('root matching uses causes, not echoed symptom or summary', () => {
   const result = score('POOL_TIMEOUT', report, [{ id: 'weak', source: 'KNOWLEDGE', hasObservations: true }])
   assert.equal(result.rootCauseHit, true)
   assert.equal(result.strongReferences, 0)
+})
+test('four diagnoses citing the same 504 log pass smoke but not the quality gate', () => {
+  const causes = ['连接池获取超时', '下游级联', '错误部署', 'CPU 节流'].map(description => ({ description, evidenceIds: ['log'] }))
+  const report = { verdict: 'CANDIDATES', causes }
+  const evidence = [{ id: 'log', hasObservations: true, source: 'CLICKHOUSE_LOGS', content: JSON.stringify({ rows: [{ message: '504 Gateway Timeout' }], keyword: '连接池' }) }]
+  for (const phase of scenarios.slice(0, 4)) {
+    assert.equal(score(phase, report, evidence).rootCauseHit, true)
+    assert.equal(qualityPass(phase, report, evidence), false)
+  }
+  report.causes = [causes[0]]
+  assert.equal(qualityPass('POOL_TIMEOUT', report, evidence), false)
+  evidence[0].content = JSON.stringify({ rows: [{ message: '连接池获取超时' }] })
+  assert.equal(qualityPass('POOL_TIMEOUT', report, evidence), true)
 })
 test('strong reference rate excludes invented and reference-only IDs', () => {
   const result = score('CPU_THROTTLE_PRESSURE', { verdict: 'CANDIDATES', causes: [{ description: 'CPU quota', evidenceIds: ['valid', 'fake', 'empty'] }] },

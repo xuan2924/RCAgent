@@ -253,7 +253,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                     : "请求受控工具；服务端校验权限") + " [call:" + call.id() + "]");
                     result = executeQuery(task, call, active, context.evidence());
                 } catch (BusinessException e) {
-                    if (!authorized && Set.of("APPROVAL_REJECTED", "APPROVAL_EXPIRED").contains(e.code())) {
+                    if (!authorized && Set.of("TOOL_CONFIRMATION_REQUIRED", "APPROVAL_REJECTED", "APPROVAL_EXPIRED").contains(e.code())) {
                         active.run();
                         journal.event(taskId, runId, "TOOL_APPROVAL_DENIED", call.name() + ": " + e.code() + " [call:" + call.id() + "]");
                         messages.add(
@@ -270,7 +270,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                                         "tool",
                                                         call.name(),
                                                         "message",
-                                                        "人工拒绝或审批已过期，操作未执行；请改用只读或更小范围替代查询继续调查，或在不确定性中说明")),
+                                                        "操作未执行。请将 start/end 缩至任务范围内一小时以内，按 WARN/ERROR/FATAL 聚合、减少分页偏移，或改用其他只读查询。")),
                                         List.of()));
                         calls++;
                         continue;

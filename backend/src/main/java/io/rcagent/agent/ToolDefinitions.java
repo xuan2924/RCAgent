@@ -85,6 +85,7 @@ final class ToolDefinitions {
                                     .addStringProperty("severity")
                                     .addStringProperty("traceId")
                                     .addStringProperty("instance")
+                                    .addStringProperty("start").addStringProperty("end")
                                     .addIntegerProperty("offset")
                                     .additionalProperties(false)
                                     .build()),
@@ -94,6 +95,7 @@ final class ToolDefinitions {
                             JsonObjectSchema.builder().addStringProperty("service")
                                     .addStringProperty("severity").addStringProperty("instance")
                                     .addStringProperty("traceId").addStringProperty("keyword")
+                                    .addStringProperty("start").addStringProperty("end")
                                     .additionalProperties(false).build()),
                     tool(
                             "query_metrics",
@@ -148,7 +150,7 @@ final class ToolDefinitions {
                             "CLICKHOUSE_SEARCH_TRACES",
                             true,
                             "在任务服务与窗口内发现Trace；keyword可选。Trace可能采样，返回不等于完整。",
-                            JsonObjectSchema.builder()
+                            JsonObjectSchema.builder().addStringProperty("start").addStringProperty("end")
                                     .addStringProperty("keyword")
                                     .additionalProperties(false)
                                     .build()),
@@ -161,7 +163,7 @@ final class ToolDefinitions {
                             "CLICKHOUSE_GET_TRACE",
                             true,
                             "重建指定traceId的已观测链路，必须包含本任务服务。保留缺失span与歧义；可查看上下游服务。",
-                            JsonObjectSchema.builder()
+                            JsonObjectSchema.builder().addStringProperty("start").addStringProperty("end")
                                     .addStringProperty("traceId")
                                     .required("traceId")
                                     .additionalProperties(false)
@@ -175,7 +177,7 @@ final class ToolDefinitions {
                             "CLICKHOUSE_QUERY_TOPOLOGY",
                             true,
                             "基于本任务服务的已观测Trace查询依赖拓扑；并非完整环境清单或真实请求总量。",
-                            JsonObjectSchema.builder().additionalProperties(false).build()),
+                            JsonObjectSchema.builder().addStringProperty("start").addStringProperty("end").additionalProperties(false).build()),
                     tool(
                             "search_knowledge",
                             KNOWLEDGE,
@@ -289,6 +291,15 @@ final class ToolDefinitions {
 
     static Set<String> rootNames() {
         return DEFINITIONS.stream().map(Definition::name).collect(Collectors.toUnmodifiableSet());
+    }
+
+    static Set<String> effectiveTools(ToolPolicy policy, boolean allowDelegation) {
+        return DEFINITIONS.stream().filter(tool -> switch (tool.handler()) {
+                    case LOGS, OBSERVATIONS, READ_EVIDENCE -> true;
+                    case DELEGATION -> allowDelegation;
+                    default -> false;
+                }).map(Definition::name).filter(name -> policy.decision(name) != DENY)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     static Set<String> rootNames(boolean workspaceEnabled) {

@@ -104,6 +104,14 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
   const events = deduplicateEvents(rawEvents)
   const steps: TimelineStep[] = []
   const consumed = new Set<number>()
+  const starts = new Map<string, number>(), outcomes = new Map<string, number>()
+  for (const event of events) {
+    const id = extractCallId(event.summary).callId
+    if (!id) continue
+    const key = `${event.runId}:${id}`
+    const counts = event.type === 'TOOL_STARTED' ? starts : ['EVIDENCE_SAVED', 'TOOL_ERROR', 'TOOL_APPROVAL_DENIED'].includes(event.type) ? outcomes : null
+    if (counts) counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
 
   for (let i = 0; i < events.length; i += 1) {
     if (consumed.has(i)) continue
@@ -112,7 +120,8 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
 
     if (cur.type === 'TOOL_STARTED') {
       let matchIdx = -1
-      if (curCall.callId) {
+      const key = `${cur.runId}:${curCall.callId}`
+      if (curCall.callId && starts.get(key) === 1 && outcomes.get(key) === 1) {
         for (let j = i + 1; j < events.length; j += 1) {
           if (consumed.has(j)) continue
           const candidate = events[j]!
@@ -123,7 +132,7 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
             break
           }
         }
-      } else {
+      } else if (!curCall.callId) {
         const next = events[i + 1]
         if (
           next &&
@@ -274,6 +283,10 @@ export function groupTimelineItems(steps: TimelineStep[]): TimelineDisplayItem[]
 
 function stepTitleForEvent(type: string): string {
   switch (type) {
+    case 'MODEL_ROUND': return '模型分析轮次'
+    case 'REPORT_ONLY': return '进入报告阶段'
+    case 'REPORT_REPAIR_REQUESTED': return '请求修正报告'
+    case 'RUN_METRICS': return '运行统计'
     case 'RUN_STARTED': return '开始诊断'
     case 'RUN_COMPLETED': return '诊断完成'
     case 'RUN_FAILED': return '诊断中止'

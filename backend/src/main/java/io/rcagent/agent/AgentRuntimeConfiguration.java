@@ -13,6 +13,7 @@ public class AgentRuntimeConfiguration {
     DiagnosticExecutor diagnosticExecutor(
             AgentConfigurationService configuration,
             ModelProperties secrets,
+            AgentMode mode,
             LogDiagnosticTools logs,
             MultiSignalDiagnosticTools observations,
             KnowledgeDiagnosticTools knowledge,
@@ -27,11 +28,8 @@ public class AgentRuntimeConfiguration {
             journal.checkActive(task, run);
             var settings = configuration.settings();
             var policy = policies.settings();
-            var authorization = new ApprovalGate(policy, approvals, json, workspace);
-            var allowedTools =
-                    ToolDefinitions.rootNames(workspace.isEnabled()).stream()
-                            .filter(name -> policy.decision(name) != ToolPolicy.Decision.DENY)
-                            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+            var authorization = new ApprovalGate(policy, approvals, json, workspace, mode.interactiveApproval());
+            var allowedTools = ToolDefinitions.effectiveTools(policy, mode.allowDelegation());
             var model = new DeepSeekDiagnosticModel(secrets, settings, allowedTools);
             var context =
                     new AnalysisContext(
@@ -75,7 +73,7 @@ public class AgentRuntimeConfiguration {
                                 journal,
                                 json,
                                 settings.limits(),
-                                settings.systemPrompt(),
+                                settings.systemPrompt(allowedTools),
                                 authorization)
                         .execute(task, run, context);
             } finally {

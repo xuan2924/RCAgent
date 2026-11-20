@@ -283,10 +283,12 @@ class DiagnosticRuntimeTest {
         assertThat(journal.saved).isNull();
     }
 
-    @Test
-    void operatorApprovalRejectionFeedsBackUnexecutedResultSoAgentCanPivot() {
-        ToolAuthorization rejectFirst =
-                (t, r, call, active) -> {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"APPROVAL_REJECTED", "TOOL_CONFIRMATION_REQUIRED"})
+    void operatorApprovalRejectionFeedsBackUnexecutedResultSoAgentCanPivot(String reason) {
+        var store = org.mockito.Mockito.mock(ApprovalStore.class);
+        ToolAuthorization rejectFirst = "TOOL_CONFIRMATION_REQUIRED".equals(reason)
+                ? new ApprovalGate(ToolPolicy.defaults(), store, json) : (t, r, call, active) -> {
                     if ("bad_risky".equals(call.id()))
                         throw new BusinessException("APPROVAL_REJECTED", "rejected", HttpStatus.CONFLICT);
                 };
@@ -298,7 +300,7 @@ class DiagnosticRuntimeTest {
                         return new DiagnosticModel.Turn(
                                 null, List.of(new DiagnosticModel.Call("bad_risky", "query_logs", "{\"offset\":2000}")));
                     if (n == 1) {
-                        assertThat(messages.getLast().content()).contains("APPROVAL_REJECTED", "\"executed\":false");
+                        assertThat(messages.getLast().content()).contains(reason, "\"executed\":false", "start/end");
                         return new DiagnosticModel.Turn(
                                 null, List.of(new DiagnosticModel.Call("safe_alt", "query_logs", "{\"severity\":\"ERROR\"}")));
                     }
@@ -317,6 +319,7 @@ class DiagnosticRuntimeTest {
                 };
         new DiagnosticRuntime(model, tools, journal, json, AgentLimits.defaults(), "diagnose", rejectFirst)
                 .execute(task, run);
+        org.mockito.Mockito.verifyNoInteractions(store);
         assertThat(journal.events).contains("TOOL_APPROVAL_DENIED", "REPORT_DRAFT");
         assertThat(journal.saved.verdict()).isEqualTo(DiagnosticReport.Verdict.NO_ANOMALY_OBSERVED);
     }

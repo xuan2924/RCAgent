@@ -11,7 +11,6 @@ import io.rcagent.telemetry.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
-import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Component
@@ -30,12 +29,14 @@ public class LogDiagnosticTools implements DiagnosticTools {
         if (!Set.of("query_logs", "aggregate_log_patterns").contains(call.name())) throw invalid();
         String keyword = null, severity = null, traceId = null, instance = null;
         int offset = 0;
+        ObservationWindow window;
         try {
             var args = json.readTree(call.arguments());
-            if (args == null || !args.isObject() || args.size() > 5) throw invalid();
+            if (args == null || !args.isObject() || args.size() > 7) throw invalid();
+            window = ObservationWindow.resolve(task,args);
             var names = args.fieldNames();
             while (names.hasNext())
-                if (!Set.of("keyword", "offset", "severity", "traceId", "instance").contains(names.next())) throw invalid();
+                if (!Set.of("keyword", "offset", "severity", "traceId", "instance", "start", "end").contains(names.next())) throw invalid();
             if (args.has("keyword")) {
                 if (!args.get("keyword").isTextual()
                         || args.get("keyword").textValue().length() > 256) throw invalid();
@@ -56,10 +57,8 @@ public class LogDiagnosticTools implements DiagnosticTools {
             throw invalid();
         }
         // Round inward, never expand the task's authorized time window.
-        var start = task.start().truncatedTo(ChronoUnit.MILLIS);
-        if (!start.equals(task.start())) start = start.plusMillis(1);
-        var end = task.end().truncatedTo(ChronoUnit.MILLIS);
-        if (!start.isBefore(end)) throw invalid();
+        var start = window.start();
+        var end = window.end();
         var target =
                 new DataReadiness.Target(
                         task.service(), start, end, Set.of(DataReadiness.Signal.LOGS), null);

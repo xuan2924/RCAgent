@@ -22,52 +22,59 @@ public final class ApprovalGate implements ToolAuthorization {
     private final ApprovalStore store;
     private final ObjectMapper canonical;
     private final Pause pause;
+    private final boolean interactive;
     private io.rcagent.workspace.WorkspaceService workspace;
 
     public ApprovalGate(
             ToolPolicy policy,
             ApprovalStore store,
             ObjectMapper json,
-            io.rcagent.workspace.WorkspaceService workspace) {
-        this(policy, store, json);
+            io.rcagent.workspace.WorkspaceService workspace, boolean interactive) {
+        this(policy, store, json, () -> Thread.sleep(500), interactive);
         this.workspace = Objects.requireNonNull(workspace);
     }
 
     public ApprovalGate(ToolPolicy policy, ApprovalStore store, ObjectMapper json) {
-        this(policy, store, json, () -> Thread.sleep(500));
+        this(policy, store, json, () -> Thread.sleep(500), false);
     }
 
     ApprovalGate(ToolPolicy policy, ApprovalStore store, ObjectMapper json, Pause pause) {
+        this(policy, store, json, pause, true);
+    }
+    private ApprovalGate(ToolPolicy policy, ApprovalStore store, ObjectMapper json, Pause pause, boolean interactive) {
+        this.interactive = interactive;
         this.policy = policy;
         this.store = store;
         this.pause = pause;
-        this.canonical = json.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+        this.canonical = json.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+                .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     }
 
     public void authorize(io.rcagent.task.TaskView task, UUID run, DiagnosticModel.Call call, Runnable active) {
-        var handler=ToolDefinitions.require(call.name()).handler();
-        boolean scan=handler==ToolDefinitions.Handler.LOGS || handler==ToolDefinitions.Handler.OBSERVATIONS;
-        authorize(task.id(),run,call,active,scan && java.time.Duration.between(task.start(),task.end()).compareTo(java.time.Duration.ofHours(1))>0);
+        authorize(task.id(),run,call,active,task);
     }
     public void authorize(UUID task, UUID run, DiagnosticModel.Call call, Runnable active) {
-        authorize(task,run,call,active,false);
+        authorize(task,run,call,active,null);
     }
-    private void authorize(UUID task, UUID run, DiagnosticModel.Call call, Runnable active, boolean broadWindow) {
+    private void authorize(UUID task, UUID run, DiagnosticModel.Call call, Runnable active, io.rcagent.task.TaskView scope) {
         active.run();
         var decision = policy.decision(call.name());
         if (decision == ToolPolicy.Decision.DENY) throw failure("AGENT_TOOL_DENIED");
-        if (decision == ToolPolicy.Decision.AUTO && !broadWindow) {
-            try {
-                if (!risky(call)) return;
-            } catch (BusinessException e) {
-                if (!"AGENT_TOOL_INVALID".equals(e.code())) throw e;
-                throw new InvalidAutoParameters();
-            }
+        String parameters;
+        try {
+            parameters = canonicalParameters(call.arguments());
+            var args = canonical.readTree(parameters);
+            boolean scan = Set.of("query_logs", "aggregate_log_patterns", "query_metrics", "compare_metric_baseline",
+                    "query_histogram_quantiles", "search_traces", "query_topology").contains(call.name());
+            boolean broad = scan && scope != null && ObservationWindow.resolve(scope,args).broad();
+            if (decision == ToolPolicy.Decision.AUTO && !broad && !risky(call.name(),args)) return;
+        } catch (BusinessException | JsonProcessingException e) {
+            throw new InvalidAutoParameters();
         }
+        if (!interactive) throw failure("TOOL_CONFIRMATION_REQUIRED");
         if ("workspace".equals(call.name())
                 && workspace != null
                 && !workspace.parse(call.arguments()).requiresApproval()) return;
-        String parameters = canonicalParameters(call.arguments());
         String fingerprint = fingerprint(task, run, call.name(), parameters);
         UUID approval =
                 store.request(
@@ -100,16 +107,13 @@ public final class ApprovalGate implements ToolAuthorization {
         InvalidAutoParameters() { super("AGENT_TOOL_INVALID", "工具参数无效", HttpStatus.BAD_REQUEST); }
     }
 
-    private boolean risky(DiagnosticModel.Call call) {
-        try {
-            var args = canonical.readTree(canonicalParameters(call.arguments()));
-            return ("aggregate_log_patterns".equals(call.name())
+    private boolean risky(String name, JsonNode args) {
+            return ("aggregate_log_patterns".equals(name)
                             && !Set.of("WARN", "ERROR", "FATAL")
-                                    .contains(args.path("severity").asText("")))
-                    || ("query_logs".equals(call.name()) && args.path("offset").asInt() > 1000)
-                    || ("workspace".equals(call.name())
+                                    .contains(args.path("severity").asText("").toUpperCase(Locale.ROOT)))
+                    || ("query_logs".equals(name) && args.path("offset").asInt() > 1000)
+                    || ("workspace".equals(name)
                             && Set.of("WRITE", "SHELL").contains(args.path("kind").asText()));
-        } catch (JsonProcessingException e) { throw failure("AGENT_TOOL_INVALID"); }
     }
 
     String canonicalParameters(String arguments) {

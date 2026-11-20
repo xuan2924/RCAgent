@@ -4,27 +4,38 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.rcagent.task.TaskView;
 import org.junit.jupiter.api.Test;
 import java.time.Instant;
-import java.util.UUID;
+import java.util.*;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ParameterRiskTest {
-    @Test void deepPaginationAndBroadScansRequireFingerprintApprovalWhileBoundedReadsRunAuto() {
-        var store=mock(ApprovalStore.class);
-        var task=UUID.randomUUID(); var run=UUID.randomUUID(); var approval=UUID.randomUUID();
-        when(store.request(eq(task),eq(run),anyString(),anyString(),anyString(),anyInt())).thenReturn(approval);
-        when(store.consume(eq(task),eq(run),eq(approval),anyString())).thenReturn(ApprovalStore.State.CONSUMED);
-        var gate=new ApprovalGate(ToolPolicy.defaults(),store,new ObjectMapper());
-        var shortTask=new TaskView(task,"err","orders",Instant.EPOCH,Instant.EPOCH.plusSeconds(900),"RUNNING","admin",Instant.EPOCH,null);
-        var longTask=new TaskView(task,"err","orders",Instant.EPOCH,Instant.EPOCH.plusSeconds(7200),"RUNNING","admin",Instant.EPOCH,null);
-
-        gate.authorize(shortTask,run,new DiagnosticModel.Call("one","query_logs","{}"),() -> {});
-        gate.authorize(shortTask,run,new DiagnosticModel.Call("two","aggregate_log_patterns","{\"severity\":\"ERROR\"}"),() -> {});
-        gate.authorize(shortTask,run,new DiagnosticModel.Call("three","compare_metric_baseline","{\"name\":\"http.server.request.count\",\"kind\":\"COUNTER\"}"),() -> {});
+    final ApprovalStore store=mock(ApprovalStore.class);
+    final TaskView task=new TaskView(UUID.randomUUID(),"err","orders",Instant.EPOCH,Instant.EPOCH.plusSeconds(7200),"RUNNING","admin",Instant.EPOCH,null);
+    final UUID run=UUID.randomUUID();
+    final ApprovalGate gate=new ApprovalGate(ToolPolicy.defaults(),store,new ObjectMapper());
+    void check(String name,String args) { gate.authorize(task,run,new DiagnosticModel.Call("one",name,args),() -> {}); }
+    @Test void retriesWithActualBoundedScanWithoutRequestOrWait() {
+        String sub="\"end\":\"1970-01-01T01:00:00Z\"";
+        for (String tool:List.of("query_logs","query_metrics","compare_metric_baseline","search_traces","query_topology","query_histogram_quantiles")) {
+            assertThatThrownBy(() -> check(tool,"{}")).extracting("code").isEqualTo("TOOL_CONFIRMATION_REQUIRED");
+            check(tool,"{"+sub+"}");
+        }
+        check("aggregate_log_patterns","{"+sub+",\"severity\":\"warn\"}");
+        assertThatThrownBy(() -> check("aggregate_log_patterns","{"+sub+"}")).extracting("code").isEqualTo("TOOL_CONFIRMATION_REQUIRED");
+        assertThatThrownBy(() -> check("query_logs","{"+sub+",\"offset\":2000}")).extracting("code").isEqualTo("TOOL_CONFIRMATION_REQUIRED");
+        for (String tool:List.of("list_metrics","get_trace","read_evidence")) check(tool,"{}");
+        assertThatThrownBy(() -> check("query_logs","{")).isInstanceOf(ApprovalGate.InvalidAutoParameters.class);
+        var confirm=new ApprovalGate(new ToolPolicy(Map.of("query_logs",ToolPolicy.Decision.CONFIRM),120),store,new ObjectMapper());
+        assertThatThrownBy(() -> confirm.authorize(task,run,new DiagnosticModel.Call("c","query_logs","{}"),() -> {})).extracting("code").isEqualTo("TOOL_CONFIRMATION_REQUIRED");
+        assertThatThrownBy(() -> confirm.authorize(task,run,new DiagnosticModel.Call("c","query_logs","{"),() -> {})).isInstanceOf(ApprovalGate.InvalidAutoParameters.class);
         verifyNoInteractions(store);
-
-        gate.authorize(shortTask,run,new DiagnosticModel.Call("four","query_logs","{\"offset\":2000}"),() -> {});
-        gate.authorize(shortTask,run,new DiagnosticModel.Call("five","aggregate_log_patterns","{}"),() -> {});
-        gate.authorize(longTask,run,new DiagnosticModel.Call("six","compare_metric_baseline","{\"name\":\"http.server.request.count\",\"kind\":\"COUNTER\"}"),() -> {});
-        verify(store,times(3)).consume(eq(task),eq(run),eq(approval),anyString());
+    }
+    @Test void defaultCapabilitiesAreReadOnlyAndPolicyCannotExpandThem() {
+        var policy=ToolPolicy.defaults();
+        var allowed=ToolDefinitions.effectiveTools(policy,false);
+        assertThat(allowed).containsExactlyInAnyOrder("read_evidence","query_logs","aggregate_log_patterns","list_metrics","query_metrics","query_histogram_quantiles","compare_metric_baseline","search_traces","get_trace","query_topology");
+        assertThat(AgentSettings.defaults().systemPrompt(allowed)).doesNotContain("delegate_roles","search_knowledge","审批");
+        assertThat(ToolDefinitions.effectiveTools(policy,true)).contains("delegate_roles");
+        assertThat(ToolDefinitions.effectiveTools(new ToolPolicy(Map.of("workspace",ToolPolicy.Decision.AUTO,"query_logs",ToolPolicy.Decision.CONFIRM),120),false)).containsExactly("query_logs");
     }
 }

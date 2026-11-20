@@ -12,7 +12,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import java.time.*;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 /** Reuses the same observed data contracts as the UI; model arguments cannot expand task scope. */
@@ -58,10 +57,9 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
             throw invalid();
         }
         if (args == null || !args.isObject()) throw invalid();
-        var start = task.start().truncatedTo(ChronoUnit.MILLIS);
-        if (!start.equals(task.start())) start = start.plusMillis(1);
-        var end = task.end().truncatedTo(ChronoUnit.MILLIS);
-        if (!start.isBefore(end)) throw invalid();
+        var window = ObservationWindow.resolve(task,args);
+        var start = window.start();
+        var end = window.end();
         Object observed;
         DataReadiness.Result availability;
         String path;
@@ -101,14 +99,11 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 String labelValue = optionalText(args, "labelValue", 256);
                 if ((labelKey != null) != (labelValue != null)) throw invalid();
                 if (labelKey != null && !labelKey.matches("[a-zA-Z0-9._:-]{1,128}")) throw invalid();
-                Instant queryStart = optionalSubInstant(args, "start", start, end, true);
-                Instant queryEnd = optionalSubInstant(args, "end", start, end, false);
-                if (!queryStart.isBefore(queryEnd)) throw invalid();
                 availability =
                         await(
                                 task.service(),
-                                queryStart,
-                                queryEnd,
+                                start,
+                                end,
                                 DataReadiness.Signal.METRICS,
                                 new DataReadiness.MetricSelection(name, kind),
                                 active);
@@ -123,8 +118,8 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                                         name,
                                         kind,
                                         instance,
-                                        queryStart,
-                                        queryEnd,
+                                        start,
+                                        end,
                                         aggregation,
                                         bucketSeconds,
                                         "query_metrics".equals(call.name()) ? 100 : 2000,
@@ -144,15 +139,13 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                     hasObservations=!result.series().isEmpty();
                 }
                 if (hasObservations) services.add(task.service());
-                query.put("start", queryStart.toString());
-                query.put("end", queryEnd.toString());
                 query.put("metricName", name);
                 query.put("metricKind", kind.name());
                 if (instance != null) query.put("instance", ObservationRedaction.redact(instance));
                 path = "/evidence";
             }
             case "search_traces" -> {
-                fields(args, Set.of("keyword"));
+                fields(args, Set.of("keyword", "start", "end"));
                 String keyword = args.has("keyword") ? required(args, "keyword") : null;
                 if (keyword != null && keyword.length() > 200) throw invalid();
                 availability =
@@ -174,7 +167,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 path = "/traces";
             }
             case "get_trace" -> {
-                fields(args, Set.of("traceId"));
+                fields(args, Set.of("traceId", "start", "end"));
                 String traceId = required(args, "traceId");
                 if (!TraceId.valid(traceId)) throw invalid();
                 availability =
@@ -210,7 +203,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 path = "/traces";
             }
             case "query_topology" -> {
-                fields(args, Set.of());
+                fields(args, Set.of("start", "end"));
                 availability =
                         await(
                                 task.service(),
@@ -341,23 +334,6 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
         if (text.isBlank()) return null;
         if (text.length() > maxLength) throw invalid();
         return text;
-    }
-
-    private static Instant optionalSubInstant(
-            JsonNode args, String key, Instant lowerBound, Instant upperBound, boolean isStart) {
-        if (!args.has(key) || args.get(key).isNull()) return isStart ? lowerBound : upperBound;
-        var value = args.get(key);
-        if (!value.isTextual()) throw invalid();
-        Instant parsed;
-        try {
-            parsed = Instant.parse(value.textValue());
-        } catch (DateTimeException e) {
-            throw invalid();
-        }
-        Instant rounded = parsed.truncatedTo(ChronoUnit.MILLIS);
-        if (isStart && !rounded.equals(parsed)) rounded = rounded.plusMillis(1);
-        if (rounded.isBefore(lowerBound) || rounded.isAfter(upperBound)) throw invalid();
-        return rounded;
     }
 
     private static void sanitize(JsonNode node, boolean[] excerpted) {

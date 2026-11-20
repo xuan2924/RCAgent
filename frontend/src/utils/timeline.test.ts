@@ -40,6 +40,13 @@ it('pairs interleaved concurrent tool calls by callId instead of adjacency', () 
   expect(steps[1]).toMatchObject({ id: '11', kind: 'tool', status: 'done', title: '指标查询', durationLabel: '200ms' })
 })
 
+it.each([['LOGS child1：query_logs', 'METRICS child2：query_metrics'], ['delegate_roles', 'LOGS child：query_logs']])('keeps ambiguous starts %s and %s separate', (a, b) => {
+  const steps = aggregateTimelineSteps([['TOOL_STARTED', a], ['TOOL_STARTED', b], ['EVIDENCE_SAVED', 'aaaa: CLICKHOUSE_LOGS 有观测']].map(([type, text], i) => ({ id: String(i), runId: 'r', type: type!, summary: `${text} [call:call_0]`, createdAt: '2026-01-01T00:00:00Z' })))
+  expect(steps).toHaveLength(3)
+  expect(steps.every(step => !step.durationLabel && step.rawEvents.length === 1)).toBe(true)
+  expect(steps.map(step => step.evidenceId)).toEqual([undefined, undefined, 'aaaa'])
+})
+
 it('maps new analysis tools and TOOL_APPROVAL_DENIED events accurately', () => {
   const steps = aggregateTimelineSteps([
     { id: '20', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限 [call:p1]', createdAt: '2026-01-01T00:00:01.000Z' },

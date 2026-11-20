@@ -191,7 +191,7 @@ class ApprovalGateTest {
                         new ToolPolicy(Map.of("workspace", ToolPolicy.Decision.CONFIRM), 120),
                         approvals,
                         json,
-                        workspace);
+                        workspace, true);
         gate.authorize(
                 task,
                 run,
@@ -218,7 +218,7 @@ class ApprovalGateTest {
                         new ToolPolicy(Map.of("workspace", ToolPolicy.Decision.DENY), 120),
                         approvals,
                         json,
-                        workspace);
+                        workspace, true);
         assertThatThrownBy(
                         () ->
                                 denied.authorize(
@@ -236,7 +236,7 @@ class ApprovalGateTest {
                         new ToolPolicy(Map.of("workspace", ToolPolicy.Decision.AUTO), 120),
                         approvals,
                         json,
-                        workspace);
+                        workspace, true);
         org.mockito.Mockito.clearInvocations(approvals);
         auto.authorize(task, run, new DiagnosticModel.Call("w", "workspace", "{}"), () -> {});
         org.mockito.Mockito.verifyNoInteractions(approvals);

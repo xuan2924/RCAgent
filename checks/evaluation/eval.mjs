@@ -39,7 +39,8 @@ export function settings(env = {}) {
     sampleSeconds: integer('EVAL_SAMPLE_SECONDS', 30, 10, 600),
     timeoutSeconds: integer('EVAL_TIMEOUT_SECONDS', 600, 30, 1800) }
 }
-export function score(phase, report, evidence = [], events = [], elapsedMs = 0) {
+// Smoke telemetry only: keyword hits and reference counts do not establish quality.
+export function smokeScore(phase, report, evidence = [], events = [], elapsedMs = 0) {
   if (!scenarios.includes(phase)) throw new Error('Unknown scenario')
   const healthy = phase === 'HEALTHY_NOISE_TRAFFIC'
   const published = report != null
@@ -55,6 +56,26 @@ export function score(phase, report, evidence = [], events = [], elapsedMs = 0) 
     healthyRefusal: healthy && ['NO_ANOMALY_OBSERVED', 'INSUFFICIENT_EVIDENCE'].includes(report?.verdict) && causes.length === 0,
     references: references.length, strongReferences: references.filter(id => strong.has(id)).length,
     rounds: events.filter(event => event.type === 'MODEL_ROUND').length, elapsedMs }
+}
+export { smokeScore as score } // Existing callers consume the smoke counters.
+
+// Offline scenario gate: a fault needs focused claims and matching saved observations,
+// not just the requested keyword echoed in navigation or an unrelated nonempty result.
+export function qualityPass(phase, report, evidence = []) {
+  if (!report) return false
+  const strong = new Map(evidence.filter(e => e.hasObservations && e.source?.startsWith('CLICKHOUSE_')).map(e => [e.id, e]))
+  if (phase === 'HEALTHY_NOISE_TRAFFIC') return report.verdict === 'NO_ANOMALY_OBSERVED' && !report.causes?.length
+    && report.observations?.some(obs => obs.evidenceIds?.some(id => strong.has(id))) === true
+  if (!expected[phase] || report.verdict !== 'CANDIDATES' || !report.causes?.length) return false
+  return report.causes.every(cause => matchesExpected(phase, cause.description)
+    && !Object.keys(expected).some(other => other !== phase && matchesExpected(other, cause.description))
+    && cause.evidenceIds?.every(id => strong.has(id)) && cause.evidenceIds.some(id => {
+      const content = strong.get(id).content
+      try {
+        const data = JSON.parse(content)
+        return matchesExpected(phase, JSON.stringify(data.rows ?? data.patterns ?? data.observations))
+      } catch { return false }
+    }))
 }
 function tokenTotals(rows) {
   return Object.fromEntries(['inputTokens', 'outputTokens', 'totalTokens'].map(key => {
@@ -76,7 +97,7 @@ export function summarize(results) {
   const sum = key => results.reduce((total, item) => total + item[key], 0)
   const times = results.map(item => item.elapsedMs).sort((a, b) => a - b)
   const percentile = p => times.length ? times[Math.ceil(times.length * p) - 1] : null
-  return { totalTokens: tokenTotals(results.map(item => item.totalTokens)), toolErrors: sum('toolErrors'),
+  return { qualityPassCount: results.filter(item => item.qualityPass).length, totalTokens: tokenTotals(results.map(item => item.totalTokens)), toolErrors: sum('toolErrors'),
     reportOnlyCount: sum('reportOnlyCount'), selfRepairs: sum('selfRepairs'),
     p50ElapsedMs: percentile(0.50), p95ElapsedMs: percentile(0.95), scenarios: results.length, published: results.filter(item => item.published).length,
     rootCauseHitRate: faults.length ? faults.filter(item => item.rootCauseHit).length / faults.length : null,
@@ -171,7 +192,7 @@ export async function runEvaluation(config, env) {
         if (BigInt(next) <= BigInt(after)) throw new Error('Invalid event cursor')
         after = next
       }
-      results.push({ ...score(phase, report, evidence, events, elapsedMs), taskId, timedOut,
+      results.push({ ...smokeScore(phase, report, evidence, events, elapsedMs), qualityPass: qualityPass(phase, report, evidence), taskId, timedOut,
         state: report ? 'PUBLISHED' : view?.status ?? 'TIMEOUT' })
       taskId = undefined
       await change('NORMAL')
