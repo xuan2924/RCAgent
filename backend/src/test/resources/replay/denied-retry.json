@@ -1,0 +1,9 @@
+{
+  "task":{"service":"demo","symptom":"Synthetic scan","start":"2026-01-01T01:00:00Z","end":"2026-01-01T01:10:00Z","events":[]},
+  "rounds":[
+    {"calls":[{"id":"deep","name":"query_logs","arguments":{"offset":2000}}],"usage":{"inputTokens":8,"outputTokens":4,"totalTokens":12,"finishReason":"TOOL_EXECUTION"}},
+    {"afterDenied":"deep","calls":[{"id":"safe","name":"query_logs","arguments":{"severity":"ERROR","offset":0}}]},
+    {"report":{"verdict":"INSUFFICIENT_EVIDENCE","summary":"No error samples","causes":[],"observations":[],"affectedServices":[],"missingData":["No matching log rows"],"uncertainties":[],"recommendations":[]},"usage":{"inputTokens":26,"outputTokens":8,"totalTokens":34,"finishReason":"STOP"}}
+  ],
+  "returns":{"safe":{"source":"CLICKHOUSE_LOGS","hasObservations":false,"content":{"rows":[]},"scope":{"service":"demo","queryStart":"2026-01-01T01:00:00Z","queryEnd":"2026-01-01T01:10:00Z","sourceTruncated":false,"viewTruncated":false}}}
+}

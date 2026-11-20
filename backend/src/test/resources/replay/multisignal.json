@@ -1,0 +1,11 @@
+{
+  "task": {"service":"demo","symptom":"Synthetic checkout latency","start":"2026-01-01T01:00:00Z","end":"2026-01-01T01:10:00Z","events":[]},
+  "rounds":[
+    {"calls":[{"id":"c0","name":"query_logs","arguments":{"severity":"ERROR"}}, {"id":"c1","name":"compare_metric_baseline","arguments":{"name":"waiters","kind":"GAUGE","start":"2026-01-01T01:05:00Z"}}],"usage":{"inputTokens":20,"outputTokens":12,"totalTokens":32,"finishReason":"TOOL_EXECUTION"}},
+    {"report":{"verdict":"CANDIDATES","summary":"Observed synthetic pool waits","affectedServices":["demo"],"causes":[{"description":"Pool contention is a candidate","evidenceIds":["{{evidence:0}}","{{evidence:1}}"]}],"observations":[{"description":"Waiters increased","evidenceIds":["{{evidence:1}}"]}],"missingData":[],"uncertainties":["Correlation only"],"recommendations":[]},"usage":{"inputTokens":62,"outputTokens":25,"totalTokens":87,"finishReason":"STOP"}}
+  ],
+  "returns": {
+    "c0":{"source":"CLICKHOUSE_LOGS","hasObservations":true,"content":{"rows":[{"severity":"ERROR","message":"Synthetic pool wait timeout"}]},"scope":{"service":"demo","queryStart":"2026-01-01T01:00:00Z","queryEnd":"2026-01-01T01:10:00Z","sourceTruncated":false,"viewTruncated":false}},
+    "c1":{"source":"CLICKHOUSE_METRIC_BASELINE","hasObservations":true,"content":{"observations":{"current":[{"mean":7}],"baseline":[{"mean":1}]}},"scope":{"service":"demo","queryStart":"2026-01-01T01:05:00Z","queryEnd":"2026-01-01T01:10:00Z","baselineStart":"2026-01-01T01:00:00Z","baselineEnd":"2026-01-01T01:05:00Z"}}
+  }
+}

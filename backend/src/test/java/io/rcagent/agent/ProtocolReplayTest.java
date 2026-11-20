@@ -1,0 +1,58 @@
+package io.rcagent.agent;
+
+import io.rcagent.common.BusinessException;
+import io.rcagent.workspace.WorkspaceService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import java.util.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class ProtocolReplayTest {
+    @ParameterizedTest
+    @ValueSource(strings={"multisignal","denied-retry"})
+    void tenIndependentRunsAgreeWithTheProtocol(String name) throws Exception {
+        var trace=ProtocolReplay.load(name);
+        ProtocolReplay.Outcome first=null;
+        for(int pass=0;pass<10;pass++) {
+            var outcome=ProtocolReplay.replay(trace);
+            if(pass==0) first=outcome; else assertThat(outcome).as("%s pass %d",name,pass+1).isEqualTo(first);
+            assertThat(outcome.modelBudget()).isEqualTo(trace.rounds().size());
+            assertThat(outcome.toolBudget()).isEqualTo(2);
+            assertThat(outcome.ledger()).extracting(ProtocolReplay.Receipt::usage).containsExactlyElementsOf(trace.rounds().stream().map(ProtocolReplay.Round::usage).toList());
+            assertThat(outcome.ledger().getLast().mode()).isEqualTo("REPORT_ONLY");
+            if(name.equals("multisignal")) {
+                assertThat(outcome.executed()).containsExactly("query_logs:c0","compare_metric_baseline:c1");
+                assertThat(outcome.denials()).isEmpty();
+                assertThat(outcome.ledger()).allMatch(r->r.state().equals("COMPLETED"));
+                assertThat(outcome.evidence()).hasSize(2);
+                assertThat(outcome.evidence().getLast().scope().baselineStart()).isEqualTo("2026-01-01T01:00:00Z");
+                assertThat(outcome.report()).contains("CANDIDATES","{{evidence:0}}","{{evidence:1}}");
+            } else {
+                assertThat(outcome.executed()).containsExactly("query_logs:safe");
+                assertThat(outcome.denials()).containsExactly("query_logs: TOOL_CONFIRMATION_REQUIRED");
+                assertThat(outcome.evidence()).hasSize(1).allMatch(e->!e.observed());
+                assertThat(outcome.ledger()).extracting(ProtocolReplay.Receipt::state).containsExactly("COMPLETED","USAGE_UNKNOWN","COMPLETED");
+                assertThat(outcome.report()).contains("INSUFFICIENT_EVIDENCE");
+            }
+        }
+    }
+
+    @ParameterizedTest @ValueSource(strings={"api_key","reasoning_content","thinking","authorization"})
+    void rejectsNestedSensitiveFieldsBeforeExecutingTrace(String field) {
+        var document=ProtocolReplay.JSON.valueToTree(Map.of("rounds",List.of(Map.of(field,"synthetic"))));
+        assertThatThrownBy(()->ProtocolReplay.validateSanitized(document)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test void unconfiguredProductionFactoryCannotSelectAReplay() {
+        var configuration=mock(AgentConfigurationService.class); when(configuration.settings()).thenReturn(AgentSettings.defaults());
+        var policies=mock(ToolPolicyService.class); when(policies.settings()).thenReturn(ToolPolicy.defaults());
+        var ledger=mock(InvocationLedger.class); var approvals=mock(ApprovalStore.class); var workspace=mock(WorkspaceService.class);
+        var executor=new AgentRuntimeConfiguration().diagnosticExecutor(configuration,new ModelProperties("https://model.invalid",""),new AgentMode(false,false),
+                mock(LogDiagnosticTools.class),mock(MultiSignalDiagnosticTools.class),mock(KnowledgeDiagnosticTools.class),mock(AgentJournal.class),ProtocolReplay.JSON,
+                mock(ChildExecutions.class),mock(RoleExecutorPool.class),policies,approvals,ledger,workspace);
+        assertThatThrownBy(()->executor.execute(UUID.randomUUID(),UUID.randomUUID())).isInstanceOf(BusinessException.class).extracting("code").isEqualTo("DIAGNOSTICS_NOT_CONFIGURED");
+        verifyNoInteractions(approvals,ledger,workspace);
+    }
+}
