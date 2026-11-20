@@ -69,7 +69,7 @@ class ChildPersistenceTest {
                 new MyBatisChildExecutions(
                         children,
                         mock(AgentMapper.class),
-                        new SchedulingProperties(60, 600, 3, "tasks"),
+                        SchedulingProperties.defaults(),
                         new ObjectMapper(), event -> {});
         assertThat(store.list(task).getFirst().status()).isEqualTo("INTERRUPTED");
         assertThat(store.list(task).getFirst().status()).isEqualTo("RUNNING");
@@ -86,7 +86,7 @@ class ChildPersistenceTest {
                 new MyBatisChildExecutions(
                         children,
                         journal,
-                        new SchedulingProperties(60, 600, 3, "tasks"),
+                        SchedulingProperties.defaults(),
                         new ObjectMapper(), event -> {});
         assertThatThrownBy(() -> store.begin(task, run, DiagnosticRole.LOGS, "check"))
                 .isInstanceOf(BusinessException.class)
@@ -100,7 +100,7 @@ class ChildPersistenceTest {
         verifyNoInteractions(children);
         verify(journal, never()).event(any(), any(), anyString(), anyString());
         var events = mock(org.springframework.context.ApplicationEventPublisher.class);
-        var activeStore = new MyBatisChildExecutions(children, journal, new SchedulingProperties(60, 600, 3, "tasks"), new ObjectMapper(), events);
+        var activeStore = new MyBatisChildExecutions(children, journal, SchedulingProperties.defaults(), new ObjectMapper(), events);
         when(journal.active(task, run, 600, false)).thenReturn(Optional.of(task));
         UUID child = activeStore.begin(task, run, DiagnosticRole.LOGS, "check");
         when(children.finish(task, run, child, null, "ERROR")).thenReturn(1);

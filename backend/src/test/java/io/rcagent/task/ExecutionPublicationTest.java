@@ -15,7 +15,7 @@ class ExecutionPublicationTest {
     void completionChecksExpiryOnlyAfterAcquiringOwnershipLock() {
         var mapper = mock(TaskMapper.class);
         var store =
-                new MyBatisExecutionStore(mapper, new SchedulingProperties(60, 600, 3, "tasks"));
+                new MyBatisExecutionStore(mapper, SchedulingProperties.defaults());
         UUID task = UUID.randomUUID(), run = UUID.randomUUID();
         when(mapper.lockExecution(task, run)).thenReturn(Optional.of(task));
         when(mapper.finish(task, run, "COMPLETED", null, 600)).thenReturn(0);
@@ -29,7 +29,7 @@ class ExecutionPublicationTest {
     void cancellationOrNewOwnerPreventsPublicationAttempt() {
         var mapper = mock(TaskMapper.class);
         var store =
-                new MyBatisExecutionStore(mapper, new SchedulingProperties(60, 600, 3, "tasks"));
+                new MyBatisExecutionStore(mapper, SchedulingProperties.defaults());
         UUID task = UUID.randomUUID(), run = UUID.randomUUID();
         when(mapper.lockExecution(task, run)).thenReturn(Optional.empty());
         assertThat(store.finish(task, run, "COMPLETED", null)).isFalse();

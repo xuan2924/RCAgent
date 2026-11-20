@@ -18,7 +18,7 @@ class LeaseMaintenanceTest {
         when(execution.activeTokens()).thenReturn(tokens);
         when(mapper.renewActive(tokens, 60, 600)).thenReturn(List.of(valid));
         new LeaseMaintenance(
-                        execution, mapper, store, new SchedulingProperties(60, 600, 3, "diagnosis"))
+                        execution, mapper, store, SchedulingProperties.defaults())
                 .maintain();
         verify(execution).interruptLostLeases(tokens, Set.of(valid));
         verify(store).recover();
@@ -38,7 +38,7 @@ class LeaseMaintenanceTest {
                                                 execution,
                                                 mapper,
                                                 store,
-                                                new SchedulingProperties(60, 600, 3, "diagnosis"))
+                                                SchedulingProperties.defaults())
                                         .maintain())
                 .isInstanceOf(IllegalStateException.class);
         verify(store, never()).recover();

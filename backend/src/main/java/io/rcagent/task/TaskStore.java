@@ -5,8 +5,7 @@ import java.util.*;
 public interface TaskStore {
     record ManualReceipt(UUID id, String digest) {}
     Optional<ManualReceipt> findManual(String actor, String requestId);
-    void insertManual(TaskView task, String requestId, String digest);
-    void insert(TaskView task);
+    TaskView insertManual(TaskView task, String requestId, String digest);
 
     void insertMany(List<TaskInputSnapshot> tasks);
 

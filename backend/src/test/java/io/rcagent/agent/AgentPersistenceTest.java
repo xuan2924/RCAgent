@@ -142,7 +142,7 @@ class AgentPersistenceTest {
                 new MyBatisAgentJournal(
                         mapper,
                         mock(TaskMapper.class),
-                        new SchedulingProperties(60, 600, 3, "tasks"),
+                        SchedulingProperties.defaults(),
                         new ObjectMapper(),
                         publisher);
         journal.event(task, run, "TOOL_STARTED", "query");
@@ -165,7 +165,7 @@ class AgentPersistenceTest {
                 new MyBatisAgentJournal(
                         mapper,
                         tasks,
-                        new SchedulingProperties(60, 600, 3, "tasks"),
+                        SchedulingProperties.defaults(),
                         new ObjectMapper());
         assertThatThrownBy(
                         () ->

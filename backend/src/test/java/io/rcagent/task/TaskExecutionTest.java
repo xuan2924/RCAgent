@@ -8,13 +8,12 @@ import java.util.*;
 
 class TaskExecutionTest {
     @Test
-    void duplicateDeliveryDoesNotExecuteTwice() {
+    void claimedIdentityExecutesWithoutASecondClaim() {
         var leases = new LeaseFake();
         int[] calls = {0};
         var worker = new TaskExecution(leases, (id, token) -> calls[0]++);
         UUID id = UUID.randomUUID();
-        worker.execute(id);
-        worker.execute(id);
+        worker.executeClaimed(id,leases.token);
         assertThat(calls[0]).isEqualTo(1);
         assertThat(leases.state).isEqualTo("COMPLETED");
     }
@@ -23,7 +22,7 @@ class TaskExecutionTest {
     void cancellationDuringExecutionCannotBeOverwrittenByCompletion() {
         var leases = new LeaseFake();
         var worker = new TaskExecution(leases, (id, token) -> leases.state = "CANCELLED");
-        worker.execute(UUID.randomUUID());
+        worker.executeClaimed(UUID.randomUUID(),leases.token);
         assertThat(leases.state).isEqualTo("CANCELLED");
     }
 
@@ -31,7 +30,7 @@ class TaskExecutionTest {
     void expiredLeaseCannotComplete() {
         var leases = new LeaseFake();
         var worker = new TaskExecution(leases, (id, token) -> leases.valid = false);
-        worker.execute(UUID.randomUUID());
+        worker.executeClaimed(UUID.randomUUID(),leases.token);
         assertThat(leases.state).isEqualTo("RUNNING");
     }
 
@@ -44,7 +43,7 @@ class TaskExecutionTest {
                         (id, token) -> {
                             throw new IllegalStateException("secret-value");
                         });
-        worker.execute(UUID.randomUUID());
+        worker.executeClaimed(UUID.randomUUID(),leases.token);
         assertThat(leases.state).isEqualTo("FAILED");
         assertThat(leases.failure).isEqualTo("EXECUTION_FAILED");
     }
@@ -62,7 +61,7 @@ class TaskExecutionTest {
                                 // A child may have failed while the parent still returns a report
                                 // draft.
                             })
-                    .execute(UUID.randomUUID());
+                    .executeClaimed(UUID.randomUUID(),leases.token);
             assertThat(leases.state).isEqualTo("NEEDS_ATTENTION");
             assertThat(leases.failure).isEqualTo("SIDE_EFFECT_UNCERTAIN");
             assertThat(leases.completedRun).isNull();
@@ -72,8 +71,6 @@ class TaskExecutionTest {
     @Test
     void staleHeartbeatSnapshotCannotInterruptAReusedThread() {
         var leases = org.mockito.Mockito.mock(ExecutionStore.class);
-        org.mockito.Mockito.when(leases.claim(org.mockito.ArgumentMatchers.any()))
-                .thenAnswer(call -> Optional.of(UUID.randomUUID()));
         var previous = new java.util.concurrent.atomic.AtomicReference<Set<UUID>>(Set.of());
         var execution = new java.util.concurrent.atomic.AtomicReference<TaskExecution>();
         UUID first = UUID.randomUUID(), second = UUID.randomUUID();
@@ -88,8 +85,8 @@ class TaskExecutionTest {
                             }
                         });
         execution.set(worker);
-        worker.execute(first);
-        worker.execute(second); // Same thread, different token after first completion.
+        worker.executeClaimed(first,UUID.randomUUID());
+        worker.executeClaimed(second,UUID.randomUUID()); // Same thread, different token after first completion.
         assertThat(worker.activeTokens()).isEmpty();
     }
 
@@ -105,26 +102,19 @@ class TaskExecutionTest {
                     }
                 };
         var worker = new TaskExecution(leases, (id, token) -> {});
-        assertThatThrownBy(() -> worker.execute(UUID.randomUUID()))
+        assertThatThrownBy(() -> worker.executeClaimed(UUID.randomUUID(),leases.token))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(leases.state).isEqualTo("RUNNING");
         assertThat(worker.activeTokens()).isEmpty();
     }
 
     static class LeaseFake implements ExecutionStore {
-        String state = "QUEUED", failure;
+        String state = "RUNNING", failure;
         boolean valid = true, replaySafe = true;
-        UUID token, completedRun;
+        UUID token=UUID.randomUUID(), completedRun;
 
         public void cancel(UUID id) {
             state = "CANCELLED";
-        }
-
-        public Optional<UUID> claim(UUID id) {
-            if (!state.equals("QUEUED")) return Optional.empty();
-            state = "RUNNING";
-            token = UUID.randomUUID();
-            return Optional.of(token);
         }
 
         public boolean heartbeat(UUID id, UUID owner) {

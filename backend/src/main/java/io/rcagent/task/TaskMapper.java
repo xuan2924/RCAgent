@@ -10,16 +10,15 @@ public interface TaskMapper {
     Optional<UUID> completedRun(@Param("id") UUID id);
 
     Optional<TaskStore.ManualReceipt> findManual(@Param("actor") String actor, @Param("requestId") String requestId);
-    int insertManual(@Param("input") TaskInputSnapshot input, @Param("requestId") String requestId, @Param("digest") String digest);
-    int insert(TaskView task);
+    int insertManual(@Param("input") TaskInputSnapshot input, @Param("requestId") String requestId, @Param("digest") String digest, @Param("queueSeconds") int queueSeconds);
 
-    int insertMany(@Param("tasks") List<TaskInputSnapshot> tasks);
-
-    int enqueueMany(@Param("tasks") List<TaskView> tasks);
+    int insertMany(@Param("tasks") List<TaskInputSnapshot> tasks,@Param("queueSeconds") int queueSeconds);
+    boolean lockAdmission();
+    int countOpen(@Param("source") String source);
+    int expireQueued();
+    int activeRuns();
 
     List<TaskView> lockMany(@Param("ids") Set<UUID> ids);
-
-    int enqueue(@Param("eventId") UUID eventId, @Param("taskId") UUID taskId);
 
     Optional<TaskView> find(@Param("id") UUID id);
 
@@ -27,8 +26,7 @@ public interface TaskMapper {
 
     Optional<String> status(@Param("id") UUID id);
 
-    int claim(
-            @Param("id") UUID id,
+    Optional<UUID> claimNext(
             @Param("token") UUID token,
             @Param("leaseSeconds") int leaseSeconds,
             @Param("maxAttempts") int maxAttempts);

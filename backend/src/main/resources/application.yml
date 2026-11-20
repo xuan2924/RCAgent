@@ -119,7 +119,10 @@ rcagent:
     lease-seconds: 60
     timeout-seconds: 600
     max-attempts: 3
-    topic: rcagent.diagnosis.v1
+    queue-timeout-seconds: 600
+    max-active-runs: 2
+    manual-max-open: 8
+    alert-max-open: 56
   auth:
     username: ${ADMIN_USERNAME:admin}
     password-hash: ${ADMIN_PASSWORD_HASH}

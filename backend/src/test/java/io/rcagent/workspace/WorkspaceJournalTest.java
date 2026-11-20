@@ -24,7 +24,7 @@ class WorkspaceJournalTest {
                     mock(WorkspaceSessionMapper.class),
                     leases,
                     mock(io.rcagent.task.TaskMapper.class),
-                    new SchedulingProperties(60, 600, 3, "tasks"),
+                    SchedulingProperties.defaults(),
                     new ObjectMapper(), events);
 
     @Test

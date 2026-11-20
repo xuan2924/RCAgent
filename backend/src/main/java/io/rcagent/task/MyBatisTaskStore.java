@@ -9,7 +9,9 @@ import java.util.*;
 public class MyBatisTaskStore implements TaskStore {
     private final TaskMapper mapper;
 
-    public MyBatisTaskStore(TaskMapper mapper) {
+    private final SchedulingProperties config;
+    public MyBatisTaskStore(TaskMapper mapper, SchedulingProperties config) {
+        this.config=config;
         this.mapper = mapper;
     }
 
@@ -18,15 +20,16 @@ public class MyBatisTaskStore implements TaskStore {
     }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
-    public void insertManual(TaskView task, String requestId, String digest) {
-        mapper.insertManual(TaskInputSnapshot.capture(task, List.of()), requestId, digest);
-        mapper.enqueue(UUID.randomUUID(), task.id());
-    }
-
-    @Transactional
-    public void insert(TaskView task) {
-        mapper.insert(task);
-        mapper.enqueue(UUID.randomUUID(), task.id());
+    public TaskView insertManual(TaskView task, String requestId, String digest) {
+        mapper.lockAdmission();
+        var existing=mapper.findManual(task.createdBy(),requestId);
+        if (existing.isPresent()) {
+            TaskService.requireSameIntent(existing.get(),digest);
+            return mapper.find(existing.get().id()).orElseThrow();
+        }
+        if (mapper.countOpen("MANUAL")>=config.manualMaxOpen()) throw new io.rcagent.common.BusinessException("MANUAL_QUEUE_FULL","手动诊断队列已满",org.springframework.http.HttpStatus.TOO_MANY_REQUESTS);
+        mapper.insertManual(TaskInputSnapshot.capture(task, List.of()), requestId, digest, config.queueTimeoutSeconds());
+        return task;
     }
 
     @Transactional
@@ -34,9 +37,11 @@ public class MyBatisTaskStore implements TaskStore {
         if (tasks.size() > 50) throw new IllegalArgumentException("Task batch exceeds 50 entries");
         var batch = List.copyOf(tasks);
         if (batch.isEmpty()) return;
-        if (mapper.insertMany(batch) != batch.size() || mapper.enqueueMany(batch.stream().map(TaskInputSnapshot::task).toList()) != batch.size())
+        mapper.lockAdmission();
+        if (mapper.countOpen("ALERT")+batch.size()>config.alertMaxOpen()) throw new io.rcagent.common.BusinessException("ALERT_QUEUE_FULL","告警诊断队列已满，请重试整批",org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
+        if (mapper.insertMany(batch, config.queueTimeoutSeconds()) != batch.size())
             throw new org.springframework.dao.DataIntegrityViolationException(
-                    "Task/outbox batch row count mismatch");
+                    "Alert task batch row count mismatch");
     }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)

@@ -17,7 +17,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 class SecurityBoundaryTest {
     @Autowired MockMvc mvc;
     @MockitoBean TaskService tasks;
-    @MockitoBean io.rcagent.telemetry.DiagnosticRateLimit limits;
     @MockitoBean io.rcagent.telemetry.KafkaTelemetryHealth health;
     @Test void kafkaHealthRequiresAdmin() throws Exception {
         mvc.perform(get("/api/telemetry/kafka-health")).andExpect(status().isUnauthorized());

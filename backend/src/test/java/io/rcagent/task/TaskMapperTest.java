@@ -58,7 +58,7 @@ class TaskMapperTest {
                             "admin",
                             start,
                             null);
-            assertThat(session.getMapper(TaskMapper.class).insert(task)).isEqualTo(1);
+            assertThat(session.getMapper(TaskMapper.class).insertManual(TaskInputSnapshot.capture(task,java.util.List.of()),"key","digest",600)).isEqualTo(1);
             verify(statement).setObject(1, id, Types.OTHER);
             verify(statement).setString(2, task.symptom());
             verify(statement).setTimestamp(4, Timestamp.from(start));
@@ -67,7 +67,7 @@ class TaskMapperTest {
     }
 
     @Test
-    void bulkCreationKeepsTasksAndOutboxOnTheExistingParameterizedMappings() throws Exception {
+    void bulkCreationBindsAlertInputsAndDeadlineWithoutNotification() throws Exception {
         when(statement.getUpdateCount()).thenReturn(2);
         UUID second = UUID.randomUUID();
         Instant time = Instant.parse("2026-01-01T00:00:00Z");
@@ -95,21 +95,18 @@ class TaskMapperTest {
                                 null));
         try (var session = session()) {
             var inputs=tasks.stream().map(task -> TaskInputSnapshot.capture(task,java.util.List.of())).toList();
-            assertThat(session.getMapper(TaskMapper.class).insertMany(inputs)).isEqualTo(2);
+            assertThat(session.getMapper(TaskMapper.class).insertMany(inputs,600)).isEqualTo(2);
             verify(statement).setString(9,inputs.getFirst().snapshot());
             verify(statement).setString(10,inputs.getFirst().digest());
-            assertThat(session.getMapper(TaskMapper.class).enqueueMany(tasks)).isEqualTo(2);
-            verify(statement).setObject(11, second, Types.OTHER);
-            verify(statement).setObject(2, second, Types.OTHER);
+            verify(statement).setObject(12, second, Types.OTHER);
             var sql = org.mockito.ArgumentCaptor.forClass(String.class);
-            verify(connection, times(2)).prepareStatement(sql.capture());
+            verify(connection).prepareStatement(sql.capture());
             assertThat(sql.getAllValues())
                     .noneMatch(value -> value.contains("untrusted ' symptom"));
             assertThat(sql.getAllValues())
                     .anyMatch(
                             value ->
-                                    value.contains("task_outbox")
-                                            && value.contains("gen_random_uuid()"));
+                                    value.contains("queue_deadline_at") && value.contains("'ALERT'") && !value.contains("task_outbox"));
         }
     }
 
@@ -123,13 +120,12 @@ class TaskMapperTest {
 
     @Test
     void failedLeaseClaimReturnsZeroAndBindsFencingParameters() throws Exception {
-        when(statement.getUpdateCount()).thenReturn(0);
+        when(statement.getUpdateCount()).thenReturn(-1);
         try (var session = session()) {
-            assertThat(session.getMapper(TaskMapper.class).claim(id, token, 60, 3)).isZero();
+            assertThat(session.getMapper(TaskMapper.class).claimNext(token, 60, 3)).isEmpty();
             verify(statement).setObject(1, token, Types.OTHER);
             verify(statement).setInt(2, 60);
-            verify(statement).setObject(3, id, Types.OTHER);
-            verify(statement).setInt(4, 3);
+            verify(statement).setInt(3, 3);
         }
     }
 

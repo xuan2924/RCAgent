@@ -22,7 +22,7 @@ class FlywayMigrationIT {
         flyway.migrate();
         flyway.validate();
         assertThat(flyway.info().applied()).extracting(migration -> migration.getVersion().toString())
-            .containsSubsequence(IntStream.rangeClosed(1, 22).mapToObj(Integer::toString).toList());
+            .containsSubsequence(IntStream.rangeClosed(1, 23).mapToObj(Integer::toString).toList());
         assertThat(flyway.info().pending()).isEmpty();
     }
 }

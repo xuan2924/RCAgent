@@ -11,8 +11,7 @@ import java.util.*;
 
 class TaskServiceTest {
     private final TaskStore store = new MemoryStore();
-    private final io.rcagent.telemetry.DiagnosticRateLimit limits = org.mockito.Mockito.mock(io.rcagent.telemetry.DiagnosticRateLimit.class);
-    private final TaskService service = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), limits);
+    private final TaskService service = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class));
     private final Instant start = Instant.parse("2026-01-01T00:00:00Z");
 
     @Test
@@ -62,20 +61,19 @@ class TaskServiceTest {
         assertThat(service.create(same,"admin")).isEqualTo(original);
         assertThatThrownBy(() -> service.create(new TaskRequest("changed","orders",start,same.end(),"req"),"admin"))
                 .isInstanceOfSatisfying(BusinessException.class,e -> { assertThat(e.code()).isEqualTo("TASK_IDEMPOTENCY_CONFLICT"); assertThat(e.status().value()).isEqualTo(409); });
-        org.mockito.Mockito.verify(limits).admit("admin","req");
         assertThat(service.create(same,"other").id()).isNotEqualTo(original.id());
         assertThat(service.create(new TaskRequest("timeout","orders",start,same.end(),"second"),"admin").id()).isNotEqualTo(original.id());
     }
 
     @Test void losingInsertRechecksCommittedReceiptOutsideFailedWrite() {
         var racing = new MemoryStore() {
-            public void insertManual(TaskView task,String key,String digest) {
+            public TaskView insertManual(TaskView task,String key,String digest) {
                 var winner = new TaskView(UUID.randomUUID(),task.symptom(),task.service(),task.start(),task.end(),task.status(),task.createdBy(),task.createdAt(),null);
                 super.insertManual(winner,key,digest);
                 throw new org.springframework.dao.DuplicateKeyException("lost unique race");
             }
         };
-        var result = new TaskService(racing,org.mockito.Mockito.mock(ExecutionStore.class),limits)
+        var result = new TaskService(racing,org.mockito.Mockito.mock(ExecutionStore.class))
                 .create(new TaskRequest("timeout","orders",start,start.plusSeconds(60),"req"),"admin");
         assertThat(racing.rows.values()).containsExactly(result);
     }
@@ -83,9 +81,10 @@ class TaskServiceTest {
     static class MemoryStore implements TaskStore {
         final Map<List<String>,ManualReceipt> receipts = new HashMap<>();
         public Optional<ManualReceipt> findManual(String actor,String key) { return Optional.ofNullable(receipts.get(List.of(actor,key))); }
-        public void insertManual(TaskView task,String key,String digest) {
+        public TaskView insertManual(TaskView task,String key,String digest) {
             insert(task);
             receipts.put(List.of(task.createdBy(),key),new ManualReceipt(task.id(),digest));
+            return task;
         }
         final Map<UUID, TaskView> rows = new LinkedHashMap<>();
 

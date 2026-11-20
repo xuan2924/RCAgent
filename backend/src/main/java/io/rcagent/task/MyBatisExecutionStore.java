@@ -18,11 +18,13 @@ public class MyBatisExecutionStore implements ExecutionStore {
         this.config = config;
     }
 
-    public Optional<UUID> claim(UUID id) {
-        UUID token = UUID.randomUUID();
-        return mapper.claim(id, token, config.leaseSeconds(), config.maxAttempts()) == 1
-                ? Optional.of(token)
-                : Optional.empty();
+    @Transactional
+    public Optional<RunIdentity> claimNext() {
+        mapper.lockAdmission();
+        mapper.expireQueued();
+        if (mapper.activeRuns()>=config.maxActiveRuns()) return Optional.empty();
+        UUID token=UUID.randomUUID();
+        return mapper.claimNext(token,config.leaseSeconds(),config.maxAttempts()).map(id -> new RunIdentity(id,token));
     }
 
     public boolean heartbeat(UUID id, UUID token) {
@@ -55,6 +57,9 @@ public class MyBatisExecutionStore implements ExecutionStore {
 
     @Transactional
     public int recover() {
+        mapper.lockAdmission();
+        // Local worker slots can stay occupied for minutes; expire queued rows even then.
+        mapper.expireQueued();
         return mapper.recover(config.maxAttempts(), config.timeoutSeconds());
     }
 }

@@ -23,7 +23,7 @@ class SafeCheckpointTest {
         return new MyBatisAgentJournal(
                 mapper,
                 mock(TaskMapper.class),
-                new SchedulingProperties(60, 600, 3, "tasks"),
+                SchedulingProperties.defaults(),
                 json);
     }
 

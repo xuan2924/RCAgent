@@ -25,7 +25,7 @@ class ApprovalPersistenceTest {
     final org.springframework.context.ApplicationEventPublisher events = mock(org.springframework.context.ApplicationEventPublisher.class);
     final MyBatisApprovalStore store =
             new MyBatisApprovalStore(
-                    mapper, journal, new SchedulingProperties(60, 600, 3, "tasks"), events);
+                    mapper, journal, SchedulingProperties.defaults(), events);
 
     ApprovalMapper.Row row(ApprovalStore.State state) {
         return new ApprovalMapper.Row(

@@ -20,7 +20,7 @@ class WorkspaceMaterialsTest {
                     mapper,
                     mock(io.rcagent.agent.AgentMapper.class),
                     tasks,
-                    new SchedulingProperties(60, 600, 3, "tasks"),
+                    SchedulingProperties.defaults(),
                     new com.fasterxml.jackson.databind.ObjectMapper(), event -> {});
 
     void taskExists() {

@@ -33,6 +33,8 @@ class ApplicationWiringTest {
     @Test void actualApplicationScansBindsAndSelectsSecurityChainsWithoutExternalIo() {
         application.run(context -> {
             assertThat(context).hasNotFailed();
+            assertThat(context).hasSingleBean(io.rcagent.task.PgTaskWorker.class);
+            assertThat(context.containsBean("diagnosisTopic")).isFalse();
             assertThat(context.getBean(org.springframework.security.core.userdetails.UserDetailsService.class)
                 .loadUserByUsername("wiring-admin").getUsername()).isEqualTo("wiring-admin");
             assertThat(context.getBean(io.rcagent.alert.AlertProperties.class).source()).isEqualTo("wiring-source");

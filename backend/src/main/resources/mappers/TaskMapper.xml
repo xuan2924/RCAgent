@@ -22,31 +22,33 @@
     SELECT id,request_digest AS digest FROM diagnosis_task WHERE created_by=#{actor} AND request_id=#{requestId}
   </select>
   <insert id="insertManual">
-    INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at,request_id,request_digest,input_snapshot,input_digest)
-    VALUES (#{input.task.id},#{input.task.symptom},#{input.task.service},#{input.task.start},#{input.task.end},#{input.task.status},#{input.task.createdBy},#{input.task.createdAt},#{requestId},#{digest},#{input.snapshot},#{input.digest})
-  </insert>
-  <insert id="insert">
-    INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at)
-    VALUES (#{id},#{symptom},#{service},#{start},#{end},#{status},#{createdBy},#{createdAt})
+    INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at,request_id,request_digest,input_snapshot,input_digest,source_type,queue_deadline_at)
+    VALUES (#{input.task.id},#{input.task.symptom},#{input.task.service},#{input.task.start},#{input.task.end},#{input.task.status},#{input.task.createdBy},#{input.task.createdAt},#{requestId},#{digest},#{input.snapshot},#{input.digest},'MANUAL',clock_timestamp()+#{queueSeconds}*interval '1 second')
   </insert>
   <insert id="insertMany">
-    INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at,input_snapshot,input_digest) VALUES
+    INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at,input_snapshot,input_digest,source_type,queue_deadline_at) VALUES
     <foreach collection="tasks" item="input" separator=",">
-      (#{input.task.id},#{input.task.symptom},#{input.task.service},#{input.task.start},#{input.task.end},#{input.task.status},#{input.task.createdBy},#{input.task.createdAt},#{input.snapshot},#{input.digest})
+      (#{input.task.id},#{input.task.symptom},#{input.task.service},#{input.task.start},#{input.task.end},#{input.task.status},#{input.task.createdBy},#{input.task.createdAt},#{input.snapshot},#{input.digest},'ALERT',clock_timestamp()+#{queueSeconds}*interval '1 second')
     </foreach>
   </insert>
-  <insert id="enqueueMany">
-    INSERT INTO task_outbox(id,task_id) VALUES
-    <foreach collection="tasks" item="task" separator=",">(gen_random_uuid(),#{task.id})</foreach>
-  </insert>
+  <select id="lockAdmission" resultType="boolean" useCache="false" flushCache="true">
+    SELECT singleton FROM diagnosis_admission_guard WHERE singleton FOR UPDATE
+  </select>
+  <select id="countOpen" resultType="int">
+    SELECT count(*) FROM diagnosis_task WHERE source_type=#{source} AND status IN ('QUEUED','RUNNING','WAITING_APPROVAL')
+  </select>
+  <select id="activeRuns" resultType="int">
+    SELECT count(*) FROM diagnosis_task WHERE status IN ('RUNNING','WAITING_APPROVAL') AND lease_until&gt;clock_timestamp()
+  </select>
+  <update id="expireQueued">
+    UPDATE diagnosis_task SET status='FAILED',failure='QUEUE_TIMEOUT' WHERE id IN
+      (SELECT id FROM diagnosis_task WHERE status='QUEUED' AND queue_deadline_at&lt;=clock_timestamp() ORDER BY id FOR UPDATE)
+  </update>
   <select id="lockMany" resultMap="taskView">
     SELECT <include refid="viewColumns"/> FROM diagnosis_task WHERE id IN
     <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     ORDER BY id FOR UPDATE
   </select>
-  <insert id="enqueue">
-    INSERT INTO task_outbox(id,task_id) VALUES (#{eventId},#{taskId})
-  </insert>
   <select id="find" resultMap="taskView">
     SELECT <include refid="viewColumns"/> FROM diagnosis_task WHERE id=#{id}
   </select>
@@ -60,11 +62,13 @@
   <select id="status" resultType="java.lang.String">
     SELECT status FROM diagnosis_task WHERE id=#{id}
   </select>
-  <update id="claim">
+  <select id="claimNext" resultType="java.util.UUID" affectData="true" flushCache="true">
     UPDATE diagnosis_task SET status='RUNNING',lease_token=#{token},
-      lease_until=now() + (#{leaseSeconds} * interval '1 second'),started_at=now(),attempts=attempts+1,failure=NULL
-    WHERE id=#{id} AND status='QUEUED' AND attempts &lt; #{maxAttempts}
-  </update>
+      lease_until=clock_timestamp() + (#{leaseSeconds} * interval '1 second'),started_at=clock_timestamp(),attempts=attempts+1,failure=NULL
+    WHERE id=(SELECT id FROM diagnosis_task WHERE status='QUEUED' AND attempts &lt; #{maxAttempts}
+              AND queue_deadline_at&gt;clock_timestamp() ORDER BY created_at,id LIMIT 1 FOR UPDATE)
+      AND status='QUEUED' AND queue_deadline_at&gt;clock_timestamp() RETURNING id
+  </select>
   <update id="heartbeat">
     UPDATE diagnosis_task SET lease_until=clock_timestamp() + (#{leaseSeconds} * interval '1 second')
     WHERE id=#{id} AND lease_token=#{token} AND status IN ('RUNNING','WAITING_APPROVAL') AND lease_until&gt;clock_timestamp()
@@ -83,7 +87,7 @@
   </update>
   <select id="renewActive" resultType="java.util.UUID" affectData="true" flushCache="true">
     UPDATE diagnosis_task SET lease_until=clock_timestamp() + (#{leaseSeconds} * interval '1 second')
-    WHERE lease_token IN <foreach collection="tokens" item="token" open="(" separator="," close=")">#{token}</foreach>
+    WHERE id IN (SELECT id FROM diagnosis_task WHERE lease_token IN <foreach collection="tokens" item="token" open="(" separator="," close=")">#{token}</foreach> ORDER BY id FOR UPDATE)
       AND status IN ('RUNNING','WAITING_APPROVAL') AND lease_until&gt;clock_timestamp() AND started_at&gt;clock_timestamp() - (#{timeoutSeconds} * interval '1 second')
     RETURNING lease_token
   </select>
@@ -92,16 +96,13 @@
       failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' ELSE failure END,lease_token=NULL,lease_until=NULL
     WHERE id=#{id} AND status IN ('QUEUED','RUNNING','WAITING_APPROVAL')
   </update>
-  <insert id="recover">
-    WITH expired AS (
+  <update id="recover">
       UPDATE diagnosis_task SET
-        status=CASE WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' WHEN status='WAITING_APPROVAL' OR attempts&gt;=#{maxAttempts} THEN 'FAILED' ELSE 'QUEUED' END,
-        failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' WHEN status='WAITING_APPROVAL' THEN 'APPROVAL_INTERRUPTED' WHEN attempts&gt;=#{maxAttempts} THEN 'RETRY_EXHAUSTED' ELSE 'LEASE_INTERRUPTED' END,
+        status=CASE WHEN queue_deadline_at&lt;=clock_timestamp() THEN 'FAILED' WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' WHEN status='WAITING_APPROVAL' OR attempts&gt;=#{maxAttempts} THEN 'FAILED' ELSE 'QUEUED' END,
+        failure=CASE WHEN queue_deadline_at&lt;=clock_timestamp() THEN 'QUEUE_TIMEOUT' WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' WHEN status='WAITING_APPROVAL' THEN 'APPROVAL_INTERRUPTED' WHEN attempts&gt;=#{maxAttempts} THEN 'RETRY_EXHAUSTED' ELSE 'LEASE_INTERRUPTED' END,
         resume_from=CASE WHEN replay_safe AND status='RUNNING' AND attempts&lt;#{maxAttempts}
           THEN CASE WHEN checkpoint_used IS NULL AND resume_from IS NOT NULL THEN resume_from ELSE lease_token END ELSE NULL END,
         checkpoint_used=NULL,lease_token=NULL,lease_until=NULL
-      WHERE status IN ('RUNNING','WAITING_APPROVAL') AND (lease_until&lt;=clock_timestamp() OR started_at&lt;=clock_timestamp() - (#{timeoutSeconds} * interval '1 second'))
-      RETURNING id,status
-    ) INSERT INTO task_outbox(id,task_id) SELECT gen_random_uuid(),id FROM expired WHERE status='QUEUED'
-  </insert>
+      WHERE id IN (SELECT id FROM diagnosis_task WHERE status IN ('RUNNING','WAITING_APPROVAL') AND (lease_until&lt;=clock_timestamp() OR started_at&lt;=clock_timestamp() - (#{timeoutSeconds} * interval '1 second')) ORDER BY id FOR UPDATE)
+  </update>
 </mapper>

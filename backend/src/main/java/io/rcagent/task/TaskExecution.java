@@ -21,17 +21,13 @@ public class TaskExecution {
         this.executor = executor;
     }
 
-    public void execute(UUID id) {
-        var claimed = store.claim(id);
-        if (claimed.isEmpty()) return;
-        var run = new RunIdentity(id, claimed.get());
-        UUID token = run.runId();
+    public void executeClaimed(UUID id, UUID token) {
         var handle = new ActiveExecution(Thread.currentThread());
         active.put(token, handle);
         try {
             String failure = null;
             try {
-                executor.execute(run.taskId(), run.runId());
+                executor.execute(id, token);
             } catch (Exception e) {
                 LOG.warn("Task {} execution failed ({})", id, e.getClass().getSimpleName());
                 failure =
@@ -39,7 +35,7 @@ public class TaskExecution {
                                 ? business.code()
                                 : "EXECUTION_FAILED";
             }
-            // Persistence failures must escape to Kafka, not be reclassified as diagnosis failures.
+            // Persistence failures leave the lease recoverable; they are not diagnosis failures.
             store.finish(
                     id,
                     token,

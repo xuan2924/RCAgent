@@ -4,7 +4,6 @@ import io.rcagent.common.BusinessException;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import io.rcagent.telemetry.DiagnosticRateLimit;
 import org.springframework.dao.DataIntegrityViolationException;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
@@ -17,10 +16,7 @@ public class TaskService {
     private final TaskStore store;
     private final ExecutionStore execution;
 
-    private final DiagnosticRateLimit limits;
-
-    public TaskService(TaskStore store, ExecutionStore execution, DiagnosticRateLimit limits) {
-        this.limits = limits;
+    public TaskService(TaskStore store, ExecutionStore execution) {
         this.store = store;
         this.execution = execution;
     }
@@ -41,7 +37,6 @@ public class TaskService {
         String digest = digest(request);
         var receipt = store.findManual(administrator, request.requestId());
         if (receipt.isPresent()) return replay(receipt.get(), digest);
-        limits.admit(administrator, request.requestId());
         var task =
                 new TaskView(
                         UUID.randomUUID(),
@@ -54,8 +49,7 @@ public class TaskService {
                         Instant.now(),
                         null);
         try {
-            store.insertManual(task, request.requestId(), digest);
-            return task;
+            return store.insertManual(task, request.requestId(), digest);
         } catch (DataIntegrityViolationException collision) {
             // insertManual's transaction has rolled back; read the committed winner.
             return replay(store.findManual(administrator, request.requestId()).orElseThrow(() -> collision), digest);
@@ -63,8 +57,11 @@ public class TaskService {
     }
 
     private TaskView replay(TaskStore.ManualReceipt receipt, String digest) {
-        if (!digest.equals(receipt.digest())) throw new BusinessException("TASK_IDEMPOTENCY_CONFLICT", "该请求标识已用于其他建单参数", HttpStatus.CONFLICT);
+        requireSameIntent(receipt,digest);
         return get(receipt.id());
+    }
+    static void requireSameIntent(TaskStore.ManualReceipt receipt,String digest) {
+        if (!digest.equals(receipt.digest())) throw new BusinessException("TASK_IDEMPOTENCY_CONFLICT", "该请求标识已用于其他建单参数", HttpStatus.CONFLICT);
     }
 
     private static String digest(TaskRequest request) {

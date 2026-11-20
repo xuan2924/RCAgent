@@ -35,7 +35,7 @@ class AlertInputCoverageIT {
             var config=new org.apache.ibatis.session.Configuration(); config.setMapUnderscoreToCamelCase(true); factory.setConfiguration(config);
             factory.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"),new ClassPathResource("mappers/AlertMapper.xml"));
             var session=new SqlSessionTemplate(factory.getObject()); var alerts=session.getMapper(AlertMapper.class);
-            var store=new MyBatisAlertStore(alerts,new MyBatisTaskStore(session.getMapper(TaskMapper.class)));
+            var store=new MyBatisAlertStore(alerts,new MyBatisTaskStore(session.getMapper(TaskMapper.class),SchedulingProperties.defaults()));
             var intake=new AlertIngestion(new AlertNormalizer(new ObjectMapper(),"primary"),new AlertPlanner(new AlertTaskPolicy(),Duration.ofMinutes(15),UUID::randomUUID),
                     store,new TransactionTemplate(new DataSourceTransactionManager(ds)),Clock.fixed(now,ZoneOffset.UTC));
             var db=new JdbcTemplate(ds);
@@ -54,7 +54,7 @@ class AlertInputCoverageIT {
             }
             assertThat(intake.accept(batch(List.of(alert(0,"resolved","ended")))).items().getFirst().taskId()).isNull();
             assertThat(alerts.taskContext(one)).hasSize(8).allMatch(c -> c.statusAtIntake().equals("FIRING") && c.summary().equals("initial"));
-            assertThat(db.queryForObject("SELECT count(*) FROM task_outbox",Integer.class)).isEqualTo(5);
+            assertThat(db.queryForObject("SELECT count(*) FROM task_outbox",Integer.class)).isZero();
             assertThat(db.queryForObject("SELECT count(*) FROM task_alert_context",Integer.class)).isEqualTo(12);
             assertThat(db.queryForObject("SELECT count(*) FROM diagnosis_task WHERE input_digest=encode(sha256(convert_to(input_snapshot,'UTF8')),'hex')",Integer.class)).isEqualTo(5);
         }

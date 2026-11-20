@@ -22,7 +22,7 @@ class WorkspaceSessionStoreTest {
                     mapper,
                     leases,
                     mock(TaskMapper.class),
-                    new SchedulingProperties(60, 600, 3, "tasks"),
+                    SchedulingProperties.defaults(),
                     new ObjectMapper(), event -> {});
 
     @Test
