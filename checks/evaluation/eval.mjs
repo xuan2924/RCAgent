@@ -111,7 +111,7 @@ async function request(url, options = {}) {
   if (!response.ok) throw Object.assign(new Error(`Evaluation HTTP status ${response.status}`), { status: response.status })
   return response
 }
-async function session(config, env) {
+export async function session(config, env) {
   const cookies = new Map()
   const update = response => {
     for (const cookie of response.headers.getSetCookie()) {
