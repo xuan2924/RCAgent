@@ -88,7 +88,19 @@ export async function runLoad(config, env) {
     } catch { stats.failed++; if (kind === 'ingest') stats.uncertain++ }
     finally { observe(stats, performance.now() - began) }
   }
-  async function lane(kind, rate, concurrency, stats) {
+  await Promise.all([openLane(config.ingestRps, config.ingestConcurrency, ingest, started, deadline, () => operation('ingest', ingest)), openLane(config.queryRps, config.queryConcurrency, query, started, deadline, () => operation('query', query))])
+  const elapsedSeconds = (performance.now() - started) / 1000
+  for (const stats of [ingest, query]) {
+    stats.latencyP50UpperBoundMs = percentileUpperBound(stats, 0.5)
+    stats.latencyP95UpperBoundMs = percentileUpperBound(stats, 0.95)
+    stats.latencyP99UpperBoundMs = percentileUpperBound(stats, 0.99)
+  }
+  return { state: 'MEASURED_HTTP_ONLY', startedAt, endedAt: new Date().toISOString(), nodeVersion: process.version,
+    config, elapsedSeconds, dispatchSeconds: config.durationSeconds, ingest, query,
+    acceptedRowsPerElapsedSecond: ingest.acceptedRows / elapsedSeconds,
+    notice: 'Kafka acceptance only, not ClickHouse persistence throughput. Query emptiness is not health. Histogram quantiles are upper bounds; failures included. Drain time is included. No automatic retries of uncertain requests.' }
+}
+export async function openLane(rate, concurrency, stats, started, deadline, operation) {
     if (!rate) return
     const pending = new Set()
     let next = started
@@ -100,21 +112,9 @@ export async function runLoad(config, env) {
       next += due * 1000 / rate
       stats.scheduled += due; stats.skipped += due - 1
       if (pending.size >= concurrency) { stats.skipped++; continue }
-      const work = operation(kind, stats).finally(() => pending.delete(work)); pending.add(work)
+      const work = operation().finally(() => pending.delete(work)); pending.add(work)
     }
     await Promise.all(pending)
-  }
-  await Promise.all([lane('ingest', config.ingestRps, config.ingestConcurrency, ingest), lane('query', config.queryRps, config.queryConcurrency, query)])
-  const elapsedSeconds = (performance.now() - started) / 1000
-  for (const stats of [ingest, query]) {
-    stats.latencyP50UpperBoundMs = percentileUpperBound(stats, 0.5)
-    stats.latencyP95UpperBoundMs = percentileUpperBound(stats, 0.95)
-    stats.latencyP99UpperBoundMs = percentileUpperBound(stats, 0.99)
-  }
-  return { state: 'MEASURED_HTTP_ONLY', startedAt, endedAt: new Date().toISOString(), nodeVersion: process.version,
-    config, elapsedSeconds, dispatchSeconds: config.durationSeconds, ingest, query,
-    acceptedRowsPerElapsedSecond: ingest.acceptedRows / elapsedSeconds,
-    notice: 'Kafka acceptance only, not ClickHouse persistence throughput. Query emptiness is not health. Histogram quantiles are upper bounds; failures included. Drain time is included. No automatic retries of uncertain requests.' }
 }
 async function main() {
   const config = settings(process.env)

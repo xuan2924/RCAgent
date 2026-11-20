@@ -1,0 +1,439 @@
+{
+  "tier": "low",
+  "telemetry": {
+    "state": "MEASURED_HTTP_ONLY",
+    "startedAt": "2026-11-20T07:41:59.120Z",
+    "endedAt": "2026-11-20T07:43:59.137Z",
+    "nodeVersion": "v24.9.0",
+    "config": {
+      "run": "p12-1795160158",
+      "project": "rcagent-perf-p12-1795160158",
+      "url": "http://127.0.0.1:18987",
+      "service": "perf-p12-1795160158-low",
+      "durationSeconds": 120,
+      "batchSize": 10,
+      "ingestRps": 3,
+      "queryRps": 1,
+      "ingestConcurrency": 4,
+      "queryConcurrency": 2
+    },
+    "elapsedSeconds": 120.01596459999999,
+    "dispatchSeconds": 120,
+    "ingest": {
+      "scheduled": 360,
+      "skipped": 0,
+      "attempted": 360,
+      "succeeded": 360,
+      "failed": 0,
+      "uncertain": 0,
+      "acceptedRows": 3600,
+      "emptyQueries": 0,
+      "statuses": {
+        "202": 360
+      },
+      "latencyBuckets": [
+        0,
+        1,
+        308,
+        36,
+        11,
+        4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "latencyP50UpperBoundMs": 10,
+      "latencyP95UpperBoundMs": 25,
+      "latencyP99UpperBoundMs": 100
+    },
+    "query": {
+      "scheduled": 120,
+      "skipped": 0,
+      "attempted": 120,
+      "succeeded": 120,
+      "failed": 0,
+      "uncertain": 0,
+      "acceptedRows": 0,
+      "emptyQueries": 1,
+      "statuses": {
+        "200": 120
+      },
+      "latencyBuckets": [
+        0,
+        0,
+        0,
+        106,
+        13,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "latencyP50UpperBoundMs": 25,
+      "latencyP95UpperBoundMs": 50,
+      "latencyP99UpperBoundMs": 50
+    },
+    "acceptedRowsPerElapsedSecond": 29.996009380905317,
+    "notice": "Kafka acceptance only, not ClickHouse persistence throughput. Query emptiness is not health. Histogram quantiles are upper bounds; failures included. Drain time is included. No automatic retries of uncertain requests."
+  },
+  "diagnosis": {
+    "rps": 1,
+    "offered": 120,
+    "scheduled": 120,
+    "skipped": 0,
+    "attempted": 120,
+    "succeeded": 120,
+    "failed": 0,
+    "uncertain": 0,
+    "acceptedRows": 0,
+    "emptyQueries": 0,
+    "statuses": {
+      "201": 120
+    },
+    "latencyBuckets": [
+      0,
+      0,
+      58,
+      59,
+      3,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "admitted": 120,
+    "claimed": 120,
+    "published": 120,
+    "expired": 0,
+    "failures": [],
+    "queueDelay": {
+      "samples": 120,
+      "p50UpperBoundMs": 250,
+      "p95UpperBoundMs": 500,
+      "p99UpperBoundMs": 500
+    },
+    "serviceToDraft": {
+      "samples": 120,
+      "p50UpperBoundMs": 1000,
+      "p95UpperBoundMs": 1000,
+      "p99UpperBoundMs": 1000
+    },
+    "maxSampledQueueAgeMs": 306,
+    "maxSampledLockWaiters": 0,
+    "queueSamples": [
+      [
+        1,
+        160,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        31,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        95,
+        0
+      ],
+      [
+        1,
+        306,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        157,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        42,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        129,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        204,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        63,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        24,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "reconciliation": {
+    "finalRows": 3600,
+    "acceptedRows": 3600,
+    "remainingOpen": 0,
+    "lag": 0,
+    "invalidEndOffsets": "rcagent.logs.v1.invalid:0:0",
+    "visibilityMsCountAndQuantiles": "3600\t[10,35,58]"
+  }
+}

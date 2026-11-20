@@ -1,0 +1,36 @@
+
+                                          Java Methods that Executes the Most
+
+Method                                                                                                  Samples Percent
+------------------------------------------------------------------------------------------------------- ------- -------
+org.springframework.security.crypto.bcrypt.BCrypt.encipher(int[], int)                                       68   9.59%
+java.util.HashMap.getNode(Object)                                                                            17   2.40%
+java.util.concurrent.ConcurrentHashMap.get(Object)                                                           11   1.55%
+org.springframework.boot.loader.net.protocol.jar.JarFileUrlKey.equals(Object)                                11   1.55%
+java.lang.String.hashCode()                                                                                  10   1.41%
+java.lang.invoke.Invokers.checkCustomized(MethodHandle)                                                       8   1.13%
+sun.security.util.math.intpoly.IntegerPolynomial25519.mult(long[], long[], long[])                            8   1.13%
+java.util.Arrays.binarySearch0(int[], int, int, int)                                                          7   0.99%
+java.lang.Class.cast(Object)                                                                                  7   0.99%
+java.net.URL.<init>(URL, String, URLStreamHandler)                                                            6   0.85%
+java.lang.invoke.DirectMethodHandle.allocateInstance(Object)                                                  6   0.85%
+java.net.URLConnection.getDefaultUseCaches(String)                                                            6   0.85%
+sun.net.www.ParseUtil.firstEncodeIndex(String)                                                                5   0.71%
+
+                                                  Allocation by Class
+
+Object Type                                                                                         Allocation Pressure
+--------------------------------------------------------------------------------------------------- -------------------
+byte[]                                                                                                           39.64%
+java.lang.String                                                                                                  5.81%
+java.lang.Object[]                                                                                                3.97%
+int[]                                                                                                             3.92%
+java.net.URL                                                                                                      3.49%
+org.springframework.boot.loader.net.protocol.jar.JarFileUrlKey                                                    2.15%
+org.hibernate.validator.internal.engine.path.NodeImpl                                                             2.12%
+java.util.HashMap$Node[]                                                                                          2.10%
+java.util.HashMap                                                                                                 1.71%
+java.util.HashMap$Node                                                                                            1.55%
+java.util.ArrayList                                                                                               1.33%
+java.nio.HeapByteBuffer                                                                                           1.11%
+char[]                                                                                                            1.02%

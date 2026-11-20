@@ -1,0 +1,29 @@
+# Applied ONLY by environment.sh after explicit disposable project ownership checks.
+services:
+  backend:
+    image: maven:3.9.15-eclipse-temurin-21
+    user: '10001:10001'
+    entrypoint: [java, -jar, /perf/app.jar]
+    volumes:
+      - ./backend/target/rcagent-0.1.0.jar:/perf/app.jar:ro
+      - ./checks/performance/.runs/${PERF_RUN:?}.tls/trust.p12:/perf/trust.p12:ro
+    ports: ['127.0.0.1:${HTTP_PORT:?}:8080']
+    environment:
+      JAVA_TOOL_OPTIONS: '-Xms128m -Xmx384m -Djavax.net.ssl.trustStore=/perf/trust.p12 ${PERF_JFR_OPTION:-}'
+      RCAGENT_MODEL_BASE_URL: https://perf-model:8099/v1
+      RCAGENT_MODEL_API_KEY: ${PERF_STUB_TOKEN:?dedicated synthetic token required}
+      RCAGENT_EMBEDDING_API_KEY: ''
+      RCAGENT_EMBEDDING_BASE_URL: ''
+      RCAGENT_SCHEDULING_POLL_MS: ${PERF_POLL_MS:-350}
+    depends_on:
+      perf-model: {condition: service_started}
+  perf-model:
+    image: maven:3.9.15-eclipse-temurin-21
+    entrypoint: [java, -Xmx64m, /perf/PerfModel.java]
+    volumes:
+      - ./checks/performance/PerfModel.java:/perf/PerfModel.java:ro
+      - ./checks/performance/.runs/${PERF_RUN:?}.tls/server.p12:/tls/server.p12:ro
+    environment:
+      PERF_STUB_TOKEN: ${PERF_STUB_TOKEN:?}
+    mem_limit: 192m
+    cpus: 0.5

@@ -13,8 +13,17 @@ secret_file="${PERF_ENV_FILE:-$root/.env.perf-$run}"
 marker="$root/checks/performance/.runs/$run"
 compose=(env -u DATABASE_PASSWORD -u CLICKHOUSE_PASSWORD -u REDIS_PASSWORD -u ADMIN_USERNAME -u ADMIN_PASSWORD_HASH
   -u INGESTION_TOKEN -u INGESTION_PREVIOUS_TOKEN -u ALERT_WEBHOOK_TOKEN -u ALERT_WEBHOOK_PREVIOUS_TOKEN
-  -u MOCK_CONTROL_TOKEN docker compose --project-directory "$root" -f "$root/compose.yml" --env-file "$secret_file" --project-name "$project")
-export HTTP_PORT="$port" COOKIE_SECURE=false RCAGENT_MODEL_API_KEY=
+  -u MOCK_CONTROL_TOKEN -u RCAGENT_EMBEDDING_API_KEY -u RCAGENT_EMBEDDING_BASE_URL -u RCAGENT_MODEL_BASE_URL -u RCAGENT_MODEL_API_KEY
+  -u COMPOSE_PROFILES -u COMPOSE_FILE docker compose --project-directory "$root" -f "$root/compose.yml" -f "$root/compose.low-resource.yml")
+export HTTP_PORT="$port" COOKIE_SECURE=false
+# Never inherit live model configuration or enable the stub from the private env file alone.
+export PERF_JFR_OPTION=''
+if [[ ${PERF_STUB:-no} == yes ]]; then
+  [[ ${PERF_AUTHORIZED:-no} == yes ]] || exit 2
+  compose+=(-f "$root/checks/performance/compose.profile.yml")
+  [[ ${PERF_JFR:-no} != yes ]] || export PERF_JFR_OPTION='-XX:StartFlightRecording=name=matrix,settings=profile,maxsize=64m,disk=true'
+fi
+compose+=(--env-file "$secret_file" --project-name "$project")
 case "$action" in
   check) "${compose[@]}" config --quiet ;;
   up)
@@ -33,15 +42,31 @@ case "$action" in
     mkdir -p -- "$(dirname -- "$marker")"
     (umask 077; set -o noclobber; printf '%s\n' "$project" "$port" > "$marker")
     # A partial startup retains the marker so the same narrowly scoped cleanup remains available.
-    "${compose[@]}" up -d --build postgres kafka clickhouse backend frontend
+    if [[ ${PERF_STUB:-no} == yes ]]; then
+      # Only a public certificate is shared with the app. Do not disable HTTPS validation.
+      : "${PERF_STUB_TOKEN:?export the dedicated synthetic token for keytool}"
+      (umask 077; mkdir "$marker.tls"; cd "$marker.tls"
+       keytool -genkeypair -alias localstub -keyalg RSA -validity 1 -dname CN=perf-model -ext SAN=dns:perf-model -keystore server.p12 -storepass:env PERF_STUB_TOKEN >/dev/null
+       keytool -exportcert -alias localstub -keystore server.p12 -storepass:env PERF_STUB_TOKEN -file public.cer >/dev/null
+       keytool -importcert -noprompt -alias localstub -keystore trust.p12 -storetype JKS -storepass:env PERF_STUB_TOKEN -file public.cer >/dev/null
+       chmod 644 trust.p12)
+      "${compose[@]}" up -d --no-build postgres kafka clickhouse backend
+    else
+      "${compose[@]}" up -d --build postgres kafka clickhouse backend frontend
+    fi
     echo "Dedicated project $project requested at http://127.0.0.1:$port; verify readiness before load"
+    ;;
+  refresh)
+    [[ ${PERF_STUB:-no} == yes && ${PERF_AUTHORIZED:-no} == yes && -f "$marker" && $(head -1 "$marker") == "$project" ]] || exit 2
+    "${compose[@]}" up -d --no-build --no-deps backend
     ;;
   down)
     [[ "${PERF_AUTHORIZED:-}" == yes && -f "$marker" ]] || { echo 'Authorization and this run marker required for cleanup' >&2; exit 2; }
     IFS= read -r recorded < "$marker"
     [[ "$recorded" == "$project" ]] || { echo 'Run marker mismatch' >&2; exit 2; }
     # Compose-local build images only; shared versioned upstream images are preserved.
-    "${compose[@]}" down --volumes --rmi local
+    "${compose[@]}" down --volumes --rmi local --remove-orphans
+    if [[ -d "$marker.tls" ]]; then rm -f -- "$marker.tls/"{server.p12,trust.p12,public.cer}; rmdir -- "$marker.tls"; fi
     rm -- "$marker"
     echo "Cleaned only $project containers, volumes and project-local build images"
     ;;
