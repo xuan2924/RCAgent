@@ -30,11 +30,38 @@ class HybridKnowledgeSearchTest {
         when(knowledge.lexicalCandidates(anyList())).thenReturn(List.of(row(first, 1)));
         when(knowledge.findAll(anyList())).thenReturn(List.of(row(first, 1), row(second, 1)));
     }
+    @Test void rejectsBlankQueryAndOutOfRangeLimitsAsBadRequests() {
+        assertInvalid(() -> search.search("  ", 3));
+        assertInvalid(() -> search.search("query", 0));
+        assertInvalid(() -> search.search("query", 6));
+    }
+    private void assertInvalid(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatExceptionOfType(BusinessException.class).isThrownBy(call).satisfies(error -> {
+            assertThat(error.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(error.code()).isEqualTo("KNOWLEDGE_INPUT_INVALID");
+        });
+    }
+    @Test void lexicalQueryUsesAtMostSixDistinctNormalizedTerms() {
+        search.search(" pool  E_CONN_RESET pool one two three four five ", 3);
+        verify(knowledge).lexicalCandidates(List.of("pool", "e_conn_reset", "one", "two", "three", "four"));
+    }
+    @Test void emptyLibraryFallsBackWithoutInventingMatches() {
+        when(indexing.counts(1)).thenReturn(new EmbeddingMapper.Counts(0, 0, 0, 0));
+        when(knowledge.lexicalCandidates(anyList())).thenReturn(List.of());
+        var result = search.search("连接池", 3);
+        assertThat(result.mode()).isEqualTo("KEYWORD");
+        assertThat(result.degradedReason()).isEqualTo("KNOWLEDGE_INDEX_NOT_READY");
+        assertThat(result.matches()).isEmpty();
+        assertThat(result.hasMore()).isFalse();
+    }
     @Test void allPendingAndPartialFailedLibrariesStillRecallLexicalKnowledge() {
         for (var counts : List.of(new EmbeddingMapper.Counts(2, 0, 0, 0), new EmbeddingMapper.Counts(1, 0, 1, 1))) {
             when(indexing.counts(1)).thenReturn(counts);
             var result = search.search("pool E_CONN_RESET", 3);
             assertThat(result.matches()).hasSize(1);
+            var match = result.matches().getFirst();
+            assertThat(match.entry().source()).isEqualTo("runbook");
+            assertThat(match.scoreMeaning()).contains("不是余弦相似度、诊断置信度");
             assertThat(result.indexCoverage()).isEqualTo("PARTIAL");
             verify(knowledge, atLeastOnce()).lexicalCandidates(List.of("pool", "e_conn_reset"));
         }

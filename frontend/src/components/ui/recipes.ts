@@ -1,11 +1,5 @@
 import { cva } from 'class-variance-authority'
 
-export const panelCard =
-  'bg-surface p-4 border border-border rounded-panel min-w-0 flex flex-col max-w-full'
-
-export const flushSection =
-  'bg-surface border-b border-border min-w-0 flex flex-col max-w-full'
-
 export const itemCard = cva(
   'px-3.5 py-2.5 border rounded-lg wrap-anywhere transition-colors [:is(ol,ul)>&]:m-0 [&_time]:text-tertiary [&_time]:text-xs [&_time]:font-mono [&_time]:tabular-nums',
   {
@@ -73,9 +67,6 @@ export const itemTitle =
   'text-xs font-semibold text-foreground my-1'
 
 export const bodyText = 'm-0 mb-1.5 text-[0.8125rem] leading-relaxed [&:last-child]:mb-0'
-
-export const helpText =
-  'm-0 mb-2 [&:last-child]:mb-0 text-secondary text-xs max-w-[82ch]'
 
 export const codeBlock =
   'font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere bg-foreground text-border px-3 py-2.5 rounded-md border border-code my-1.5 overflow-x-auto'

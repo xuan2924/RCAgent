@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class KnowledgeService implements KnowledgeSearch {
+public class KnowledgeService {
     public record Write(String title, String content, String source, Long version, boolean confirmed) {}
     public record Confirmation(long version, boolean confirmed) {}
     public record ReportImport(String title, UUID runId, boolean confirmed) {}
@@ -22,13 +22,6 @@ public class KnowledgeService implements KnowledgeSearch {
         var rows = mapper.listEntries(query(query, true), offset, 21);
         boolean more = rows.size() > 20;
         return new Page(rows.stream().limit(20).map(KnowledgeMapper.Row::view).toList(), more && offset < 10000 ? Math.min(10000, offset + 20) : null, more);
-    }
-    public Result search(String query, int limit) {
-        if (limit < 1 || limit > 5) throw invalid();
-        String normalized = query(query, false);
-        var rows = mapper.lexicalCandidates(terms(normalized));
-        return new Result("KEYWORD", ObservationRedaction.redact(normalized), rows.stream().limit(limit)
-            .map(row -> new Match(row.view(), null, "多词相关性；标题加权，不是因果或诊断置信度")).toList(), rows.size() > limit);
     }
     public KnowledgeEntry get(UUID id) { return mapper.find(id).orElseThrow(() -> new BusinessException("KNOWLEDGE_NOT_FOUND", "知识条目不存在", HttpStatus.NOT_FOUND)).view(); }
     @Transactional
@@ -86,6 +79,6 @@ public class KnowledgeService implements KnowledgeSearch {
     private static void confirmed(boolean confirmed) {
         if (!confirmed) throw new BusinessException("KNOWLEDGE_CONFIRMATION_REQUIRED", "请显式确认知识变更", HttpStatus.CONFLICT);
     }
-    private static BusinessException invalid() { return new BusinessException("KNOWLEDGE_INPUT_INVALID", "知识标题/内容/来源/检索范围无效", HttpStatus.BAD_REQUEST); }
+    static BusinessException invalid() { return new BusinessException("KNOWLEDGE_INPUT_INVALID", "知识标题/内容/来源/检索范围无效", HttpStatus.BAD_REQUEST); }
     private static BusinessException conflict() { return new BusinessException("KNOWLEDGE_VERSION_CONFLICT", "条目已被修改或删除，请刷新后重新确认", HttpStatus.CONFLICT); }
 }

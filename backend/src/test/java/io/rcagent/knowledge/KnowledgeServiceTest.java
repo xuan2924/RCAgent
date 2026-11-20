@@ -17,15 +17,6 @@ class KnowledgeServiceTest {
     final KnowledgeService service = new KnowledgeService(mapper, reports);
     final UUID id = UUID.randomUUID();
     KnowledgeMapper.Row row(long version) { return new KnowledgeMapper.Row(id, "手册", "连接池检查步骤", "runbook", version, null, null, "admin", "admin", Instant.EPOCH, Instant.EPOCH); }
-    @Test void emptyLibraryIsNormalAndMatchingInformationDoesNotInventConfidence() {
-        when(mapper.lexicalCandidates(List.of("连接池"))).thenReturn(List.of());
-        assertThat(service.search("连接池", 3).matches()).isEmpty();
-        when(mapper.lexicalCandidates(List.of("连接池"))).thenReturn(List.of(row(1)));
-        var result = service.search("连接池", 3);
-        assertThat(result.mode()).isEqualTo("KEYWORD");
-        assertThat(result.matches().getFirst().entry().source()).isEqualTo("runbook");
-        assertThat(result.matches().getFirst().score()).isNull();
-    }
     @Test void confirmationIsRequiredForAllMutationsAndReportsAreNotAutomaticallyImported() {
         var unconfirmed = new KnowledgeService.Write("title", "content", "source", 1L, false);
         assertThatThrownBy(() -> service.create(unconfirmed, "admin")).isInstanceOf(BusinessException.class);
@@ -45,8 +36,6 @@ class KnowledgeServiceTest {
         when(mapper.delete(id, 2)).thenReturn(1);
         service.delete(id, new KnowledgeService.Confirmation(2, true), "admin");
         verify(mapper).audit(id, 2, "DELETE", "admin", "runbook");
-        when(mapper.lexicalCandidates(List.of("手册"))).thenReturn(List.of());
-        assertThat(service.search("手册", 3).matches()).isEmpty();
     }
     @Test void reportImportRequiresThePublishedRunThatTheAdministratorConfirmed() {
         UUID run = UUID.randomUUID();
@@ -62,17 +51,11 @@ class KnowledgeServiceTest {
         verify(mapper).insert(any(), eq("report"), eq("published content"), eq("diagnostic-report:" + id + ":" + run), eq(id), eq(run), eq("admin"));
         verify(mapper).audit(any(), eq(1L), eq("REPORT_IMPORT"), eq("admin"), eq("diagnostic-report:" + id + ":" + run));
     }
-    @Test void multiTermErrorCodesAreBoundedAndManagementUsesSeparatePagination() {
-        assertThat(KnowledgeService.terms(" pool  E_CONN_RESET pool one two three four five "))
-            .containsExactly("pool", "e_conn_reset", "one", "two", "three", "four");
-        service.search("pool E_CONN_RESET", 3);
-        verify(mapper).lexicalCandidates(List.of("pool", "e_conn_reset"));
+    @Test void managementUsesSeparatePagination() {
         service.list("pool", 20);
         verify(mapper).listEntries("pool", 20, 21);
     }
     @Test void inputsAreBoundedAndSqlUsesLiteralMatchingAndVersionGuards() throws Exception {
-        assertThatThrownBy(() -> service.search("", 3)).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.search("query", 6)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.list("query", 10001)).isInstanceOf(BusinessException.class);
         var config = new Configuration(); config.getTypeHandlerRegistry().register(UuidTypeHandler.class);
         try (var input = getClass().getClassLoader().getResourceAsStream("mappers/KnowledgeMapper.xml")) {

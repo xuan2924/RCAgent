@@ -3,11 +3,9 @@ package io.rcagent.knowledge;
 import io.rcagent.common.BusinessException;
 import io.rcagent.common.ObservationRedaction;
 import java.util.*;
-import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 
 @Service
-@Primary
 public final class HybridKnowledgeSearch implements KnowledgeSearch {
     private static final Set<String> FALLBACK_ERRORS = Set.of("EMBEDDING_NOT_CONFIGURED", "EMBEDDING_BUSY",
         "EMBEDDING_PROVIDER_FAILED", "EMBEDDING_QUERY_TIMEOUT", "EMBEDDING_DIMENSION_MISMATCH",
@@ -34,9 +32,10 @@ public final class HybridKnowledgeSearch implements KnowledgeSearch {
         this.indexing = indexing;
     }
 
+    @Override
     public Result search(String query, int limit) {
         String normalized = KnowledgeService.query(query, false);
-        if (limit < 1 || limit > 5) throw EmbeddingService.error("KNOWLEDGE_INPUT_INVALID");
+        if (limit < 1 || limit > 5) throw KnowledgeService.invalid();
         if (Thread.currentThread().isInterrupted()) throw EmbeddingService.error("EMBEDDING_INTERRUPTED");
         var settings = mapper.settings();
         var counts = indexing.counts(settings.version());

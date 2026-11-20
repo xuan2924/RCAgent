@@ -31,32 +31,3 @@ export function shortId(id: string | null | undefined, len = 8): string {
   if (!id) return '-'
   return id.length > len ? id.slice(0, len) : id
 }
-
-export function tryParseJson(raw: string): unknown | null {
-  const trimmed = raw.trim()
-  if (!trimmed || (!trimmed.startsWith('{') && !trimmed.startsWith('['))) return null
-  try {
-    return JSON.parse(trimmed)
-  } catch {
-    return null
-  }
-}
-
-export function extractStructuredFields(raw: string): Record<string, string> {
-  const parsed = tryParseJson(raw)
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
-  const result: Record<string, string> = {}
-  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-    if (v === null || v === undefined) continue
-    if (typeof v === 'object' && !Array.isArray(v)) {
-      for (const [nk, nv] of Object.entries(v as Record<string, unknown>)) {
-        if (nv !== null && nv !== undefined) {
-          result[`${k}.${nk}`] = typeof nv === 'object' ? JSON.stringify(nv) : String(nv)
-        }
-      }
-    } else {
-      result[k] = typeof v === 'object' ? JSON.stringify(v) : String(v)
-    }
-  }
-  return result
-}
