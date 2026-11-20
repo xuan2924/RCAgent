@@ -328,8 +328,9 @@ class DiagnosticRuntimeTest {
     void cancellationAfterModelPreventsToolDispatch() {
         DiagnosticModel model =
                 (context, limits) -> {
+                    assertThat(journal.roundState).isEqualTo("STARTED");
                     journal.cancelled = true;
-                    return new DiagnosticModel.Turn(null, List.of(query));
+                    return new DiagnosticModel.Turn(null, List.of(query),new DiagnosticModel.Usage(2,3,5,"STOP"));
                 };
         assertThatThrownBy(
                         () ->
@@ -347,6 +348,8 @@ class DiagnosticRuntimeTest {
                                         .execute(task, run))
                 .isInstanceOf(BusinessException.class);
         assertThat(journal.evidenceWrites).isZero();
+        assertThat(journal.roundState).isEqualTo("COMPLETED");
+        assertThat(journal.lastUsage.totalTokens()).isEqualTo(5);
     }
 
     @Test
@@ -914,8 +917,8 @@ class DiagnosticRuntimeTest {
         assertThat(journal.saved).isNotNull();
         assertThat(journal.evidenceWrites).isEqualTo(1);
         assertThat(journal.events).contains("TOOL_ERROR", "REPORT_DRAFT");
-        assertThat(journal.summaries.get("TOOL_ERROR")).endsWith(" [call:bad]");
-        assertThat(journal.summaries.get("TOOL_STARTED")).endsWith(" [call:call1]");
+        assertThat(journal.summaries.get("TOOL_ERROR")).contains("AGENT_TOOL_INVALID").doesNotContain("[call:");
+        assertThat(journal.summaries.get("TOOL_STARTED")).doesNotContain("call1").contains("query_logs");
         assertThat(journal.summaries.get("RUN_METRICS")).contains("\"scope\":\"PARENT\"", "delegationWaitMs");
     }
 
@@ -1005,6 +1008,9 @@ class DiagnosticRuntimeTest {
     }
 
     private static class Journal implements AgentJournal {
+        String roundState; UUID roundId; DiagnosticModel.Usage lastUsage;
+        public void modelStart(UUID id,UUID task,UUID run,String role,UUID child,int round,String mode) { roundId=id; roundState="STARTED"; }
+        public void modelFinish(UUID id,String state,DiagnosticModel.Usage usage,long ms) { assertThat(id).isEqualTo(roundId); roundState=state; lastUsage=usage; }
         List<io.rcagent.alert.AlertMapper.Context> alerts = List.of();
         public List<io.rcagent.alert.AlertMapper.Context> alertContext(UUID task) { return alerts; }
         Map<UUID, DiagnosticTools.Result> recovered = Map.of();

@@ -34,7 +34,7 @@ class AgentEventStreamsTest {
                                                                     UUID.randomUUID(),
                                                                     "TOOL_STARTED",
                                                                     "query",
-                                                                    java.time.Instant.EPOCH))
+                                                                    java.time.Instant.EPOCH,null))
                                             .toList();
                                 if (entered.getCount() > 0) {
                                     entered.countDown();

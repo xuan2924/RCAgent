@@ -9,8 +9,9 @@ export interface ChildExecution {
   report: Report | null; failure: string | null; createdAt: string; completedAt: string | null
 }
 export interface AgentConfiguration { settings: AgentSettings; keyConfigured: boolean }
-export interface RunEvent { id: string; runId: string; type: string; summary: string; createdAt: string }
-export interface Evidence { id: string; runId: string; source: string; content: string; hasObservations: boolean; createdAt: string }
+export interface RunEvent { invocationId?: string | null; id: string; runId: string; type: string; summary: string; createdAt: string }
+export interface EvidenceScope { service?: string; queryStart?: string; queryEnd?: string; baselineStart?: string; baselineEnd?: string; instance?: string; labelKey?: string; labelValue?: string; sourceTruncated?: boolean; viewTruncated?: boolean; collectedRunId?: string; adoptedFromRunId?: string }
+export interface Evidence { invocationId?: string | null; scope?: EvidenceScope | null; id: string; runId: string; source: string; content: string; hasObservations: boolean; createdAt: string }
 export interface Recommendation {
   action: string; risk: string; target?: string | null; steps?: string[]; commandExamples?: string[]; preconditions?: string[]; rollback?: string | null
 }

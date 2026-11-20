@@ -140,7 +140,7 @@ public final class RunEvidence {
         Set<String> services = new HashSet<>();
         snapshot.forEach(
                 (id, result) -> {
-                    observed.put(id, result.hasObservations());
+                    observed.put(id, observationQuery(result) && result.hasObservations());
                     traces.put(id, result.traceIds());
                     services.addAll(result.services());
                 });

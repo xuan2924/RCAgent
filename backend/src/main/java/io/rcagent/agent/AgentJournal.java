@@ -8,6 +8,9 @@ import java.util.UUID;
 public interface AgentJournal {
     default java.util.List<io.rcagent.alert.AlertMapper.Context> alertContext(UUID task) { return java.util.List.of(); }
 
+    default void modelStart(UUID id,UUID task,UUID run,String role,UUID child,int round,String mode) {}
+    default void modelFinish(UUID id,String state,DiagnosticModel.Usage usage,long ms) {}
+    default void event(UUID task,UUID run,String type,String summary,UUID invocation) { event(task,run,type,summary); }
     TaskView checkActive(UUID taskId, UUID runId);
 
     void event(UUID taskId, UUID runId, String type, String summary);
@@ -17,7 +20,7 @@ public interface AgentJournal {
     /** Only the runtime's completed read-only query allowlist may request a checkpoint. */
     UUID evidence(UUID taskId, UUID runId, DiagnosticTools.Result result, boolean checkpoint);
 
-    default UUID evidence(UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint, String callId) {
+    default UUID evidence(UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint, UUID invocation) {
         return evidence(task, run, result, checkpoint);
     }
 

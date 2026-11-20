@@ -1,6 +1,7 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { createRouter, createMemoryHistory } from 'vue-router'
 import MetricsView from './MetricsView.vue'
 import { queryMetrics, type MetricResult } from '../api/metrics'
 import { discoverMetrics, discoverServices } from '../api/discovery'
@@ -47,6 +48,16 @@ it('keeps valid zero visible, parses labels into tag badges, and labels units', 
   wrapper.unmount()
 })
 
+it('restores exact label and UTC subwindow, clearing labels preserves window', async () => {
+  const router = createRouter({ history: createMemoryHistory(), routes:[{path:'/metrics',component:MetricsView}] })
+  const range = {start:'2026-11-01T06:30:00.123Z',end:'2026-11-01T06:31:00.456Z'}
+  await router.push({path:'/metrics',query:{service:'orders',metricName:'latency',metricKind:'GAUGE',labelKey:'route',labelValue:'/cart',...range}})
+  vi.mocked(queryMetrics).mockResolvedValue(empty)
+  const wrapper=mount(MetricsView,{global:{plugins:[router,[VueQueryPlugin,{queryClient:new QueryClient()}]]}}); await flushPromises()
+  expect(queryMetrics).toHaveBeenLastCalledWith(expect.objectContaining({...range,labelKey:'route',labelValue:'/cart'}))
+  await wrapper.findAll('button').find(b=>b.text()==='清空标签')!.trigger('click'); await wrapper.find('form').trigger('submit'); await flushPromises()
+  expect(queryMetrics).toHaveBeenLastCalledWith(expect.objectContaining({...range,labelKey:undefined,labelValue:undefined})); wrapper.unmount()
+})
 it('shows clean empty state for missing samples', async () => {
   vi.mocked(queryMetrics).mockResolvedValue(empty)
   const wrapper = await search()

@@ -16,7 +16,7 @@ import java.util.*;
 @RestController
 @RequestMapping("/api")
 public class AgentController {
-    public record Event(String id, UUID runId, String type, String summary, Instant createdAt) {}
+    public record Event(String id, UUID runId, String type, String summary, Instant createdAt,UUID invocationId) {}
 
     public record Evidence(
             UUID id,
@@ -24,7 +24,7 @@ public class AgentController {
             String source,
             String content,
             boolean hasObservations,
-            Instant createdAt) {}
+            Instant createdAt,UUID invocationId,com.fasterxml.jackson.databind.JsonNode scope) {}
 
     public record ReportView(String state, UUID runId, DiagnosticReport report) {}
 
@@ -34,6 +34,7 @@ public class AgentController {
     private final ObjectMapper json;
     private final AgentEventStreams streams;
     private final ChildExecutions children;
+    private final InvocationLedger ledger;
 
     public AgentController(
             AgentConfigurationService configuration,
@@ -41,7 +42,8 @@ public class AgentController {
             AgentMapper mapper,
             ObjectMapper json,
             AgentEventStreams streams,
-            ChildExecutions children) {
+            ChildExecutions children,InvocationLedger ledger) {
+        this.ledger=ledger;
         this.configuration = configuration;
         this.tasks = tasks;
         this.mapper = mapper;
@@ -50,6 +52,16 @@ public class AgentController {
         this.children = children;
     }
 
+    public record Invocations(List<InvocationLedger.Row> rows,long knownUsage,int total) {}
+    @GetMapping("/tasks/{id}/invocations")
+    public Invocations invocations(@PathVariable UUID id,@RequestParam UUID run) {
+        tasks.get(id); var rows=ledger.list(id,run);
+        return new Invocations(rows,rows.stream().filter(row -> row.state().equals("COMPLETED")).count(),rows.size());
+    }
+    private com.fasterxml.jackson.databind.JsonNode scope(String raw) {
+        try { return raw==null ? null : json.readTree(raw); }
+        catch (JsonProcessingException e) { throw new IllegalStateException("Invalid stored evidence scope",e); }
+    }
     @GetMapping("/tasks/{id}/children")
     public List<ChildExecutions.View> children(@PathVariable UUID id) {
         tasks.get(id);
@@ -99,7 +111,7 @@ public class AgentController {
                                         value.source(),
                                         value.content(),
                                         value.hasObservations(),
-                                        value.createdAt()))
+                                        value.createdAt(),value.invocationId(),scope(value.scopeJson())))
                 .toList();
     }
 
@@ -127,7 +139,7 @@ public class AgentController {
                 value.runId(),
                 value.type(),
                 value.summary(),
-                value.createdAt());
+                value.createdAt(), value.invocationId());
     }
 
     private static void validateCursor(long cursor) {

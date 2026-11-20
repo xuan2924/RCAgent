@@ -9,18 +9,21 @@
   <insert id="event">
     INSERT INTO agent_event(task_id,run_id,type,summary) VALUES(#{task},#{run},#{type},#{summary})
   </insert>
+  <insert id="toolEvent">
+    INSERT INTO agent_event(task_id,run_id,type,summary,invocation_id) VALUES(#{task},#{run},#{type},#{summary},#{invocation})
+  </insert>
   <insert id="evidence">
-    INSERT INTO agent_evidence(id,task_id,run_id,source,content,has_observations)
-    VALUES(#{id},#{task},#{run},#{source},#{content},#{observed})
+    INSERT INTO agent_evidence(id,task_id,run_id,source,content,has_observations,invocation_id,scope_json)
+    VALUES(#{id},#{task},#{run},#{source},#{content},#{observed},#{invocation},#{scope})
   </insert>
   <insert id="report">
     INSERT INTO agent_report(task_id,run_id,content) VALUES(#{task},#{run},#{content})
   </insert>
   <select id="events" resultType="io.rcagent.agent.AgentMapper$Event">
-    SELECT id,run_id,type,summary,created_at FROM agent_event WHERE task_id=#{task} AND id&gt;#{after} ORDER BY id LIMIT 100
+    SELECT id,run_id,type,summary,created_at,invocation_id FROM agent_event WHERE task_id=#{task} AND id&gt;#{after} ORDER BY id LIMIT 100
   </select>
   <select id="evidenceList" resultType="io.rcagent.agent.AgentMapper$Evidence">
-    SELECT id,run_id,source,content,has_observations,created_at FROM agent_evidence
+    SELECT id,run_id,source,content,has_observations,created_at,invocation_id,scope_json FROM agent_evidence
     WHERE task_id=#{task} AND run_id=#{run} ORDER BY created_at,id LIMIT 128
   </select>
   <select id="completedRun" resultType="java.util.UUID">
@@ -37,10 +40,12 @@
     INSERT INTO agent_query_checkpoint(evidence_id,task_id,run_id,payload) VALUES(#{id},#{task},#{run},#{payload})
   </insert>
   <insert id="restoreEvidence">
-    INSERT INTO agent_evidence(id,task_id,run_id,source,content,has_observations) VALUES
-    <foreach collection="entries" item="entry" separator=",">
-      (#{entry.id},#{task},#{run},#{entry.result.source},#{entry.result.content},#{entry.result.hasObservations})
-    </foreach>
+    INSERT INTO agent_evidence(id,task_id,run_id,source,content,has_observations,invocation_id,scope_json)
+    SELECT copies.new_id,e.task_id,#{run},e.source,e.content,e.has_observations,e.invocation_id,
+      (COALESCE(e.scope_json::jsonb,'{}'::jsonb) || jsonb_build_object('collectedRunId',COALESCE(e.scope_json::jsonb->>'collectedRunId',e.run_id::text),'adoptedFromRunId',e.run_id))::text
+    FROM agent_evidence e JOIN (VALUES
+    <foreach collection="entries" item="entry" separator=",">(#{entry.id}::uuid,#{entry.sourceId}::uuid)</foreach>
+    ) copies(new_id,source_id) ON e.id=copies.source_id WHERE e.task_id=#{task}
   </insert>
   <insert id="restoreCheckpoints">
     INSERT INTO agent_query_checkpoint(evidence_id,task_id,run_id,payload) VALUES

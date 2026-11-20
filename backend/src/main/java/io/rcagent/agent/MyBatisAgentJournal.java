@@ -21,12 +21,23 @@ public class MyBatisAgentJournal implements AgentJournal {
     private org.springframework.context.ApplicationEventPublisher events = event -> {};
 
     private io.rcagent.alert.AlertMapper alerts;
+    private InvocationLedger ledger;
+
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void modelStart(UUID id,UUID task,UUID run,String role,UUID child,int round,String mode) { fence(task,run,true); ledger.start(id,task,run,role,child,round,mode); }
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void modelFinish(UUID id,String state,DiagnosticModel.Usage usage,long ms) { ledger.finish(id,state,usage,ms); }
+    @Transactional
+    public void event(UUID task,UUID run,String type,String summary,UUID invocation) {
+        fence(task,run,true); mapper.toolEvent(task,run,type,summary,invocation); events.publishEvent(new TaskEventCreated(task));
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public MyBatisAgentJournal(AgentMapper mapper, TaskMapper tasks, SchedulingProperties scheduling,
-            ObjectMapper json, org.springframework.context.ApplicationEventPublisher events, io.rcagent.alert.AlertMapper alerts) {
+            ObjectMapper json, org.springframework.context.ApplicationEventPublisher events, io.rcagent.alert.AlertMapper alerts, InvocationLedger ledger) {
         this(mapper, tasks, scheduling, json, events);
         this.alerts = alerts;
+        this.ledger = ledger;
     }
 
     public List<io.rcagent.alert.AlertMapper.Context> alertContext(UUID task) { return alerts.taskContext(task); }
@@ -87,17 +98,19 @@ public class MyBatisAgentJournal implements AgentJournal {
     }
 
     @Transactional
-    public UUID evidence(UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint, String callId) {
+    public UUID evidence(UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint, UUID invocation) {
         fence(task, run, true);
-        return saveEvidence(task, run, result, checkpoint, callId);
+        return saveEvidence(task, run, result, checkpoint, invocation);
     }
 
     private UUID saveEvidence(
-            UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint, String callId) {
+            UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint, UUID invocation) {
         if (checkpoint && !ToolDefinitions.checkpointSource(result.source()))
             throw checkpointFailure();
         UUID id = UUID.randomUUID();
-        mapper.evidence(id, task, run, result.source(), result.content(), result.hasObservations());
+        com.fasterxml.jackson.databind.node.ObjectNode scope=result.scope()==null ? json.createObjectNode() : json.valueToTree(result.scope());
+        scope.put("collectedRunId",run.toString());
+        mapper.evidence(id, task, run, result.source(), result.content(), result.hasObservations(),invocation,scope.toString());
         if (checkpoint) {
             try {
                 mapper.checkpoint(id, task, run, json.writeValueAsString(result));
@@ -105,12 +118,12 @@ public class MyBatisAgentJournal implements AgentJournal {
                 throw checkpointFailure();
             }
         }
-        mapper.event(
+        mapper.toolEvent(
                 task,
                 run,
                 "EVIDENCE_SAVED",
                 id + ": " + result.source() + (result.hasObservations() ? " 有观测；覆盖未知" : " 未获得观测")
-                        + (callId == null ? "" : " [call:" + callId + "]"));
+                       , invocation);
         events.publishEvent(new TaskEventCreated(task));
         return id;
     }
@@ -133,7 +146,7 @@ public class MyBatisAgentJournal implements AgentJournal {
             if (result == null || !ToolDefinitions.checkpointSource(result.source()))
                 throw checkpointFailure();
             UUID id = UUID.randomUUID();
-            entries.add(new AgentMapper.Restored(id, result, saved.payload()));
+            entries.add(new AgentMapper.Restored(id, result, saved.payload(),saved.evidenceId()));
             results.put(id, result);
         }
         if (!entries.isEmpty()) {

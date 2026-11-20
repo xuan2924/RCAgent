@@ -84,9 +84,10 @@ public class LogDiagnosticTools implements DiagnosticTools {
             var safe = patterns.stream().map(p -> Map.of("pattern", excerpt(p.pattern()),
                     "count", p.count(), "example", excerpt(p.example()),
                     "textTruncated", p.pattern().length()>400 || p.example().length()>400)).toList();
-            return new Result("CLICKHOUSE_LOG_PATTERNS", encode(Map.of("patterns", safe, "coverage", "UNKNOWN",
+            var scope=new EvidenceScope(task.service(),start.toString(),end.toString(),null,null,navQuery.get("instance"),null,null,patterns.size()>=20,safe.stream().anyMatch(p -> Boolean.TRUE.equals(p.get("textTruncated"))));
+            return new Result("CLICKHOUSE_LOG_PATTERNS", encode(Map.of("scope",scope,"patterns", safe, "coverage", "UNKNOWN",
                     "topN", 20, "readiness", available.state(), "navigation", Map.of("path", "/logs", "query", navQuery))), !patterns.isEmpty(),
-                    patterns.isEmpty() ? Set.of() : Set.of(task.service()), Set.of());
+                    patterns.isEmpty() ? Set.of() : Set.of(task.service()), Set.of(),scope);
         }
         var page =
                 logs.query(
@@ -143,6 +144,8 @@ public class LogDiagnosticTools implements DiagnosticTools {
             rows.removeLast();
         } while (true);
         data.put("returnedRowsOmitted", !page.rows().isEmpty() && rows.isEmpty());
+        var scope=new EvidenceScope(task.service(),start.toString(),end.toString(),null,null,navQuery.get("instance"),null,null,page.hasMore(),rows.size()<page.rows().size() || rows.stream().anyMatch(row -> Boolean.TRUE.equals(row.get("messageTruncated"))));
+        data.put("scope",scope);
         data.put("navigation", Map.of("path", "/logs", "query", navQuery));
         Set<String> traceIds = new HashSet<>();
         rows.forEach(
@@ -155,7 +158,7 @@ public class LogDiagnosticTools implements DiagnosticTools {
                 encode(data),
                 !rows.isEmpty(),
                 rows.isEmpty() ? Set.of() : Set.of(task.service()),
-                traceIds);
+                traceIds,scope);
     }
 
     private static String excerpt(String value) {

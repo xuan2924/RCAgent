@@ -145,10 +145,11 @@ class AgentPersistenceTest {
                         SchedulingProperties.defaults(),
                         new ObjectMapper(),
                         publisher);
-        journal.event(task, run, "TOOL_STARTED", "query");
+        UUID invocation=UUID.randomUUID();
+        journal.event(task, run, "TOOL_STARTED", "query", invocation);
         journal.evidence(
-                task, run, new DiagnosticTools.Result("CLICKHOUSE_LOGS", "empty", false, Set.of()), false, "c2");
-        verify(mapper).event(eq(task), eq(run), eq("EVIDENCE_SAVED"), endsWith(" [call:c2]"));
+                task, run, new DiagnosticTools.Result("CLICKHOUSE_LOGS", "empty", false, Set.of()), false, invocation);
+        verify(mapper).toolEvent(eq(task), eq(run), eq("EVIDENCE_SAVED"), anyString(),eq(invocation));
         journal.resume(task, run);
         verify(publisher, times(3)).publishEvent(new TaskEventCreated(task));
         verify(mapper, times(3)).active(task, run, 600, true);

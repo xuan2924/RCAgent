@@ -11,7 +11,8 @@ public class MetricQueryController {
     @GetMapping public MetricQueries.Result query(@RequestParam String service,@RequestParam String name,
             @RequestParam(defaultValue="GAUGE") MetricKind kind,@RequestParam(required=false) String instance,
             @RequestParam Instant start,@RequestParam Instant end,@RequestParam(defaultValue="RAW") MetricAggregation aggregation,
-            @RequestParam(defaultValue="60") int bucketSeconds,@RequestParam(defaultValue="500") int limit) {
-        return queries.query(new MetricQuery(service,name,kind,instance,start,end,aggregation,bucketSeconds,limit));
+            @RequestParam(defaultValue="60") int bucketSeconds,@RequestParam(defaultValue="500") int limit,
+            @RequestParam(required=false) String labelKey,@RequestParam(required=false) String labelValue) {
+        return queries.query(new MetricQuery(service,name,kind,instance,start,end,aggregation,bucketSeconds,limit,labelKey,labelValue));
     }
 }

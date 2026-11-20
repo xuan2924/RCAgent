@@ -47,6 +47,11 @@ it.each([['LOGS child1：query_logs', 'METRICS child2：query_metrics'], ['deleg
   expect(steps.map(step => step.evidenceId)).toEqual([undefined, undefined, 'aaaa'])
 })
 
+it('pairs reused call_0 across roles by immutable invocation id', () => {
+  const events = [['a','TOOL_STARTED','LOGS'],['b','TOOL_STARTED','METRICS'],['b','EVIDENCE_SAVED','bbbb: CLICKHOUSE_METRICS 有观测'],['a','EVIDENCE_SAVED','aaaa: CLICKHOUSE_LOGS 有观测']]
+  const steps = aggregateTimelineSteps(events.map(([id,type,text], i) => ({ id: String(i), invocationId: id!, runId:'run', type:type!, summary: `${text} [call:call_0]`, createdAt:'2026-01-01T00:00:00Z' })))
+  expect(steps.map(s => s.evidenceId)).toEqual(['aaaa','bbbb'])
+})
 it('maps new analysis tools and TOOL_APPROVAL_DENIED events accurately', () => {
   const steps = aggregateTimelineSteps([
     { id: '20', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限 [call:p1]', createdAt: '2026-01-01T00:00:01.000Z' },

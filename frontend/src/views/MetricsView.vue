@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryText, useObservationQuery, useObservationWindow } from '../observation-navigation'
 import DataTable from '../components/ui/DataTable.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
@@ -22,6 +23,8 @@ import { noticeBox, emptyState, fieldInput, fieldLabel, detailsBox, summaryTrigg
 const SAMPLE_PAGE_SIZE = 20
 
 const service = ref(''), instance = ref(''), name = ref(''), start = ref(''), end = ref(''), validation = ref('')
+const labelKey = ref(''), labelValue = ref('')
+const window = useObservationWindow(start, end)
 const kind = ref<MetricKind>('GAUGE'), aggregation = ref<MetricAggregation>('RAW'), bucketSeconds = ref(60)
 const counterMode = ref<CounterViewMode>('RATE')
 const compareMulti = ref(false)
@@ -103,9 +106,10 @@ function selectDiscoveredMetric(metric: DiscoveredMetric) {
 }
 
 function search() {
-  const from = Date.parse(start.value), to = Date.parse(end.value)
+  const range = window.resolve()
   validation.value = ''
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 86400000 || !Number.isInteger(bucketSeconds.value) || bucketSeconds.value < 1 || bucketSeconds.value > 3600) {
+  if (!!labelKey.value !== !!labelValue.value || (labelKey.value && !/^[a-zA-Z0-9._:-]{1,128}$/.test(labelKey.value)) || labelValue.value.length > 256) { validation.value = '标签名和值须成对填写且在允许范围内'; return }
+  if (!range || !Number.isInteger(bucketSeconds.value) || bucketSeconds.value < 1 || bucketSeconds.value > 3600) {
     validation.value = '时间范围须递增且不超过 24 小时，桶宽为 1–3600 秒'
     return
   }
@@ -114,14 +118,24 @@ function search() {
     name: name.value,
     kind: kind.value,
     instance: instance.value,
-    start: new Date(from).toISOString(),
-    end: new Date(to).toISOString(),
+    ...range,
+    labelKey: labelKey.value || undefined, labelValue: labelValue.value || undefined,
     aggregation: aggregation.value,
     bucketSeconds: bucketSeconds.value,
   }
   if (JSON.stringify(next) === JSON.stringify(submitted.value)) void query.refetch()
   else submitted.value = next
 }
+
+watch(useObservationQuery(), route => {
+  submitted.value = null
+  service.value = queryText(route.service); name.value = queryText(route.metricName); instance.value = queryText(route.instance)
+  labelKey.value = queryText(route.labelKey); labelValue.value = queryText(route.labelValue)
+  window.restore(route.start, route.end)
+  if (!service.value || !name.value) return
+  if (route.metricKind !== 'GAUGE' && route.metricKind !== 'COUNTER') { validation.value = '指标类型无效'; return }
+  kind.value = route.metricKind; search()
+}, { immediate: true })
 
 function seriesLabel(s: NonNullable<typeof selected.value>, idx: number): string {
   const labels = Object.entries(s.identity.labels)
@@ -143,6 +157,9 @@ const counterModeOptions: { value: CounterViewMode; label: string }[] = [
       <form class="flex flex-wrap items-center gap-2 flex-1 min-w-0" @submit.prevent="search">
         <input v-model="service" required maxlength="128" aria-label="服务" placeholder="服务名 *" class="w-36 shrink-0" :class="fieldInput" />
         <input v-model="name" required maxlength="128" aria-label="指标名称" placeholder="指标名 *" class="flex-1 min-w-[160px] max-w-xs font-mono" :class="fieldInput" />
+        <label :class="fieldLabel">标签名<input v-model="labelKey" aria-label="标签名" maxlength="128" :class="fieldInput" /></label>
+        <label :class="fieldLabel">标签值<input v-model="labelValue" aria-label="标签值" maxlength="256" :class="fieldInput" /></label>
+        <Button v-if="labelKey || labelValue" type="button" variant="outline" @click="labelKey = ''; labelValue = ''">清空标签</Button>
         <TimeRangePicker v-model:start="start" v-model:end="end" />
 
         <MoreFiltersPopover :active-count="secondaryFilterCount">

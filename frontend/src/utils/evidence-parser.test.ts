@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest'
 import { parseEvidenceItem } from './evidence-parser'
 
+it('preserves current and preceding baseline windows and drill-down labels', () => {
+  const scope = {service:'orders', queryStart:'2026-01-01T01:00:00Z',queryEnd:'2026-01-01T02:00:00Z',baselineStart:'2026-01-01T00:00:00Z',baselineEnd:'2026-01-01T01:00:00Z',viewTruncated:true}
+  const parsed = parseEvidenceItem({id:'ev',runId:'r',source:'CLICKHOUSE_METRIC_BASELINE',hasObservations:true,createdAt:'now',scope,
+    content:JSON.stringify({ observations:{current:[{mean:0}],baseline:[{mean:3}]}, navigation:{path:'/metrics',query:{start:scope.queryStart,end:scope.queryEnd,labelKey:'route',labelValue:'/cart'}} })})
+  expect(parsed).toMatchObject({kind:'METRIC_BASELINE',scope,navigation:{query:{labelKey:'route',labelValue:'/cart'}},summaryPairs:[{key:'当前窗',value:'[{"mean":0}]'},{key:'前置基线窗',value:'[{"mean":3}]'}]})
+})
+
 it('parses KNOWLEDGE evidence including degraded vector search reasoning', () => {
   const parsed = parseEvidenceItem({
     id: 'ev-1',

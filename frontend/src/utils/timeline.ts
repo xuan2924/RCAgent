@@ -100,15 +100,20 @@ function deduplicateEvents(events: RunEvent[]): RunEvent[] {
   return deduped
 }
 
+function correlation(event: RunEvent) {
+  if (event.invocationId) return `${event.runId}:tool:${event.invocationId}`
+  const legacy = extractCallId(event.summary).callId
+  return legacy ? `${event.runId}:legacy:${legacy}` : null
+}
+
 export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
   const events = deduplicateEvents(rawEvents)
   const steps: TimelineStep[] = []
   const consumed = new Set<number>()
   const starts = new Map<string, number>(), outcomes = new Map<string, number>()
   for (const event of events) {
-    const id = extractCallId(event.summary).callId
-    if (!id) continue
-    const key = `${event.runId}:${id}`
+    const key = correlation(event)
+    if (!key) continue
     const counts = event.type === 'TOOL_STARTED' ? starts : ['EVIDENCE_SAVED', 'TOOL_ERROR', 'TOOL_APPROVAL_DENIED'].includes(event.type) ? outcomes : null
     if (counts) counts.set(key, (counts.get(key) ?? 0) + 1)
   }
@@ -120,26 +125,26 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
 
     if (cur.type === 'TOOL_STARTED') {
       let matchIdx = -1
-      const key = `${cur.runId}:${curCall.callId}`
-      if (curCall.callId && starts.get(key) === 1 && outcomes.get(key) === 1) {
+      const key = correlation(cur)
+      if (key && starts.get(key) === 1 && outcomes.get(key) === 1) {
         for (let j = i + 1; j < events.length; j += 1) {
           if (consumed.has(j)) continue
           const candidate = events[j]!
           if (candidate.runId !== cur.runId) continue
           if (candidate.type !== 'EVIDENCE_SAVED' && candidate.type !== 'TOOL_ERROR' && candidate.type !== 'TOOL_APPROVAL_DENIED') continue
-          if (extractCallId(candidate.summary).callId === curCall.callId) {
+          if (correlation(candidate) === key) {
             matchIdx = j
             break
           }
         }
-      } else if (!curCall.callId) {
+      } else if (!key) {
         const next = events[i + 1]
         if (
           next &&
           !consumed.has(i + 1) &&
           next.runId === cur.runId &&
           (next.type === 'EVIDENCE_SAVED' || next.type === 'TOOL_ERROR' || next.type === 'TOOL_APPROVAL_DENIED') &&
-          !extractCallId(next.summary).callId
+          !correlation(next)
         ) {
           matchIdx = i + 1
         }

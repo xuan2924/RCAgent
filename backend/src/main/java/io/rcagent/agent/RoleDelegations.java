@@ -124,6 +124,9 @@ public final class RoleDelegations implements DiagnosticTools {
         var report = new AtomicReference<DiagnosticReport>();
         AgentJournal scoped =
                 new AgentJournal() {
+                    public void modelStart(UUID id,UUID task,UUID run,String ignored,UUID unused,int round,String mode) { journal.modelStart(id,task,run,request.role().name(),child,round,mode); }
+                    public void modelFinish(UUID id,String state,DiagnosticModel.Usage usage,long ms) { journal.modelFinish(id,state,usage,ms); }
+                    public void event(UUID task,UUID run,String type,String summary,UUID invocation) { journal.event(task,run,type,request.role()+" "+child+"："+summary,invocation); }
                     public TaskView checkActive(UUID task, UUID run) {
                         return journal.checkActive(task, run);
                     }
@@ -158,8 +161,8 @@ public final class RoleDelegations implements DiagnosticTools {
                         return evidence(task, run, result, checkpoint, null);
                     }
 
-                    public UUID evidence(UUID task, UUID run, Result result, boolean checkpoint, String callId) {
-                        UUID id = journal.evidence(task, run, result, checkpoint, callId);
+                    public UUID evidence(UUID task, UUID run, Result result, boolean checkpoint, UUID invocation) {
+                        UUID id = journal.evidence(task, run, result, checkpoint, invocation);
                         journal.event(
                                 task,
                                 run,

@@ -142,7 +142,8 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 query.put("metricName", name);
                 query.put("metricKind", kind.name());
                 if (instance != null) query.put("instance", ObservationRedaction.redact(instance));
-                path = "/evidence";
+                if (labelKey != null) { query.put("labelKey", labelKey); query.put("labelValue", ObservationRedaction.isCredentialField(labelKey)?"[REDACTED]":ObservationRedaction.redact(labelValue)); }
+                path = "/metrics";
             }
             case "search_traces" -> {
                 fields(args, Set.of("keyword", "start", "end"));
@@ -274,6 +275,10 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
         envelope.put("coverage", "UNKNOWN");
         envelope.put(
                 "notice", "时间相关不是因果；Trace可能采样、缺失或存在歧义。计数只表示返回观测，不代表真实请求总量。视图可能进一步截断，导航可查看现有查询页面。");
+        boolean baseline="compare_metric_baseline".equals(call.name());
+        var scope=new EvidenceScope(task.service(),start.toString(),end.toString(),baseline?start.minus(Duration.between(start,end)).toString():null,
+                baseline?start.toString():null,query.get("instance"),query.get("labelKey"),query.get("labelValue"),projection.path("truncated").asBoolean(false),excerpted[0]);
+        envelope.put("scope",scope);
         envelope.put("agentViewTruncated", excerpted[0]);
         envelope.put("observations", projection);
         envelope.put("navigation", Map.of("path", path, "query", query));
@@ -287,7 +292,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                     content,
                     hasObservations,
                     services,
-                    traceIds);
+                    traceIds,scope);
         } catch (JsonProcessingException e) {
             throw new BusinessException(
                     "TOOL_SERIALIZATION_FAILED", "查询结果无法编码", HttpStatus.INTERNAL_SERVER_ERROR);

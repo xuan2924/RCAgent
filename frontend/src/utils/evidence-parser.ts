@@ -14,6 +14,7 @@ export interface EvidenceBase {
   sourceLabel: string
   hasObservations: boolean
   rawParsed: unknown | null
+  scope?: Evidence['scope']
   rawText: string
   navigation: { path: string; query: Record<string, string> } | null
 }
@@ -100,7 +101,7 @@ export interface ParsedTopologyEvidence extends EvidenceBase {
 }
 
 export interface ParsedGenericEvidence extends EvidenceBase {
-  kind: 'GENERIC'
+  kind: 'GENERIC' | 'LOG_PATTERNS' | 'METRIC_BASELINE' | 'HISTOGRAM_QUANTILES'
   summaryPairs: { key: string; value: string }[]
 }
 
@@ -158,7 +159,7 @@ function extractNav(obj: Record<string, unknown> | null): { path: string; query:
   const qObj = asObj(nav.query)
   if (!qObj) return null
   const query: Record<string, string> = {}
-  for (const key of ['service', 'start', 'end', 'traceId', 'metricName', 'metricKind', 'keyword', 'instance', 'severity']) {
+  for (const key of ['service', 'start', 'end', 'traceId', 'metricName', 'metricKind', 'keyword', 'instance', 'severity', 'labelKey', 'labelValue']) {
     if (typeof qObj[key] === 'string' && (qObj[key] as string).length <= 256) {
       query[key] = qObj[key] as string
     }
@@ -182,6 +183,7 @@ export function parseEvidenceItem(item: Evidence): ParsedEvidence {
     hasObservations: item.hasObservations,
     rawParsed: parsed,
     rawText: item.content,
+    scope: item.scope ?? asObj(obj?.scope),
     navigation: extractNav(obj),
   }
 
@@ -218,6 +220,16 @@ export function parseEvidenceItem(item: Evidence): ParsedEvidence {
     }
   }
 
+  if (item.source === 'CLICKHOUSE_LOG_PATTERNS') {
+    return { ...base, kind: 'LOG_PATTERNS', summaryPairs: (Array.isArray(obj.patterns) ? obj.patterns : []).map((p, i) => ({ key: `模式 ${i + 1}`, value: `${asStr(p.pattern)} · ${asNum(p.count)} 条 · ${asStr(p.example)}` })) }
+  }
+  if (item.source === 'CLICKHOUSE_METRIC_BASELINE') {
+    const data = asObj(obj.observations)
+    return { ...base, kind: 'METRIC_BASELINE', summaryPairs: [{ key: '当前窗', value: JSON.stringify(data?.current ?? []) }, { key: '前置基线窗', value: JSON.stringify(data?.baseline ?? []) }] }
+  }
+  if (item.source === 'CLICKHOUSE_HISTOGRAM_QUANTILES') {
+    return { ...base, kind: 'HISTOGRAM_QUANTILES', summaryPairs: (Array.isArray(obj.observations) ? obj.observations : []).map((q, i) => ({ key: `序列 ${i + 1}`, value: `P50 ${q.p50 ?? '-'} · P95 ${q.p95 ?? '-'} · P99 ${q.p99 ?? '-'}` })) }
+  }
   if (item.source === 'CLICKHOUSE_LOGS') {
     const rawRows = Array.isArray(obj.rows) ? obj.rows : []
     const rows = rawRows

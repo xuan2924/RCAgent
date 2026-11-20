@@ -72,6 +72,13 @@ const statusPill = computed(() => {
         <span>前往{{ navTargetLabel(parsed.navigation.path) }}核对</span>
       </RouterLink>
 
+      <div v-if="parsed.scope" class="text-xs text-secondary space-y-1">
+        <p v-if="parsed.scope.queryStart">查询范围：{{ parsed.scope.service }} / {{ parsed.scope.instance || '所有实例' }} · {{ parsed.scope.queryStart }} → {{ parsed.scope.queryEnd }}</p>
+        <p v-if="parsed.scope.labelKey">标签：{{ parsed.scope.labelKey }}={{ parsed.scope.labelValue }}</p>
+        <p v-if="parsed.scope.baselineStart">前置基线窗：{{ parsed.scope.baselineStart }} → {{ parsed.scope.baselineEnd }}</p>
+        <p v-if="parsed.scope.sourceTruncated">来源结果已截断</p><p v-if="parsed.scope.viewTruncated">展示内容已截断</p>
+        <p v-if="parsed.scope.adoptedFromRunId">采用自运行 {{ parsed.scope.adoptedFromRunId }}，采集运行 {{ parsed.scope.collectedRunId }}</p>
+      </div>
       <!-- 1. Knowledge Card -->
       <template v-if="parsed.kind === 'KNOWLEDGE'">
         <div class="p-2.5 rounded-md bg-muted border border-border-subtle space-y-2 text-xs">

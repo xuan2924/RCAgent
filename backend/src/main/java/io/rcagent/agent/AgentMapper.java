@@ -7,7 +7,7 @@ import java.util.*;
 
 @Mapper
 public interface AgentMapper {
-    record Event(long id, UUID runId, String type, String summary, Instant createdAt) {}
+    record Event(long id, UUID runId, String type, String summary, Instant createdAt, UUID invocationId) {}
 
     record Evidence(
             UUID id,
@@ -15,7 +15,7 @@ public interface AgentMapper {
             String source,
             String content,
             boolean hasObservations,
-            Instant createdAt) {}
+            Instant createdAt, UUID invocationId, String scopeJson) {}
 
     Optional<UUID> active(
             @Param("task") UUID task,
@@ -29,13 +29,15 @@ public interface AgentMapper {
             @Param("type") String type,
             @Param("summary") String summary);
 
+    int toolEvent(UUID task,UUID run,String type,String summary,UUID invocation);
+
     int evidence(
             @Param("id") UUID id,
             @Param("task") UUID task,
             @Param("run") UUID run,
             @Param("source") String source,
             @Param("content") String content,
-            @Param("observed") boolean observed);
+            @Param("observed") boolean observed,@Param("invocation") UUID invocation,@Param("scope") String scope);
 
     int report(@Param("task") UUID task, @Param("run") UUID run, @Param("content") String content);
 
@@ -55,7 +57,7 @@ public interface AgentMapper {
 
     record QueryCheckpoint(UUID evidenceId, String payload) {}
 
-    record Restored(UUID id, DiagnosticTools.Result result, String payload) {}
+    record Restored(UUID id, DiagnosticTools.Result result, String payload,UUID sourceId) {}
 
     int restoreEvidence(
             @Param("task") UUID task,

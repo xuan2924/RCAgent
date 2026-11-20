@@ -5,7 +5,7 @@ export interface MetricIdentity { service: string; instance: string; name: strin
 export interface MetricPoint { timestamp: string; value: number; sampleCount: number; partial: boolean }
 export interface MetricSeries { identity: MetricIdentity; points: MetricPoint[] }
 export interface MetricResult { series: MetricSeries[]; truncated: boolean; state: 'NO_DATA' | 'READY'; start: string; end: string; aggregation: MetricAggregation; bucketSeconds: number }
-export interface MetricQuery { service: string; name: string; kind: MetricKind; instance?: string; start: string; end: string; aggregation: MetricAggregation; bucketSeconds: number }
+export interface MetricQuery { service: string; name: string; kind: MetricKind; instance?: string; labelKey?: string; labelValue?: string; start: string; end: string; aggregation: MetricAggregation; bucketSeconds: number }
 export function queryMetrics(query: MetricQuery): Promise<MetricResult> {
   return api<MetricResult>(`/metrics?${queryParams(query)}`)
 }

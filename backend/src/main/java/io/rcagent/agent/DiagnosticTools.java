@@ -7,12 +7,17 @@ import java.util.Set;
 /** All tool arguments are untrusted; adapters enforce the task scope server-side. */
 @FunctionalInterface
 public interface DiagnosticTools {
+    record EvidenceScope(String service,String queryStart,String queryEnd,String baselineStart,String baselineEnd,String instance,
+                         String labelKey,String labelValue,boolean sourceTruncated,boolean viewTruncated) {}
     record Result(
             String source,
             String content,
             boolean hasObservations,
             Set<String> services,
-            Set<String> traceIds) {
+            Set<String> traceIds, EvidenceScope scope) {
+        public Result(String source,String content,boolean hasObservations,Set<String> services,Set<String> traceIds) {
+            this(source,content,hasObservations,services,traceIds,null);
+        }
         public Result {
             services = Set.copyOf(services);
             traceIds = Set.copyOf(traceIds);

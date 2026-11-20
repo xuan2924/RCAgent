@@ -25,6 +25,7 @@ import java.util.*;
         })
 @Import(SecurityConfig.class)
 class AgentControllerTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoBean InvocationLedger ledger;
     @Autowired MockMvc mvc;
     @MockitoBean AgentConfigurationService configuration;
     @MockitoBean TaskService tasks;
