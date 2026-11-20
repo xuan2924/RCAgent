@@ -14,7 +14,7 @@ scrape_configs:
     sample_limit: 100000
     label_limit: 32
     label_name_length_limit: 128
-    label_value_length_limit: 512
+    label_value_length_limit: 256
     static_configs:
       - targets: [otel-collector:8889]
   - job_name: otel-collector

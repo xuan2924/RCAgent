@@ -8,6 +8,9 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import io.rcagent.common.BusinessException;
 import static io.rcagent.telemetry.OtlpValues.*;
 
 /** OTLP protobuf projection; callers apply the existing ingestion validators before storage. */
@@ -48,7 +51,11 @@ public class OtlpDecoder {
         return List.copyOf(result);
     }
     public List<MetricSample> metrics(byte[] bytes) throws IOException {
-        return new OtlpMetrics(values).decode(parse(bytes,ExportMetricsServiceRequest.parser()));
+        return metrics(bytes, rows -> {}, (index, error) -> { throw error; });
+    }
+    List<MetricSample> metrics(byte[] bytes, Consumer<List<MetricSample>> validate,
+                               BiConsumer<Integer,BusinessException> reject) throws IOException {
+        return new OtlpMetrics(values).decode(parse(bytes,ExportMetricsServiceRequest.parser()),validate,reject);
     }
     public List<TraceSpan> spans(byte[] bytes) throws IOException {
         var request=parse(bytes,ExportTraceServiceRequest.parser()); var result=new ArrayList<TraceSpan>();

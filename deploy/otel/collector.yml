@@ -51,10 +51,6 @@ processors:
       - context: log
         statements:
           - truncate_all(attributes, 256)
-    metric_statements:
-      - context: datapoint
-        statements:
-          - truncate_all(attributes, 256)
     trace_statements:
       - context: span
         statements:
@@ -124,11 +120,11 @@ service:
       exporters: [kafka]
     metrics:
       receivers: [otlp]
-      processors: [memory_limiter, transform/governance, batch]
+      processors: [memory_limiter, batch]
       exporters: [kafka, prometheus]
     metrics/self:
       receivers: [prometheus]
-      processors: [memory_limiter, transform/self, transform/governance, batch/self]
+      processors: [memory_limiter, transform/self, batch/self]
       exporters: [kafka]
     traces:
       receivers: [otlp]

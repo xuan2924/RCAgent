@@ -2,6 +2,10 @@ package io.rcagent.telemetry;
 
 import io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceRequest;
 import io.opentelemetry.proto.metrics.v1.*;
+import io.rcagent.common.BusinessException;
+import java.util.function.Consumer;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.*;
@@ -12,47 +16,84 @@ final class OtlpMetrics {
     private static final long MAX_EXACT_INTEGER=9007199254740992L;
     private final OtlpValues values;
     OtlpMetrics(OtlpValues values) { this.values=values; }
-    List<MetricSample> decode(ExportMetricsServiceRequest request) {
+    List<MetricSample> decode(ExportMetricsServiceRequest request, Consumer<List<MetricSample>> validate,
+                              BiConsumer<Integer,BusinessException> reject) {
         var result=new ArrayList<MetricSample>();
+        int ordinal=0, rejected=0;
         for (var resource:request.getResourceMetricsList()) {
             if (resource.getScopeMetricsList().stream().allMatch(scope -> scope.getMetricsCount()==0)) continue;
-            var identity=values.identity(resource.getResource());
+            var identity=resourceIdentity(resource);
             for (var scope:resource.getScopeMetricsList()) for (var metric:scope.getMetricsList()) {
-                String unit=metric.getUnit();
-                switch(metric.getDataCase()) {
-                    case GAUGE -> numbers(result,identity,scope,metric.getName(),unit,MetricKind.GAUGE,"gauge",metric.getGauge().getDataPointsList());
-                    case SUM -> {
-                        cumulative(metric.getSum().getAggregationTemporalityValue());
-                        numbers(result,identity,scope,metric.getName(),unit,metric.getSum().getIsMonotonic()?MetricKind.COUNTER:MetricKind.GAUGE,"sum",metric.getSum().getDataPointsList());
+                int count=switch(metric.getDataCase()) {
+                    case GAUGE -> metric.getGauge().getDataPointsCount();
+                    case SUM -> metric.getSum().getDataPointsCount();
+                    case HISTOGRAM -> metric.getHistogram().getDataPointsCount();
+                    case EXPONENTIAL_HISTOGRAM -> metric.getExponentialHistogram().getDataPointsCount();
+                    case SUMMARY -> metric.getSummary().getDataPointsCount();
+                    default -> 1; // malformed metric with no data field
+                };
+                for (int i=0;i<count;i++,ordinal++) {
+                    var pointRows=new ArrayList<MetricSample>();
+                    try {
+                        project(pointRows,identity.get(),scope,metric,i);
+                        if (!pointRows.isEmpty()) validate.accept(pointRows);
+                    } catch (BusinessException invalid) {
+                        checkBudget(result.size(),++rejected);
+                        reject.accept(ordinal,invalid);
+                        continue;
                     }
-                    case HISTOGRAM -> {
-                        cumulative(metric.getHistogram().getAggregationTemporalityValue());
-                        for (var point:metric.getHistogram().getDataPointsList()) if ((point.getFlags()&1)==0) histogram(result,identity,scope,metric.getName(),unit,point);
-                    }
-                    default -> throw invalid("OTLP_METRIC_UNSUPPORTED","仅支持 Gauge、累计 Sum 与累计显式桶 Histogram");
+                    // Commit a complete datapoint only. Keep the overall expansion budget per Kafka record.
+                    checkBudget(result.size()+pointRows.size(),rejected);
+                    result.addAll(pointRows);
                 }
             }
         }
         return List.copyOf(result);
     }
+    private void checkBudget(int accepted,int rejected) {
+        if (accepted+rejected>MAX_ITEMS) throw invalid("OTLP_EXPANSION_LIMIT","每条消息的投影与隔离记录总数不可超过 500");
+    }
+    private Supplier<Identity> resourceIdentity(ResourceMetrics resource) {
+        try {
+            var identity=values.identity(resource.getResource());
+            return () -> identity;
+        } catch (BusinessException invalid) {
+            return () -> { throw invalid; };
+        }
+    }
+    private void project(List<MetricSample> rows,Identity identity,ScopeMetrics scope,Metric metric,int index) {
+        String name=metric.getName(),unit=metric.getUnit();
+        switch(metric.getDataCase()) {
+            case GAUGE -> number(rows,identity,scope,name,unit,MetricKind.GAUGE,"gauge",metric.getGauge().getDataPoints(index));
+            case SUM -> {
+                var sum=metric.getSum();
+                cumulative(sum.getAggregationTemporalityValue());
+                number(rows,identity,scope,name,unit,sum.getIsMonotonic()?MetricKind.COUNTER:MetricKind.GAUGE,"sum",sum.getDataPoints(index));
+            }
+            case HISTOGRAM -> {
+                cumulative(metric.getHistogram().getAggregationTemporalityValue());
+                var point=metric.getHistogram().getDataPoints(index);
+                if ((point.getFlags()&1)==0) histogram(rows,identity,scope,name,unit,point);
+            }
+            default -> throw invalid("OTLP_METRIC_UNSUPPORTED","仅支持 Gauge、累计 Sum 与累计显式桶 Histogram");
+        }
+    }
     private void cumulative(int temporality) {
         if (temporality!=2) throw invalid("OTLP_TEMPORALITY_UNSUPPORTED","不将 delta 或未知时态解释为累计值");
     }
-    private void numbers(List<MetricSample> output,Identity identity,ScopeMetrics scope,String name,String unit,MetricKind kind,String sourceType,List<NumberDataPoint> points) {
-        for (var point:points) {
-            if ((point.getFlags()&1)!=0) continue;
-            double value=switch(point.getValueCase()) {
-                case AS_DOUBLE -> point.getAsDouble();
-                case AS_INT -> {
-                    long number=point.getAsInt();
-                    if (number < -MAX_EXACT_INTEGER || number>MAX_EXACT_INTEGER) throw invalid("OTLP_INTEGER_PRECISION","整数超出 Float64 精确整数范围");
-                    yield (double)number;
-                }
-                default -> throw invalid("OTLP_NUMBER_MISSING","缺失指标值不能替换为零");
-            };
-            var labels=values.attributes(point.getAttributesList(),true); unique(labels,"otel_metric_type",sourceType); unique(labels,"otel_source_unit",unit); values.scope(labels,scope.getScope(),scope.getSchemaUrl(),true);
-            sample(output,identity,name,unit,kind,time(point.getTimeUnixNano(),false),labels,value);
-        }
+    private void number(List<MetricSample> output,Identity identity,ScopeMetrics scope,String name,String unit,MetricKind kind,String sourceType,NumberDataPoint point) {
+        if ((point.getFlags()&1)!=0) return;
+        double value=switch(point.getValueCase()) {
+            case AS_DOUBLE -> point.getAsDouble();
+            case AS_INT -> {
+                long number=point.getAsInt();
+                if (number < -MAX_EXACT_INTEGER || number>MAX_EXACT_INTEGER) throw invalid("OTLP_INTEGER_PRECISION","整数超出 Float64 精确整数范围");
+                yield (double)number;
+            }
+            default -> throw invalid("OTLP_NUMBER_MISSING","缺失指标值不能替换为零");
+        };
+        var labels=values.attributes(point.getAttributesList(),true); unique(labels,"otel_metric_type",sourceType); unique(labels,"otel_source_unit",unit); values.scope(labels,scope.getScope(),scope.getSchemaUrl(),true);
+        sample(output,identity,name,unit,kind,time(point.getTimeUnixNano(),false),labels,value);
     }
     private void histogram(List<MetricSample> output,Identity identity,ScopeMetrics scope,String name,String unit,HistogramDataPoint point) {
         Instant time=time(point.getTimeUnixNano(),false);

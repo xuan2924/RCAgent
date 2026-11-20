@@ -33,27 +33,41 @@ public class KafkaBatches {
     public <T> void consume(List<ConsumerRecord<String,String>> records,String topic,Class<T> type,
                            Consumer<List<T>> validate,Consumer<List<T>> store) {
         var listType=json.getTypeFactory().constructCollectionType(List.class,type);
-        consumeDecoded(records,topic,payload -> json.readValue(payload,listType),validate,store,
+        consumeDecoded(records,topic,(payload,rejections) -> json.readValue(payload,listType),validate,store,
                 (payload,reason) -> Objects.requireNonNullElse(payload,"null"));
     }
     @FunctionalInterface
     public interface Decoder<P,T> { List<T> decode(P payload) throws IOException; }
     public <T> void consumeBinary(List<ConsumerRecord<String,byte[]>> records,String topic,Decoder<byte[],T> decoder,
                                  Consumer<List<T>> validate,Consumer<List<T>> store) {
-        consumeDecoded(records,topic,decoder,validate,store,this::binaryQuarantine);
+        consumeDecoded(records,topic,(payload,rejections) -> decoder.decode(payload),validate,store,this::binaryQuarantine);
     }
-    private <P,T> void consumeDecoded(List<ConsumerRecord<String,P>> records,String topic,Decoder<P,T> decoder,
+    record Rejection(int pointIndex,String reason) {}
+    @FunctionalInterface
+    interface PartialDecoder<P,T> { List<T> decode(P payload,List<Rejection> rejections) throws IOException; }
+    <T> void consumeBinary(List<ConsumerRecord<String,byte[]>> records,String topic,PartialDecoder<byte[],T> decoder,Consumer<List<T>> store) {
+        consumeDecoded(records,topic,decoder,rows -> {},store,this::binaryQuarantine);
+    }
+    private <P,T> void consumeDecoded(List<ConsumerRecord<String,P>> records,String topic,PartialDecoder<P,T> decoder,
                                      Consumer<List<T>> validate,Consumer<List<T>> store,BiFunction<P,String,String> quarantine) {
         var batch=new ArrayList<T>();
         for (var record:records) {
+            String key=record.topic()+":"+record.partition()+":"+record.offset();
+            var rejections=new ArrayList<Rejection>();
             try {
                 if (record.value()==null) throw new BusinessException("INVALID_BATCH","空批次",HttpStatus.BAD_REQUEST);
-                List<T> entries=decoder.decode(record.value());
+                List<T> entries=decoder.decode(record.value(),rejections);
                 validate.accept(entries);
                 batch.addAll(entries);
             } catch (IOException | BusinessException invalid) {
                 String reason=invalid instanceof BusinessException business?business.code():"INVALID_ENCODING";
-                confirmed(topic+".invalid",record.topic()+":"+record.partition()+":"+record.offset(),quarantine.apply(record.value(),reason));
+                confirmed(topic+".invalid",key,quarantine.apply(record.value(),reason));
+                continue;
+            }
+            // Address the original point by record coordinates and ordinal instead of duplicating the whole payload.
+            for (var item:rejections) {
+                String body=json.createObjectNode().put("pointIndex",item.pointIndex()).put("reason",item.reason()).toString();
+                confirmed(topic+".invalid",key+":"+item.pointIndex(),body);
             }
         }
         store.accept(batch); // Storage exceptions escape: no acknowledgement before durable insertion.

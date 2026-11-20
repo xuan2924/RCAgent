@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceRequest;
 import io.opentelemetry.proto.common.v1.*;
 import io.opentelemetry.proto.logs.v1.*;
+import io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceRequest;
+import io.opentelemetry.proto.metrics.v1.*;
 import io.opentelemetry.proto.resource.v1.Resource;
 import io.rcagent.common.BusinessException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -25,10 +27,12 @@ class OtlpConsumerTest {
     private final OtlpConsumer consumer=new OtlpConsumer(new KafkaBatches(kafka,json),new OtlpDecoder(json),new OtlpProperties("otlp.logs","otlp.metrics","otlp.spans"),
             new LogIngestion(entries -> {},validators.getValidator()),new MetricIngestion(entries -> {},validators.getValidator()),new SpanIngestion(entries -> {},validators.getValidator()),logs,metrics,spans);
     @AfterEach void close() { validators.close(); }
-    private byte[] log() {
-        var resource=Resource.newBuilder().addAttributes(KeyValue.newBuilder().setKey("service.name").setValue(AnyValue.newBuilder().setStringValue("orders")))
+    private Resource.Builder resource() {
+        return Resource.newBuilder().addAttributes(KeyValue.newBuilder().setKey("service.name").setValue(AnyValue.newBuilder().setStringValue("orders")))
                 .addAttributes(KeyValue.newBuilder().setKey("service.instance.id").setValue(AnyValue.newBuilder().setStringValue("one")));
-        return ExportLogsServiceRequest.newBuilder().addResourceLogs(ResourceLogs.newBuilder().setResource(resource).addScopeLogs(ScopeLogs.newBuilder()
+    }
+    private byte[] log() {
+        return ExportLogsServiceRequest.newBuilder().addResourceLogs(ResourceLogs.newBuilder().setResource(resource()).addScopeLogs(ScopeLogs.newBuilder()
                 .addLogRecords(LogRecord.newBuilder().setTimeUnixNano(1767225600123456789L).setSeverityNumberValue(17).setBody(AnyValue.newBuilder().setStringValue("timeout"))))).build().toByteArray();
     }
     @Test void confirmsBinaryQuarantineBeforeStoringAnyValidRecords() throws Exception {
@@ -45,6 +49,40 @@ class OtlpConsumerTest {
         assertThat(envelope.path("reason").asText()).isEqualTo("INVALID_ENCODING");
         assertThat(Base64.getDecoder().decode(envelope.path("payload").asText())).isEqualTo(invalid);
         assertThat(envelope.path("truncated").asBoolean()).isFalse();
+    }
+    @Test void quarantinesEachOverlongLabelButStoresItsExactLengthSibling() throws Exception {
+        String prefix="x".repeat(256);
+        var gauge=Gauge.newBuilder();
+        for (String value:List.of(prefix+"A",prefix,prefix+"B")) {
+            gauge.addDataPoints(NumberDataPoint.newBuilder().setTimeUnixNano(1767225600123456789L).setAsInt(1)
+                    .addAttributes(KeyValue.newBuilder().setKey("route").setValue(AnyValue.newBuilder().setStringValue(value))));
+        }
+        var payload=ExportMetricsServiceRequest.newBuilder().addResourceMetrics(ResourceMetrics.newBuilder().setResource(resource())
+                .addScopeMetrics(ScopeMetrics.newBuilder().addMetrics(Metric.newBuilder().setName("requests").setGauge(gauge)))).build().toByteArray();
+        var records=List.of(new ConsumerRecord<String,byte[]>("otlp.metrics",0,2,null,payload));
+        when(kafka.send(eq("otlp.metrics.invalid"),anyString(),anyString())).thenReturn(CompletableFuture.completedFuture(null));
+        consumer.metrics(records);
+        verify(metrics).append(argThat(rows -> rows.size()==1 && prefix.equals(rows.getFirst().labels().get("route"))));
+        var reasons=ArgumentCaptor.forClass(String.class);
+        var keys=ArgumentCaptor.forClass(String.class);
+        verify(kafka,times(2)).send(eq("otlp.metrics.invalid"),keys.capture(),reasons.capture());
+        assertThat(keys.getAllValues()).containsExactly("otlp.metrics:0:2:0","otlp.metrics:0:2:2");
+        for (String item:reasons.getAllValues()) assertThat(json.readTree(item).path("reason").asText()).isEqualTo("OTLP_ATTRIBUTES_TOO_LARGE");
+    }
+    @Test void histogramRejectionIsAtomicAndMustBeConfirmedBeforeStoringSiblings() {
+        var point=HistogramDataPoint.newBuilder().setTimeUnixNano(1767225600123456789L).addBucketCounts(2);
+        var histogram=Histogram.newBuilder().setAggregationTemporalityValue(2)
+                .addDataPoints(point.setCount(3)).addDataPoints(point.setCount(2));
+        var metric=Metric.newBuilder().setName("duration").setHistogram(histogram);
+        var payload=ExportMetricsServiceRequest.newBuilder().addResourceMetrics(ResourceMetrics.newBuilder().setResource(resource())
+                .addScopeMetrics(ScopeMetrics.newBuilder().addMetrics(metric))).build().toByteArray();
+        var records=List.of(new ConsumerRecord<String,byte[]>("otlp.metrics",0,3,null,payload));
+        when(kafka.send(eq("otlp.metrics.invalid"),eq("otlp.metrics:0:3:0"),contains("OTLP_HISTOGRAM_INVALID")))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("unavailable")),CompletableFuture.completedFuture(null));
+        assertThatThrownBy(() -> consumer.metrics(records)).isInstanceOf(BusinessException.class);
+        verifyNoInteractions(metrics);
+        consumer.metrics(records);
+        verify(metrics).append(argThat(rows -> rows.stream().map(MetricSample::name).toList().equals(List.of("duration.bucket","duration.count"))));
     }
     @Test void storageFailureEscapesWithoutPoisonQuarantine() {
         doThrow(new IllegalStateException("storage unavailable")).when(logs).append(anyList());

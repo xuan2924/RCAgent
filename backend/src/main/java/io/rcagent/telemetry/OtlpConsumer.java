@@ -28,7 +28,8 @@ public class OtlpConsumer {
     }
     @KafkaListener(topics="${rcagent.otlp.metric-topic}",groupId="rcagent-otlp-metrics-v1",containerFactory="otlpContainerFactory",concurrency="2")
     public void metrics(List<ConsumerRecord<String,byte[]>> records) {
-        batches.consumeBinary(records,config.metricTopic(),decoder::metrics,entries -> { if (!entries.isEmpty()) metrics.validate(entries); },metricStore::append);
+        batches.consumeBinary(records,config.metricTopic(),(payload,rejections) -> decoder.metrics(payload,metrics::validate,
+                (index,error) -> rejections.add(new KafkaBatches.Rejection(index,error.code()))),metricStore::append);
     }
     @KafkaListener(topics="${rcagent.otlp.span-topic}",groupId="rcagent-otlp-spans-v1",containerFactory="otlpContainerFactory",concurrency="2")
     public void spans(List<ConsumerRecord<String,byte[]>> records) {
