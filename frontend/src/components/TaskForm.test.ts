@@ -35,6 +35,24 @@ it('shows failed persistence without emitting a created task', async () => {
   expect(wrapper.find('[role="alert"]').text()).toBe('存储不可用')
   expect(wrapper.emitted('created')).toBeUndefined(); wrapper.unmount()
 })
+it('reuses a failed draft key and rotates on edits and successful acceptance', async () => {
+  const create = vi.mocked(tasks.create).mockRejectedValue(new Error('response lost'))
+  const wrapper = render(); await fill(wrapper)
+  const submit = async () => {
+    await wrapper.find('form').trigger('submit'); await flushPromises()
+    return create.mock.calls.at(-1)![0].requestId
+  }
+  const first = await submit(); expect(first).toMatch(/^[a-f0-9-]{36}$/)
+  expect(await submit()).toBe(first)
+  let previous = first
+  for (const [field, value] of [[wrapper.get('input'), 'orders-2'], [wrapper.get('textarea'), 'slow'],
+    [wrapper.findAll('input[type="datetime-local"]')[0]!, '2026-01-01T10:01'], [wrapper.findAll('input[type="datetime-local"]')[1]!, '2026-01-01T10:11']] as const) {
+    await field.setValue(value); const next = await submit(); expect(next).not.toBe(previous); previous = next
+  }
+  create.mockResolvedValue({ id: 'task' } as Awaited<ReturnType<typeof tasks.create>>)
+  expect(await submit()).toBe(previous); expect(await submit()).not.toBe(previous)
+  wrapper.unmount()
+})
 it('rejects missing or reversed time windows before submitting', async () => {
   const wrapper = render(); await wrapper.find('form').trigger('submit')
   expect(wrapper.find('[role="alert"]').text()).toContain('时间范围')
@@ -60,6 +78,7 @@ it('prefills initial service, symptom, and UTC window and allows picking a disco
   expect(wrapper.find('input').element.value).toBe('auth-api')
   await wrapper.find('form').trigger('submit'); await flushPromises()
   expect(tasks.create).toHaveBeenCalledWith({
+    requestId: expect.any(String),
     service: 'auth-api',
     symptom: '告警「HighErrorRate」',
     start: '2026-01-01T00:05:00.000Z',

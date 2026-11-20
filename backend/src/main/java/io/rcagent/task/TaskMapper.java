@@ -9,6 +9,8 @@ import java.util.*;
 public interface TaskMapper {
     Optional<UUID> completedRun(@Param("id") UUID id);
 
+    Optional<TaskStore.ManualReceipt> findManual(@Param("actor") String actor, @Param("requestId") String requestId);
+    int insertManual(@Param("task") TaskView task, @Param("requestId") String requestId, @Param("digest") String digest);
     int insert(TaskView task);
 
     int insertMany(@Param("tasks") List<TaskView> tasks);

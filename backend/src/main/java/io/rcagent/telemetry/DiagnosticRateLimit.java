@@ -12,9 +12,10 @@ import java.util.List;
 public class DiagnosticRateLimit {
     private final StringRedisTemplate redis;
     public DiagnosticRateLimit(StringRedisTemplate redis) { this.redis=redis; }
-    public void admit(String user) {
+    public void admit(String user, String requestId) {
         Long retry;
-        try { retry=redis.execute(RedisIngestionLimits.ADMIT,List.of("rcagent:diagnostic:tb:"+VolatileReadCache.key(user)),"5","0.1"); }
+        String bucket = "rcagent:diagnostic:tb:" + VolatileReadCache.key(user);
+        try { retry=redis.execute(RedisIngestionLimits.ADMIT,List.of(bucket, bucket+":request:"+requestId),"5","0.1"); }
         catch(DataAccessException unavailable) {
             throw new BusinessException("DIAGNOSTIC_LIMIT_UNAVAILABLE","诊断限流暂不可用，请稍后重试",HttpStatus.SERVICE_UNAVAILABLE);
         }

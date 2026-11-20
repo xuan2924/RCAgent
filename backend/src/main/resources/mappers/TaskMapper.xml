@@ -18,6 +18,13 @@
     </constructor>
   </resultMap>
   <sql id="viewColumns">id,symptom,service,window_start,window_end,status,created_by,created_at,failure</sql>
+  <select id="findManual" resultType="io.rcagent.task.TaskStore$ManualReceipt">
+    SELECT id,request_digest AS digest FROM diagnosis_task WHERE created_by=#{actor} AND request_id=#{requestId}
+  </select>
+  <insert id="insertManual">
+    INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at,request_id,request_digest)
+    VALUES (#{task.id},#{task.symptom},#{task.service},#{task.start},#{task.end},#{task.status},#{task.createdBy},#{task.createdAt},#{requestId},#{digest})
+  </insert>
   <insert id="insert">
     INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at)
     VALUES (#{id},#{symptom},#{service},#{start},#{end},#{status},#{createdBy},#{createdAt})

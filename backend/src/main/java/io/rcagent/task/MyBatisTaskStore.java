@@ -13,6 +13,16 @@ public class MyBatisTaskStore implements TaskStore {
         this.mapper = mapper;
     }
 
+    public Optional<ManualReceipt> findManual(String actor, String requestId) {
+        return mapper.findManual(actor, requestId);
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void insertManual(TaskView task, String requestId, String digest) {
+        mapper.insertManual(task, requestId, digest);
+        mapper.enqueue(UUID.randomUUID(), task.id());
+    }
+
     @Transactional
     public void insert(TaskView task) {
         mapper.insert(task);

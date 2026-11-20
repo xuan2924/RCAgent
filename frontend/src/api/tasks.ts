@@ -3,7 +3,7 @@ export interface Task {
   id: string; symptom: string; service: string; start: string; end: string;
   status: string; createdBy: string; createdAt: string; failure: string | null
 }
-export interface TaskInput { symptom: string; service: string; start: string; end: string }
+export interface TaskInput { requestId: string; symptom: string; service: string; start: string; end: string }
 export const tasks = {
   list: (before?: string, limit = 20) => {
     const params = new URLSearchParams()

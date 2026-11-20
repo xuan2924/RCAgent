@@ -139,6 +139,10 @@ async function session(config, env) {
     return response.status === 204 ? null : response.json()
   }
 }
+export function createEvaluationTask(api, start, end) {
+  return api('/api/tasks', { requestId: randomUUID(), service: 'mock-orders', start, end,
+    symptom: '检查此窗口是否存在可证实的服务异常；给出有观测证据支撑的候选原因。证据不足时明确拒绝归因。' })
+}
 export async function runEvaluation(config, env) {
   if (env.EVAL_AUTHORIZED !== 'yes' || !env.EVAL_ADMIN_PASSWORD || !env.MOCK_CONTROL_TOKEN)
     throw new Error('Explicit authorization and environment-only credentials required')
@@ -165,8 +169,7 @@ export async function runEvaluation(config, env) {
       const start = new Date().toISOString()
       await delay(config.sampleSeconds * 1000)
       const end = new Date().toISOString(), began = performance.now()
-      const task = await api('/api/tasks', { service: 'mock-orders', start, end,
-        symptom: '检查此窗口是否存在可证实的服务异常；给出有观测证据支撑的候选原因。证据不足时明确拒绝归因。' })
+      const task = await createEvaluationTask(api, start, end)
       taskId = task.id
       needsCleanup = true
       let view

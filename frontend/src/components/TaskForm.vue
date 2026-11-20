@@ -31,9 +31,13 @@ watch(
   { immediate: true },
 )
 
+const requestId = ref(crypto.randomUUID())
+watch([service, symptom, start, end, () => props.initialStart, () => props.initialEnd], () => { requestId.value = crypto.randomUUID() }, { flush: 'sync' })
+
 const mutation = useMutation({
   mutationFn: tasks.create,
-  onSuccess: async task => {
+  onSuccess: async (task, input) => {
+    if (requestId.value === input.requestId) requestId.value = crypto.randomUUID()
     await queryClient.invalidateQueries({ queryKey: ['tasks'] })
     emit('created', task.id)
   },
@@ -47,6 +51,7 @@ function submit() {
     return
   }
   mutation.mutate({
+    requestId: requestId.value,
     symptom: symptom.value,
     service: service.value,
     start: window.start,

@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { settings, scenarios, score, qualityPass, summarize, runEvaluation, cancelAndConfirm } from './eval.mjs'
+import { settings, scenarios, score, qualityPass, summarize, runEvaluation, createEvaluationTask, cancelAndConfirm } from './eval.mjs'
+
+test('each evaluation task posts a distinct request id', async () => {
+  const post = (path, body) => { assert.equal(path, '/api/tasks'); assert.match(body.requestId, /^[a-f0-9-]{36}$/); return body.requestId }
+  assert.notEqual(await createEvaluationTask(post, 'start', 'end'), await createEvaluationTask(post, 'start', 'end'))
+})
 
 test('configuration is offline, bounded and local-only', () => {
   assert.equal(scenarios.length, 5)

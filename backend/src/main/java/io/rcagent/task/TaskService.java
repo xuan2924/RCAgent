@@ -4,7 +4,10 @@ import io.rcagent.common.BusinessException;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import io.rcagent.telemetry.DiagnosticRateLimit;
+import org.springframework.dao.DataIntegrityViolationException;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
 
 import java.time.*;
 import java.util.*;
@@ -14,7 +17,10 @@ public class TaskService {
     private final TaskStore store;
     private final ExecutionStore execution;
 
-    public TaskService(TaskStore store, ExecutionStore execution) {
+    private final DiagnosticRateLimit limits;
+
+    public TaskService(TaskStore store, ExecutionStore execution, DiagnosticRateLimit limits) {
+        this.limits = limits;
         this.store = store;
         this.execution = execution;
     }
@@ -23,7 +29,6 @@ public class TaskService {
         execution.cancel(id);
     }
 
-    @Transactional
     public TaskView create(TaskRequest request, String administrator) {
         if (request.start() == null
                 || request.end() == null
@@ -33,6 +38,10 @@ public class TaskService {
             throw new BusinessException(
                     "INVALID_WINDOW", "时间范围须递增且不超过 24 小时", HttpStatus.BAD_REQUEST);
         }
+        String digest = digest(request);
+        var receipt = store.findManual(administrator, request.requestId());
+        if (receipt.isPresent()) return replay(receipt.get(), digest);
+        limits.admit(administrator, request.requestId());
         var task =
                 new TaskView(
                         UUID.randomUUID(),
@@ -44,8 +53,25 @@ public class TaskService {
                         administrator,
                         Instant.now(),
                         null);
-        store.insert(task);
-        return task;
+        try {
+            store.insertManual(task, request.requestId(), digest);
+            return task;
+        } catch (DataIntegrityViolationException collision) {
+            // insertManual's transaction has rolled back; read the committed winner.
+            return replay(store.findManual(administrator, request.requestId()).orElseThrow(() -> collision), digest);
+        }
+    }
+
+    private TaskView replay(TaskStore.ManualReceipt receipt, String digest) {
+        if (!digest.equals(receipt.digest())) throw new BusinessException("TASK_IDEMPOTENCY_CONFLICT", "该请求标识已用于其他建单参数", HttpStatus.CONFLICT);
+        return get(receipt.id());
+    }
+
+    private static String digest(TaskRequest request) {
+        // The first three fields cannot contain newlines; free-form symptom is last.
+        String payload = String.join("\n", request.start().toString(), request.end().toString(), request.service(), request.symptom());
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8))); }
+        catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
 
     public TaskView get(UUID id) {

@@ -16,6 +16,8 @@ public final class RedisIngestionLimits extends OncePerRequestFilter {
     private static final Set<String> SIGNALS = Set.of("logs", "metrics", "spans");
     // Zero admits the request; a positive result is the deficit-based retry delay in seconds.
     static final DefaultRedisScript<Long> ADMIT = new DefaultRedisScript<>("""
+        -- Diagnostic callers supply a short-lived receipt key: concurrent DB misses spend one token.
+        if KEYS[2] and redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
         local capacity = tonumber(ARGV[1])
         local refillPerSecond = tonumber(ARGV[2])
         local time = redis.call('TIME')
@@ -34,6 +36,7 @@ public final class RedisIngestionLimits extends OncePerRequestFilter {
         redis.call('HSET', KEYS[1], 'tokens', tokens, 'last', effectiveNow)
         local ttl = math.ceil(capacity / refillPerSecond * 1000) + 10000
         redis.call('PEXPIRE', KEYS[1], ttl)
+        if KEYS[2] and retryAfter == 0 then redis.call('SET', KEYS[2], '1', 'PX', ttl) end
         return retryAfter
         """, Long.class);
     private final StringRedisTemplate redis;
