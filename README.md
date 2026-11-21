@@ -26,9 +26,9 @@ docker compose --project-name rcagent --env-file .env -f compose.yml -f compose.
 
 3. 浏览器访问 `http://127.0.0.1:8080`。
 
-## 文档阅读导航（按顺序读，每篇都很短）
+## 文档阅读导航（按顺序读，或按问题查）
 
-0. **首次接手 / 还没看过代码，先读这篇**：[零黑话大白话导读（含 6 个必看核心类与实测战绩）](docs/onboarding-plain-guide.md)
+0. **首次接手 / 准备面试，先读这篇**：[RCAgent 手册：从一条告警到一份可验证的报告](docs/interview-qa.md)（5 分钟定位、四条链路、24 个高频追问、现场 Demo）。早期导读 [零黑话大白话导读](docs/onboarding-plain-guide.md) 保留作历史材料；其中任务 Outbox/Kafka 派发、把恢复验证说成单个 85 秒窗口等描述已过时，以手册为准。
 1. **搞懂系统定位**：[精简功能规格](docs/spec-v0.md) · [领域术语表](GLOSSARY.md)
 2. **理解演进脉络（为什么长成今天这样）**：
    - [阶段 1：V0 垂直切片与完整闭环](docs/evolution/stage-1-v0.md)
@@ -43,4 +43,4 @@ docker compose --project-name rcagent --env-file .env -f compose.yml -f compose.
    - [04：前端页面架构与数据库设计](docs/reading/04-frontend-and-db.md)
 4. **查技术取舍与准备面试**：
    - [架构决策记录索引（ADR 0001–0020）](docs/adr/README.md)
-   - [技术面试手册：简历、五分钟 Demo 与三轮源码深挖](docs/interview-qa.md)（[核心链路](docs/interview/01-system-and-decisions.md) · [实现边界与实测](docs/interview/02-boundaries-and-evidence.md) · [故障推演与 Git 踩坑故事](docs/interview/03-failures-and-interview.md)）
+   - [RCAgent 手册：系统链路、实现边界、故障推演与面试速查](docs/interview-qa.md)（[核心链路](docs/interview/01-system-and-decisions.md) · [实现边界与实测](docs/interview/02-boundaries-and-evidence.md) · [故障推演与 Git 踩坑故事](docs/interview/03-failures-and-interview.md)）
