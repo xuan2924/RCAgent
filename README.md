@@ -5,8 +5,9 @@
 ## 架构一览
 
 ```text
-HTTP / OTLP ─▶ Kafka ─▶ 标准化投影 ─▶ ClickHouse（日志 / 指标 / Span）
-                  └─▶ Prometheus ─▶ Alertmanager ─▶ 不可变告警归档与分批建单（PostgreSQL）
+HTTP 接入 ──────────────▶ Kafka ─▶ 标准化投影 ─▶ ClickHouse（日志 / 指标 / Span）
+OTLP ─▶ Collector ──────▶ Kafka
+           └─指标抓取─▶ Prometheus ─▶ Alertmanager ─▶ 告警归档与分批建单（PostgreSQL）
 管理员工作台 ─▶ PostgreSQL 有界任务队列 ─▶ PG 领取器（租约 fencing）
                   └── 有界 ReAct 运行时（默认单 Agent 只读取证，DeepSeek / LangChain4j）
                         ├── 多维观测 / 证据范围 / 调用账本（扩展能力按策略冻结）
@@ -42,4 +43,4 @@ docker compose --project-name rcagent --env-file .env -f compose.yml -f compose.
    - [04：前端页面架构与数据库设计](docs/reading/04-frontend-and-db.md)
 4. **查技术取舍与准备面试**：
    - [架构决策记录索引（ADR 0001–0020）](docs/adr/README.md)
-   - [面试高频深挖 Q&A、Demo 路线与验证边界](docs/interview-qa.md)
+   - [技术面试手册：简历、五分钟 Demo 与三轮源码深挖](docs/interview-qa.md)（[核心链路](docs/interview/01-system-and-decisions.md) · [实现边界与实测](docs/interview/02-boundaries-and-evidence.md) · [故障推演与 Git 踩坑故事](docs/interview/03-failures-and-interview.md)）
