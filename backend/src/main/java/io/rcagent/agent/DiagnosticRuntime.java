@@ -228,6 +228,13 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 if (!context.allowedTools().contains(call.name()))
                     throw failure("AGENT_TOOL_DENIED");
                 active.run();
+                if (reportOnly) {
+                    // The model already emitted this call in the same batch. Close its protocol ID
+                    // without dispatching it, asking for approval, or manufacturing evidence.
+                    messages.add(new DiagnosticModel.Message("tool", call.id(), call.name(),
+                            encode(Map.of("status", "SKIPPED_REPORT_ONLY", "executed", false)), List.of()));
+                    continue;
+                }
                 UUID toolInvocation=UUID.randomUUID();
                 long toolStart = System.nanoTime();
                 metrics.calls++;
@@ -279,6 +286,22 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                                         "操作未执行。请将 start/end 缩至任务范围内一小时以内，按 WARN/ERROR/FATAL 聚合、减少分页偏移，或改用其他只读查询。")),
                                         List.of()));
                         calls++;
+                        continue;
+                    }
+                    if (authorized && e.code().equals("AGENT_SCOPE_DENIED")
+                            && switch (ToolDefinitions.require(call.name()).handler()) {
+                                case LOGS, OBSERVATIONS -> true;
+                                default -> false;
+                            }
+                            && context.evidence().hasCurrentRunObservationQuery()
+                            && round + 1 < limits.rounds() && context.budget().remainingModels(context.child()) > 0) {
+                        active.run();
+                        journal.event(taskId, runId, "TOOL_ERROR", call.name() + ": AGENT_SCOPE_DENIED", toolInvocation);
+                        messages.add(new DiagnosticModel.Message("tool", call.id(), call.name(),
+                                encode(Map.of("status", e.code(), "message", "已停止跨服务查询。仅用已取得的本服务/客户端观测完成报告：可见慢调用或自身资源、代码异常仍可作为候选，未观察到的对端内部原因写入不确定性；仅有表层症状时才报证据不足。suspectedSources 只列已观测服务。")), List.of()));
+                        calls++;
+                        reportOnly = true;
+                        journal.event(taskId, runId, "REPORT_ONLY", "查询范围受限，停止取证并基于已有观测生成报告");
                         continue;
                     }
                     if ((!authorized && !(e instanceof ApprovalGate.InvalidAutoParameters)) || !recoverable(call.name(), e)) throw e;

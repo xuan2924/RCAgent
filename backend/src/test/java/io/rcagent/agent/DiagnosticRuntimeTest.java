@@ -131,6 +131,38 @@ class DiagnosticRuntimeTest {
     }
 
     @Test
+    void pairedContextBudgetsMeasureTheSameTwoToolReplies() {
+        String payload = "observed".repeat(400);
+        var lengths = new ArrayList<Integer>();
+        for (int cap : List.of(16000, 5000)) {
+            var session = new Journal();
+            DiagnosticModel model = (messages, limits) -> {
+                if (session.evidenceWrites == 0) return new DiagnosticModel.Turn(null, List.of(query,
+                        new DiagnosticModel.Call("call2", "query_logs", "{}")));
+                try {
+                    var replies = messages.stream().filter(m -> m.role().equals("tool")).toList();
+                    assertThat(replies).extracting(DiagnosticModel.Message::callId).containsExactly("call1", "call2");
+                    var first = json.readTree(replies.getFirst().content());
+                    UUID id = UUID.fromString(first.get("evidenceId").asText());
+                    assertThat(session.checkpoints.get(id).content()).isEqualTo(payload);
+                    assertThat(first.path("contentOmitted").asBoolean()).isEqualTo(cap == 5000);
+                    int length = json.writeValueAsString(messages).length();
+                    assertThat(length).isLessThanOrEqualTo(cap);
+                    lengths.add(length);
+                    return new DiagnosticModel.Turn(json.writeValueAsString(report(id)), List.of());
+                } catch (java.io.IOException e) { throw new AssertionError(e); }
+            };
+            new DiagnosticRuntime(model, (scope, call, active) -> new DiagnosticTools.Result(
+                    "CLICKHOUSE_LOGS", payload, true, Set.of("orders")), session, json,
+                    new AgentLimits(4, 5, cap, 2000), "diagnose", TestAuthorization.ALLOW).execute(task, run);
+            assertThat(session.saved).isNotNull();
+        }
+        assertThat(lengths).hasSize(2);
+        assertThat(lengths.get(1)).isLessThan(lengths.get(0));
+        System.out.printf("context_pair full_chars=%d folded_chars=%d%n", lengths.get(0), lengths.get(1));
+    }
+
+    @Test
     void modelChoosesMultipleSignalsWithoutMandatoryLogFirstAndCanCiteBoth() {
         String trace = "0123456789abcdef0123456789abcdef";
         DiagnosticModel model =
@@ -923,7 +955,7 @@ class DiagnosticRuntimeTest {
     }
 
     @Test
-    void leaseLossAndScopeDenialAreNeverRecovered() {
+    void errorsBeforeAnyObservationRemainFatal() {
         for (String code :
                 List.of(
                         "LEASE_LOST",
@@ -952,6 +984,35 @@ class DiagnosticRuntimeTest {
                     .isEqualTo(code);
         }
         assertThat(journal.events).doesNotContain("TOOL_ERROR");
+    }
+
+    @Test
+    void outOfScopeReadKeepsEarlierEvidenceAndClosesTheWholeToolBatch() {
+        var executed = new ArrayList<String>();
+        DiagnosticTools tools = (scope, call, active) -> {
+            executed.add(call.id());
+            return new DiagnosticTools.Result("CLICKHOUSE_LOGS", "deadline", true, Set.of("orders"));
+        };
+        DiagnosticModel model = new DiagnosticModel() {
+            public Turn chat(List<Message> messages, AgentLimits limits) {
+                assertThat(executed).isEmpty();
+                return new Turn(null, List.of(query, new Call("denied", "query_logs", "{\"service\":\"inventory\"}"),
+                        new Call("tail", "query_logs", "{}")));
+            }
+            public Turn reportOnly(List<Message> messages, AgentLimits limits) {
+                var replies = messages.stream().filter(m -> "tool".equals(m.role())).toList();
+                assertThat(replies).extracting(Message::callId).containsExactly(query.id(), "denied", "tail");
+                assertThat(replies.get(1).content()).contains("AGENT_SCOPE_DENIED").doesNotContain("evidenceId");
+                assertThat(replies.get(2).content()).contains("SKIPPED");
+                try { return new Turn(json.writeValueAsString(report(journal.evidenceId)), List.of()); }
+                catch (java.io.IOException e) { throw new AssertionError(e); }
+            }
+        };
+        new DiagnosticRuntime(model, tools, journal, json, AgentLimits.defaults(), "diagnose", TestAuthorization.ALLOW).execute(task, run);
+        assertThat(executed).containsExactly(query.id());
+        assertThat(journal.evidenceWrites).isOne();
+        assertThat(journal.saved).isNotNull();
+        assertThat(journal.events).containsSubsequence("TOOL_ERROR", "REPORT_ONLY", "REPORT_DRAFT");
     }
 
     @Test
