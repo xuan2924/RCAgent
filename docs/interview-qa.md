@@ -10,7 +10,7 @@
 - **有 30 分钟**：加读 [01 系统与四条链路](interview/01-system-and-decisions.md)。
 - **准备面试**：读 [02 边界、数据语义与实测](interview/02-boundaries-and-evidence.md) 的第 1、2、5、6 节，再读 [03 故障、演进与追问](interview/03-failures-and-interview.md)。
 - **现场 Demo**：直接看第 5 节。
-- **写简历**：数字与口径在 [02 第 5.1 节](interview/02-boundaries-and-evidence.md#51-可用的四段简历表述)。
+- **写简历（实习经历定稿）**：直接看 [06 实习经历成稿](interview/06-internship-resume-ready.md)（整合真实模型 A/B、ClickHouse/Redis 容器实测与故障矩阵）；离线单项实验见 [05 PoC 量化菜单](interview/05-poc-experiment-menu.md)；旧基线历史数字在 [02 第 5.1 节](interview/02-boundaries-and-evidence.md#51-可用的四段简历表述)。
 
 ## 1. 一分钟定位
 
@@ -213,7 +213,9 @@ Demo 只证明当前环境能走通，不替代冻结评测；历史实测口径
 | 系统由什么组成、四条链路怎样走、为什么这样取舍 | [01 系统与四条链路](interview/01-system-and-decisions.md) |
 | 哪些说法看起来成立实际不成立、数据语义、性能与评测、已知缺口 | [02 边界、数据语义与实测](interview/02-boundaries-and-evidence.md) |
 | 最短代码的边界、故障桌演、Git 演进、反直觉清单、白板取舍 | [03 故障、演进与追问](interview/03-failures-and-interview.md) |
-| 简历四段与数字口径 | [02 §5.1](interview/02-boundaries-and-evidence.md#51-可用的四段简历表述) |
+| 实习经历简历定稿与面试追问口径（Java 后端 / Agent / 综合） | [06 实习经历成稿](interview/06-internship-resume-ready.md) |
+| PoC 五项离线量化实验与复跑入口 | [05 PoC 量化菜单](interview/05-poc-experiment-menu.md) |
+| 旧基线历史简历四段与数字口径 | [02 §5.1](interview/02-boundaries-and-evidence.md#51-可用的四段简历表述) |
 | 验证边界与未验证项 | [02 §5.3](interview/02-boundaries-and-evidence.md#53-验证边界汇总) |
 | 领域术语（任务、告警、occurrence、证据、恢复校验） | [GLOSSARY](../GLOSSARY.md) |
 | 精简功能规格 | [spec-v0](spec-v0.md) |
