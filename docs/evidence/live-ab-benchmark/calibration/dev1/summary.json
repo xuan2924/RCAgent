@@ -1,0 +1,255 @@
+{
+  "model": "deepseek-flash",
+  "baselineCommit": "4c046e1",
+  "judge": "5b1f7d191c2d819794d0b8ce4c5a6a51b79fcdfe4743c4501ccb04cb3b2d65c0",
+  "all": {
+    "optimized": {
+      "strict": {
+        "n": 2,
+        "d": 6,
+        "rate": 0.3333333333333333
+      },
+      "draft": {
+        "n": 6,
+        "d": 6,
+        "rate": 1
+      },
+      "scopeAborts": 0,
+      "errors": {},
+      "top1": {
+        "n": 4,
+        "d": 4,
+        "rate": 1
+      },
+      "directRefs": {
+        "n": 5,
+        "d": 9,
+        "rate": 0.5555555555555556
+      },
+      "correctAbstain": {
+        "n": 2,
+        "d": 2,
+        "rate": 1
+      },
+      "healthyCorrect": {
+        "n": 0,
+        "d": 0,
+        "rate": null
+      },
+      "healthyFalsePositive": {
+        "n": 0,
+        "d": 0,
+        "rate": null
+      },
+      "latencyP50ms": 13052,
+      "latencyP95ms": 14918,
+      "firstEvidenceP50ms": 3018,
+      "firstEvidenceCoverage": {
+        "n": 4,
+        "d": 4,
+        "rate": 1
+      },
+      "averageTools": 7,
+      "meanTokensFullyAccounted": 21648,
+      "fullyAccountedRuns": 6,
+      "totalKnownTokens": 129888,
+      "usageCoverage": {
+        "n": 26,
+        "d": 26,
+        "rate": 1
+      }
+    }
+  },
+  "ablation": {
+    "optimized": {
+      "strict": {
+        "n": 2,
+        "d": 6,
+        "rate": 0.3333333333333333
+      },
+      "draft": {
+        "n": 6,
+        "d": 6,
+        "rate": 1
+      },
+      "scopeAborts": 0,
+      "errors": {},
+      "top1": {
+        "n": 4,
+        "d": 4,
+        "rate": 1
+      },
+      "directRefs": {
+        "n": 5,
+        "d": 9,
+        "rate": 0.5555555555555556
+      },
+      "correctAbstain": {
+        "n": 2,
+        "d": 2,
+        "rate": 1
+      },
+      "healthyCorrect": {
+        "n": 0,
+        "d": 0,
+        "rate": null
+      },
+      "healthyFalsePositive": {
+        "n": 0,
+        "d": 0,
+        "rate": null
+      },
+      "latencyP50ms": 13052,
+      "latencyP95ms": 14918,
+      "firstEvidenceP50ms": 3018,
+      "firstEvidenceCoverage": {
+        "n": 4,
+        "d": 4,
+        "rate": 1
+      },
+      "averageTools": 7,
+      "meanTokensFullyAccounted": 21648,
+      "fullyAccountedRuns": 6,
+      "totalKnownTokens": 129888,
+      "usageCoverage": {
+        "n": 26,
+        "d": 26,
+        "rate": 1
+      }
+    }
+  },
+  "rows": [
+    {
+      "set": "ablation",
+      "id": "b294",
+      "rep": 1,
+      "arm": "optimized",
+      "kind": "insufficient",
+      "pass": true,
+      "draft": true,
+      "error": "",
+      "top1": false,
+      "abstain": true,
+      "healthyCorrect": false,
+      "healthyFalsePositive": false,
+      "direct": 0,
+      "refs": 0,
+      "firstEvidenceMs": null,
+      "elapsedMs": 14918,
+      "tools": 8,
+      "tokens": 26340,
+      "usageKnown": 5,
+      "modelCalls": 5
+    },
+    {
+      "set": "ablation",
+      "id": "c613",
+      "rep": 1,
+      "arm": "optimized",
+      "kind": "insufficient",
+      "pass": true,
+      "draft": true,
+      "error": "",
+      "top1": false,
+      "abstain": true,
+      "healthyCorrect": false,
+      "healthyFalsePositive": false,
+      "direct": 0,
+      "refs": 0,
+      "firstEvidenceMs": null,
+      "elapsedMs": 14554,
+      "tools": 8,
+      "tokens": 24401,
+      "usageKnown": 5,
+      "modelCalls": 5
+    },
+    {
+      "set": "ablation",
+      "id": "a301",
+      "rep": 1,
+      "arm": "optimized",
+      "kind": "fault",
+      "pass": false,
+      "draft": true,
+      "error": "",
+      "top1": true,
+      "abstain": false,
+      "healthyCorrect": false,
+      "healthyFalsePositive": false,
+      "direct": 1,
+      "refs": 2,
+      "firstEvidenceMs": 4462,
+      "elapsedMs": 13349,
+      "tools": 7,
+      "tokens": 21234,
+      "usageKnown": 4,
+      "modelCalls": 4
+    },
+    {
+      "set": "ablation",
+      "id": "e594",
+      "rep": 1,
+      "arm": "optimized",
+      "kind": "fault",
+      "pass": false,
+      "draft": true,
+      "error": "",
+      "top1": true,
+      "abstain": false,
+      "healthyCorrect": false,
+      "healthyFalsePositive": false,
+      "direct": 1,
+      "refs": 2,
+      "firstEvidenceMs": 3018,
+      "elapsedMs": 13052,
+      "tools": 7,
+      "tokens": 21701,
+      "usageKnown": 4,
+      "modelCalls": 4
+    },
+    {
+      "set": "ablation",
+      "id": "c438",
+      "rep": 1,
+      "arm": "optimized",
+      "kind": "fault",
+      "pass": false,
+      "draft": true,
+      "error": "",
+      "top1": true,
+      "abstain": false,
+      "healthyCorrect": false,
+      "healthyFalsePositive": false,
+      "direct": 2,
+      "refs": 3,
+      "firstEvidenceMs": 2299,
+      "elapsedMs": 11424,
+      "tools": 6,
+      "tokens": 19056,
+      "usageKnown": 4,
+      "modelCalls": 4
+    },
+    {
+      "set": "ablation",
+      "id": "a187",
+      "rep": 1,
+      "arm": "optimized",
+      "kind": "fault",
+      "pass": false,
+      "draft": true,
+      "error": "",
+      "top1": true,
+      "abstain": false,
+      "healthyCorrect": false,
+      "healthyFalsePositive": false,
+      "direct": 1,
+      "refs": 2,
+      "firstEvidenceMs": 4384,
+      "elapsedMs": 12344,
+      "tools": 6,
+      "tokens": 17156,
+      "usageKnown": 4,
+      "modelCalls": 4
+    }
+  ]
+}
