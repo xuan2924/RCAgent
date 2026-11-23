@@ -29,6 +29,22 @@ class TraceQueriesTest {
         assertThat(result.completeness()).isEqualTo("UNKNOWN");
         assertThat(result.warnings()).isEmpty();
     }
+    @Test void shuffledDuplicateInputsMatchTheCanonicalTree() {
+        var tree=new ArrayList<TraceSpan>();
+        for(int i=1;i<=31;i++) tree.add(span(i,i==1?null:id(i/2),i,100-i,SpanStatus.OK));
+        var expected=TraceAssembly.assemble(window(),tree);
+        assertThat(expected.nodes()).hasSize(31);
+        for(var node:expected.nodes()) {
+            int i=Integer.parseInt(node.span().spanId(),16);
+            assertThat(node.depth()).isEqualTo(31-Integer.numberOfLeadingZeros(i));
+        }
+        for(int copies:List.of(1,2,4)) for(int seed=0;seed<8;seed++) {
+            var rows=new ArrayList<TraceSpan>();
+            for(int copy=0;copy<copies;copy++) rows.addAll(tree);
+            Collections.shuffle(rows,new Random(seed));
+            assertThat(TraceAssembly.assemble(window(),rows)).as("copies=%s seed=%s",copies,seed).isEqualTo(expected);
+        }
+    }
     @Test void identifiesMissingParentsAndCyclesWithoutInventingEdges() {
         when(store.trace(any())).thenReturn(List.of(span(1,id(2),0,100,SpanStatus.OK),span(2,id(1),10,80,SpanStatus.OK),span(3,id(4),0,0,SpanStatus.OK)));
         var result=queries().trace(window());

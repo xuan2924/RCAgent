@@ -85,6 +85,25 @@ class AlertIngestionTest {
     }
 
     @Test
+    void repeatedDeliveryPreservesAllDistinctAlertsWithoutCreatingExtraTasks() {
+        for (int deliveries : List.of(1, 2, 5)) {
+            var store = new MemoryStore();
+            var ingestion = service(store, new SerializedTransactions());
+            for (int round = 0; round < deliveries; round++) {
+                for (int group = 0; group < 12; group++) {
+                    var labels = Map.of("service_name", "service-" + group, "alertname", "PoolWaiting");
+                    var message = new AlertWebhook("4", "group-" + group, "firing", "rcagent", labels, 0L,
+                            List.of(new AlertWebhook.Alert("firing", labels, Map.of(), now.minusSeconds(60), null, "fp-" + group)));
+                    assertThat(ingestion.accept(message).createdTasks()).isEqualTo(round == 0 ? 1 : 0);
+                }
+            }
+            assertThat(store.tasks).hasSize(12);
+            assertThat(store.events).hasSize(12);
+            assertThat(store.contexts).hasSize(12);
+        }
+    }
+
+    @Test
     void resolutionIsArchivedWithoutChangingTaskInputs() {
         var store = new MemoryStore();
         var service = service(store, new SerializedTransactions());

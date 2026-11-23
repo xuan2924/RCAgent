@@ -40,6 +40,23 @@ class LogConsumerTest {
         verify(kafka).send("logs.invalid","logs:0:4",payload);
         verify(store).append(List.of());
     }
+    @Test void batchWidthChangesStorageCallsNotTheDeliveredEntries() throws Exception {
+        var records=new ArrayList<ConsumerRecord<String,String>>();
+        var expected=new ArrayList<LogEntry>();
+        for(int i=0;i<100;i++) {
+            var entry=new LogEntry(new UUID(0,i+1),Instant.EPOCH,"orders","one","INFO","ok",null,null);
+            expected.add(entry);
+            records.add(new ConsumerRecord<>("logs",0,i,"orders",json.writeValueAsString(List.of(entry))));
+        }
+        for(int width:List.of(1,10,50)) {
+            clearInvocations(store);
+            var listener=consumer();
+            for(int i=0;i<records.size();i+=width) listener.consume(records.subList(i,i+width));
+            org.mockito.ArgumentCaptor<List<LogEntry>> batches=org.mockito.ArgumentCaptor.captor();
+            verify(store,times(100/width)).append(batches.capture());
+            assertThat(batches.getAllValues().stream().flatMap(List::stream).toList()).containsExactlyElementsOf(expected);
+        }
+    }
     @Test void aBatchIsWrittenInOneStorageCall() throws Exception {
         var entry=new LogEntry(UUID.randomUUID(),Instant.EPOCH,"orders","one","INFO","ok",null,null);
         var record=new ConsumerRecord<String,String>("logs",0,3,"orders",json.writeValueAsString(List.of(entry)));

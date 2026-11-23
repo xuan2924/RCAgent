@@ -41,6 +41,31 @@ class RunEvidenceTest {
     }
 
     @Test
+    void candidateReferenceMatrixSeparatesSourcePresenceAndRunOwnership() {
+        for (String source : List.of("CLICKHOUSE_LOGS", "CLICKHOUSE_QUERY_METRICS", "KNOWLEDGE")) {
+            for (boolean nonempty : List.of(false, true)) {
+                UUID task = UUID.randomUUID(), id = UUID.randomUUID();
+                var owner = new RunEvidence(task, UUID.randomUUID());
+                var another = new RunEvidence(task, UUID.randomUUID());
+                var material = new DiagnosticTools.Result(source, nonempty ? "sample" : "[]", nonempty, Set.of("orders"));
+                owner.saved(id, material);
+                another.saved(UUID.randomUUID(), material);
+                var report = new DiagnosticReport(DiagnosticReport.Verdict.CANDIDATES, "candidate", List.of("orders"),
+                        List.of(new DiagnosticReport.Hypothesis("possible cause", List.of(id))), List.of(),
+                        List.of("coverage unknown"), List.of(), List.of());
+                assertThatThrownBy(() -> another.validate(report)).as("foreign %s nonempty=%s", source, nonempty)
+                        .extracting("code").isEqualTo("REPORT_REFERENCE_INVALID");
+                if (nonempty && !source.equals("KNOWLEDGE")) {
+                    assertThatCode(() -> owner.validate(report)).doesNotThrowAnyException();
+                } else {
+                    assertThatThrownBy(() -> owner.validate(report)).as("owned %s nonempty=%s", source, nonempty)
+                            .extracting("code").isEqualTo("REPORT_SUPPORT_MISSING");
+                }
+            }
+        }
+    }
+
+    @Test
     void rolesCanShareSavedEvidenceButNotAnotherLeaseAttempt() {
         UUID task = UUID.randomUUID(), run = UUID.randomUUID(), evidence = UUID.randomUUID();
         var ledger = new RunEvidence(task, run);
