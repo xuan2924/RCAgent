@@ -1,0 +1,7 @@
+{
+  "uniqueMetrics" : "84000",
+  "windowStart" : "2026-11-20T12:00:00Z",
+  "chVersion" : "25.3.3.42",
+  "settings" : "max_threads\t\\'auto(2)\\'\noptimize_move_to_prewhere_if_final\t0\nuse_query_condition_cache\t0\nuse_skip_indexes\t1\nuse_skip_indexes_if_final\t0",
+  "physicalMetrics" : "120000"
+}

@@ -1,0 +1,55 @@
+{
+  "cacheResults" : [ "100000", "100000", "100000", "100000", "100000", "100000", "100000", "100000", "100000", "100000", "100000", "100000", "100000", "100000", "100000", "100000" ],
+  "directOriginReads" : 16,
+  "redisStopped" : true,
+  "admissionStatus" : [ {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  }, {
+    "status" : 503,
+    "retrySeconds" : 0
+  } ],
+  "coalescedOriginReads" : 1
+}

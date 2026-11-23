@@ -1,0 +1,45 @@
+{
+  "method": "read-only docker ps -aq --no-trunc --filter id=<exact owned ID>; includes setup trials, pilot and final",
+  "runs": {
+    "run1": {
+      "started": [
+        "3b78fd9b6702e06a385087f8d0eb8a04433ce5ed64c5eaa65fdbea2f78cf2dee",
+        "69d062cf32a1ef40643619ab1d8e1e8f97c26de0716377a5189b238ea7d261ca",
+        "81caea7c72c73191843ab980ccf80d09b270345ccd986dac90fda3adf58ec584"
+      ],
+      "remaining": []
+    },
+    "run2": {
+      "started": [
+        "6019b6c07d2b22b12b4c216a0e38940cc3e61f244067e6540217a2590bdd7a88",
+        "53c02632845e88554f27f424fc68ee5ba3cfcc7d2a8913247b2df3bab9d262ac",
+        "96ff405cb6416efc3cc36222e86a1001603ec7e3ebacef839840d3f7cc21e4a0"
+      ],
+      "remaining": []
+    },
+    "run3": {
+      "started": [
+        "364bae1d3edd498a74c0ef229da75457507497e9e4d35cfd8564f18f3d51714b",
+        "0f3e14a9a8c45033cccf5da488cca882faa809052c66ae68ede684464efae06c",
+        "cfb143559f839a75a52c889e7b329c7ba7fc6bd4b9cb5a010186df91e529db25"
+      ],
+      "remaining": []
+    },
+    "run4": {
+      "started": [
+        "565c0847ccef1eb446e7ba150b7552577e2cccab2a2d9a001dd0a841b63a42fe",
+        "2293111d41a1ee23164c44138bceafeb934725d157754a1cb4df6d85051032ed",
+        "747f65068e4b601b5d6879f647363831b39303231889f8cff9abe7fd31fe77ca"
+      ],
+      "remaining": []
+    },
+    "run5": {
+      "started": [
+        "d519f20946e5bc7e74f3a37cd22f3b789513526c005540fa0957d29c280c6708",
+        "24b4522e5b532ff285546d1c67db1dc5d608bdfa2940d11bcae720945985718d",
+        "150cff9046f8b23a495ead5bd1b0397c0bbcf891857e2d031824d44c25c58004"
+      ],
+      "remaining": []
+    }
+  }
+}
