@@ -39,12 +39,13 @@ class RemediationPersistenceTest {
         try (var stream =
                 getClass()
                         .getClassLoader()
-                        .getResourceAsStream("db/migration/V9__simulated_remediation.sql")) {
+                        .getResourceAsStream("db/migration/V1__core_schema.sql")) {
             assertThat(new String(stream.readAllBytes(), StandardCharsets.UTF_8))
                     .contains(
                             "UNIQUE INDEX simulated_remediation_source",
-                            "source_epoch,expected_revision",
-                            "WHERE state IN ('EXECUTING','APPLIED','UNCERTAIN')");
+                            "source_epoch, expected_revision",
+                            "WHERE state IN ('EXECUTING','APPLIED','UNCERTAIN')")
+                    .doesNotContain("CHECK(target='mock-orders')", "CHECK (target='mock-orders')");
         }
     }
 }

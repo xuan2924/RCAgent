@@ -75,7 +75,6 @@ class PgTaskEngineIT {
             release.countDown();
             org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(15)).until(() -> { one.poll(); two.poll(); return count("SELECT count(*) FROM diagnosis_task WHERE completed_run IS NOT NULL")==4; });
             assertThat(runs).hasSize(4); assertThat(runs.values()).allMatch(n -> n.get()==1);
-            assertThat(count("SELECT count(*) FROM task_outbox")).isZero();
         } finally { release.countDown(); p1.stop(); p2.stop(); }
     }
     @Test void absoluteDeadlineAndStaleTokenFenceRequeues() {

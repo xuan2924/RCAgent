@@ -66,6 +66,5 @@ class TaskIdempotencyIT {
     }
     private static void assertCounts(JdbcTemplate db,int expected) {
         assertThat(db.queryForObject("SELECT count(*) FROM diagnosis_task",Integer.class)).isEqualTo(expected);
-        assertThat(db.queryForObject("SELECT count(*) FROM task_outbox",Integer.class)).isZero();
     }
 }

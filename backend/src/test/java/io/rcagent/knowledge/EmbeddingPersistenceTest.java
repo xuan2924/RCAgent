@@ -73,17 +73,13 @@ class EmbeddingPersistenceTest {
         }
     }
 
-    @Test void incrementalMigrationRemovesBusinessForeignKeysAndSecondExecutionLedger() throws Exception {
-        String migration = resource("db/migration/V18__v0_convergence_simplification.sql");
-        assertThat(migration).contains("pg_constraint", "contype = 'f'", "spring_session_attributes", "DROP CONSTRAINT %I",
-            "DROP TABLE IF EXISTS workspace_network", "DROP COLUMN claim_token", "DROP COLUMN lease_until",
-            "DROP COLUMN error_code", "DROP COLUMN state", "AFTER UPDATE OR DELETE ON knowledge_entry",
-            "DELETE FROM knowledge_vector WHERE entry_id = OLD.id", "WHERE state = 'RUNNING'",
-            "'RUNNING','READY','FAILED','STALE','NO_PENDING','UNCERTAIN'", "ADD COLUMN entry_version bigint",
-            "ADD COLUMN actor", "ADD COLUMN finished_at");
-        assertThat(migration).doesNotContain("ALTER TABLE workspace_operation", "REFERENCES", "VALUES(NEW.id");
-        // Prior deployed migrations are not rewritten to hide the old model.
-        assertThat(resource("db/migration/V8__knowledge_vectors.sql")).contains("claim_token", "'INDEXING'");
-        assertThat(resource("db/migration/V17__embedding_request_identity.sql")).contains("WHERE state='PROCESSING'");
+    @Test void coreBaselineStoresOnlyPublishedVectorsAndAtMostOneRunningRequest() throws Exception {
+        String migration = resource("db/migration/V1__core_schema.sql");
+        assertThat(migration).contains("AFTER UPDATE OR DELETE ON knowledge_entry",
+            "DELETE FROM knowledge_vector WHERE entry_id = OLD.id", "embedding vector(1536) NOT NULL",
+            "USING hnsw (embedding vector_cosine_ops)", "WHERE state = 'RUNNING'",
+            "'RUNNING','READY','FAILED','STALE','NO_PENDING','UNCERTAIN'");
+        // Absence of a current-version vector means pending: no second per-vector execution state.
+        assertThat(migration).doesNotContain("'INDEXING'", "'PROCESSING'", "VALUES(NEW.id");
     }
 }

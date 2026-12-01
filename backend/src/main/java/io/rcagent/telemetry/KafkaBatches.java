@@ -5,7 +5,6 @@ import io.rcagent.common.BusinessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -19,7 +18,7 @@ import java.io.IOException;
 public class KafkaBatches {
     private final KafkaTemplate<String,String> kafka;
     private final ObjectMapper json;
-    public KafkaBatches(@Qualifier("telemetryKafkaTemplate") KafkaTemplate<String,String> kafka,ObjectMapper json) { this.kafka=kafka; this.json=json; }
+    public KafkaBatches(KafkaTemplate<String,String> kafka,ObjectMapper json) { this.kafka=kafka; this.json=json; }
     public void publish(String topic,String key,List<?> values) {
         try {
             String value=json.writeValueAsString(values);
