@@ -56,4 +56,24 @@ class OpenApiContractTest {
         schema.path("required").forEach(n -> required.add(n.asText()));
         assertThat(required).containsExactlyInAnyOrder("services", "truncated", "start", "end");
     }
+
+    /** 前端类型生成的唯一输入；契约变更后用 -Dopenapi.update=true 重新生成并提交。 */
+    static final java.nio.file.Path COMMITTED_SPEC = java.nio.file.Path.of("..", "frontend", "openapi", "rcagent-api.json");
+
+    @Test void committedSpecMatchesLiveContract() throws Exception {
+        String body = mvc.perform(get("/v3/api-docs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        ObjectMapper canonical = new ObjectMapper()
+                .configure(com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true);
+        Object tree = canonical.readValue(body, Object.class);
+        String live = canonical.writerWithDefaultPrettyPrinter().writeValueAsString(tree).replace("\r\n", "\n") + "\n";
+        if (Boolean.getBoolean("openapi.update")) {
+            java.nio.file.Files.createDirectories(COMMITTED_SPEC.getParent());
+            java.nio.file.Files.writeString(COMMITTED_SPEC, live);
+        }
+        assertThat(COMMITTED_SPEC).as("committed OpenAPI spec exists; regenerate with -Dopenapi.update=true").exists();
+        String committed = java.nio.file.Files.readString(COMMITTED_SPEC).replace("\r\n", "\n");
+        assertThat(committed).as("backend contract changed: run mvn test -Dtest=OpenApiContractTest -Dopenapi.update=true, then npm run generate:api-types")
+                .isEqualTo(live);
+    }
 }
