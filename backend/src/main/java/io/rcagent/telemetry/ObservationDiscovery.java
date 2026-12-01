@@ -1,5 +1,6 @@
 package io.rcagent.telemetry;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.rcagent.common.BusinessException;
 import java.io.IOException;
@@ -29,7 +30,11 @@ public class ObservationDiscovery {
         return cache.read("discovery:"+sql+new java.util.TreeMap<>(parameters),() -> transport.query(sql,parameters));
     }
 
-    public record ServicesResult(List<String> services, boolean truncated, Instant start, Instant end) {}
+    public record ServicesResult(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> services,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean truncated,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant start,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant end) {}
     public record MetricDescriptor(String name, MetricKind kind, String unit,
             List<String> labelKeys, boolean labelsTruncated) {}
     public record MetricsResult(List<MetricDescriptor> metrics, boolean truncated, Instant start, Instant end) {}
