@@ -15,7 +15,7 @@ class MetricStorageTest {
         var query=new MetricQuery("orders","latency",MetricKind.GAUGE,null,Instant.ofEpochSecond(10),Instant.ofEpochSecond(130),MetricAggregation.AVG,60,100,"state","used");
         assertThat(store.query(query).getFirst().value()).isEqualTo(2);
         verify(transport).query(argThat(sql -> sql.contains("avg(value) AS sampleValue") && sql.contains("AS observedMillis")
-                && sql.contains("JSONExtractString(labelsJson,{labelKey:String})={labelValue:String}")
+                && sql.contains("labels[{labelKey:String}]={labelValue:String}") && sql.contains("toJSONString(labels) AS labelsJson")
                 && sql.contains("timestampMillis>={start:Int64}") && sql.contains("timestampMillis<{end:Int64}")),
                 argThat(params -> params.get("start").equals("10000") && params.get("end").equals("130000")
                         && params.get("bucketMillis").equals("60000") && params.get("labelKey").equals("state") && params.get("labelValue").equals("used")));
@@ -54,6 +54,6 @@ class MetricStorageTest {
         var sample=new MetricSample(UUID.randomUUID(),Instant.EPOCH,"orders","one","latency",MetricKind.GAUGE,"ms",labels,0.0);
         new ClickHouseMetrics(transport,new ObjectMapper()).append(List.of(sample));
         var body=org.mockito.ArgumentCaptor.forClass(String.class); verify(transport).insert(body.capture());
-        assertThat(new ObjectMapper().readTree(body.getValue().split("\n")[1]).get("labelsJson").asText()).isEqualTo("{\"a\":\"1\",\"z\":\"2\"}");
+        assertThat(new ObjectMapper().readTree(body.getValue().split("\n")[1]).get("labels").toString()).isEqualTo("{\"a\":\"1\",\"z\":\"2\"}");
     }
 }

@@ -1,3 +1,5 @@
+-- Clean-volume DDL: docker-entrypoint-initdb.d runs only on an empty volume (see docs/running.md for rebuild).
+-- Daily partitions, 30-day TTL.
 CREATE DATABASE IF NOT EXISTS rcagent;
 CREATE TABLE IF NOT EXISTS rcagent.logs (
     eventId UUID,
@@ -13,6 +15,25 @@ CREATE TABLE IF NOT EXISTS rcagent.logs (
     INDEX severity_idx severity TYPE set(16) GRANULARITY 1,
     INDEX message_idx message TYPE ngrambf_v1(3, 10000, 3, 0) GRANULARITY 1
 ) ENGINE=ReplacingMergeTree(ingestedAt)
-PARTITION BY toYYYYMM(observedAt)
+PARTITION BY toYYYYMMDD(observedAt)
 ORDER BY (service,timestampMillis,eventId)
 TTL toDateTime(observedAt) + INTERVAL 30 DAY DELETE;
+
+-- Hourly observation catalog shared by all signals; replaces raw-table scans in service/metric discovery.
+-- Set-valued, so Kafka replay adds no new members. Filled by one view per signal (001/002/003); no POPULATE.
+CREATE TABLE IF NOT EXISTS rcagent.observation_catalog_1h (
+    hourMillis Int64,
+    signal LowCardinality(String),
+    service LowCardinality(String),
+    name LowCardinality(String),
+    kind LowCardinality(String),
+    unit LowCardinality(String),
+    labelKeySet SimpleAggregateFunction(groupUniqArrayArray, Array(String))
+) ENGINE=AggregatingMergeTree
+PARTITION BY toYYYYMMDD(fromUnixTimestamp64Milli(hourMillis))
+ORDER BY (service,signal,name,kind,unit,hourMillis)
+TTL toDateTime(fromUnixTimestamp64Milli(hourMillis)) + INTERVAL 30 DAY DELETE;
+CREATE MATERIALIZED VIEW IF NOT EXISTS rcagent.observation_catalog_1h_logs_mv TO rcagent.observation_catalog_1h AS
+SELECT intDiv(timestampMillis,3600000)*3600000 AS hourMillis,'logs' AS signal,service,
+       '' AS name,'' AS kind,'' AS unit,CAST([] AS Array(String)) AS labelKeySet
+FROM rcagent.logs GROUP BY hourMillis,service;

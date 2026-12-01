@@ -64,7 +64,8 @@ public class ClickHouseSpans implements SpanStore {
     }
     public List<TraceMatch> search(TraceSearch query) {
         String sql="SELECT traceId,min(startNanos) AS firstNanos,max(endNanos) AS lastNanos,uniqExact(spanId) AS matchedSpanCount,"
-                +"uniqExactIf(spanId,status='ERROR') AS matchedErrorCount FROM spans FINAL "
+                // No FINAL: min/max/uniqExact are replay-invariant, and FINAL would bypass the by_service_time projection.
+                +"uniqExactIf(spanId,status='ERROR') AS matchedErrorCount FROM spans "
                 +"WHERE service={service:String} AND ({instance:String}='' OR instance={instance:String}) "
                 +"AND startNanos>={start:Int64} AND startNanos<{end:Int64} AND ({keyword:String}='' OR positionCaseInsensitiveUTF8(name,{keyword:String})>0) "
                 +"GROUP BY traceId ORDER BY firstNanos DESC,traceId LIMIT {limit:UInt32} FORMAT JSONEachRow";

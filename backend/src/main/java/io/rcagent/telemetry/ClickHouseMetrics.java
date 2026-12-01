@@ -16,11 +16,11 @@ public class ClickHouseMetrics implements MetricStore {
     public void append(List<MetricSample> samples) {
         if (samples.isEmpty()) return;
         try {
-            var statement=new StringBuilder("INSERT INTO metrics (eventId,timestampMillis,service,instance,name,kind,unit,labelsJson,value) FORMAT JSONEachRow\n");
+            var statement=new StringBuilder("INSERT INTO metrics (eventId,timestampMillis,service,instance,name,kind,unit,labels,value) FORMAT JSONEachRow\n");
             for (var sample:samples) {
                 var row=Map.of("eventId",sample.eventId(),"timestampMillis",sample.timestamp().toEpochMilli(),"service",sample.service(),
                         "instance",sample.instance(),"name",sample.name(),"kind",sample.kind(),"unit",sample.unit(),
-                        "labelsJson",json.writeValueAsString(new TreeMap<>(sample.labels())),"value",sample.value());
+                        "labels",new TreeMap<>(sample.labels()),"value",sample.value());
                 statement.append(json.writeValueAsString(row)).append('\n');
             }
             if (!transport.insert(statement.toString()).isBlank()) throw new BusinessException("METRIC_WRITE_FAILED","指标入库未确认，保留消息重试",HttpStatus.SERVICE_UNAVAILABLE);
@@ -65,12 +65,14 @@ public class ClickHouseMetrics implements MetricStore {
             case LAST -> "argMax(value,tuple(timestampMillis,eventId))";
         };
         String time=raw?"timestampMillis":"intDiv(timestampMillis,{bucketMillis:Int64})*{bucketMillis:Int64}";
-        String labelPredicate="AND ({labelKey:String}='' OR (JSONHas(labelsJson,{labelKey:String}) AND JSONExtractString(labelsJson,{labelKey:String})={labelValue:String})) ";
-        String sql="SELECT service,instance,name,kind,unit,labelsJson,"+time+" AS observedMillis,"+aggregate+" AS sampleValue,"
+        // Raw rows carry a native Map; rollups key on its canonical JSON (toJSONString of the sorted map).
+        String rawLabelPredicate="AND ({labelKey:String}='' OR (mapContains(labels,{labelKey:String}) AND labels[{labelKey:String}]={labelValue:String})) ";
+        String rollupLabelPredicate="AND ({labelKey:String}='' OR (JSONHas(labelsJson,{labelKey:String}) AND JSONExtractString(labelsJson,{labelKey:String})={labelValue:String})) ";
+        String sql="SELECT service,instance,name,kind,unit,toJSONString(labels) AS labelsJson,"+time+" AS observedMillis,"+aggregate+" AS sampleValue,"
                 +(raw?"toUInt64(1)":"count()")+" AS sampleCount FROM metrics FINAL "
                 +"WHERE service={service:String} AND name={name:String} AND kind={kind:String} "
                 +"AND timestampMillis>={start:Int64} AND timestampMillis<{end:Int64} AND ({instance:String}='' OR instance={instance:String}) "
-                +labelPredicate
+                +rawLabelPredicate
                 +(raw?"":"GROUP BY service,instance,name,kind,unit,labelsJson,observedMillis ")
                 +"ORDER BY observedMillis ASC,instance ASC,unit ASC,labelsJson ASC"+(raw?",eventId ASC":"")+" LIMIT {limit:UInt32} FORMAT JSONEachRow";
         // Only idempotent states on whole minutes: AVG remains raw FINAL under Kafka replay.
@@ -82,15 +84,16 @@ public class ClickHouseMetrics implements MetricStore {
                 case LAST -> "argMaxMerge(latest)";
                 default -> throw new IllegalStateException("Non-idempotent rollup");
             };
-            String filter="service={service:String} AND name={name:String} AND kind={kind:String} AND ({instance:String}='' OR instance={instance:String}) "+labelPredicate;
+            String identity="service={service:String} AND name={name:String} AND kind={kind:String} AND ({instance:String}='' OR instance={instance:String}) ";
+            String rollupFilter=identity+rollupLabelPredicate, rawFilter=identity+rawLabelPredicate;
             sql="WITH (SELECT min(startMillis) FROM metrics_1m_epoch) AS cutoff "
                     +"SELECT service,instance,name,kind,unit,labelsJson,intDiv(minuteMillis,{bucketMillis:Int64})*{bucketMillis:Int64} AS observedMillis,"
                     +merge+" AS sampleValue,uniqExactMerge(samples) AS sampleCount FROM ("
                     +"SELECT service,instance,name,kind,unit,labelsJson,minuteMillis,minimum,maximum,latest,samples FROM metrics_1m WHERE "
-                    +filter+"AND minuteMillis>=cutoff AND minuteMillis>={start:Int64} AND minuteMillis<{end:Int64} UNION ALL "
-                    +"SELECT service,instance,name,kind,unit,labelsJson,intDiv(timestampMillis,60000)*60000 AS minuteMillis,"
+                    +rollupFilter+"AND minuteMillis>=cutoff AND minuteMillis>={start:Int64} AND minuteMillis<{end:Int64} UNION ALL "
+                    +"SELECT service,instance,name,kind,unit,toJSONString(labels) AS labelsJson,intDiv(timestampMillis,60000)*60000 AS minuteMillis,"
                     +"minState(value) AS minimum,maxState(value) AS maximum,argMaxState(value,tuple(timestampMillis,eventId)) AS latest,uniqExactState(eventId) AS samples "
-                    +"FROM metrics FINAL WHERE "+filter+"AND timestampMillis<cutoff AND timestampMillis>={start:Int64} AND timestampMillis<{end:Int64} "
+                    +"FROM metrics FINAL WHERE "+rawFilter+"AND timestampMillis<cutoff AND timestampMillis>={start:Int64} AND timestampMillis<{end:Int64} "
                     +"GROUP BY service,instance,name,kind,unit,labelsJson,minuteMillis) "
                     +"GROUP BY service,instance,name,kind,unit,labelsJson,observedMillis ORDER BY observedMillis ASC,instance ASC,unit ASC,labelsJson ASC LIMIT {limit:UInt32} FORMAT JSONEachRow";
         }

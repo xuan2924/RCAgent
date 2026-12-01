@@ -10,11 +10,16 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-/** Bounded catalogs of observed data, not an inventory or a list of complete series identities. */
+/**
+ * Bounded catalogs of observed data, not an inventory or a list of complete series identities.
+ * Read from the hourly catalog: anything observed in an hour overlapping the window is listed.
+ */
 @Service
 public class ObservationDiscovery {
     private static final int LIMIT = 100;
     private static final int LABEL_LIMIT = 32;
+    private static final String HOURS =
+            " WHERE hourMillis>=intDiv({start:Int64},3600000)*3600000 AND hourMillis<{end:Int64}";
     private final ClickHouseTransport transport;
     private final ObjectMapper json;
     private VolatileReadCache cache;
@@ -43,13 +48,8 @@ public class ObservationDiscovery {
 
     public ServicesResult services(Instant start, Instant end) {
         validateWindow(start, end);
-        String window = " WHERE timestampMillis>={start:Int64} AND timestampMillis<{end:Int64}";
-        String sql = "SELECT DISTINCT service FROM ("
-                + "SELECT service FROM logs" + window
-                + " UNION ALL SELECT service FROM metrics" + window
-                + " UNION ALL SELECT service FROM spans WHERE startNanos>={start:Int64}*1000000 "
-                + "AND startNanos<{end:Int64}*1000000"
-                + ") ORDER BY service LIMIT 101 FORMAT JSONEachRow";
+        String sql = "SELECT DISTINCT service FROM observation_catalog_1h" + HOURS
+                + " ORDER BY service LIMIT 101 FORMAT JSONEachRow";
         var rows = decode(query(sql, parameters(start, end)), ServiceRow.class);
         if (rows.stream().anyMatch(row -> row.service() == null)) {
             throw invalidResponse();
@@ -65,9 +65,8 @@ public class ObservationDiscovery {
         }
         // Aggregate keys only: never group by or return high-cardinality label values.
         // The bounded aggregate retains one extra key to distinguish truncation from completeness.
-        String sql = "SELECT name,kind,unit,arraySort(groupUniqArrayArray(33)(JSONExtractKeys(labelsJson))) AS labelKeys "
-                + "FROM metrics WHERE service={service:String} "
-                + "AND timestampMillis>={start:Int64} AND timestampMillis<{end:Int64} "
+        String sql = "SELECT name,kind,unit,arraySlice(arraySort(groupUniqArrayArray(labelKeySet)),1,33) AS labelKeys "
+                + "FROM observation_catalog_1h" + HOURS + " AND signal='metrics' AND service={service:String} "
                 + "GROUP BY name,kind,unit ORDER BY name,kind,unit LIMIT 101 FORMAT JSONEachRow";
         var parameters = new java.util.HashMap<>(parameters(start, end));
         parameters.put("service", service);

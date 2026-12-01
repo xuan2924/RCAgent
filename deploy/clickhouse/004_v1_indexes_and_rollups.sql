@@ -1,28 +1,26 @@
--- Idempotent upgrade for existing volumes; execute explicitly on existing deployments.
-ALTER TABLE rcagent.logs ADD INDEX IF NOT EXISTS severity_idx severity TYPE set(16) GRANULARITY 1;
-ALTER TABLE rcagent.logs ADD INDEX IF NOT EXISTS message_idx message TYPE ngrambf_v1(3, 10000, 3, 0) GRANULARITY 1;
-
+-- Clean-volume rollups. No ALTER upgrade path: ticket 02 is a one-time cutover onto fresh volumes.
 CREATE TABLE IF NOT EXISTS rcagent.metrics_1m (
     minuteMillis Int64,
     service LowCardinality(String), instance String, name LowCardinality(String),
-    kind LowCardinality(String), unit LowCardinality(String), labelsJson String,
+    kind LowCardinality(String), unit LowCardinality(String),
+    -- Canonical label identity: toJSONString of the sorted native map, identical to raw-path reads.
+    labelsJson String,
     minimum AggregateFunction(min, Float64),
     maximum AggregateFunction(max, Float64),
     average AggregateFunction(avg, Float64),
     latest AggregateFunction(argMax, Float64, Tuple(Int64, UUID)),
     samples AggregateFunction(uniqExact, UUID)
 ) ENGINE=AggregatingMergeTree
-PARTITION BY toYYYYMM(fromUnixTimestamp64Milli(minuteMillis))
+PARTITION BY toYYYYMMDD(fromUnixTimestamp64Milli(minuteMillis))
 ORDER BY (service,name,kind,unit,instance,labelsJson,minuteMillis)
 TTL toDateTime(fromUnixTimestamp64Milli(minuteMillis)) + INTERVAL 30 DAY DELETE;
 
 -- Queries use raw history before this boundary. No unsafe POPULATE race or partial historical rollup.
 CREATE TABLE IF NOT EXISTS rcagent.metrics_1m_epoch (startMillis Int64)
 ENGINE=MergeTree ORDER BY tuple();
--- No POPULATE: historical raw data is deliberately not silently backfilled.
 CREATE MATERIALIZED VIEW IF NOT EXISTS rcagent.metrics_1m_mv TO rcagent.metrics_1m AS
 SELECT intDiv(timestampMillis,60000)*60000 AS minuteMillis,
-       service,instance,name,kind,unit,labelsJson,
+       service,instance,name,kind,unit,toJSONString(labels) AS labelsJson,
        minState(value) AS minimum, maxState(value) AS maximum,
        avgState(value) AS average,
        argMaxState(value,tuple(timestampMillis,eventId)) AS latest,

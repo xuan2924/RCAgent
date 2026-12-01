@@ -24,8 +24,8 @@ class ObservationDiscoveryTest {
         var result = discovery.services(start, end);
         assertThat(result.services()).containsExactly("api", "db");
         assertThat(result.truncated()).isFalse();
-        verify(transport).query(argThat(sql -> sql.contains("FROM logs") && sql.contains("FROM metrics")
-                && sql.contains("FROM spans WHERE startNanos>={start:Int64}*1000000")
+        verify(transport).query(argThat(sql -> sql.contains("FROM observation_catalog_1h")
+                && sql.contains("hourMillis>=intDiv({start:Int64},3600000)*3600000") && sql.contains("hourMillis<{end:Int64}")
                 && sql.contains("SELECT DISTINCT service") && sql.contains("LIMIT 101")),
                 eq(Map.of("start", Long.toString(start.toEpochMilli()), "end", Long.toString(end.toEpochMilli()))));
     }
@@ -42,7 +42,7 @@ class ObservationDiscoveryTest {
         assertThat(result.metrics().getFirst().kind()).isEqualTo(MetricKind.COUNTER);
         assertThat(result.metrics().getFirst().labelKeys()).hasSize(32);
         assertThat(result.metrics().getFirst().labelsTruncated()).isTrue();
-        verify(transport).query(contains("groupUniqArrayArray(33)(JSONExtractKeys(labelsJson))"),
+        verify(transport).query(contains("arraySlice(arraySort(groupUniqArrayArray(labelKeySet)),1,33)"),
                 argThat(parameters -> parameters.get("service").equals("api")));
     }
 
