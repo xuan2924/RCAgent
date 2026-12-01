@@ -1,12 +1,8 @@
 import { api, queryParams } from './client'
+import type { components } from './generated/schema'
 import type { MetricKind } from './metrics'
 
-export interface ServiceDiscoveryResult {
-  services: string[]
-  truncated: boolean
-  start: string
-  end: string
-}
+export type ServiceDiscoveryResult = components['schemas']['ServicesResult']
 
 export interface DiscoveredMetric {
   name: string
