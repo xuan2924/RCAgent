@@ -49,4 +49,22 @@ PostgreSQL 迁移要求 RCAgent 独占目标 schema。请为原型分配独立�
 - **常见排查**：
   - 登录后 401/403：核对本机 HTTP 时 `COOKIE_SECURE=false` 且浏览器通过 `127.0.0.1:8080` 同源访问。
   - 诊断提示 `DIAGNOSTICS_NOT_CONFIGURED`：确认启动环境中已注入 `RCAGENT_MODEL_API_KEY`。
-  - 既有 ClickHouse 卷升级：Init SQL 只在空卷首次运行，增量表变更需按 `deploy/clickhouse/` 手工补齐。
+  - ClickHouse Init SQL（`deploy/clickhouse/`）只在空卷首次运行，不提供增量升级脚本；表结构变化后按下文“本地清卷重建”处理。
+
+## 5. 本地清卷重建（库表基线切换后必做一次）
+
+PostgreSQL 迁移已合并为单一基线 `V1__core_schema.sql`，ClickHouse DDL 也已重写（按天分区、`metrics` 原生 `Map` 标签、`spans` Projection、小时观测目录）。旧卷上的 Flyway 历史（V1–V24）与旧表结构**不能**直接沿用，需要一次性清空本项目的 PG 与 ClickHouse 卷后重建：
+
+1. 停止本项目容器（保留卷，不加 `-v`）：
+   `docker compose --project-name rcagent --env-file .env down`
+2. 先确认要删除的卷确实属于本项目：
+   `docker volume ls --filter name=rcagent_`
+3. **只按名称**删除本项目的两个数据卷：
+   `docker volume rm rcagent_postgres-data rcagent_clickhouse-data`
+4. 按第 2 节的任一组合重新启动，Flyway 在空库上一次执行基线，ClickHouse 在空卷上执行 Init SQL。
+
+注意：
+- 只删除上面两个卷；`kafka-data`、`prometheus-data`、`alertmanager-data` 无需删除。
+- **严禁**使用 `docker compose down -v`、`docker volume prune`、`docker system prune` 等全局或批量清理命令，以免误删同机其他项目的卷与容器。
+- 清卷会丢失本地已有的任务、报告、知识条目与观测数据；如需保留请先自行导出。
+- 集成测试（`*IT`）使用 Testcontainers 自建一次性容器，不依赖也不触碰上述开发卷。
