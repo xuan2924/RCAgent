@@ -19,7 +19,7 @@ const editingRole = ref<DiagnosticRole | null>(null)
 const drawerOpen = ref(false)
 
 const roleLabels: Record<DiagnosticRole, string> = { LOGS: '日志角色', METRICS: '指标角色', TRACES: '链路角色' }
-const queryTools = ['query_logs', 'aggregate_log_patterns', 'query_metrics', 'compare_metric_baseline', 'query_histogram_quantiles', 'list_metrics', 'search_traces', 'get_trace', 'query_topology', 'search_knowledge', 'workspace']
+const queryTools = ['query_logs', 'aggregate_log_patterns', 'query_metrics', 'compare_metric_baseline', 'query_histogram_quantiles', 'list_metrics', 'search_traces', 'get_trace', 'query_topology', 'search_knowledge']
 
 const query = useQuery({ queryKey: ['agent-configuration'], queryFn: agent.configuration })
 watch(query.data, value => { if (value && !form.value) form.value = structuredClone(toRaw(value.settings)) }, { immediate: true })
