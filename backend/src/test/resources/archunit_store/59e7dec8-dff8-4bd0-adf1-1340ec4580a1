@@ -1,0 +1,3 @@
+io.rcagent.agent.AgentController.invocations(java.util.UUID, java.util.UUID) returns persistence row io.rcagent.agent.InvocationLedger$Row
+io.rcagent.knowledge.EmbeddingController.configure(io.rcagent.knowledge.EmbeddingService$Update, java.security.Principal) returns persistence row io.rcagent.knowledge.EmbeddingMapper$Counts
+io.rcagent.knowledge.EmbeddingController.status() returns persistence row io.rcagent.knowledge.EmbeddingMapper$Counts
