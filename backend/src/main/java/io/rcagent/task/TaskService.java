@@ -16,9 +16,17 @@ public class TaskService {
     private final TaskStore store;
     private final ExecutionStore execution;
 
+    private final io.rcagent.alias.ServiceAliasService aliases;
+
     public TaskService(TaskStore store, ExecutionStore execution) {
+        this(store, execution, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public TaskService(TaskStore store, ExecutionStore execution, io.rcagent.alias.ServiceAliasService aliases) {
         this.store = store;
         this.execution = execution;
+        this.aliases = aliases;
     }
 
     public void cancel(UUID id) {
@@ -37,11 +45,12 @@ public class TaskService {
         String digest = digest(request);
         var receipt = store.findManual(administrator, request.requestId());
         if (receipt.isPresent()) return replay(receipt.get(), digest);
+        String canonicalService = aliases == null ? request.service() : aliases.resolve(request.service(), null).service();
         var task =
                 new TaskView(
                         UUID.randomUUID(),
                         request.symptom(),
-                        request.service(),
+                        canonicalService,
                         request.start(),
                         request.end(),
                         TaskStatus.QUEUED.name(),

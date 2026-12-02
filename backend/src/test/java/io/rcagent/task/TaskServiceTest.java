@@ -78,6 +78,18 @@ class TaskServiceTest {
         assertThat(racing.rows.values()).containsExactly(result);
     }
 
+    @Test void aliasInputIsStoredUnderTheCanonicalService() {
+        var aliases = org.mockito.Mockito.mock(io.rcagent.alias.ServiceAliasService.class);
+        org.mockito.Mockito.when(aliases.resolve("order-svc-prom", null)).thenReturn(
+                new io.rcagent.alias.ServiceAliasService.Resolution("order-svc-prom", "orders", "shop", true));
+        var tasks = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), aliases);
+
+        var result = tasks.create(new TaskRequest("timeout", "order-svc-prom", start, start.plusSeconds(60), "req"), "admin");
+
+        assertThat(result.service()).isEqualTo("orders");
+        assertThat(store.find(result.id()).orElseThrow().service()).isEqualTo("orders");
+    }
+
     static class MemoryStore implements TaskStore {
         final Map<List<String>,ManualReceipt> receipts = new HashMap<>();
         public Optional<ManualReceipt> findManual(String actor,String key) { return Optional.ofNullable(receipts.get(List.of(actor,key))); }
