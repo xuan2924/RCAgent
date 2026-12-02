@@ -69,6 +69,14 @@ class PgTaskEngineIT {
         db.update("UPDATE diagnosis_task SET lease_until=clock_timestamp(),queue_deadline_at=clock_timestamp() WHERE id=?",id); engine.recover();
         assertThat(tasks.get(id).failure()).isEqualTo("QUEUE_TIMEOUT"); assertThat(engine.claimBatch(1).stream().findFirst()).isEmpty();
     }
+    @Test void higherPriorityAlertTaskIsClaimedBeforeAnOlderNormalOne() {
+        UUID normal=UUID.randomUUID(), urgent=UUID.randomUUID();
+        String insert="INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,created_by,created_at,source_type,queue_deadline_at,priority) VALUES (?,'symptom','orders',now()-interval '1 minute',now(),'system:alertmanager:test',now()-interval '? minutes','ALERT',now()+interval '10 minutes',?)".replace("'? minutes'","'%s minutes'");
+        db.update(String.format(insert,"5"),normal,3);
+        db.update(String.format(insert,"1"),urgent,2);
+        assertThat(engine.claimBatch(1)).singleElement().satisfies(run -> assertThat(run.taskId()).isEqualTo(urgent));
+        assertThat(engine.claimBatch(1)).singleElement().satisfies(run -> assertThat(run.taskId()).isEqualTo(normal));
+    }
     @Test void manualReserveKeepsReplayAvailableAndAlertOverflowStillArchives() {
         var first=manual("0"); for(int i=1;i<8;i++) manual(Integer.toString(i));
         assertThatThrownBy(() -> manual("overflow")).isInstanceOfSatisfying(BusinessException.class,e -> {assertThat(e.status().value()).isEqualTo(429); assertThat(e.code()).isEqualTo("MANUAL_QUEUE_FULL");});
