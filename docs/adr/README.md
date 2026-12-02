@@ -29,7 +29,7 @@
 - [0016：知识显式变更，报告来源与版本可追溯](0016-confirmed-knowledge-provenance.md) — 报告需经人工确认才能沉淀为知识。
 - [0017：向量空间按配置版本失效](0017-versioned-embedding-space.md) — 切换 Embedding 模型/空间后显式失效与重建。
 - [0018：模拟动作先保存确认意图，不确定结果不重放](0018-durable-simulated-action-intent.md) — 区分“控制回执”与“独立观测恢复结论”。
-- [0020：向量生成按显式请求身份协调](0020-explicit-embedding-request-coordination.md) — **注**：V0 收官已废除其中的 Redis 锁、本地信号量与 `knowledge_vector` 租约列，收敛为 `embedding_request` 单账本（详见文档顶部“V0 收官修订”）。
+- [0020：向量生成按显式请求身份协调](0020-explicit-embedding-request-coordination.md) — **注**：V0 收官已废除其中的 Redis 锁、本地信号量与 `knowledge_vector` 租约列，收敛为 `embedding_request` 单账本（详见文档顶部“现行方案（V0 收官版）”）。
 
 ## 工程治理
 - [0022：仓库门栏与架构规则](0022-repo-guardrails-and-architecture-rules.md) — guard/verify/merge-ticket 的职责、密钥规则范围与直接强制的架构规则。

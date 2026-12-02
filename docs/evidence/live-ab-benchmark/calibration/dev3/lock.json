@@ -1,6 +1,0 @@
-{
-  "backend/src/main/java/io/rcagent/agent/AgentSettings.java": "b192130011b1d73b13985e6654f1cab80195fa37efecdaadf6851006d8abb8ab",
-  "backend/src/main/java/io/rcagent/agent/DiagnosticRuntime.java": "35013b2f31dd41ffee4e4b88399380ba840bb9fb81d786ae93bf36f1a106f53c",
-  "checks/evaluation/scorer.mjs": "5b1f7d191c2d819794d0b8ce4c5a6a51b79fcdfe4743c4501ccb04cb3b2d65c0",
-  "checks/evaluation/frozen/bundles.mjs": "2fa2da1cd72d64a21796342c6ac40c42c6add956cf8728e6e9422c301f95e787"
-}

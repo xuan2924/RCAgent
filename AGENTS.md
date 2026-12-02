@@ -7,7 +7,7 @@
 - **规格与架构**：[精简规格](docs/spec-v0.md)、[领域术语](GLOSSARY.md)、[决策索引](docs/adr/README.md)
 - **启动与验证**：[运行指南](docs/running.md)
 - **门栏与合票**：[运行指南·门栏与合票](docs/running.md)
-- 需要时再查：`docs/evolution/`、`docs/reading/`
+- **文档边界**：`docs/` 只维护现行文档；阶段演进、评测证据与面试材料通过 git 历史检索，不再随工作树保留。历史材料不得作为现行不变量。
 
 ## 2. 工作方式
 

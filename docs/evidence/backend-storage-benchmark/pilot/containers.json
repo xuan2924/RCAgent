@@ -1,6 +1,0 @@
-{
-  "redisImage" : "redis:7.4.2-alpine",
-  "chImage" : "clickhouse/clickhouse-server:25.3.3.42",
-  "ch" : "2293111d41a1ee23164c44138bceafeb934725d157754a1cb4df6d85051032ed",
-  "redis" : "747f65068e4b601b5d6879f647363831b39303231889f8cff9abe7fd31fe77ca"
-}

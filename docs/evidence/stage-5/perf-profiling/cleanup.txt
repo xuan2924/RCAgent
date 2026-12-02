@@ -1,3 +1,0 @@
-project=rcagent-perf-p12-1795160158
-docker ps -a --filter label=com.docker.compose.project=rcagent-perf-p12-1795160158 : 0 rows
-docker volume ls --filter label=com.docker.compose.project=rcagent-perf-p12-1795160158 : 0 rows
