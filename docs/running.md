@@ -67,3 +67,18 @@ PostgreSQL 迁移已合并为单一基线 `V1__core_schema.sql`，ClickHouse DDL
 - **严禁**使用 `docker compose down -v`、`docker volume prune`、`docker system prune` 等全局或批量清理命令，以免误删同机其他项目的卷与容器。
 - 清卷会丢失本地已有的任务、报告、知识条目与观测数据；如需保留请先自行导出。
 - 集成测试（`*IT`）使用 Testcontainers 自建一次性容器，不依赖也不触碰上述开发卷。
+
+## 6. 门栏与合票（开发与合并）
+
+仓库把"提交前必须成立的事实"固化在 `scripts/` 下，全部本地执行，不推送、不修改远程分支。
+
+| 脚本 | 职责 |
+|---|---|
+| `scripts/guard.sh` | 只读规则检查。默认检查当前分支相对集成分支 `merge-base` 新增的行（含未提交的已跟踪改动）；`--staged` 只查暂存区；`--rev <ref>` 只读 git 对象；`--all` 全量审计所有已跟踪文本文件，应保持 0 命中。 |
+| `scripts/verify.sh` | 完整本地门栏：guard、后端单测、后端集成测试（真实容器）、前端类型/样式/测试/API 类型/构建。任一步失败即停止；只记录 Docker 容器与卷的前后差异，从不删除资源。 |
+| `scripts/merge-ticket.sh <票分支>` | 票分支合入集成分支的唯一入口。要求当前检出集成分支（`implement/rcagent-core-rebuild`）且工作区干净；票分支必须已包含集成分支最新提交（否则先在票分支上 `git merge implement/rcagent-core-rebuild`）。脚本对票分支的同一提交重跑 guard 与 verify，通过后只做 `--ff-only`。`--skip-verify` 仅用于该提交已完整跑过 verify 的情况。 |
+
+- **直接提交到集成分支**（文档、清理类改动）不受 `merge-ticket.sh` 保护：提交前必须运行 `bash scripts/verify.sh`，并如实写明实际跑了哪些检查。
+- **钩子**：执行一次 `git config core.hooksPath .githooks` 启用——`pre-commit` 跑 `guard.sh --staged`，`commit-msg` 校验 `<type>: <中文描述>` 标题格式。钩子是本地约定，不随克隆自动生效。
+- **依赖**：bash（Git Bash 或 Linux）、GNU awk（gawk，脚本启动时检查）、Docker（集成测试）、JDK 21、Maven、Node。`guard.sh` 的 secret 规则对"名字=值"启发式要求值同时含字母与数字，并跳过 `docs/evidence/**` 的冻结运行记录；私钥头、AKIA、`sk-` 等凭据形状仍扫描全部文件。冻结的 ArchUnit 基线在 `backend/src/test/resources/archunit_store/`，未经 ADR 决策不得重新冻结；7 处待还账违反见 [阶段 5 后续计划](plans/stage-5-followups.md)。
+- **CI**：`.github/workflows/gate.yml` 在 push/PR 时对含门栏脚本的分支运行 `guard.sh --all` 与 `verify.sh`；集成分支推送后才会真正生效。

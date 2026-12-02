@@ -1,0 +1,28 @@
+name: gate
+on:
+  push:
+  pull_request:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch integration branch
+        run: git fetch --no-tags origin +refs/heads/implement/rcagent-core-rebuild:refs/remotes/origin/implement/rcagent-core-rebuild
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install GNU awk
+        run: sudo apt-get update && sudo apt-get install -y gawk
+      - name: Full audit
+        run: bash scripts/guard.sh --all
+      - name: Verify
+        run: bash scripts/verify.sh
+        env:
+          GUARD_BASE: origin/implement/rcagent-core-rebuild

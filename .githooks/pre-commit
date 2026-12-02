@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Staged-line guard; use git commit --no-verify only for changes known to be clean.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+exec bash "$root/scripts/guard.sh" --staged

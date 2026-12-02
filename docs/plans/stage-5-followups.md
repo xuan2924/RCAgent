@@ -59,3 +59,16 @@
 - **真容器 9 窗口故障与并发对抗矩阵（Ticket 09）**：[docs/evidence/stage-5/fault-matrix/README.md](../evidence/stage-5/fault-matrix/README.md)
 - **冻结世界消融、留出集与独立评分器（Ticket 10 / 11）**：[docs/evidence/stage-5/holdout-eval/README.md](../evidence/stage-5/holdout-eval/README.md)
 - **低资源双链开环压测与 JFR/PG/CH 剖析（Ticket 12）**：[docs/evidence/stage-5/perf-profiling/README.md](../evidence/stage-5/perf-profiling/README.md)
+
+---
+
+## 5. 门栏冻结的架构违反（7 处，待还账）
+
+`backend/src/test/resources/archunit_store/` 冻结了两条 ArchUnit 规则下的 7 处现存违反。门栏允许它们暂时存在，但不允许重新冻结；每修一处，下一次 `ArchitectureTest` 运行会把它从 store 中移除，随改动一起提交。
+
+| 规则 | 违反 |
+|---|---|
+| Controller 不得依赖基础设施适配器 | `AgentController`、`VerificationController`、`RecoveryController`、`AttachmentController` 直接注入或持有 Mapper/账本适配器 |
+| Controller 不得返回或接收 Mapper 行类型 | `AgentController.invocations`、`EmbeddingController.configure`、`EmbeddingController.status` |
+
+修复方向：为每个 Controller 抽取窄端口与 DTO，保持短事务与原子 SQL 不拆分；改完运行 `mvn -f backend/pom.xml test -Dtest=ArchitectureTest` 确认基线收缩，再跑 `scripts/guard.sh --all` 与 `scripts/verify.sh`。禁止用 `freeze.refreeze` 或新增 store 条目“消除”违反。

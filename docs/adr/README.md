@@ -1,6 +1,6 @@
 # 架构决策记录（ADR）索引
 
-共 21 份设计决策记录，按主题分组方便结合源码与面试追问查阅。
+共 22 份设计决策记录，按主题分组方便结合源码与面试追问查阅。
 
 ## 任务调度与数据架构
 - [0001：以 PostgreSQL 租约令牌隔离失效 Worker](0001-task-lease-fencing.md) — 为什么不用 Redis 锁或 Kafka offset 作为唯一执行权。
@@ -30,3 +30,6 @@
 - [0017：向量空间按配置版本失效](0017-versioned-embedding-space.md) — 切换 Embedding 模型/空间后显式失效与重建。
 - [0018：模拟动作先保存确认意图，不确定结果不重放](0018-durable-simulated-action-intent.md) — 区分“控制回执”与“独立观测恢复结论”。
 - [0020：向量生成按显式请求身份协调](0020-explicit-embedding-request-coordination.md) — **注**：V0 收官已废除其中的 Redis 锁、本地信号量与 `knowledge_vector` 租约列，收敛为 `embedding_request` 单账本（详见文档顶部“V0 收官修订”）。
+
+## 工程治理
+- [0022：仓库门栏与架构规则基线](0022-repo-guardrails-and-frozen-architecture-baseline.md) — guard/verify/merge-ticket 的职责、密钥规则范围与冻结违反的还账约束。

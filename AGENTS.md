@@ -7,6 +7,7 @@
 - **系统规格与架构**：[精简规格](docs/spec-v0.md)、[领域术语](GLOSSARY.md)、[决策索引](docs/adr/README.md)
 - **演进与读码地图**：`docs/evolution/`、`docs/reading/`
 - **启动与验证**：[运行指南](docs/running.md)
+- **门栏与合票**：[运行指南·门栏与合票](docs/running.md)
 
 ## 2. 核心工程红线
 
@@ -21,6 +22,7 @@
 - 优先复用现有框架与仓库已有工具类/组件，同一职责不引入重复主依赖。
 - 接口变更同步核对生产者、消费者、持久化格式与前后端契约，明确空数据与错误语义。
 - Git 提交信息使用 `<type>: <中文描述>`（`feat`、`fix`、`docs`、`refactor`、`test`、`chore`）。
+- 提交前按 [运行指南·门栏与合票](docs/running.md) 执行对应检查；用 `git config core.hooksPath .githooks` 启用本地钩子。
 
 ## 协作辅助文档
 

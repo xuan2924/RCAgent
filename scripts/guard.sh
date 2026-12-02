@@ -22,8 +22,11 @@
 #                top-level source directory count, and anything with wildcards, placeholders, colons or
 #                build output is skipped, so the rule under-reports rather than flagging prose
 #
+# Requires GNU awk (gawk) for three-argument match(); checked at startup.
+#
 # Exit status: 0 no hits, 1 hits, 2 usage or git error.
 set -euo pipefail
+awk --version 2>/dev/null | grep -q 'GNU Awk' || { echo 'guard: GNU awk (gawk) is required' >&2; exit 2; }
 
 usage() { echo 'usage: guard.sh [--all | --staged | --rev <ref>]' >&2; exit 2; }
 mode=incremental
