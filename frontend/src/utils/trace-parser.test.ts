@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { enrichTraceMatches, formatTraceDuration, groupSpanAttributes, summarizeTraceView } from './trace-parser'
+const unknownCoverage = { populationCoverage: 'UNKNOWN', historicalPolicy: 'UNKNOWN', samplingPossible: true, requestTotalsAvailable: false, notice: '采样覆盖未知' } as const
 
 it('computes trace durations, relative bars, and cached root operations accurately', () => {
   const cache = new Map([
@@ -11,6 +12,7 @@ it('computes trace durations, relative bars, and cached root operations accurate
         end: '2026-01-01T00:01:00Z',
         state: 'READY' as const,
         completeness: 'UNKNOWN' as const,
+        traceCoverage: unknownCoverage,
         missingParentIds: [],
         warnings: [],
         truncated: false,
@@ -97,7 +99,7 @@ it('formats sub-ms, ms, and second durations and groups span attributes semantic
     start: '2026-01-01T00:00:00Z',
     end: '2026-01-01T00:01:00Z',
     state: 'READY',
-    completeness: 'UNKNOWN',
+    completeness: 'UNKNOWN', traceCoverage: unknownCoverage,
     missingParentIds: [],
     warnings: [],
     truncated: false,

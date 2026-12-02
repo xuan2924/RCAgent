@@ -4,14 +4,24 @@ import io.rcagent.common.BusinessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import jakarta.validation.Validator;
+import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
+
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.*;
 import java.util.*;
 
 @Service
 public class MetricQueries {
-    public record Point(Instant timestamp,double value,long sampleCount,boolean partial) {}
-    public record Series(MetricIdentity identity,List<Point> points) {}
-    public record Result(List<Series> series,boolean truncated,String state,Instant start,Instant end,MetricAggregation aggregation,int bucketSeconds) {}
+    @Schema(name = "MetricPoint")
+    public record Point(@Schema(requiredMode = REQUIRED) Instant timestamp,@Schema(requiredMode = REQUIRED) double value,
+            @Schema(requiredMode = REQUIRED) long sampleCount,@Schema(requiredMode = REQUIRED) boolean partial) {}
+    @Schema(name = "MetricSeries")
+    public record Series(@Schema(requiredMode = REQUIRED) MetricIdentity identity,@Schema(requiredMode = REQUIRED) List<Point> points) {}
+    @Schema(name = "MetricResult")
+    public record Result(@Schema(requiredMode = REQUIRED) List<Series> series,@Schema(requiredMode = REQUIRED) boolean truncated,
+            @Schema(requiredMode = REQUIRED, allowableValues = {"NO_DATA", "READY"}) String state,
+            @Schema(requiredMode = REQUIRED) Instant start,@Schema(requiredMode = REQUIRED) Instant end,
+            @Schema(requiredMode = REQUIRED) MetricAggregation aggregation,@Schema(requiredMode = REQUIRED) int bucketSeconds) {}
     private final MetricStore store;
     private final Validator validator;
     public MetricQueries(MetricStore store,Validator validator) { this.store=store; this.validator=validator; }

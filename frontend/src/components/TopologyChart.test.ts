@@ -2,6 +2,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { expect, it } from 'vitest'
 import TopologyChart from './TopologyChart.vue'
 import type { ServiceTopology } from '../api/evidence'
+const unknownCoverage = { populationCoverage: 'UNKNOWN', historicalPolicy: 'UNKNOWN', samplingPossible: true, requestTotalsAvailable: false, notice: '采样覆盖未知' } as const
 
 const topology: ServiceTopology = {
   nodes: [
@@ -22,7 +23,7 @@ const topology: ServiceTopology = {
   restrictions: [],
   candidateTraceIds: [],
   truncated: false,
-  completeness: 'UNKNOWN',
+  completeness: 'UNKNOWN', traceCoverage: unknownCoverage,
   state: 'READY',
   start: '2026-01-01T00:00:00Z',
   end: '2026-01-01T01:00:00Z',

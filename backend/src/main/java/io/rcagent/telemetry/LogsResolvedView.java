@@ -8,8 +8,8 @@ import java.util.List;
 public record LogsResolvedView(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<LogView> rows,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasMore,
-        Integer nextOffset,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String state,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer nextOffset,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"NO_DATA", "READY"}) String state,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ServiceAliasService.Resolution resolution) {
     static LogsResolvedView of(LogQueries.Page page, ServiceAliasService.Resolution resolution, LogPayloadParser parser) {
         var rows = page.rows().stream().map(entry -> LogView.of(entry, parser)).toList();

@@ -9,7 +9,7 @@ import java.util.List;
 public record MetricsQueryResolvedView(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<MetricQueries.Series> series,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean truncated,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String state,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"NO_DATA", "READY"}) String state,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant start,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant end,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) MetricAggregation aggregation,

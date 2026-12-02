@@ -22,7 +22,8 @@ public class ReadBulkheads {
     @org.springframework.beans.factory.annotation.Autowired
     public ReadBulkheads() { this(DEFAULT_UI_CALLS, DEFAULT_AGENT_CALLS, DEFAULT_MAX_WAIT); }
 
-    ReadBulkheads(int uiCalls, int agentCalls, Duration maxWait) {
+    /** Explicit capacities for tests and tuning; the Spring bean uses the defaults above. */
+    public ReadBulkheads(int uiCalls, int agentCalls, Duration maxWait) {
         this.ui = create("observation-read-ui", uiCalls, maxWait);
         this.agent = create("observation-read-agent", agentCalls, maxWait);
     }

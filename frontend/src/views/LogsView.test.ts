@@ -6,6 +6,7 @@ import LogsView from './LogsView.vue'
 import { queryLogs } from '../api/logs'
 import { discoverServices } from '../api/discovery'
 import { localInputTime } from '../observation-navigation'
+const noAlias = { input: 'orders', service: 'orders', aliased: false }
 
 vi.mock('../observation-navigation', async importOriginal => {
   const actual = await importOriginal<typeof import('../observation-navigation')>()
@@ -34,7 +35,7 @@ async function search() {
 }
 
 it('loads the saved evidence service and UTC window from navigation', async () => {
-  vi.mocked(queryLogs).mockResolvedValue({ rows: [], hasMore: false, nextOffset: null, state: 'NO_DATA' })
+  vi.mocked(queryLogs).mockResolvedValue({ resolution: noAlias, rows: [], hasMore: false, nextOffset: null, state: 'NO_DATA' })
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/logs', component: LogsView }] })
   await router.push({ path: '/logs', query: { service: 'orders', severity: 'error', start: '2026-01-01T00:00:00.123Z', end: '2026-01-01T00:01:00.456Z' } })
   const wrapper = mount(LogsView, { global: { plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
@@ -53,7 +54,7 @@ it('loads the saved evidence service and UTC window from navigation', async () =
 })
 
 it('never reparses a saved UTC instant through an ambiguous DST display hour', async () => {
-  vi.mocked(queryLogs).mockResolvedValue({ rows: [], hasMore: false, nextOffset: null, state: 'NO_DATA' })
+  vi.mocked(queryLogs).mockResolvedValue({ resolution: noAlias, rows: [], hasMore: false, nextOffset: null, state: 'NO_DATA' })
   vi.mocked(localInputTime).mockImplementation(value => String(value).includes('06:30') ? '2026-11-01T01:30:00.000' : '2026-11-01T01:31:00.000')
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/logs', component: LogsView }] })
   await router.push({ path: '/logs', query: { service: 'orders', start: '2026-11-01T06:30:00.000Z', end: '2026-11-01T06:31:00.000Z' } })
@@ -66,7 +67,7 @@ it('never reparses a saved UTC instant through an ambiguous DST display hour', a
 })
 
 it('renders stored messages as text with missing correlation clearly marked and opens drawer on click', async () => {
-  vi.mocked(queryLogs).mockResolvedValue({
+  vi.mocked(queryLogs).mockResolvedValue({ resolution: noAlias,
     rows: [{ eventId: 'id', timestamp: '1970-01-01T00:00:00Z', service: 'orders', instance: 'one', severity: 'INFO', message: '<script>untrusted()</script>', body: '<script>untrusted()</script>', attributes: [], protocol: [], structured: false, traceId: null, spanId: null }],
     hasMore: false,
     nextOffset: null,
@@ -82,7 +83,7 @@ it('renders stored messages as text with missing correlation clearly marked and 
 })
 
 it('shows clean empty state without fabricated status', async () => {
-  vi.mocked(queryLogs).mockResolvedValue({ rows: [], hasMore: false, nextOffset: null, state: 'NO_DATA' })
+  vi.mocked(queryLogs).mockResolvedValue({ resolution: noAlias, rows: [], hasMore: false, nextOffset: null, state: 'NO_DATA' })
   const wrapper = await search()
   expect(wrapper.text()).toContain('该窗口暂无日志记录')
   wrapper.unmount()
@@ -102,7 +103,7 @@ it('renders discovered service chips, queries on click, and shows honest empty a
     start: '2026-01-01T00:00:00.000Z',
     end: '2026-01-01T01:00:00.000Z',
   })
-  vi.mocked(queryLogs).mockResolvedValue({ rows: [], hasMore: false, nextOffset: null, state: 'NO_DATA' })
+  vi.mocked(queryLogs).mockResolvedValue({ resolution: noAlias, rows: [], hasMore: false, nextOffset: null, state: 'NO_DATA' })
   const wrapper = mount(LogsView, { global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
   await flushPromises()
   const chip = wrapper.findAll('[data-slot="service-discovery"] button').find(btn => btn.text() === 'checkout-api')
@@ -126,7 +127,7 @@ it('renders discovered service chips, queries on click, and shows honest empty a
 })
 
 it('parses OTel JSON log envelopes in table rows and provides structured vs JSON tree tabs in drawer', async () => {
-  vi.mocked(queryLogs).mockResolvedValue({
+  vi.mocked(queryLogs).mockResolvedValue({ resolution: noAlias,
     rows: [{
       eventId: 'evt-otel',
       timestamp: '2026-01-01T00:00:00.123Z',

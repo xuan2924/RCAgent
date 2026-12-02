@@ -2,7 +2,7 @@ import { parseLogPayload, tryParseJsonRecursive, type ParsedLogPayload } from '.
 import { describeKnowledgeDegraded } from './error-catalog'
 import { enrichTraceMatches, type EnrichedTraceMatch } from './trace-parser'
 import type { Evidence } from '../api/agent'
-import type { LogEntry, LogField } from '../api/logs'
+import type { LogView, LogField } from '../api/logs'
 import type { DiscoveredMetric } from '../api/discovery'
 import type { MetricSeries } from '../api/metrics'
 import type { ServiceEdge, ServiceNode } from '../api/evidence'
@@ -46,7 +46,7 @@ export interface ParsedLogsEvidence extends EvidenceBase {
   ingestion: string
   queryState: string
   truncated: boolean
-  rows: { entry: LogEntry; parsed: ParsedLogPayload }[]
+  rows: { entry: LogView; parsed: ParsedLogPayload }[]
 }
 
 export interface ParsedMetricListEvidence extends EvidenceBase {
@@ -285,7 +285,7 @@ export function parseEvidenceItem(item: Evidence): ParsedEvidence {
       .map(r => {
         const isLegacy = typeof r.body !== 'string'
         const legacy = isLegacy ? legacyLogView(asStr(r.message)) : null
-        const entry: LogEntry = {
+        const entry: LogView = {
           eventId: asStr(r.eventId),
           timestamp: asStr(r.timestamp),
           service: asStr(r.service, asStr(obj.service)),

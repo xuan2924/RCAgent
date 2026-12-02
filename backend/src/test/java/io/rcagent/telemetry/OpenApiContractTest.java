@@ -23,7 +23,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {ObservationDiscoveryController.class, io.rcagent.attachment.AttachmentController.class,
         io.rcagent.agent.AgentController.class,
         io.rcagent.alias.ServiceAliasController.class, io.rcagent.alias.DomainController.class,
-        io.rcagent.task.TaskController.class, LogQueryController.class, MetricQueryController.class, TraceQueryController.class}, properties = {
+        io.rcagent.task.TaskController.class, LogQueryController.class, MetricQueryController.class, TraceQueryController.class,
+        CorrelationController.class, TopologyController.class}, properties = {
         "rcagent.auth.accounts[0].username=admin", "rcagent.auth.accounts[0].role=ADMIN",
         "rcagent.auth.accounts[0].password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
 @Import({SecurityConfig.class, ReadBulkheads.class})
@@ -44,6 +45,8 @@ class OpenApiContractTest {
     @MockitoBean LogQueries logQueries;
     @MockitoBean MetricQueries metricQueries;
     @MockitoBean TraceQueries traceQueries;
+    @MockitoBean SignalCorrelation signalCorrelation;
+    @MockitoBean ServiceTopology serviceTopology;
 
     @Test void apiDocsRequireAdministrator() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());

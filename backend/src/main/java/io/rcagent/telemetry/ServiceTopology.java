@@ -1,5 +1,8 @@
 package io.rcagent.telemetry;
 
+import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
+
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.*;
@@ -7,13 +10,30 @@ import java.util.*;
 @Service
 public class ServiceTopology {
     private static final int TRACE_LIMIT=50, SPAN_LIMIT=2000, EXAMPLE_LIMIT=20;
-    public record Node(String service,List<String> instances,int observedSpans,int errorSpans,int conflictingSpans) {}
-    public record Example(String traceId,String parentSpanId,String spanId) {}
-    public record Edge(String source,String target,int observedRelations,int errorRelations,List<Example> examples,boolean examplesTruncated) {}
-    public record Issue(String traceId,List<String> warnings,List<String> missingParentIds) {}
-    public record Result(List<Node> nodes,List<Edge> edges,List<Issue> issues,List<String> restrictions,List<String> candidateTraceIds,
-            boolean truncated,String completeness,String state,Instant start,Instant end,String source) {
+    @Schema(name = "ServiceNode")
+    public record Node(@Schema(requiredMode = REQUIRED) String service,@Schema(requiredMode = REQUIRED) List<String> instances,
+            @Schema(requiredMode = REQUIRED) int observedSpans,@Schema(requiredMode = REQUIRED) int errorSpans,
+            @Schema(requiredMode = REQUIRED) int conflictingSpans) {}
+    @Schema(name = "ServiceEdgeExample")
+    public record Example(@Schema(requiredMode = REQUIRED) String traceId,@Schema(requiredMode = REQUIRED) String parentSpanId,
+            @Schema(requiredMode = REQUIRED) String spanId) {}
+    @Schema(name = "ServiceEdge")
+    public record Edge(@Schema(requiredMode = REQUIRED) String source,@Schema(requiredMode = REQUIRED) String target,
+            @Schema(requiredMode = REQUIRED) int observedRelations,@Schema(requiredMode = REQUIRED) int errorRelations,
+            @Schema(requiredMode = REQUIRED) List<Example> examples,@Schema(requiredMode = REQUIRED) boolean examplesTruncated) {}
+    @Schema(name = "TopologyIssue")
+    public record Issue(@Schema(requiredMode = REQUIRED) String traceId,@Schema(requiredMode = REQUIRED) List<String> warnings,
+            @Schema(requiredMode = REQUIRED) List<String> missingParentIds) {}
+    @Schema(name = "ServiceTopology")
+    public record Result(@Schema(requiredMode = REQUIRED) List<Node> nodes,@Schema(requiredMode = REQUIRED) List<Edge> edges,
+            @Schema(requiredMode = REQUIRED) List<Issue> issues,@Schema(requiredMode = REQUIRED) List<String> restrictions,
+            @Schema(requiredMode = REQUIRED) List<String> candidateTraceIds,@Schema(requiredMode = REQUIRED) boolean truncated,
+            @Schema(requiredMode = REQUIRED, allowableValues = {"UNKNOWN", "INCOMPLETE"}) String completeness,
+            @Schema(requiredMode = REQUIRED, allowableValues = {"NO_DATA", "READY"}) String state,
+            @Schema(requiredMode = REQUIRED) Instant start,@Schema(requiredMode = REQUIRED) Instant end,
+            @Schema(requiredMode = REQUIRED) String source) {
         @com.fasterxml.jackson.annotation.JsonProperty("traceCoverage")
+        @Schema(requiredMode = REQUIRED)
         public TraceCoverage traceCoverage() { return TraceCoverage.unknown(); }
     }
     private final TraceQueries traces;
