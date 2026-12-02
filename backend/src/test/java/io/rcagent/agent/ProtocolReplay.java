@@ -43,7 +43,9 @@ final class ProtocolReplay {
         var input=trace.task(); assertThat(input.events()).isEmpty(); // Fixtures model manual task inputs.
         UUID task=UUID.randomUUID(),run=UUID.randomUUID();
         var journal=new Journal(new TaskView(task,input.symptom(),input.service(),input.start(),input.end(),"RUNNING","synthetic",input.end(),null),run);
-        var rounds=trace.rounds().iterator(); var executed=new ArrayList<String>(); var pending=new HashMap<>(trace.returns());
+        var rounds=trace.rounds().iterator();
+        var executed=java.util.Collections.synchronizedList(new ArrayList<String>());
+        var pending=new java.util.concurrent.ConcurrentHashMap<>(trace.returns());
         DiagnosticModel model=(messages,limits) -> {
             var round=rounds.next();
             if(round.afterDenied()!=null) {
@@ -75,8 +77,11 @@ final class ProtocolReplay {
         assertThat(journal.started).isEmpty();
         // Probe the remaining slots only after the runtime has returned; no synthetic call was executed.
         int unused=0; while(budget.reserveTools(1)) unused++;
-        executed.sort(String::compareTo);
-        return new Outcome(executed,journal.denials,limits.rounds()-budget.remainingModels(),limits.toolCalls()-unused,journal.saved,journal.receipts,journal.report);
+        // Fan-out executes on virtual threads; copy after all futures joined, then sort for a
+        // deterministic cross-run comparison.
+        var ordered=new ArrayList<>(executed);
+        ordered.sort(String::compareTo);
+        return new Outcome(ordered,journal.denials,limits.rounds()-budget.remainingModels(),limits.toolCalls()-unused,journal.saved,journal.receipts,journal.report);
     }
     private static String marker(int i) { return "{{evidence:"+i+"}}"; }
     private static JsonNode parse(String text) { try { return JSON.readTree(text); } catch(IOException e) { throw new AssertionError(e); } }

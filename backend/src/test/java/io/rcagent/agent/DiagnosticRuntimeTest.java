@@ -348,7 +348,7 @@ class DiagnosticRuntimeTest {
                     case "severity" -> "{\"severity\":\"INFO\"}";
                     default -> "{}";
                 };
-        var executed = new ArrayList<String>();
+        var executed = java.util.Collections.synchronizedList(new ArrayList<String>());
         var rounds = new java.util.concurrent.atomic.AtomicInteger();
         DiagnosticModel model =
                 (messages, limits) -> {
@@ -651,7 +651,7 @@ class DiagnosticRuntimeTest {
 
     @Test
     void outOfScopeReadIsFeedbackWhileOtherConcurrentCallsKeepTheirResults() {
-        var executed = new ArrayList<String>();
+        var executed = java.util.Collections.synchronizedList(new ArrayList<String>());
         DiagnosticTools tools = (scope, call, active) -> {
             executed.add(call.id());
             return new DiagnosticTools.Result("CLICKHOUSE_LOGS", "deadline", true, Set.of("orders"));
