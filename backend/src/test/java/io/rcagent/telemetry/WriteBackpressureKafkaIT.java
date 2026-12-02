@@ -167,9 +167,22 @@ class WriteBackpressureKafkaIT {
                 "rcagent.otlp.log-topic", TOPICS.logTopic(), "rcagent.otlp.metric-topic", TOPICS.metricTopic(), "rcagent.otlp.span-topic", TOPICS.spanTopic())));
             context.register(Wiring.class);
             context.refresh();
+            var registry = context.getBean(KafkaListenerEndpointRegistry.class);
+            // The gate pauses every registered OTLP container at its first slow write, but a container that
+            // has not started yet emits no pause event and then misses that single pause. Wait for every
+            // OTLP container to be running and assigned before producing, so the first pause is observable.
+            await("all OTLP listener containers running", Duration.ofSeconds(60),
+                () -> registry.getListenerContainers().stream()
+                    .filter(c -> c.getGroupId() != null && c.getGroupId().startsWith("rcagent-otlp-"))
+                    .allMatch(MessageListenerContainer::isRunning));
+            await("all OTLP listener containers assigned", Duration.ofSeconds(60),
+                () -> registry.getListenerContainers().stream()
+                    .filter(c -> c.getGroupId() != null && c.getGroupId().startsWith("rcagent-otlp-"))
+                    .allMatch(c -> c instanceof org.springframework.kafka.listener.ConcurrentMessageListenerContainer<?, ?> cc
+                        && cc.getAssignedPartitions() != null && !cc.getAssignedPartitions().isEmpty()));
             var clickhouse = context.getBean(ClickHouseV2.class);
             var gate = context.getBean(WriteBackpressure.class);
-            var logs = context.getBean(KafkaListenerEndpointRegistry.class).getListenerContainers().stream()
+            var logs = registry.getListenerContainers().stream()
                 .filter(c -> LOG_GROUP.equals(c.getGroupId())).findFirst().orElseThrow();
             java.util.function.Function<String, Long> scalar = sql -> Long.parseLong(clickhouse.query(sql + " FORMAT TabSeparatedRaw", Map.of()).trim());
 
