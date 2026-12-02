@@ -13,8 +13,8 @@ class HybridKnowledgeSearchTest {
     final KnowledgeMapper knowledge = mock(KnowledgeMapper.class);
     final EmbeddingMapper mapper = mock(EmbeddingMapper.class);
     final EmbeddingProvider provider = mock(EmbeddingProvider.class);
-    final EmbeddingService indexing = mock(EmbeddingService.class);
-    final HybridKnowledgeSearch search = new HybridKnowledgeSearch(knowledge, mapper, provider, indexing);
+    final EmbeddingConfigurationService configuration = mock(EmbeddingConfigurationService.class);
+    final HybridKnowledgeSearch search = new HybridKnowledgeSearch(knowledge, mapper, provider, configuration);
     final EmbeddingSettings settings = new EmbeddingSettings(1, true, "test", 2, 0.2, "provider");
     final UUID first = new UUID(0, 1);
     final UUID second = new UUID(0, 2);
@@ -26,7 +26,7 @@ class HybridKnowledgeSearchTest {
         when(provider.configured()).thenReturn(true);
         when(provider.identity()).thenReturn("provider");
         when(provider.embedQuery(any(), any())).thenReturn(new float[]{1, 0});
-        when(indexing.counts(1)).thenReturn(new EmbeddingService.Counts(1, 0, 1, 0));
+        when(configuration.counts(1)).thenReturn(new EmbeddingConfigurationService.Counts(1, 0, 1, 0));
         when(knowledge.lexicalCandidates(anyList())).thenReturn(List.of(row(first, 1)));
         when(knowledge.findAll(anyList())).thenReturn(List.of(row(first, 1), row(second, 1)));
     }
@@ -46,7 +46,7 @@ class HybridKnowledgeSearchTest {
         verify(knowledge).lexicalCandidates(List.of("pool", "e_conn_reset", "one", "two", "three", "four"));
     }
     @Test void emptyLibraryFallsBackWithoutInventingMatches() {
-        when(indexing.counts(1)).thenReturn(new EmbeddingService.Counts(0, 0, 0, 0));
+        when(configuration.counts(1)).thenReturn(new EmbeddingConfigurationService.Counts(0, 0, 0, 0));
         when(knowledge.lexicalCandidates(anyList())).thenReturn(List.of());
         var result = search.search("连接池", 3);
         assertThat(result.mode()).isEqualTo("KEYWORD");
@@ -55,8 +55,8 @@ class HybridKnowledgeSearchTest {
         assertThat(result.hasMore()).isFalse();
     }
     @Test void allPendingAndPartialFailedLibrariesStillRecallLexicalKnowledge() {
-        for (var counts : List.of(new EmbeddingService.Counts(2, 0, 0, 0), new EmbeddingService.Counts(1, 0, 1, 1))) {
-            when(indexing.counts(1)).thenReturn(counts);
+        for (var counts : List.of(new EmbeddingConfigurationService.Counts(2, 0, 0, 0), new EmbeddingConfigurationService.Counts(1, 0, 1, 1))) {
+            when(configuration.counts(1)).thenReturn(counts);
             var result = search.search("pool E_CONN_RESET", 3);
             assertThat(result.matches()).hasSize(1);
             var match = result.matches().getFirst();
