@@ -31,8 +31,8 @@ class RecoveryVerificationServiceTest {
         when(store.history(task, request))
                 .thenReturn(
                         List.of(
-                                row(1, "SIMULATED_RECOVERED", "{\"round\":1}"),
-                                row(2, "NOT_RECOVERED", "{\"round\":2}")));
+                                row(1, "SIMULATED_RECOVERED", "{\"round\":1}", true),
+                                row(2, "NOT_RECOVERED", "{\"round\":2}", true)));
 
         var history = service.list(task, request);
 
@@ -40,6 +40,9 @@ class RecoveryVerificationServiceTest {
         assertThat(history).extracting(RecoveryVerificationView::verdict)
                 .containsExactly("SIMULATED_RECOVERED", "NOT_RECOVERED");
         assertThat(history.get(1).observations().path("round").asInt()).isEqualTo(2);
+        assertThat(history).extracting(RecoveryVerificationView::terminal)
+                .as("terminal information is carried to the client for polling")
+                .containsExactly(true, true);
     }
 
     @Test
@@ -49,8 +52,8 @@ class RecoveryVerificationServiceTest {
         when(store.history(task, request))
                 .thenReturn(
                         List.of(
-                                row(1, "INSUFFICIENT_DATA", "not-json"),
-                                row(2, "SIMULATED_RECOVERED", "{\"round\":2}")));
+                                row(1, "INSUFFICIENT_DATA", "not-json", false),
+                                row(2, "SIMULATED_RECOVERED", "{\"round\":2}", true)));
 
         var history = service.list(task, request);
 
@@ -70,7 +73,8 @@ class RecoveryVerificationServiceTest {
                 .isEqualTo("REMEDIATION_REQUEST_NOT_FOUND");
     }
 
-    private RecoveryVerificationMapper.Row row(int version, String verdict, String observations) {
+    private RecoveryVerificationMapper.Row row(
+            int version, String verdict, String observations, boolean terminal) {
         return new RecoveryVerificationMapper.Row(
                 request,
                 version,
@@ -81,7 +85,8 @@ class RecoveryVerificationServiceTest {
                 verdict,
                 "reason",
                 observations,
-                Instant.parse("2026-01-01T00:10:01Z"));
+                Instant.parse("2026-01-01T00:10:01Z"),
+                terminal);
     }
 
     private RemediationRequestMapper.Row requestRow(UUID id) {

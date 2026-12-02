@@ -1147,6 +1147,9 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "terminal" : {
+            "type" : "boolean"
+          },
           "verdict" : {
             "type" : "string"
           },
@@ -3558,41 +3561,6 @@
           },
           "required" : true
         },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/RemediationRequestView"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "remediation-approval-controller" ]
-      }
-    },
-    "/api/tasks/{task}/remediation-requests/{id}/dispatch" : {
-      "post" : {
-        "operationId" : "dispatch",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "task",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        }, {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        } ],
         "responses" : {
           "200" : {
             "content" : {

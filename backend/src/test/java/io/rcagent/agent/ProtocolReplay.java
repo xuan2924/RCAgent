@@ -45,6 +45,8 @@ final class ProtocolReplay {
         var journal=new Journal(new TaskView(task,input.symptom(),input.service(),input.start(),input.end(),"RUNNING","synthetic",input.end(),null),run);
         var rounds=trace.rounds().iterator();
         var executed=java.util.Collections.synchronizedList(new ArrayList<String>());
+        // Guardrail denials write no journal row; the model-visible structured reply is the record.
+        var denials=java.util.Collections.synchronizedList(new ArrayList<String>());
         var pending=new java.util.concurrent.ConcurrentHashMap<>(trace.returns());
         DiagnosticModel model=(messages,limits) -> {
             var round=rounds.next();
@@ -52,6 +54,7 @@ final class ProtocolReplay {
                 var reply=messages.getLast(); assertThat(reply.callId()).isEqualTo(round.afterDenied());
                 var body=parse(reply.content()); assertThat(body.path("status").asText()).isEqualTo("TOOL_GUARDRAIL_DENIED");
                 assertThat(body.get("executed")).isEqualTo(JSON.getNodeFactory().booleanNode(false));
+                denials.add(reply.name()+": "+body.path("status").asText());
             }
             var calls=new ArrayList<DiagnosticModel.Call>();
             if(round.calls()!=null) round.calls().forEach(c -> calls.add(new DiagnosticModel.Call(c.id(),c.name(),c.arguments().toString())));
@@ -81,7 +84,7 @@ final class ProtocolReplay {
         // deterministic cross-run comparison.
         var ordered=new ArrayList<>(executed);
         ordered.sort(String::compareTo);
-        return new Outcome(ordered,journal.denials,limits.rounds()-budget.remainingModels(),limits.toolCalls()-unused,journal.saved,journal.receipts,journal.report);
+        return new Outcome(ordered,denials,limits.rounds()-budget.remainingModels(),limits.toolCalls()-unused,journal.saved,journal.receipts,journal.report);
     }
     private static String marker(int i) { return "{{evidence:"+i+"}}"; }
     private static JsonNode parse(String text) { try { return JSON.readTree(text); } catch(IOException e) { throw new AssertionError(e); } }
@@ -92,11 +95,11 @@ final class ProtocolReplay {
 
     private static final class Journal implements AgentJournal {
         final TaskView task; final UUID run;
-        final List<UUID> ids=new ArrayList<>(); final List<Saved> saved=new ArrayList<>(); final List<String> denials=new ArrayList<>();
+        final List<UUID> ids=new ArrayList<>(); final List<Saved> saved=new ArrayList<>();
         final Map<UUID,Receipt> started=new HashMap<>(); final List<Receipt> receipts=new ArrayList<>(); String report;
         Journal(TaskView task,UUID run) { this.task=task; this.run=run; }
         public TaskView checkActive(UUID t,UUID r) { assertThat(t).isEqualTo(task.id()); assertThat(r).isEqualTo(run); return task; }
-        public void event(UUID t,UUID r,String type,String summary) { checkActive(t,r); if(type.equals("TOOL_GUARDRAIL_DENIED")) denials.add(summary); }
+        public void event(UUID t,UUID r,String type,String summary) { checkActive(t,r); }
         public void event(UUID t,UUID r,String type,String summary,UUID invocation) { event(t,r,type,summary); }
         public UUID evidence(UUID t,UUID r,DiagnosticTools.Result result,UUID invocation) {
             checkActive(t,r); UUID id=UUID.randomUUID(); ids.add(id);

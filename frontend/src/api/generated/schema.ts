@@ -481,22 +481,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tasks/{task}/remediation-requests/{id}/dispatch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["dispatch"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/tasks/{task}/remediation-requests/{id}/verifications": {
         parameters: {
             query?: never;
@@ -1037,6 +1021,7 @@ export interface components {
             ruleKey?: string;
             /** Format: uuid */
             taskId?: string;
+            terminal?: boolean;
             verdict?: string;
             /** Format: int32 */
             version?: number;
@@ -2395,29 +2380,6 @@ export interface operations {
                 "application/json": components["schemas"]["RemediationDecision"];
             };
         };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RemediationRequestView"];
-                };
-            };
-        };
-    };
-    dispatch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                task: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

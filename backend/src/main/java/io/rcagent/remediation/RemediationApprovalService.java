@@ -27,7 +27,6 @@ public class RemediationApprovalService {
     private static final int MAX_PARAMETERS_BYTES = 2048;
     private static final int MAX_RECEIPT_CHARS = 4096;
     private static final Set<String> DECISIONS = Set.of("APPROVE", "REJECT");
-    private static final Set<String> DISPATCH_RESULTS = Set.of("DISPATCHED", "FAILED", "UNCERTAIN");
 
     private final TaskService tasks;
     private final RemediationRequestStore store;
@@ -128,13 +127,13 @@ public class RemediationApprovalService {
         if (row.requestedBy().equals(actor)) {
             throw conflict("FOUR_EYES_VIOLATION", "审批人不能是申请人本人");
         }
-        switch (row.state()) {
-            case "PENDING" -> {}
-            case "EXPIRED" -> {
-                store.expireOverdue(task, id);
-                throw conflict("APPROVAL_EXPIRED", "审批已过期，不能再使用");
-            }
-            default -> throw conflict("APPROVAL_NOT_PENDING", "该处突申请已不在待审批状态");
+        var state = RemediationState.fromWire(row.state());
+        if (state == RemediationState.EXPIRED) {
+            store.expireOverdue(task, id);
+            throw conflict("APPROVAL_EXPIRED", "审批已过期，不能再使用");
+        }
+        if (state != RemediationState.PENDING) {
+            throw conflict("APPROVAL_NOT_PENDING", "该处突申请已不在待审批状态");
         }
         if ("APPROVE".equals(input.decision()) && !dispatcher.configured()) {
             throw conflict("ACTION_DISPATCH_NOT_CONFIGURED", "未配置动作下发端点，不能批准");
@@ -148,11 +147,12 @@ public class RemediationApprovalService {
         return "APPROVE".equals(input.decision()) ? dispatch(task, id) : view(decided);
     }
 
-    public RemediationRequestView dispatch(UUID task, UUID id) {
+    RemediationRequestView dispatch(UUID task, UUID id) {
         var row = requireRow(task, id);
         verifyFingerprint(row, row.fingerprint());
-        if (!"APPROVED".equals(row.state())) {
-            if ("EXPIRED".equals(row.state())) {
+        var state = RemediationState.fromWire(row.state());
+        if (state != RemediationState.APPROVED) {
+            if (state == RemediationState.EXPIRED) {
                 store.expireOverdue(task, id);
                 throw conflict("APPROVAL_EXPIRED", "审批已过期，不能再下发");
             }
@@ -196,10 +196,13 @@ public class RemediationApprovalService {
         } catch (RuntimeException uncertain) {
             result = ActionDispatcher.Result.uncertain("DISPATCH_EXCEPTION");
         }
-        if (result == null || !DISPATCH_RESULTS.contains(result.state())) {
+        var resultState =
+                result == null ? null : RemediationState.fromWire(result.state());
+        if (resultState == null || !resultState.dispatchResult()) {
             result = ActionDispatcher.Result.uncertain("DISPATCH_RESULT_INVALID");
+            resultState = RemediationState.UNCERTAIN;
         }
-        if ("DISPATCHED".equals(result.state())
+        if (resultState == RemediationState.DISPATCHED
                 && (result.receipt() == null || result.receipt().isBlank())) {
             result = ActionDispatcher.Result.uncertain("DISPATCH_RECEIPT_MISSING");
         }
@@ -216,15 +219,15 @@ public class RemediationApprovalService {
     private BusinessException decisionConflict(UUID task, UUID id, String actor) {
         var latest = store.find(task, id);
         if (latest.isEmpty()) return notFound();
-        var state = latest.get().state();
-        if ("EXPIRED".equals(state)) {
+        var state = RemediationState.fromWire(latest.get().state());
+        if (state == RemediationState.EXPIRED) {
             store.expireOverdue(task, id);
             return conflict("APPROVAL_EXPIRED", "审批已过期，不能再使用");
         }
         if (latest.get().requestedBy().equals(actor)) {
             return conflict("FOUR_EYES_VIOLATION", "审批人不能是申请人本人");
         }
-        if (!"PENDING".equals(state)) {
+        if (state != RemediationState.PENDING) {
             return conflict("APPROVAL_NOT_PENDING", "该处突申请已不在待审批状态");
         }
         return conflict("APPROVAL_CONFLICT", "审批状态已变化，请刷新后重试");
@@ -233,7 +236,7 @@ public class RemediationApprovalService {
     private BusinessException consumeConflict(UUID task, UUID id) {
         var latest = store.find(task, id);
         if (latest.isEmpty()) return notFound();
-        if ("EXPIRED".equals(latest.get().state())) {
+        if (RemediationState.fromWire(latest.get().state()) == RemediationState.EXPIRED) {
             store.expireOverdue(task, id);
             return conflict("APPROVAL_EXPIRED", "审批已过期，不能再下发");
         }

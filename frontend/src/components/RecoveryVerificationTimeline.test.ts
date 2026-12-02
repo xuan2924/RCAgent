@@ -18,6 +18,7 @@ function version(overrides: Partial<RecoveryVerification> = {}): RecoveryVerific
     reason: 'RULE_NOT_MET:downstream-duration',
     observations: { rules: [{ key: 'downstream-duration', status: 'NOT_MET' }] },
     checkedAt: '2026-12-03T00:01:01Z',
+    terminal: false,
     ...overrides,
   }
 }

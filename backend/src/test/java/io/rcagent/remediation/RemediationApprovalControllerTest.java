@@ -113,23 +113,15 @@ class RemediationApprovalControllerTest {
     }
 
     @Test
-    void dispatchIsApproverOnlyAndRequiresCsrf() throws Exception {
-        when(service.dispatch(task, id)).thenReturn(view("DISPATCHED", "operator", "approver"));
+    void thereIsNoManualDispatchEndpointOutsideTheApprovalFlow() throws Exception {
         String path = "/api/tasks/" + task + "/remediation-requests/" + id + "/dispatch";
 
         mvc.perform(
                         post(path)
-                                .with(user("operator").roles("OPERATOR"))
-                                .with(csrf()))
-                .andExpect(status().isForbidden());
-        mvc.perform(post(path).with(user("approver").roles("APPROVER")))
-                .andExpect(status().isForbidden());
-        mvc.perform(
-                        post(path)
                                 .with(user("approver").roles("APPROVER"))
                                 .with(csrf()))
-                .andExpect(status().isOk());
-        verify(service).dispatch(task, id);
+                .andExpect(status().isNotFound());
+        verify(service, never()).decide(any(), any(), any(), any());
     }
 
     @Test
@@ -147,7 +139,8 @@ class RemediationApprovalControllerTest {
                                         "SIMULATED_RECOVERED",
                                         "ALL_RULES_MET",
                                         json.createObjectNode().put("round", 1),
-                                        Instant.EPOCH.plusSeconds(61))));
+                                        Instant.EPOCH.plusSeconds(61),
+                                        true)));
 
         mvc.perform(
                         get("/api/tasks/" + task + "/remediation-requests/" + id + "/verifications")
@@ -156,6 +149,7 @@ class RemediationApprovalControllerTest {
                 .andExpect(jsonPath("$[0].version").value(1))
                 .andExpect(jsonPath("$[0].verdict").value("SIMULATED_RECOVERED"))
                 .andExpect(jsonPath("$[0].reason").value("ALL_RULES_MET"))
+                .andExpect(jsonPath("$[0].terminal").value(true))
                 .andExpect(jsonPath("$[0].observations.round").value(1));
         verify(verifications).list(task, id);
     }

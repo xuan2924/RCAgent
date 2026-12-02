@@ -55,9 +55,9 @@ public class RemediationRequestStore {
 
     @Transactional
     public int decide(UUID task, UUID id, String decision, String actor, String fingerprint) {
-        String state = "APPROVE".equals(decision) ? "APPROVED" : "REJECTED";
-        int updated = mapper.decide(task, id, state, actor, fingerprint);
-        if (updated == 1) record(id, task, "REMEDIATION_" + state);
+        RemediationState state = RemediationState.decided(decision);
+        int updated = mapper.decide(task, id, state.wire(), actor, fingerprint);
+        if (updated == 1) record(id, task, "REMEDIATION_" + state.wire());
         return updated;
     }
 
@@ -107,10 +107,9 @@ public class RemediationRequestStore {
     }
 
     private static String dispatchEventType(String state) {
-        return switch (state) {
-            case "DISPATCHED" -> "REMEDIATION_DISPATCHED";
-            case "FAILED" -> "REMEDIATION_DISPATCH_FAILED";
-            default -> "REMEDIATION_DISPATCH_UNCERTAIN";
-        };
+        var value = RemediationState.fromWire(state);
+        if (value == RemediationState.DISPATCHED) return "REMEDIATION_DISPATCHED";
+        if (value == RemediationState.FAILED) return "REMEDIATION_DISPATCH_FAILED";
+        return "REMEDIATION_DISPATCH_UNCERTAIN";
     }
 }

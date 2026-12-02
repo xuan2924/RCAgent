@@ -30,8 +30,7 @@ public class SecurityConfig {
         return http.authorizeHttpRequests(a -> a.requestMatchers("/api/session/csrf", "/api/session/login", "/error").permitAll()
                         .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/api/telemetry/kafka-health").hasRole("ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.POST,
-                                "/api/tasks/*/remediation-requests/*/decision",
-                                "/api/tasks/*/remediation-requests/*/dispatch").hasRole("APPROVER")
+                                "/api/tasks/*/remediation-requests/*/decision").hasRole("APPROVER")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/tasks/*/remediation-requests").hasRole("OPERATOR")
                         .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/configuration/**", "/api/knowledge/embedding").hasRole("ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/knowledge/embedding/**").hasRole("ADMIN")

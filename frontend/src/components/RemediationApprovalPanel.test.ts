@@ -8,7 +8,7 @@ import { useSession } from '../stores/session'
 
 vi.mock('../api/remediation', async importOriginal => ({
   ...await importOriginal<typeof import('../api/remediation')>(),
-  remediation: { catalog: vi.fn(), list: vi.fn(), create: vi.fn(), decide: vi.fn(), dispatch: vi.fn(), verifications: vi.fn() },
+  remediation: { catalog: vi.fn(), list: vi.fn(), create: vi.fn(), decide: vi.fn(), verifications: vi.fn() },
 }))
 
 const fingerprint = 'f'.repeat(64)
@@ -123,16 +123,15 @@ it('the requester cannot approve their own request even with approver rights', a
   wrapper.unmount()
 })
 
-it('an approved but undispatched request can be dispatched manually once', async () => {
+it('offers no manual dispatch outside the approval decision', async () => {
   vi.mocked(remediation.catalog).mockResolvedValue(catalog)
   vi.mocked(remediation.list).mockResolvedValue([request({ state: 'APPROVED', decidedBy: 'approver' })])
-  vi.mocked(remediation.dispatch).mockResolvedValue(request({ state: 'DISPATCHED', decidedBy: 'approver' }))
   const wrapper = render('approver', ['APPROVER'])
   await flushPromises()
 
-  await button(wrapper, '立即下发')!.trigger('click')
-  await flushPromises()
-  expect(remediation.dispatch).toHaveBeenCalledExactlyOnceWith('task', 'req-1')
+  expect(button(wrapper, '立即下发')).toBeUndefined()
+  expect(button(wrapper, '审批通过')).toBeUndefined()
+  expect(remediation.decide).not.toHaveBeenCalled()
   wrapper.unmount()
 })
 
@@ -169,7 +168,7 @@ it('an uncertain dispatch is terminal, queryable and never offered for replay', 
   expect(wrapper.text()).toContain('不会自动重放')
   expect(button(wrapper, '立即下发')).toBeUndefined()
   expect(button(wrapper, '审批通过')).toBeUndefined()
-  expect(remediation.dispatch).not.toHaveBeenCalled()
+  expect(remediation.decide).not.toHaveBeenCalled()
   wrapper.unmount()
 })
 

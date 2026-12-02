@@ -176,6 +176,9 @@ class RecoveryVerificationIT {
         assertThat(history.getFirst().verdict()).isEqualTo("NOT_RECOVERED");
         assertThat(history.getFirst().reason()).contains("downstream-duration");
         assertThat(history.getFirst().observations()).contains("\"NOT_MET\"");
+        assertThat(history.getFirst().terminal())
+                .as("the last allowed check is terminal even when it did not recover")
+                .isTrue();
     }
 
     @Test
@@ -190,6 +193,7 @@ class RecoveryVerificationIT {
             assertThat(version.reason()).isEqualTo("ALL_RULES_MET");
             assertThat(version.windowStart()).isEqualTo(start);
             assertThat(version.windowEnd()).isEqualTo(end);
+            assertThat(version.terminal()).isTrue();
         });
         assertThat(
                         db.queryForObject(
@@ -268,6 +272,9 @@ class RecoveryVerificationIT {
                 .containsExactly(1, 2);
         assertThat(history).extracting(RecoveryVerificationMapper.Row::verdict)
                 .containsExactly("NOT_RECOVERED", "NOT_RECOVERED");
+        assertThat(history).extracting(RecoveryVerificationMapper.Row::terminal)
+                .as("only the final version of a completed schedule is terminal")
+                .containsExactly(false, true);
     }
 
     @Test

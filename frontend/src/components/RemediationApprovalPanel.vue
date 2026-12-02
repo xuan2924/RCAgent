@@ -8,8 +8,8 @@ import {
   type RemediationCreateCommand,
   type RemediationDecision,
   type RemediationRequest,
-  type RemediationState,
 } from '../api/remediation'
+import { remediationStateLabel, remediationStateTone } from '../utils/remediation'
 import { useSession, hasRole } from '../stores/session'
 import { errorText } from '../api/client'
 import Button from './ui/button/Button.vue'
@@ -89,11 +89,6 @@ const decide = useMutation({
   },
 })
 
-const dispatch = useMutation({
-  mutationFn: (id: string) => remediation.dispatch(props.taskId, id),
-  onSettled: () => client.invalidateQueries({ queryKey: ['remediation-requests', props.taskId] }),
-})
-
 function submit() {
   const code = selectedAction.value
   if (!code || !canCreate.value || !consent.value) return
@@ -116,32 +111,6 @@ function deadlineLabel(request: RemediationRequest) {
   return diff > 0 ? `剩余 ${diff} 秒` : '已过期'
 }
 
-const stateLabels: Record<RemediationState, string> = {
-  PENDING: '待审批',
-  APPROVED: '已批准待下发',
-  REJECTED: '已拒绝',
-  EXPIRED: '已过期',
-  CONSUMED: '下发中',
-  DISPATCHED: '已下发',
-  UNCERTAIN: '结果不确定',
-  FAILED: '下发失败',
-}
-const stateTones: Record<RemediationState, 'warning' | 'info' | 'danger' | 'neutral' | 'success'> = {
-  PENDING: 'warning',
-  APPROVED: 'info',
-  REJECTED: 'danger',
-  EXPIRED: 'neutral',
-  CONSUMED: 'info',
-  DISPATCHED: 'success',
-  UNCERTAIN: 'danger',
-  FAILED: 'danger',
-}
-function label(request: RemediationRequest) {
-  return stateLabels[(request.state ?? '') as RemediationState] ?? request.state ?? '-'
-}
-function tone(request: RemediationRequest): 'danger' | 'success' | 'warning' | 'info' | 'neutral' | 'default' {
-  return stateTones[(request.state ?? '') as RemediationState] ?? 'default'
-}
 function refresh() {
   void catalog.refetch()
   void requests.refetch()
@@ -205,7 +174,7 @@ function refresh() {
           <div class="flex items-center justify-between gap-2 flex-wrap mb-1">
             <div class="flex items-center gap-2">
               <h4 class="m-0 text-xs font-semibold text-foreground">{{ request.action }}</h4>
-              <StatusBadge :tone="tone(request)" :dot="false">{{ label(request) }} · {{ request.state }}</StatusBadge>
+              <StatusBadge :tone="remediationStateTone(request.state)" :dot="false">{{ remediationStateLabel(request.state) }} · {{ request.state }}</StatusBadge>
             </div>
             <span class="text-[11px] font-mono text-tertiary">#{{ shortId(request.id) }}</span>
           </div>
@@ -236,13 +205,7 @@ function refresh() {
             :request-id="request.id"
           />
 
-          <div v-if="request.state === 'APPROVED' && canApprove" class="flex items-center justify-end gap-2 mt-2">
-            <PendingButton :pending="dispatch.isPending.value" reason="正在下发" @click="dispatch.mutate(request.id ?? '')">
-              立即下发
-            </PendingButton>
-          </div>
-
-          <div v-else-if="request.state === 'PENDING' && canApprove" class="mt-2 pt-2 border-t border-border-subtle">
+          <div v-if="request.state === 'PENDING' && canApprove" class="mt-2 pt-2 border-t border-border-subtle">
             <p v-if="isSelf(request)" :class="noticeBox({ tone: 'warning' })">审批人不能是申请人本人，请由另一位 APPROVER 审批。</p>
             <template v-else>
               <label :class="checkboxLabel">
@@ -260,7 +223,6 @@ function refresh() {
         </li>
       </ol>
       <p v-if="errorText(decide.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(decide.error.value) }}</p>
-      <p v-if="errorText(dispatch.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(dispatch.error.value) }}</p>
     </div>
   </section>
 </template>

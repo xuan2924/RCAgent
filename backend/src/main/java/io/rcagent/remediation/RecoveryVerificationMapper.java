@@ -30,7 +30,8 @@ public interface RecoveryVerificationMapper {
             String verdict,
             String reason,
             String observations,
-            Instant checkedAt) {}
+            Instant checkedAt,
+            boolean terminal) {}
 
     int scheduleMissing(@Param("initialDelaySeconds") int initialDelaySeconds);
 

@@ -54,7 +54,7 @@ class AgentPersistenceTest {
                         "io.rcagent.agent.AgentEvidenceMapper.evidence",
                         "io.rcagent.agent.AgentReportMapper.report")) {
             String sql = configuration.getMappedStatement(statement).getBoundSql(params).getSql();
-            assertThat(sql)
+            assertThat(sql.replaceAll("\\s+", " "))
                     .as(statement)
                     .contains("INSERT INTO", "SELECT", "WHERE EXISTS", "lease_token=?", "status='RUNNING'", "clock_timestamp()");
         }

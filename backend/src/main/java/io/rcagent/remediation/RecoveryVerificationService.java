@@ -51,7 +51,8 @@ public class RecoveryVerificationService {
                 row.verdict(),
                 row.reason(),
                 observations(row.observations()),
-                row.checkedAt());
+                row.checkedAt(),
+                row.terminal());
     }
 
     private JsonNode observations(String text) {

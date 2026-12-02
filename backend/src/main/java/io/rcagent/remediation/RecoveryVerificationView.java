@@ -16,4 +16,5 @@ public record RecoveryVerificationView(
         String verdict,
         String reason,
         JsonNode observations,
-        Instant checkedAt) {}
+        Instant checkedAt,
+        boolean terminal) {}

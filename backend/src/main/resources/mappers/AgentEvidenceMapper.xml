@@ -5,11 +5,7 @@
   <insert id="evidence">
     INSERT INTO agent_evidence(id,task_id,run_id,source,content,has_observations,invocation_id,scope_json)
     SELECT #{id},#{task},#{run},#{source},#{content},#{observed},#{invocation},#{scope}
-    WHERE EXISTS (
-      SELECT 1 FROM diagnosis_task
-      WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING'
-        AND lease_until&gt;clock_timestamp()
-        AND started_at&gt;clock_timestamp() - (#{timeout} * interval '1 second'))
+    WHERE <include refid="io.rcagent.agent.AgentEventMapper.liveLease"/>
   </insert>
   <select id="evidenceList" resultType="io.rcagent.agent.AgentEvidenceMapper$Evidence">
     SELECT id,run_id,source,content,has_observations,created_at,invocation_id,scope_json FROM agent_evidence

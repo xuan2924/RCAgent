@@ -110,6 +110,9 @@ class RecoveryVerificationPersistenceIT {
         assertThat(history.get(0).observations()).isEqualTo("{\"round\": 1}");
         assertThat(history.get(1).version()).isEqualTo(2);
         assertThat(history.get(1).verdict()).isEqualTo("NOT_RECOVERED");
+        assertThat(history).extracting(RecoveryVerificationMapper.Row::terminal)
+                .as("an unfinished schedule never reports a terminal verdict")
+                .containsExactly(false, false);
         assertThat(
                         db.queryForObject(
                                 "SELECT count(*) FROM recovery_verification WHERE request_id=?",

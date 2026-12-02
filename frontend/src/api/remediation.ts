@@ -22,8 +22,6 @@ export const remediation = {
   create: (task: string, input: RemediationCreateCommand) => api<RemediationRequest>(base(task), json(input)),
   decide: (task: string, id: string, input: RemediationDecision) =>
     api<RemediationRequest>(`${base(task)}/${encodeURIComponent(id)}/decision`, json(input)),
-  dispatch: (task: string, id: string) =>
-    api<RemediationRequest>(`${base(task)}/${encodeURIComponent(id)}/dispatch`, { method: 'POST' }),
   verifications: (task: string, id: string) =>
     api<RecoveryVerification[]>(`${base(task)}/${encodeURIComponent(id)}/verifications`),
 }

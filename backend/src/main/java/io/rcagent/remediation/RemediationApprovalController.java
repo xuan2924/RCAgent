@@ -49,11 +49,6 @@ public class RemediationApprovalController {
         return service.decide(task, id, input, actor.getName());
     }
 
-    @PostMapping("/{id}/dispatch")
-    public RemediationRequestView dispatch(@PathVariable UUID task, @PathVariable UUID id) {
-        return service.dispatch(task, id);
-    }
-
     /** Append-only verdict history, oldest version first; independent of the dispatch receipt. */
     @GetMapping("/{id}/verifications")
     public List<RecoveryVerificationView> verifications(

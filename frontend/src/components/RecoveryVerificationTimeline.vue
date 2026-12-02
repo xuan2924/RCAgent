@@ -2,7 +2,12 @@
 import { computed } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { RefreshCw } from 'lucide-vue-next'
-import { remediation, type RecoveryVerification, type RecoveryVerdict } from '../api/remediation'
+import { remediation, type RecoveryVerification } from '../api/remediation'
+import {
+  recoveryPollingInterval,
+  recoveryVerdictLabel,
+  recoveryVerdictTone,
+} from '../utils/remediation'
 import Button from './ui/button/Button.vue'
 import StatusBadge from './StatusBadge.vue'
 import {
@@ -19,29 +24,11 @@ const history = useQuery(computed(() => ({
   queryKey: ['recovery-verifications', props.taskId, props.requestId],
   queryFn: () => remediation.verifications(props.taskId, props.requestId),
   enabled: props.enabled,
-  refetchInterval: (query: { state: { data?: RecoveryVerification[] } }): number | false => {
-    const versions = query.state.data ?? []
-    return versions[versions.length - 1]?.verdict === 'SIMULATED_RECOVERED' ? false : 5000
-  },
+  refetchInterval: (query: { state: { data?: RecoveryVerification[] } }): number | false =>
+    recoveryPollingInterval(query.state.data ?? []),
 })))
 
 const versions = computed(() => history.data.value ?? [])
-const labels: Record<RecoveryVerdict, string> = {
-  SIMULATED_RECOVERED: '模拟恢复',
-  NOT_RECOVERED: '未恢复',
-  INSUFFICIENT_DATA: '数据不足',
-}
-const tones: Record<RecoveryVerdict, 'success' | 'danger' | 'warning'> = {
-  SIMULATED_RECOVERED: 'success',
-  NOT_RECOVERED: 'danger',
-  INSUFFICIENT_DATA: 'warning',
-}
-function label(verdict?: string) {
-  return labels[(verdict ?? '') as RecoveryVerdict] ?? '未知结论'
-}
-function tone(verdict?: string): 'success' | 'danger' | 'warning' | 'neutral' {
-  return tones[(verdict ?? '') as RecoveryVerdict] ?? 'neutral'
-}
 </script>
 
 <template>
@@ -70,8 +57,8 @@ function tone(verdict?: string): 'success' | 'danger' | 'warning' | 'neutral' {
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-2">
             <span class="text-xs font-semibold text-foreground">第 {{ version.version ?? '-' }} 次校验</span>
-            <StatusBadge :tone="tone(version.verdict)" :dot="false">
-              {{ label(version.verdict) }} · {{ version.verdict || '-' }}
+            <StatusBadge :tone="recoveryVerdictTone(version.verdict)" :dot="false">
+              {{ recoveryVerdictLabel(version.verdict) }} · {{ version.verdict || '-' }}
             </StatusBadge>
           </div>
           <span class="text-[11px] font-mono text-tertiary">{{ formatCompactDateTime(version.checkedAt) }}</span>

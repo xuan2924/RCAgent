@@ -43,11 +43,17 @@
     UPDATE recovery_verification_job SET lock_token=NULL,lock_until=NULL
     WHERE request_id=#{requestId} AND lock_token=#{token}
   </update>
+  <!-- A version is terminal only when it is the latest and the schedule is completed. -->
   <select id="history" resultType="io.rcagent.remediation.RecoveryVerificationMapper$Row">
-    SELECT request_id AS "requestId",version,task_id AS "taskId",rule_key AS "ruleKey",
-      window_start AS "windowStart",window_end AS "windowEnd",verdict,reason,
-      observations::text AS observations,checked_at AS "checkedAt"
-    FROM recovery_verification WHERE task_id=#{task} AND request_id=#{request}
-    ORDER BY version ASC
+    SELECT v.request_id AS "requestId",v.version,v.task_id AS "taskId",v.rule_key AS "ruleKey",
+      v.window_start AS "windowStart",v.window_end AS "windowEnd",v.verdict,v.reason,
+      v.observations::text AS observations,v.checked_at AS "checkedAt",
+      (j.completed_at IS NOT NULL
+        AND v.version=(SELECT MAX(h.version) FROM recovery_verification h
+          WHERE h.request_id=v.request_id)) AS terminal
+    FROM recovery_verification v
+    LEFT JOIN recovery_verification_job j ON j.request_id=v.request_id
+    WHERE v.task_id=#{task} AND v.request_id=#{request}
+    ORDER BY v.version ASC
   </select>
 </mapper>

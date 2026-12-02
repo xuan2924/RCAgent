@@ -1,5 +1,7 @@
 package io.rcagent.outbox;
 
+import io.rcagent.common.WebhookClient;
+
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -7,8 +9,6 @@ import jakarta.validation.constraints.Min;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
-
-import java.net.URI;
 
 /**
  * Endpoint binding for the outbound deliverer. An unconfigured endpoint never fails business
@@ -41,21 +41,7 @@ public record OutboundDeliveryProperties(
     }
 
     public boolean configured() {
-        try {
-            URI uri = URI.create(webhookUrl);
-            return ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))
-                    && uri.getHost() != null
-                    && uri.getUserInfo() == null
-                    && uri.getQuery() == null
-                    && uri.getFragment() == null
-                    && uri.getPath() != null
-                    && !uri.getPath().isEmpty()
-                    && token().length() >= 32
-                    && token().length() <= 1000
-                    && token().matches("[A-Za-z0-9._~+/-]+=*");
-        } catch (IllegalArgumentException invalid) {
-            return false;
-        }
+        return WebhookClient.configured(webhookUrl, token());
     }
 
     /** Deterministic exponential backoff; the first failed attempt waits the initial delay. */
