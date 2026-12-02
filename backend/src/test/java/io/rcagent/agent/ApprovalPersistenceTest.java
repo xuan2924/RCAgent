@@ -95,7 +95,7 @@ class ApprovalPersistenceTest {
                 .contains(
                         "status='WAITING_APPROVAL' OR attempts",
                         "'APPROVAL_INTERRUPTED'",
-                        "WHERE status IN ('RUNNING','WAITING_APPROVAL')");
+                        "d.status IN ('RUNNING','WAITING_APPROVAL')");
         String resume =
                 config.getMappedStatement("io.rcagent.agent.ApprovalMapper.resume")
                         .getBoundSql(Map.of())

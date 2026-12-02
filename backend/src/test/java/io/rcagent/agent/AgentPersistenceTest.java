@@ -101,12 +101,12 @@ class AgentPersistenceTest {
                 .contains(
                         "WHEN NOT replay_safe THEN 'NEEDS_ATTENTION'",
                         "status='WAITING_APPROVAL'",
-                        "attempts>=?",
+                        "runtime_config WHERE version=diagnosis_task.config_version",
                         "resume_from=CASE WHEN replay_safe AND status='RUNNING'",
                         "checkpoint_used IS NULL AND resume_from IS NOT NULL THEN resume_from ELSE"
                             + " lease_token END ELSE NULL END",
                         "checkpoint_used=NULL",
-                        "WHERE status IN ('RUNNING','WAITING_APPROVAL')");
+                        "d.status IN ('RUNNING','WAITING_APPROVAL')");
         String evidence =
                 configuration
                         .getMappedStatement("io.rcagent.agent.AgentMapper.evidenceList")
