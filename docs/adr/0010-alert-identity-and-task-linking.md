@@ -6,7 +6,7 @@ Alertmanager 的分组/去重不替代 RCAgent 的业务幂等。告警身份取
 
 发生/恢复时间以 Unix 纳秒 BIGINT 保存，通过仅在告警 XML 中显式使用的 MyBatis TypeHandler 映射 `Instant`；不覆盖任务的时间戳映射。PostgreSQL `timestamptz` 只有微秒精度，直接舍入会使同一周期被误判为较旧/较新，破坏恢复优先规则。受理、归档和冷却时钟继续使用微秒 `timestamptz`，与来源时间分开；支持范围内的纳秒值不超过有符号64位整数。
 
-事务方案采用 PostgreSQL 专用护栏行串行化告警关联决策，并锁定候选诊断任务，再批量写入告警、事件引用、任务和现有 Outbox；复用 MyBatis，不在事务中调用远端系统。V0 告警控制流以有限吞吐换取可审计的幂等和并发语义，不串行化遥测采集。未终结调查（含待审批/人工处理）追加引用，恢复通知不修改诊断任务状态。自动诊断采用配置的近期查询窗口，原告警发生时间另存于上下文，不能把窗口范围冒充整个异常历史。
+事务方案采用 PostgreSQL 事务级 advisory lock 与按主键升序的行锁串行化告警关联决策，并锁定候选诊断任务，再批量写入告警、事件引用、任务和现有 Outbox；复用 MyBatis，不在事务中调用远端系统。V0 告警控制流以有限吞吐换取可审计的幂等和并发语义，不串行化遥测采集。未终结调查（含待审批/人工处理）追加引用，恢复通知不修改诊断任务状态。自动诊断采用配置的近期查询窗口，原告警发生时间另存于上下文，不能把窗口范围冒充整个异常历史。
 
 加锁顺序：事务 1（仅归档）先以 `ON CONFLICT DO NOTHING` 按主键升序预留本批缺失的 `alert_group` 行（不带任务），再按主键升序 `FOR UPDATE` 锁定 `alert_group`、`alert_record`，使同组并发批次基于同一已提交状态规划；随后按主键升序 upsert `alert_group`、`alert_record`、`alert_event`，任务字段以 `COALESCE` 保留既有关联。事务 2（建任务）先取 `diagnosis_admission` 事务级 advisory lock，再按主键升序 `FOR UPDATE` 锁定本批 `alert_group` 及其指向的诊断任务（按任务 `id` 升序），据此重判冷却：分组任务仍可接收告警上下文且创建时间距受理不足冷却时长的候选不新建任务，只把事件引用追加到该任务（`LINK_EXISTING`），不改其输入快照与优先级，也不延后 `last_task_created_at`，因此告警风暴不会自我延长冷却窗；冷却为 0 时不合并。其余候选按任务 `id` 升序插入新任务，随后按主键升序 upsert `alert_group`、`alert_record`，最后按 `(task_id, event_id)` 升序追加 `task_alert_context`。两个事务对 group、alert 行都使用同一升序，并发批次以同一全局顺序取行锁，不会交叉等待；扫描、过期与领取等其他路径锁定任务行时同样按 `id` 升序。
 

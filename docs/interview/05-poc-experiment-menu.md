@@ -46,5 +46,5 @@ mvn -o -q -f backend/pom.xml '-Dtest=DiagnosticRuntimeTest,RunEvidenceTest,Alert
 - [上下文折叠：pairedContextBudgetsMeasureTheSameTwoToolReplies](../../backend/src/test/java/io/rcagent/agent/DiagnosticRuntimeTest.java)
 - [引用矩阵：candidateReferenceMatrixSeparatesSourcePresenceAndRunOwnership](../../backend/src/test/java/io/rcagent/agent/RunEvidenceTest.java)
 - [告警重投：repeatedDeliveryPreservesAllDistinctAlertsWithoutCreatingExtraTasks](../../backend/src/test/java/io/rcagent/alert/AlertIngestionTest.java)
-- [日志批写：batchWidthChangesStorageCallsNotTheDeliveredEntries](../../backend/src/test/java/io/rcagent/telemetry/LogConsumerTest.java)
+- 日志批写：batchWidthChangesStorageCallsNotTheDeliveredEntries（旧基线 LogConsumerTest，已随重建移除）
 - [链路重建：shuffledDuplicateInputsMatchTheCanonicalTree](../../backend/src/test/java/io/rcagent/telemetry/TraceQueriesTest.java)

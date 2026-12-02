@@ -8,8 +8,9 @@
 #   guard.sh --all         every line of every tracked text file in the working tree; strict audit, no exemptions
 #
 # Rules (secret hits never print the matched text):
-#   secret       private key headers, common cloud/LLM/token key shapes, and password/secret/token/api key
-#                names assigned a quoted literal or an env-style literal containing both letters and digits
+#   secret       private key headers and common cloud/LLM/token key shapes in every tracked file; plus
+#                password/secret/token names assigned a quoted or env-style literal with both letters and
+#                digits, outside frozen run records under docs/evidence
 #   thread-pool  Executors.new*ThreadPool( in backend/src/main and mock/src/main; tests may use them freely
 #   value        Spring @Value( in Service classes (*Service.java or annotated @Service) under src/main
 #   prune        a docker ... prune command in scripts and docs; a line that also says 切勿/严禁/禁止 is a
@@ -88,8 +89,13 @@ function norm(p,   parts, n, i, k, out, s) {
     text ~ /(^|[^A-Za-z0-9_])gh[pousr]_[A-Za-z0-9]{36}/ ||
     text ~ /xox[abposr]-[A-Za-z0-9-]{10,}/ ||
     text ~ /AIza[0-9A-Za-z_-]{35}/
-  if (!leak && match(lower, /(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)["']?[[:space:]]*[:=][[:space:]]*["']([^"'[:space:]$<>{}%]{8,})["']/, m)) leak = 1
-  if (!leak && match(text, /^[[:space:]]*(export[[:space:]]+)?[A-Z0-9_]*(PASSWORD|SECRET|TOKEN|API_KEY|ACCESS_KEY)[A-Z0-9_]*=([^[:space:]"'$<>{}%#]{8,})[[:space:]]*$/, m)) leak = 1
+  # Name=value heuristics are context, not secret shapes: frozen run records store random identifiers, not credentials.
+  if (!leak && path !~ /^docs\/evidence\// &&
+      match(lower, /(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)["']?[[:space:]]*[:=][[:space:]]*["']([^"'[:space:]$<>{}%]{8,})["']/, m))
+    leak = literal(m[2])
+  if (!leak && path !~ /^docs\/evidence\// &&
+      match(text, /^[[:space:]]*(export[[:space:]]+)?[A-Z0-9_]*(PASSWORD|SECRET|TOKEN|API_KEY|ACCESS_KEY)[A-Z0-9_]*=([^[:space:]"'$<>{}%#]{8,})[[:space:]]*$/, m))
+    leak = literal(m[3])
   if (leak) report("secret", "(value not shown)")
 
   if (path ~ /^(backend|mock)\/src\/main\/.*\.java$/) {

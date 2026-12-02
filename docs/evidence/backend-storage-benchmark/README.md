@@ -70,4 +70,4 @@ mvn -o -q -f backend/pom.xml '-Dtest=BackendStorageBenchmarkIT' test
 node checks/performance/storage-summary.mjs $env:RCA_STORAGE_DIR
 ```
 
-代码入口：[存储基准](../../../backend/src/test/java/io/rcagent/telemetry/BackendStorageBenchmarkIT.java)、[Redis 探针](../../../backend/src/test/java/io/rcagent/telemetry/RedisStorageProbe.java)、[离线汇总](../../../checks/performance/storage-summary.mjs)。主归档为含认证 Redis 与 query_log 涉表字段的最终完整运行；`pilot/` 是前一次完整测量，单独保存、不合并分位数。早期调试输出未作成绩。后端单测 436/436 通过。按本实验启动日志精确核对 ClickHouse、Redis、Ryuk 容器 ID；无残留，不执行全局清理、未向其他项目容器发送命令。核查记录见 `cleanup.json`。
+代码入口：[存储基准](../../../backend/src/test/java/io/rcagent/telemetry/BackendStorageBenchmarkIT.java)、[离线汇总](../../../checks/performance/storage-summary.mjs)；旧基线的 Redis 探针已随重建移除。主归档为含认证 Redis 与 query_log 涉表字段的最终完整运行；`pilot/` 是前一次完整测量，单独保存、不合并分位数。早期调试输出未作成绩。后端单测 436/436 通过。按本实验启动日志精确核对 ClickHouse、Redis、Ryuk 容器 ID；无残留，不执行全局清理、未向其他项目容器发送命令。核查记录见 `cleanup.json`。

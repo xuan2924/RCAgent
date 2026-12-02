@@ -70,7 +70,7 @@
 不用从头到尾背所有类。按下面 **4 条主线** 打开对应代码，重点看标星（★）的 **6 个核心文件**：
 
 ### 主线一：数据怎么收进来、怎么先发现再查询？
-1. **HTTP 入口限流**：打开 [RedisIngestionLimits.java](../backend/src/main/java/io/rcagent/telemetry/RedisIngestionLimits.java)（仅 83 行）。看 `ADMIT` 那段 Lua 脚本：直接读 Redis 服务器自己的 `TIME` 算令牌补充，防止多台机器本地时钟不准导致限流失效；超过预算按缺额算 `Retry-After` 返回 `429`。
+1. **HTTP 入口边界**：打开 [BearerBodyBoundary.java](../backend/src/main/java/io/rcagent/common/BearerBodyBoundary.java)。看三件事：Bearer 凭证用常量时间比较并支持 previous token 轮换；`Semaphore` 并发预算满了直接 `429` 让调用方退避；读 body 前先按 `Content-Length` 与 `readNBytes` 卡字节预算。旧基线的 Redis Lua 令牌桶限流（`RedisIngestionLimits`）已随重建移除。
 2. **OTLP 采集与指标隔离**：打开 [OtlpMetrics.java](../backend/src/main/java/io/rcagent/telemetry/OtlpMetrics.java) 与 [ClickHouseMetrics.java](../backend/src/main/java/io/rcagent/telemetry/ClickHouseMetrics.java)。看两件事：一是 `MetricIngestion.safeLabels` 挡住 `trace_id`/`user_id` 这类高基数标签把指标表撑爆；二是 `GAUGE` 与 `COUNTER` 严格分开，只有整数分钟、不求平均的 `GAUGE` 才走 `metrics_1m` 分钟汇总视图，求 `AVG` 仍走原始 `FINAL` 防止 Kafka 重放偏权。
 3. **热路径防击穿缓存**：打开 [VolatileReadCache.java](../backend/src/main/java/io/rcagent/telemetry/VolatileReadCache.java)（仅 52 行）。看 `pending` 这个 `ConcurrentHashMap<String, CompletableFuture<String>>`：同一个热点目录查询并发打进来时，只放 1 个线程去查 ClickHouse，其余线程等同一个 `Future`（单机请求合并），写入 Redis 20 秒短缓存；Redis 报错直接吞掉日志回源，绝不影响正确性。
 

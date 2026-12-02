@@ -53,6 +53,7 @@ class OtlpPartialIsolationIT {
     static ClickHouseMetrics metrics;
     static ClickHouseSpans spans;
     static KafkaProducer<String, byte[]> producer;
+    static DefaultKafkaProducerFactory<String, String> templateFactory;
     static KafkaTemplate<String, String> template;
 
     @BeforeAll static void start() throws Exception {
@@ -75,8 +76,9 @@ class OtlpPartialIsolationIT {
         http = new ClickHouseV2(new TelemetryProperties(URI.create("http://" + ch.getHost() + ":" + ch.getMappedPort(8123)), "default", PASSWORD), new StorageAdmission());
         var validator = Validation.buildDefaultValidatorFactory().getValidator();
         logs = new ClickHouseLogs(http, JSON); metrics = new ClickHouseMetrics(http, JSON); spans = new ClickHouseSpans(http, JSON, validator);
-        template = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(Map.<String, Object>of("bootstrap.servers", broker.getBootstrapServers(),
-            "acks", "all"), new StringSerializer(), new StringSerializer()));
+        templateFactory = new DefaultKafkaProducerFactory<>(Map.<String, Object>of("bootstrap.servers", broker.getBootstrapServers(),
+            "acks", "all"), new StringSerializer(), new StringSerializer());
+        template = new KafkaTemplate<>(templateFactory);
         consumer = new OtlpConsumer(new KafkaBatches(template, JSON), new OtlpDecoder(JSON), TOPICS, new LogIngestion(validator),
             new MetricIngestion(validator), new SpanIngestion(validator), logs, metrics, spans);
         producer = new KafkaProducer<>(Map.<String, Object>of("bootstrap.servers", broker.getBootstrapServers(), "acks", "all"),
@@ -86,6 +88,8 @@ class OtlpPartialIsolationIT {
     @AfterAll static void stop() {
         if (producer != null) producer.close(Duration.ofSeconds(5));
         if (template != null) template.destroy();
+        // The template does not own a caller-supplied factory, so its lazy producer must be closed here.
+        if (templateFactory != null) templateFactory.destroy();
         if (http != null) http.close();
         if (broker != null) broker.stop();
         if (ch != null) ch.stop();
