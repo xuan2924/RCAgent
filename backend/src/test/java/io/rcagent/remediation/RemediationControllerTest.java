@@ -19,8 +19,8 @@ import java.util.UUID;
 @WebMvcTest(
         controllers = RemediationController.class,
         properties = {
-            "rcagent.auth.username=admin",
-            "rcagent.auth.password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
+            "rcagent.auth.accounts[0].username=admin", "rcagent.auth.accounts[0].role=ADMIN",
+            "rcagent.auth.accounts[0].password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
         })
 @Import(SecurityConfig.class)
 class RemediationControllerTest {
