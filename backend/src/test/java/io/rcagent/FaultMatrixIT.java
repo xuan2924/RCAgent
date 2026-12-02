@@ -67,7 +67,7 @@ class FaultMatrixIT {
                         report.trials.add(new Trial(w,i,List.copyOf(steps)));
                     }
                 }
-                var verdicts=MatrixRecovery.run(temp,transport.http,json);
+                var verdicts=MatrixRecovery.run(transport.http,json);
                 report.trials.add(new Trial(Window.WRONG_ACTION,0,List.of(observed("APPLIED",null,null,1),observed(verdicts.getFirst(),null,null,1))));
                 report.trials.add(new Trial(Window.MISSING_SAMPLES,0,List.of(observed(verdicts.getLast(),null,null,0))));
             }
