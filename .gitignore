@@ -9,7 +9,10 @@ frontend/dist/
 *.log
 .idea/
 .vscode/
-.scratch/local/
 checks/performance/.runs/
 checks/performance/results/
+
+# 本地 agent 工作区与票面草稿
+/.claude/
+/.scratch/
 __pycache__/
