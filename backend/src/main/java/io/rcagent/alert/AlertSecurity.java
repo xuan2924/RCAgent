@@ -33,7 +33,8 @@ public class AlertSecurity {
                         matchers ->
                                 matchers.requestMatchers(
                                         org.springframework.http.HttpMethod.POST,
-                                        "/api/alerts/webhook"))
+                                        "/api/alerts/webhook",
+                                        "/api/alerts/webhook/*"))
                 .sessionManagement(
                         session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .securityContext(context -> context.disable())
