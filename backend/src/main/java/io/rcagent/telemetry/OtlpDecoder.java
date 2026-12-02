@@ -69,11 +69,19 @@ public class OtlpDecoder {
         return new OtlpMetrics(values).decode(parse(bytes,ExportMetricsServiceRequest.parser()),validate,reject);
     }
     public List<TraceSpan> spans(byte[] bytes) throws IOException {
-        var request=parse(bytes,ExportTraceServiceRequest.parser()); var result=new ArrayList<TraceSpan>();
+        return spans(bytes,(index,error) -> { throw error; });
+    }
+    /** Per-span isolation: an invalid span is reported with its ordinal and does not affect its siblings. */
+    List<TraceSpan> spans(byte[] bytes,BiConsumer<Integer,BusinessException> reject) throws IOException {
+        var request=parse(bytes,ExportTraceServiceRequest.parser()); var result=new ArrayList<TraceSpan>(); int ordinal=0;
         for (var resource:request.getResourceSpansList()) {
             if (resource.getScopeSpansList().stream().allMatch(scope -> scope.getSpansCount()==0)) continue;
-            var identity=values.identity(resource.getResource());
+            Identity identity=null; BusinessException identityError=null;
+            try { identity=values.identity(resource.getResource()); } catch (BusinessException invalid) { identityError=invalid; }
             for (var scope:resource.getScopeSpansList()) for (var span:scope.getSpansList()) {
+                TraceSpan entry;
+                try {
+                if (identityError!=null) throw identityError;
                 var attributes=values.attributes(span.getAttributesList(),false); values.scope(attributes,scope.getScope(),scope.getSchemaUrl(),false);
                 count(attributes,"otel.events_count",span.getEventsCount()); count(attributes,"otel.links_count",span.getLinksCount());
                 count(attributes,"otel.dropped_attributes_count",span.getDroppedAttributesCount());
@@ -86,8 +94,11 @@ public class OtlpDecoder {
                     case 0 -> SpanStatus.UNSET; case 1 -> SpanStatus.OK; case 2 -> SpanStatus.ERROR;
                     default -> throw invalid("OTLP_SPAN_STATUS_INVALID","未知 Span status");
                 };
-                add(result,new TraceSpan(id(span.getTraceId(),16,false),id(span.getSpanId(),8,false),id(span.getParentSpanId(),8,true),identity.service(),identity.instance(),span.getName(),kind,
-                        time(span.getStartTimeUnixNano(),false),time(span.getEndTimeUnixNano(),true),status,span.getStatus().getMessage(),attributes));
+                entry=new TraceSpan(id(span.getTraceId(),16,false),id(span.getSpanId(),8,false),id(span.getParentSpanId(),8,true),identity.service(),identity.instance(),span.getName(),kind,
+                        time(span.getStartTimeUnixNano(),false),time(span.getEndTimeUnixNano(),true),status,span.getStatus().getMessage(),attributes);
+                } catch (BusinessException invalid) { reject.accept(ordinal++,invalid); continue; }
+                ordinal++;
+                add(result,entry);
             }
         }
         return List.copyOf(result);
