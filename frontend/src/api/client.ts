@@ -24,7 +24,10 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     }
     throw new ApiError(response.status, body.code ?? 'REQUEST_FAILED', body.message ?? '请求失败，请刷新后重试')
   }
-  return response.status === 204 ? undefined as T : response.json() as Promise<T>
+  if (response.status === 204) return undefined as T
+  // Create endpoints answer 201 with no body; an empty success body is not a parse error.
+  const text = await response.text()
+  return (text ? JSON.parse(text) : undefined) as T
 }
 export function queryParams(query: object): URLSearchParams {
   const params = new URLSearchParams()
