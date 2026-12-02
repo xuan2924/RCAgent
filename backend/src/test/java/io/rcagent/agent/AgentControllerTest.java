@@ -28,7 +28,7 @@ class AgentControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean AgentConfigurationService configuration;
     @MockitoBean TaskService tasks;
-    @MockitoBean AgentQueryService queries;
+    @MockitoBean AgentWorkspaceQueries queries;
     @MockitoBean AgentEventStreams streams;
     @MockitoBean ChildExecutions children;
 
@@ -65,7 +65,7 @@ class AgentControllerTest {
     @Test
     void unpublishedReportIsNotACompletedDiagnosisAndBadCursorIsRejected() throws Exception {
         UUID id = UUID.randomUUID();
-        when(queries.report(id)).thenReturn(new AgentQueryService.ReportView("NOT_PUBLISHED", null, null));
+        when(queries.report(id)).thenReturn(new AgentWorkspaceQueries.ReportView("NOT_PUBLISHED", null, null));
         mvc.perform(get("/api/tasks/" + id + "/report").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("NOT_PUBLISHED"))

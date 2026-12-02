@@ -79,6 +79,23 @@ class RoleDelegationsTest {
                     active();
                     parentReports.incrementAndGet();
                 }
+
+                public java.util.List<AgentJournal.AlertContext> alertContext(UUID task) {
+                    return java.util.List.of();
+                }
+
+                public void modelStart(UUID id, UUID task, UUID run, String role, UUID child, int round, String mode) {}
+
+                public void modelFinish(UUID id, String state, DiagnosticModel.Usage usage, long ms) {}
+
+                public void event(UUID task, UUID run, String type, String summary, UUID invocation) {
+                    event(task, run, type, summary);
+                }
+
+                public UUID evidence(
+                        UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint, UUID invocation) {
+                    return evidence(task, run, result, checkpoint);
+                }
             };
     final ChildExecutions children =
             new ChildExecutions() {

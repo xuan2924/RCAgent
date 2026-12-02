@@ -144,7 +144,9 @@ class AgentPersistenceTest {
                         mock(TaskMapper.class),
                         SchedulingProperties.defaults(),
                         new ObjectMapper(),
-                        publisher);
+                        publisher,
+                        mock(io.rcagent.alert.AlertMapper.class),
+                        mock(InvocationLedger.class));
         UUID invocation=UUID.randomUUID();
         journal.event(task, run, "TOOL_STARTED", "query", invocation);
         journal.evidence(
@@ -167,7 +169,10 @@ class AgentPersistenceTest {
                         mapper,
                         tasks,
                         SchedulingProperties.defaults(),
-                        new ObjectMapper());
+                        new ObjectMapper(),
+                        event -> {},
+                        mock(io.rcagent.alert.AlertMapper.class),
+                        mock(InvocationLedger.class));
         assertThatThrownBy(
                         () ->
                                 journal.evidence(

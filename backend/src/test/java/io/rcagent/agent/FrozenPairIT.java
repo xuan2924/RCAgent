@@ -106,6 +106,10 @@ class FrozenPairIT {
         long ms(){return (System.nanoTime()-start)/1_000_000;}
         public TaskView checkActive(UUID t,UUID r){assertThat(t).isEqualTo(task.id());assertThat(r).isEqualTo(run);return task;}
         public Map<UUID,DiagnosticTools.Result> resume(UUID t,UUID r){return Map.of();}
+        public java.util.List<AgentJournal.AlertContext> alertContext(UUID t){return java.util.List.of();}
+        public void modelStart(UUID id,UUID t,UUID r,String role,UUID child,int round,String mode){}
+        public void event(UUID t,UUID r,String type,String summary,UUID invocation){event(t,r,type,summary);}
+        public UUID evidence(UUID t,UUID r,DiagnosticTools.Result result,boolean checkpoint,UUID invocation){return evidence(t,r,result,checkpoint);}
         public UUID evidence(UUID t,UUID r,DiagnosticTools.Result result){var id=UUID.randomUUID();evidence.add(Map.of("id",id,"runId",r,"source",result.source(),"content",result.content(),"hasObservations",result.hasObservations(),"ms",ms()));return id;}
         public UUID evidence(UUID t,UUID r,DiagnosticTools.Result result,boolean checkpoint){return evidence(t,r,result);}
         public void event(UUID t,UUID r,String type,String summary){

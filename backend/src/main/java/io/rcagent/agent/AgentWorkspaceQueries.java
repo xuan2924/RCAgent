@@ -15,7 +15,7 @@ import java.util.UUID;
 
 /** Read-side application service for task workspaces; controllers stay free of mapper row types. */
 @Service
-public class AgentQueryService {
+public class AgentWorkspaceQueries {
     public record Event(
             @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) String id,
             @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) UUID runId,
@@ -69,14 +69,14 @@ public class AgentQueryService {
     private final InvocationLedger ledger;
     private final ObjectMapper json;
 
-    public AgentQueryService(AgentMapper mapper, InvocationLedger ledger, ObjectMapper json) {
+    public AgentWorkspaceQueries(AgentMapper mapper, InvocationLedger ledger, ObjectMapper json) {
         this.mapper = mapper;
         this.ledger = ledger;
         this.json = json;
     }
 
     public Invocations invocations(UUID task, UUID run) {
-        var rows = ledger.list(task, run).stream().map(AgentQueryService::row).toList();
+        var rows = ledger.list(task, run).stream().map(AgentWorkspaceQueries::row).toList();
         return new Invocations(
                 rows,
                 rows.stream().filter(row -> row.state().equals("COMPLETED")).count(),

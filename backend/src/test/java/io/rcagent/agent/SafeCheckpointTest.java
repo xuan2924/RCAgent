@@ -24,7 +24,10 @@ class SafeCheckpointTest {
                 mapper,
                 mock(TaskMapper.class),
                 SchedulingProperties.defaults(),
-                json);
+                json,
+                event -> {},
+                mock(io.rcagent.alert.AlertMapper.class),
+                mock(InvocationLedger.class));
     }
 
     @Test

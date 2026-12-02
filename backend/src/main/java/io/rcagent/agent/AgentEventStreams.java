@@ -134,7 +134,7 @@ public class AgentEventStreams {
                                 SseEmitter.event()
                                         .id(Long.toString(event.id()))
                                         .name("run-event")
-                                        .data(AgentQueryService.Event.of(event)));
+                                        .data(AgentWorkspaceQueries.Event.of(event)));
                         xid = event.xid();
                         cursor = event.id();
                     }

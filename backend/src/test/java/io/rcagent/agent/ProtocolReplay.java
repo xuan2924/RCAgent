@@ -94,6 +94,9 @@ final class ProtocolReplay {
             saved.add(new Saved(result.source(),result.scope(),hash(result.content()),result.hasObservations())); return id;
         }
         public Map<UUID,DiagnosticTools.Result> resume(UUID t,UUID r) { return Map.of(); }
+        public java.util.List<AgentJournal.AlertContext> alertContext(UUID t) { return java.util.List.of(); }
+        public void event(UUID t,UUID r,String type,String summary,UUID invocation) { event(t,r,type,summary); }
+        public UUID evidence(UUID t,UUID r,DiagnosticTools.Result result,boolean checkpoint,UUID invocation) { return evidence(t,r,result,checkpoint); }
         public void modelStart(UUID id,UUID t,UUID r,String role,UUID child,int round,String mode) {
             checkActive(t,r); assertThat(started.put(id,new Receipt(round,mode,"STARTED",null))).isNull();
         }

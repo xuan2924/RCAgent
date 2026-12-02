@@ -624,7 +624,7 @@ class DiagnosticRuntimeTest {
 
     @Test
     void linkedAlertsAreBoundedUntrustedHintsAndDoNotCountAsObservations() {
-        journal.alerts = List.of(new io.rcagent.alert.AlertMapper.Context(
+        journal.alerts = List.of(new AgentJournal.AlertContext(
                 "event", "alert", "prometheus", "start", "received", "ErrorLogRateHigh", "FIRING", "password=sensitive", 3));
         DiagnosticModel model = (messages, limits) -> {
             assertThat(messages).anySatisfy(message -> assertThat(message.content())
@@ -1072,8 +1072,8 @@ class DiagnosticRuntimeTest {
         String roundState; UUID roundId; DiagnosticModel.Usage lastUsage;
         public void modelStart(UUID id,UUID task,UUID run,String role,UUID child,int round,String mode) { roundId=id; roundState="STARTED"; }
         public void modelFinish(UUID id,String state,DiagnosticModel.Usage usage,long ms) { assertThat(id).isEqualTo(roundId); roundState=state; lastUsage=usage; }
-        List<io.rcagent.alert.AlertMapper.Context> alerts = List.of();
-        public List<io.rcagent.alert.AlertMapper.Context> alertContext(UUID task) { return alerts; }
+        List<AgentJournal.AlertContext> alerts = List.of();
+        public List<AgentJournal.AlertContext> alertContext(UUID task) { return alerts; }
         Map<UUID, DiagnosticTools.Result> recovered = Map.of();
 
         public Map<UUID, DiagnosticTools.Result> resume(UUID task, UUID run) {
@@ -1110,6 +1110,10 @@ class DiagnosticRuntimeTest {
             summaries.put(type, summary);
         }
 
+        public void event(UUID task, UUID run, String type, String summary, UUID invocation) {
+            event(task, run, type, summary);
+        }
+
         public UUID evidence(UUID task, UUID run, DiagnosticTools.Result result) {
             checkActive(task, run);
             evidenceWrites++;
@@ -1124,6 +1128,11 @@ class DiagnosticRuntimeTest {
             UUID id = evidence(task, run, result);
             if (checkpoint) checkpoints.put(id, result);
             return id;
+        }
+
+        public UUID evidence(
+                UUID task, UUID run, DiagnosticTools.Result result, boolean checkpoint, UUID invocation) {
+            return evidence(task, run, result, checkpoint);
         }
 
         public void report(UUID task, UUID run, DiagnosticReport report) {

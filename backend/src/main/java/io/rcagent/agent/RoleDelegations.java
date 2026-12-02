@@ -131,6 +131,10 @@ public final class RoleDelegations implements DiagnosticTools {
                         return journal.checkActive(task, run);
                     }
 
+                    public java.util.List<AgentJournal.AlertContext> alertContext(UUID task) {
+                        return java.util.List.of();
+                    }
+
                     public void event(UUID task, UUID run, String type, String summary) {
                         journal.event(
                                 task,

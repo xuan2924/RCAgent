@@ -18,10 +18,9 @@ public class MyBatisAgentJournal implements AgentJournal {
     private final TaskMapper tasks;
     private final SchedulingProperties scheduling;
     private final ObjectMapper json;
-    private org.springframework.context.ApplicationEventPublisher events = event -> {};
-
-    private io.rcagent.alert.AlertMapper alerts;
-    private InvocationLedger ledger;
+    private final org.springframework.context.ApplicationEventPublisher events;
+    private final io.rcagent.alert.AlertMapper alerts;
+    private final InvocationLedger ledger;
 
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public void modelStart(UUID id,UUID task,UUID run,String role,UUID child,int round,String mode) { fence(task,run,true); ledger.start(id,task,run,role,child,round,mode); }
@@ -34,33 +33,22 @@ public class MyBatisAgentJournal implements AgentJournal {
 
     @org.springframework.beans.factory.annotation.Autowired
     public MyBatisAgentJournal(AgentMapper mapper, TaskMapper tasks, SchedulingProperties scheduling,
-            ObjectMapper json, org.springframework.context.ApplicationEventPublisher events, io.rcagent.alert.AlertMapper alerts, InvocationLedger ledger) {
-        this(mapper, tasks, scheduling, json, events);
-        this.alerts = alerts;
-        this.ledger = ledger;
-    }
-
-    public List<io.rcagent.alert.AlertMapper.Context> alertContext(UUID task) { return alerts.taskContext(task); }
-
-    public MyBatisAgentJournal(
-            AgentMapper mapper,
-            TaskMapper tasks,
-            SchedulingProperties scheduling,
-            ObjectMapper json,
-            org.springframework.context.ApplicationEventPublisher events) {
-        this(mapper, tasks, scheduling, json);
-        this.events = events;
-    }
-
-    public MyBatisAgentJournal(
-            AgentMapper mapper,
-            TaskMapper tasks,
-            SchedulingProperties scheduling,
-            ObjectMapper json) {
+            ObjectMapper json, org.springframework.context.ApplicationEventPublisher events,
+            io.rcagent.alert.AlertMapper alerts, InvocationLedger ledger) {
         this.mapper = mapper;
         this.tasks = tasks;
         this.scheduling = scheduling;
         this.json = json;
+        this.events = events;
+        this.alerts = alerts;
+        this.ledger = ledger;
+    }
+
+    public List<AgentJournal.AlertContext> alertContext(UUID task) {
+        return alerts.taskContext(task).stream()
+                .map(row -> new AgentJournal.AlertContext(row.eventId(), row.alertId(), row.source(), row.startsAt(),
+                        row.receivedAt(), row.name(), row.statusAtIntake(), row.summary(), row.upstreamTruncated()))
+                .toList();
     }
 
     public TaskView checkActive(UUID task, UUID run) {

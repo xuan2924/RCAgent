@@ -14,14 +14,14 @@ import java.util.*;
 public class AgentController {
     private final AgentConfigurationService configuration;
     private final TaskService tasks;
-    private final AgentQueryService queries;
+    private final AgentWorkspaceQueries queries;
     private final AgentEventStreams streams;
     private final ChildExecutions children;
 
     public AgentController(
             AgentConfigurationService configuration,
             TaskService tasks,
-            AgentQueryService queries,
+            AgentWorkspaceQueries queries,
             AgentEventStreams streams,
             ChildExecutions children) {
         this.configuration = configuration;
@@ -32,7 +32,7 @@ public class AgentController {
     }
 
     @GetMapping("/tasks/{id}/invocations")
-    public AgentQueryService.Invocations invocations(@PathVariable UUID id, @RequestParam UUID run) {
+    public AgentWorkspaceQueries.Invocations invocations(@PathVariable UUID id, @RequestParam UUID run) {
         tasks.get(id);
         return queries.invocations(id, run);
     }
@@ -54,19 +54,19 @@ public class AgentController {
     }
 
     @GetMapping("/tasks/{id}/report")
-    public AgentQueryService.ReportView report(@PathVariable UUID id) {
+    public AgentWorkspaceQueries.ReportView report(@PathVariable UUID id) {
         tasks.get(id);
         return queries.report(id);
     }
 
     @GetMapping("/tasks/{id}/evidence")
-    public List<AgentQueryService.Evidence> evidence(@PathVariable UUID id, @RequestParam UUID run) {
+    public List<AgentWorkspaceQueries.Evidence> evidence(@PathVariable UUID id, @RequestParam UUID run) {
         tasks.get(id);
         return queries.evidence(id, run);
     }
 
     @GetMapping("/tasks/{id}/events")
-    public List<AgentQueryService.Event> events(
+    public List<AgentWorkspaceQueries.Event> events(
             @PathVariable UUID id, @RequestParam(defaultValue = "0") long after) {
         tasks.get(id);
         validateCursor(after);

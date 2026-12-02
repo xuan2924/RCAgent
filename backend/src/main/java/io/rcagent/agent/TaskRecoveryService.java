@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /** Read-side recovery view; the controller never sees the persistence row. */
 @Service
-public class RecoveryService {
+public class TaskRecoveryService {
     public record View(
             int attempts,
             int recoveries,
@@ -25,7 +25,7 @@ public class RecoveryService {
     private final AgentMapper mapper;
     private final SchedulingProperties scheduling;
 
-    public RecoveryService(AgentMapper mapper, SchedulingProperties scheduling) {
+    public TaskRecoveryService(AgentMapper mapper, SchedulingProperties scheduling) {
         this.mapper = mapper;
         this.scheduling = scheduling;
     }
