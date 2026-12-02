@@ -4,14 +4,18 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import { beforeEach, expect, it, vi } from 'vitest'
 import AgentRunPanel from './AgentRunPanel.vue'
 import { agent, subscribeRun } from '../api/agent'
+import { reportFeedback } from '../api/report-feedback'
 
 vi.mock('../api/agent', () => ({
   agent: { report: vi.fn(), events: vi.fn(), evidence: vi.fn(), recovery: vi.fn() },
   subscribeRun: vi.fn(),
 }))
+vi.mock('../api/report-feedback', () => ({ reportFeedback: { list: vi.fn(), submit: vi.fn() } }))
+vi.mock('../stores/session', () => ({ useSession: () => ({ username: 'operator' }) }))
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(reportFeedback.list).mockResolvedValue([])
   vi.mocked(agent.recovery).mockResolvedValue({
     attempts: 1,
     recoveries: 0,
