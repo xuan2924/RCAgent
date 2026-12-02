@@ -90,6 +90,7 @@ class PgTaskEngineIT {
         assertThat(receipt.items()).singleElement().satisfies(i -> { assertThat(i.action()).isEqualTo(AlertTaskPolicy.Action.QUEUE_FULL); assertThat(i.taskId()).isNull(); });
         for(String table:List.of("alert_record","alert_event","alert_group")) assertThat(count("SELECT count(*) FROM "+table)).isOne();
         assertThat(count("SELECT count(*) FROM task_alert_context")).isZero();
+        assertThat(count("SELECT count(*) FROM alert_event WHERE task_outcome='QUEUE_FULL'")).isOne();
         assertThat(count("SELECT count(*) FROM alert_record WHERE task_id IS NOT NULL")).isZero();
         assertThat(count("SELECT count(*) FROM diagnosis_task")).isEqualTo(64);
     }
