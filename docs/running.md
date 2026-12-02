@@ -64,7 +64,7 @@ PostgreSQL 迁移要求 RCAgent 独占目标 schema。请为原型分配独立�
 
 ## 5. 本地清卷重建（库表基线切换后必做一次）
 
-PostgreSQL 迁移已合并为单一基线 `V1__core_schema.sql`，ClickHouse DDL 也已重写（按天分区、`metrics` 原生 `Map` 标签、`spans` Projection、小时观测目录）。旧卷上的 Flyway 历史（V1–V24）与旧表结构**不能**直接沿用，需要一次性清空本项目的 PG 与 ClickHouse 卷后重建：
+PostgreSQL 迁移由合并后的基线 `V1__core_schema.sql` 与后续增量 `V2__model_invocation_model.sql`、`V3__recovery_verification_schedule.sql` 组成，ClickHouse DDL 也已重写（按天分区、`metrics` 原生 `Map` 标签、`spans` Projection、小时观测目录）。旧卷上的 Flyway 历史（V1–V24）与旧表结构**不能**直接沿用，需要一次性清空本项目的 PG 与 ClickHouse 卷后重建：
 
 1. 停止本项目容器（保留卷，不加 `-v`）：
    `docker compose --project-name rcagent --env-file .env down`
@@ -72,7 +72,7 @@ PostgreSQL 迁移已合并为单一基线 `V1__core_schema.sql`，ClickHouse DDL
    `docker volume ls --filter name=rcagent_`
 3. **只按名称**删除本项目的两个数据卷：
    `docker volume rm rcagent_postgres-data rcagent_clickhouse-data`
-4. 按第 2 节的任一组合重新启动，Flyway 在空库上一次执行基线，ClickHouse 在空卷上执行 Init SQL。
+4. 按第 2 节的任一组合重新启动，Flyway 在空库上按 `V1 → V2 → V3` 顺序执行迁移，ClickHouse 在空卷上执行 Init SQL。
 
 注意：
 - 只删除上面两个卷；`kafka-data`、`prometheus-data`、`alertmanager-data` 无需删除。
