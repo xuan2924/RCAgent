@@ -29,6 +29,7 @@ class OpenApiContractTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @MockitoBean ObservationDiscovery discovery;
+    @MockitoBean io.rcagent.alias.ServiceAliasService aliases;
 
     @Test void apiDocsRequireAdministrator() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());

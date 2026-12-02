@@ -1,5 +1,6 @@
 package io.rcagent.telemetry;
 
+import io.rcagent.alias.ServiceAliasService;
 import java.time.Instant;
 import org.springframework.web.bind.annotation.*;
 
@@ -7,9 +8,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/telemetry")
 public class ObservationDiscoveryController {
     private final ObservationDiscovery discovery;
+    private final ServiceAliasService aliases;
 
-    public ObservationDiscoveryController(ObservationDiscovery discovery) {
+    public ObservationDiscoveryController(ObservationDiscovery discovery, ServiceAliasService aliases) {
         this.discovery = discovery;
+        this.aliases = aliases;
     }
 
     @GetMapping("/services")
@@ -18,8 +21,10 @@ public class ObservationDiscoveryController {
     }
 
     @GetMapping("/metrics")
-    public ObservationDiscovery.MetricsResult metrics(@RequestParam String service,
+    public MetricsResolvedView metrics(@RequestParam String service,
+            @RequestParam(required = false) String domain,
             @RequestParam Instant start, @RequestParam Instant end) {
-        return discovery.metrics(service, start, end);
+        var resolution = aliases.resolve(service.strip(), domain == null || domain.isBlank() ? null : domain.strip());
+        return MetricsResolvedView.of(discovery.metrics(resolution.service(), start, end), resolution);
     }
 }

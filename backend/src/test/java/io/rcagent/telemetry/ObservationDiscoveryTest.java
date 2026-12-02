@@ -76,7 +76,9 @@ class ObservationDiscoveryTest {
     @Test void exposesStructuredHttpCatalogs() throws Exception {
         when(transport.query(anyString(), anyMap())).thenReturn("{\"service\":\"api\"}",
                 "{\"name\":\"cpu\",\"kind\":\"GAUGE\",\"unit\":\"%\",\"labelKeys\":[]}");
-        var mvc = MockMvcBuilders.standaloneSetup(new ObservationDiscoveryController(discovery)).build();
+        var aliases = org.mockito.Mockito.mock(io.rcagent.alias.ServiceAliasService.class);
+        when(aliases.resolve("api", null)).thenReturn(new io.rcagent.alias.ServiceAliasService.Resolution("api", "api", null, false));
+        var mvc = MockMvcBuilders.standaloneSetup(new ObservationDiscoveryController(discovery, aliases)).build();
         mvc.perform(get("/api/telemetry/services").param("start", start.toString()).param("end", end.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.services[0]").value("api"));
         mvc.perform(get("/api/telemetry/metrics").param("service", "api").param("start", start.toString()).param("end", end.toString()))
