@@ -114,4 +114,34 @@ class ServiceAliasServiceTest {
 
         assertThat(aliases.resolve("order-svc-prom", null).service()).isEqualTo("orders");
     }
+
+    /** Simulates losing a concurrent create: find saw nothing, then the unique key rejected the insert. */
+    static class RacingAliasStore extends MemoryAliasStore {
+        final ServiceAlias winner;
+        boolean raced;
+        RacingAliasStore(ServiceAlias winner) { this.winner = winner; }
+        @Override public Optional<ServiceAlias> find(String alias) { return raced ? super.find(alias) : Optional.empty(); }
+        @Override public void insert(ServiceAlias row, String actor) {
+            raced = true;
+            rows.put(winner.alias(), winner);
+            throw new org.springframework.dao.DuplicateKeyException("duplicate key value violates unique constraint");
+        }
+    }
+
+    @Test void losingAConcurrentInsertWithADifferentMappingIsAlias409NotA500() {
+        var service = new ServiceAliasService(new RacingAliasStore(new ServiceAlias("order-svc-prom", "prometheus", "orders", "shop")));
+
+        assertThatThrownBy(() -> service.create(new ServiceAlias("order-svc-prom", "prometheus", "billing", "shop"), "admin"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.code()).isEqualTo("ALIAS_CONFLICT");
+                    assertThat(e.status()).isEqualTo(HttpStatus.CONFLICT);
+                });
+    }
+
+    @Test void losingAConcurrentInsertWithTheIdenticalMappingIsStillIdempotent() {
+        var row = new ServiceAlias("order-svc-prom", "prometheus", "orders", "shop");
+        var service = new ServiceAliasService(new RacingAliasStore(row));
+
+        service.create(row, "admin");
+    }
 }

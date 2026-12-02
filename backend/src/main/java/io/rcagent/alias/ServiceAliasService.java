@@ -22,7 +22,13 @@ public class ServiceAliasService {
             if (existing.get().equals(row)) return;
             throw new BusinessException("ALIAS_CONFLICT", "别名已映射到其他规范服务或业务域", HttpStatus.CONFLICT);
         }
-        store.insert(row, actor);
+        try {
+            store.insert(row, actor);
+        } catch (org.springframework.dao.DuplicateKeyException lostRace) {
+            // A concurrent create committed first; judge against the committed row instead of surfacing a 500.
+            if (store.find(row.alias()).filter(row::equals).isPresent()) return;
+            throw new BusinessException("ALIAS_CONFLICT", "别名已映射到其他规范服务或业务域", HttpStatus.CONFLICT);
+        }
     }
 
     /** Replaces the mapping of an existing alias; an unknown alias is a 404, never an implicit create. */
