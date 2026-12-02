@@ -59,6 +59,9 @@ CREATE TABLE runtime_config (
     created_by varchar(128) NOT NULL,
     created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
+-- Version 1 mirrors the shipped defaults (numeric only), so every claim pins a version.
+INSERT INTO runtime_config(version, content, created_by)
+VALUES (1, '{"leaseSeconds":60,"timeoutSeconds":600,"maxAttempts":3}'::jsonb, 'system:baseline');
 
 -- [legacy: 03] Spring Session JDBC
 CREATE TABLE SPRING_SESSION (

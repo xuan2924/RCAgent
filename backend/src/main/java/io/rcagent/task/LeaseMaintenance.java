@@ -28,8 +28,7 @@ public class LeaseMaintenance {
         if (!tokens.isEmpty()) {
             var renewed =
                     new HashSet<>(
-                            mapper.renewActive(
-                                    tokens, config.leaseSeconds(), config.timeoutSeconds()));
+                            mapper.renewActive(tokens));
             execution.interruptLostLeases(tokens, renewed);
         }
         store.recover();

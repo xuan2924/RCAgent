@@ -1,0 +1,93 @@
+package io.rcagent.task;
+
+import com.zaxxer.hikari.HikariDataSource;
+import io.rcagent.common.mybatis.UuidTypeHandler;
+import java.time.Instant;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.*;
+import org.mybatis.spring.SqlSessionFactoryBean;
+import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Lease, timeout and attempts of a running task come from the version pinned at claim time. */
+@Testcontainers
+class RuntimeConfigPinningIT {
+    @Container
+    static final PostgreSQLContainer<?> pg =
+            new PostgreSQLContainer<>(DockerImageName.parse("pgvector/pgvector:0.8.0-pg17").asCompatibleSubstituteFor("postgres"));
+    // Deliberately different from the seeded v1 (60/600/3): reading SchedulingProperties must be detectable.
+    static final SchedulingProperties settings = new SchedulingProperties(300, 300, 3, 600, 2, 8, 56, 30, 10, true);
+
+    HikariDataSource ds;
+    JdbcTemplate db;
+    MyBatisTaskStore tasks;
+    MyBatisExecutionStore engine;
+    RuntimeConfigStore configs;
+
+    @BeforeEach
+    void setup() throws Exception {
+        ds = new HikariDataSource();
+        ds.setJdbcUrl(pg.getJdbcUrl());
+        ds.setUsername(pg.getUsername());
+        ds.setPassword(pg.getPassword());
+        Flyway.configure().dataSource(ds).load().migrate();
+        db = new JdbcTemplate(ds);
+        db.execute("TRUNCATE diagnosis_task CASCADE");
+        db.execute("DELETE FROM runtime_config WHERE version > 1");
+        var factory = new SqlSessionFactoryBean();
+        factory.setDataSource(ds);
+        factory.setTypeHandlers(new UuidTypeHandler());
+        factory.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"), new ClassPathResource("mappers/RuntimeConfigMapper.xml"));
+        var session = new SqlSessionTemplate(factory.getObject());
+        var mapper = session.getMapper(TaskMapper.class);
+        tasks = new MyBatisTaskStore(mapper, settings);
+        var proxy = new org.springframework.aop.framework.ProxyFactory(new MyBatisExecutionStore(mapper, settings));
+        proxy.setProxyTargetClass(true);
+        proxy.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(ds),
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
+        engine = (MyBatisExecutionStore) proxy.getProxy();
+        configs = new RuntimeConfigStore(session.getMapper(RuntimeConfigMapper.class));
+    }
+
+    @AfterEach
+    void close() {
+        ds.close();
+    }
+
+    RunIdentity claimOne(String key) {
+        tasks.insertManual(new TaskView(UUID.randomUUID(), "s", "orders", Instant.EPOCH, Instant.EPOCH.plusSeconds(60),
+                "QUEUED", "admin", Instant.now(), null), key, "d" + key);
+        return engine.claimBatch(1).getFirst();
+    }
+
+    @Test
+    void claimAlwaysPinsAVersionBecauseBaselineSeedsVersionOne() {
+        var run = claimOne("seed");
+        assertThat(configs.forTask(run.taskId()).version()).isEqualTo(1);
+    }
+
+    @Test
+    void heartbeatAndTimeoutKeepUsingPinnedValuesAfterNewVersionIsPublished() {
+        var run = claimOne("pinned");
+        configs.publish(new RuntimeParameters(30, 60, 1), "admin");
+        // 400 s into execution: beyond v2's 60 s and the node's 300 s timeout, within v1's pinned 600 s.
+        db.update("UPDATE diagnosis_task SET started_at=clock_timestamp()-interval '400 seconds',lease_until=clock_timestamp()+interval '5 seconds' WHERE id=?", run.taskId());
+
+        assertThat(engine.heartbeat(run.taskId(), run.runId())).as("pinned v1 timeout (600 s) still allows it").isTrue();
+        assertThat(db.queryForObject(
+                "SELECT lease_until>clock_timestamp()+interval '50 seconds' AND lease_until<clock_timestamp()+interval '120 seconds' FROM diagnosis_task WHERE id=?",
+                Boolean.class, run.taskId())).as("renewed by v1's 60 s lease, not v2's 30 s or the node's 300 s").isTrue();
+
+        var next = claimOne("after");
+        assertThat(configs.forTask(next.taskId()).version()).isEqualTo(2);
+    }
+}

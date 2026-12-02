@@ -16,7 +16,7 @@ class LeaseMaintenanceTest {
         UUID valid = UUID.randomUUID(), lost = UUID.randomUUID();
         var tokens = Set.of(valid, lost);
         when(execution.activeTokens()).thenReturn(tokens);
-        when(mapper.renewActive(tokens, 60, 600)).thenReturn(List.of(valid));
+        when(mapper.renewActive(tokens)).thenReturn(List.of(valid));
         new LeaseMaintenance(
                         execution, mapper, store, SchedulingProperties.defaults())
                 .maintain();
@@ -30,7 +30,7 @@ class LeaseMaintenanceTest {
         var mapper = mock(TaskMapper.class);
         var store = mock(MyBatisExecutionStore.class);
         when(execution.activeTokens()).thenReturn(Set.of(UUID.randomUUID()));
-        when(mapper.renewActive(anySet(), anyInt(), anyInt()))
+        when(mapper.renewActive(anySet()))
                 .thenThrow(new IllegalStateException("offline"));
         assertThatThrownBy(
                         () ->

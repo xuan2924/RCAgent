@@ -122,10 +122,8 @@ class TaskMapperTest {
     void failedLeaseClaimReturnsZeroAndBindsFencingParameters() throws Exception {
         when(statement.getUpdateCount()).thenReturn(-1);
         try (var session = session()) {
-            assertThat(session.getMapper(TaskMapper.class).claimBatch(2, 60, 3)).isEmpty();
-            verify(statement).setInt(1, 3);
-            verify(statement).setInt(2, 2);
-            verify(statement).setInt(3, 60);
+            assertThat(session.getMapper(TaskMapper.class).claimBatch(2)).isEmpty();
+            verify(statement).setInt(1, 2);
         }
     }
 
@@ -186,7 +184,7 @@ class TaskMapperTest {
         try (var session = session()) {
             assertThat(
                             session.getMapper(TaskMapper.class)
-                                    .finish(id, token, "COMPLETED", null, 600))
+                                    .finish(id, token, "COMPLETED", null))
                     .isEqualTo(1);
             verify(statement).setNull(2, Types.VARCHAR);
         }

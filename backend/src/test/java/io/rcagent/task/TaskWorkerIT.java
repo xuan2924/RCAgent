@@ -48,7 +48,7 @@ class TaskWorkerIT {
         ds.setMaximumPoolSize(10);
         Flyway.configure().dataSource(ds).load().migrate();
         db = new JdbcTemplate(ds);
-        db.execute("TRUNCATE diagnosis_task, runtime_config CASCADE");
+        db.execute("TRUNCATE diagnosis_task CASCADE"); db.execute("DELETE FROM runtime_config WHERE version > 1");
         var factory = new SqlSessionFactoryBean();
         factory.setDataSource(ds);
         factory.setTypeHandlers(new UuidTypeHandler());

@@ -27,16 +27,9 @@ public interface TaskMapper {
 
     Optional<String> status(@Param("id") UUID id);
 
-    List<RunIdentity> claimBatch(
-            @Param("limit") int limit,
-            @Param("leaseSeconds") int leaseSeconds,
-            @Param("maxAttempts") int maxAttempts);
+    List<RunIdentity> claimBatch(@Param("limit") int limit);
 
-    int heartbeat(
-            @Param("id") UUID id,
-            @Param("token") UUID token,
-            @Param("leaseSeconds") int leaseSeconds,
-            @Param("timeoutSeconds") int timeoutSeconds);
+    int heartbeat(@Param("id") UUID id, @Param("token") UUID token);
 
     Optional<UUID> lockExecution(@Param("id") UUID id, @Param("token") UUID token);
 
@@ -44,15 +37,11 @@ public interface TaskMapper {
             @Param("id") UUID id,
             @Param("token") UUID token,
             @Param("status") String status,
-            @Param("failure") String failure,
-            @Param("timeoutSeconds") int timeoutSeconds);
+            @Param("failure") String failure);
 
-    List<UUID> renewActive(
-            @Param("tokens") Set<UUID> tokens,
-            @Param("leaseSeconds") int leaseSeconds,
-            @Param("timeoutSeconds") int timeoutSeconds);
+    List<UUID> renewActive(@Param("tokens") Set<UUID> tokens);
 
     int cancel(@Param("id") UUID id);
 
-    int recover(@Param("maxAttempts") int maxAttempts, @Param("timeoutSeconds") int timeoutSeconds);
+    int recover();
 }

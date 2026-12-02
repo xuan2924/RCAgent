@@ -27,11 +27,11 @@ public class MyBatisExecutionStore implements ExecutionStore {
         mapper.expireQueued();
         int free = Math.max(0, config.maxActiveRuns() - mapper.activeRuns());
         if (free == 0) return List.of();
-        return mapper.claimBatch(Math.min(limit, free), config.leaseSeconds(), config.maxAttempts());
+        return mapper.claimBatch(Math.min(limit, free));
     }
 
     public boolean heartbeat(UUID id, UUID token) {
-        return mapper.heartbeat(id, token, config.leaseSeconds(), config.timeoutSeconds()) == 1;
+        return mapper.heartbeat(id, token) == 1;
     }
 
     @Transactional
@@ -40,7 +40,7 @@ public class MyBatisExecutionStore implements ExecutionStore {
             throw new IllegalArgumentException("Invalid terminal status");
         // Lock first; the following UPDATE evaluates wall-clock expiry after any lock wait.
         if (mapper.lockExecution(id, token).isEmpty()) return false;
-        return mapper.finish(id, token, status, failure, config.timeoutSeconds()) == 1;
+        return mapper.finish(id, token, status, failure) == 1;
     }
 
     public void cancel(UUID id) {
@@ -62,6 +62,6 @@ public class MyBatisExecutionStore implements ExecutionStore {
     public int recover() {
         // Local worker slots can stay occupied for minutes; expire queued rows even then.
         mapper.expireQueued();
-        return mapper.recover(config.maxAttempts(), config.timeoutSeconds());
+        return mapper.recover();
     }
 }
