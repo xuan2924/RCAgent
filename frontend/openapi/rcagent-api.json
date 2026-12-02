@@ -704,6 +704,131 @@
         },
         "type" : "object"
       },
+      "RemediationActionOption" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RemediationCatalog" : {
+        "properties" : {
+          "actions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RemediationActionOption"
+            },
+            "type" : "array"
+          },
+          "configured" : {
+            "type" : "boolean"
+          },
+          "eligible" : {
+            "type" : "boolean"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "service" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RemediationCreateCommand" : {
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "parameters" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RemediationDecision" : {
+        "properties" : {
+          "decision" : {
+            "type" : "string"
+          },
+          "fingerprint" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RemediationRequestView" : {
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "consumedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "deadlineAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decidedBy" : {
+            "type" : "string"
+          },
+          "failure" : {
+            "type" : "string"
+          },
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "parameters" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "receipt" : {
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "requestedBy" : {
+            "type" : "string"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "taskId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "ReportView" : {
         "properties" : {
           "report" : {
@@ -1526,7 +1651,7 @@
     },
     "/api/domains" : {
       "get" : {
-        "operationId" : "list_3",
+        "operationId" : "list_4",
         "responses" : {
           "200" : {
             "content" : {
@@ -1545,7 +1670,7 @@
         "tags" : [ "domain-controller" ]
       },
       "post" : {
-        "operationId" : "create_2",
+        "operationId" : "create_3",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -2199,7 +2324,7 @@
     },
     "/api/tasks/{task}/attachments" : {
       "get" : {
-        "operationId" : "list_2",
+        "operationId" : "list_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "task",
@@ -2259,6 +2384,178 @@
           }
         },
         "tags" : [ "attachment-controller" ]
+      }
+    },
+    "/api/tasks/{task}/remediation-requests" : {
+      "get" : {
+        "operationId" : "list_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/RemediationRequestView"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "remediation-approval-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RemediationCreateCommand"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RemediationRequestView"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "remediation-approval-controller" ]
+      }
+    },
+    "/api/tasks/{task}/remediation-requests/catalog" : {
+      "get" : {
+        "operationId" : "catalog",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RemediationCatalog"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "remediation-approval-controller" ]
+      }
+    },
+    "/api/tasks/{task}/remediation-requests/{id}/decision" : {
+      "post" : {
+        "operationId" : "decide",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RemediationDecision"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RemediationRequestView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "remediation-approval-controller" ]
+      }
+    },
+    "/api/tasks/{task}/remediation-requests/{id}/dispatch" : {
+      "post" : {
+        "operationId" : "dispatch",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RemediationRequestView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "remediation-approval-controller" ]
       }
     },
     "/api/telemetry/metrics" : {

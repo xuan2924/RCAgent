@@ -202,7 +202,7 @@ async function copyField(key: string, value: string) {
                 v-model="instance"
                 maxlength="128"
                 aria-label="实例（可选）"
-                placeholder="例如 mock-gateway-1"
+                placeholder="例如 gateway-1"
                 :class="fieldInput"
               />
             </label>

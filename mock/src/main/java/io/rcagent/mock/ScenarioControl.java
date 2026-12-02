@@ -12,6 +12,11 @@ public final class ScenarioControl {
     public record State(UUID epoch,long revision,Phase phase,Instant changedAt) {}
     public record Change(@NotNull UUID requestId,@NotNull UUID expectedEpoch,@NotNull @PositiveOrZero Long expectedRevision,@NotNull Phase phase) {}
     public record Remediation(@NotNull UUID requestId,@NotNull UUID expectedEpoch,@NotNull @PositiveOrZero Long expectedRevision,@NotNull RemediationAction action) {}
+    /** Generic ActionDispatcher webhook command; the fingerprint is bound by the caller's approval. */
+    public record ActionCommand(@NotNull UUID requestId,@NotNull RemediationAction action,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Pattern(regexp="[0-9a-f]{64}") String fingerprint,
+            String service,Map<String,Object> parameters) {}
+    public record ActionReceipt(UUID requestId,String status,Phase phase,long revision,boolean changed,boolean replayed) {}
     public record Receipt(UUID requestId,State appliedState,State currentState,boolean changed,boolean replayed) {}
     private record Applied(Object command,State state,boolean changed) {}
     public static final class Conflict extends RuntimeException {
@@ -28,6 +33,24 @@ public final class ScenarioControl {
         state=new State(Objects.requireNonNull(epoch),0,Phase.NORMAL,clock.instant());
     }
     public synchronized State snapshot() { return state; }
+    /**
+     * Applies a webhook action using the current source revision and remembers the request id for
+     * idempotent replays. The caller's approval fingerprint is not re-derived here; the receiver
+     * only requires it to be present and well-formed.
+     */
+    public synchronized ActionReceipt applyAction(ActionCommand command) {
+        Objects.requireNonNull(command);Objects.requireNonNull(command.requestId());Objects.requireNonNull(command.action());
+        var previous=history.get(command.requestId());
+        if(previous!=null) {
+            if(!(previous.command() instanceof Remediation remediation) || remediation.action()!=command.action())
+                throw new Conflict("ACTION_ID_REUSED");
+            return new ActionReceipt(command.requestId(),"APPLIED",previous.state().phase(),
+                    previous.state().revision(),previous.changed(),true);
+        }
+        var receipt=remediate(new Remediation(command.requestId(),state.epoch(),state.revision(),command.action()));
+        return new ActionReceipt(command.requestId(),"APPLIED",receipt.appliedState().phase(),
+                receipt.appliedState().revision(),receipt.changed(),false);
+    }
     public synchronized Receipt change(Change command) {
         Objects.requireNonNull(command); Objects.requireNonNull(command.requestId()); Objects.requireNonNull(command.phase()); Objects.requireNonNull(command.expectedRevision());
         if (!state.epoch().equals(command.expectedEpoch())) throw new Conflict("STALE_SOURCE_EPOCH");

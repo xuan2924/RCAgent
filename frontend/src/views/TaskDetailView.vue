@@ -7,7 +7,7 @@ import { ArrowLeft } from 'lucide-vue-next'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 import AgentRunPanel from '../components/AgentRunPanel.vue'
-import RemediationPanel from '../components/RemediationPanel.vue'
+import RemediationApprovalPanel from '../components/RemediationApprovalPanel.vue'
 import AttachmentPanel from '../components/AttachmentPanel.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { describeTaskFailure } from '../utils/error-catalog'
@@ -156,7 +156,7 @@ const runSubTab = computed<'timeline' | 'report'>({
             :class="activeTab === 'remediation' ? 'border-primary text-primary' : 'border-transparent text-secondary hover:text-foreground'"
             @click="activeTab = 'remediation'"
           >
-            <span>模拟恢复</span>
+            <span>处突审批</span>
           </button>
         </nav>
       </div>
@@ -189,8 +189,8 @@ const runSubTab = computed<'timeline' | 'report'>({
 
         <div v-if="query.data.value.status === 'COMPLETED'" v-show="activeTab === 'remediation'" class="flex-1 overflow-y-auto p-4 lg:p-5">
           <div class="max-w-5xl mx-auto">
-            <RemediationPanel
-              :key="`remediation-${query.data.value.id}`"
+            <RemediationApprovalPanel
+              :key="`remediation-approval-${query.data.value.id}`"
               :task-id="query.data.value.id"
             />
           </div>

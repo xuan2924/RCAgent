@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.remediation.RemediationRequestMapper">
+  <!-- Closed action waiting is a row, never a parked thread: overdue approvals are reported EXPIRED. -->
+  <sql id="columns">id,task_id AS "taskId",run_id AS "runId",action,parameters::text AS parameters,fingerprint,
+    CASE WHEN state IN ('PENDING','APPROVED') AND deadline_at&lt;=clock_timestamp() THEN 'EXPIRED' ELSE state END AS state,
+    version,requested_by AS "requestedBy",requested_at AS "requestedAt",
+    decided_by AS "decidedBy",decided_at AS "decidedAt",deadline_at AS "deadlineAt",
+    consumed_at AS "consumedAt",receipt,failure</sql>
+  <select id="publishedRun" resultType="java.util.UUID">
+    SELECT t.completed_run FROM diagnosis_task t
+    WHERE t.id=#{task} AND t.status='COMPLETED' AND t.completed_run IS NOT NULL
+      AND EXISTS(SELECT 1 FROM agent_report r WHERE r.task_id=t.id AND r.run_id=t.completed_run)
+  </select>
+  <select id="find" resultType="io.rcagent.remediation.RemediationRequestMapper$Row">
+    SELECT <include refid="columns"/> FROM remediation_request WHERE task_id=#{task} AND id=#{id}
+  </select>
+  <select id="list" resultType="io.rcagent.remediation.RemediationRequestMapper$Row">
+    SELECT <include refid="columns"/> FROM remediation_request WHERE task_id=#{task}
+    ORDER BY requested_at DESC,id LIMIT 50
+  </select>
+  <insert id="insert">
+    INSERT INTO remediation_request(id,task_id,run_id,action,parameters,fingerprint,state,requested_by,deadline_at)
+    VALUES (#{id},#{task},#{run},#{action},CAST(#{parameters} AS jsonb),#{fingerprint},'PENDING',#{actor},
+      clock_timestamp()+(#{ttlSeconds}*interval '1 second'))
+    ON CONFLICT (id) DO NOTHING
+  </insert>
+  <update id="decide">
+    UPDATE remediation_request SET state=#{state},decided_by=#{actor},decided_at=clock_timestamp(),version=version+1
+    WHERE task_id=#{task} AND id=#{id} AND state='PENDING'
+      AND deadline_at&gt;clock_timestamp() AND fingerprint=#{fingerprint} AND requested_by&lt;&gt;#{actor}
+  </update>
+  <update id="expireOverdue">
+    UPDATE remediation_request SET state='EXPIRED',version=version+1
+    WHERE task_id=#{task} AND id=#{id} AND state IN ('PENDING','APPROVED') AND deadline_at&lt;=clock_timestamp()
+  </update>
+  <update id="consume">
+    UPDATE remediation_request SET state='CONSUMED',consumed_at=clock_timestamp(),version=version+1
+    WHERE task_id=#{task} AND id=#{id} AND state='APPROVED'
+      AND deadline_at&gt;clock_timestamp() AND fingerprint=#{fingerprint}
+  </update>
+  <update id="complete">
+    UPDATE remediation_request SET state=#{state},receipt=#{receipt,jdbcType=VARCHAR},
+      failure=#{failure,jdbcType=VARCHAR},version=version+1
+    WHERE task_id=#{task} AND id=#{id} AND state='CONSUMED' AND version=#{version}
+  </update>
+</mapper>

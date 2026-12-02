@@ -1,12 +1,13 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createRouter, createMemoryHistory } from 'vue-router'
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import TaskDetailView from './TaskDetailView.vue'
 import { tasks } from '../api/tasks'
 import { agent, subscribeRun } from '../api/agent'
 import { attachments } from '../api/attachments'
-import { remediation, verification } from '../api/remediation'
+import { remediation } from '../api/remediation'
 
 vi.mock('../api/tasks', async importOriginal => ({
   ...await importOriginal<typeof import('../api/tasks')>(),
@@ -27,8 +28,7 @@ vi.mock('../api/attachments', async importOriginal => ({
   attachments: { list: vi.fn(), upload: vi.fn() },
 }))
 vi.mock('../api/remediation', () => ({
-  remediation: { catalog: vi.fn(), list: vi.fn(), restore: vi.fn() },
-  verification: { list: vi.fn(), recheck: vi.fn() },
+  remediation: { catalog: vi.fn(), list: vi.fn(), create: vi.fn(), decide: vi.fn(), dispatch: vi.fn() },
 }))
 
 beforeEach(() => {
@@ -42,11 +42,9 @@ beforeEach(() => {
   })
   vi.mocked(attachments.list).mockResolvedValue([])
   vi.mocked(remediation.catalog).mockResolvedValue({
-    configured: false, eligible: false, runId: null, action: 'RESTORE_MOCK_OUTPUT',
-    target: 'mock-orders', source: null, note: 'mock',
+    configured: false, eligible: false, runId: undefined, service: 'orders', actions: [],
   })
   vi.mocked(remediation.list).mockResolvedValue([])
-  vi.mocked(verification.list).mockResolvedValue([])
 })
 
 afterEach(() => {
@@ -65,7 +63,7 @@ async function render() {
   await router.push('/tasks/task-1')
   return mount(TaskDetailView, {
     global: {
-      plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]],
+      plugins: [createPinia(), router, [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]],
     },
   })
 }
@@ -135,7 +133,7 @@ it('shows readable failure explanation and next steps on FAILED without polling 
   wrapper.unmount()
 })
 
-it('renders unified remediation timeline on COMPLETED without duplicate verification panel', async () => {
+it('renders the dual-role approval console on COMPLETED reports', async () => {
   vi.mocked(tasks.get).mockResolvedValue({
     id: 'task-1', status: 'COMPLETED', service: 'orders',
     symptom: 'timeout', start: '2026-01-01T00:00:00Z', end: '2026-01-01T01:00:00Z',
@@ -143,8 +141,8 @@ it('renders unified remediation timeline on COMPLETED without duplicate verifica
   })
   const wrapper = await render()
   await flushPromises()
-  expect(wrapper.find('section[aria-label="模拟恢复与校验时间线"]').exists()).toBe(true)
-  expect(wrapper.find('section[aria-label="模拟恢复校验"]').exists()).toBe(false)
+  expect(wrapper.find('section[aria-label="处突审批台"]').exists()).toBe(true)
+  expect(wrapper.text()).toContain('双人审批')
   wrapper.unmount()
 })
 

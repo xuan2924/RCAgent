@@ -19,9 +19,10 @@ class RoleAccessTest {
     @MockitoBean TaskService tasks;
     @MockitoBean io.rcagent.telemetry.KafkaTelemetryHealth health;
 
-    @Test void everyRoleCanReadItsOwnSession() throws Exception {
+    @Test void everyRoleCanReadItsOwnSessionAndRoles() throws Exception {
         for (String role : new String[] {"VIEWER", "OPERATOR", "APPROVER", "ADMIN"})
-            mvc.perform(get("/api/session").with(user("u").roles(role))).andExpect(status().isOk());
+            mvc.perform(get("/api/session").with(user("u").roles(role))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.roles[0]").value(role));
     }
 
     @Test void viewerCannotWriteTasksButOperatorReachesTheHandler() throws Exception {

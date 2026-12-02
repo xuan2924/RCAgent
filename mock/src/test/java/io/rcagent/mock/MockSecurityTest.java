@@ -53,6 +53,20 @@ class MockSecurityTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.changed").value(true))
                 .andExpect(jsonPath("$.currentState.revision").value(1)).andExpect(jsonPath("$.recovered").doesNotExist());
     }
+    @Test void actionWebhookRequiresControlCredentialAndAValidFingerprint() throws Exception {
+        UUID requestId=UUID.randomUUID();String fingerprint="a".repeat(64);
+        String body="{\"requestId\":\""+requestId+"\",\"action\":\"EXPAND_DB_POOL\",\"fingerprint\":\""+fingerprint+"\",\"service\":\"mock-orders\",\"parameters\":{\"service\":\"mock-orders\"}}";
+        mvc.perform(post("/api/mock/actions").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/mock/actions").header("Authorization",AUTH).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace(fingerprint,"not-a-fingerprint")))
+                .andExpect(status().isBadRequest());
+        when(control.applyAction(any())).thenReturn(new ScenarioControl.ActionReceipt(requestId,"APPLIED",ScenarioControl.Phase.NORMAL,1,true,false));
+        mvc.perform(post("/api/mock/actions").header("Authorization",AUTH).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.requestId").value(requestId.toString()))
+                .andExpect(jsonPath("$.status").value("APPLIED")).andExpect(jsonPath("$.replayed").value(false));
+        verify(control).applyAction(any());
+    }
     @Test void staleSourceReturnsConflictRatherThanSuccessfulRecovery() throws Exception {
         when(control.change(any())).thenThrow(new ScenarioControl.Conflict("STALE_SOURCE_EPOCH"));
         mvc.perform(post("/api/mock/phase").header("Authorization",AUTH).contentType(MediaType.APPLICATION_JSON)
