@@ -36,6 +36,7 @@ class MetricQueryControllerAliasTest {
     @MockitoBean ServiceAliasService aliases;
 
     @Test void metricQueryUsesTheCanonicalService() throws Exception {
+        when(queries.query(any())).thenReturn(new MetricQueries.Result(java.util.List.of(), false, "OK", START, END, MetricAggregation.RAW, 60));
         when(aliases.resolve("order-svc-prom", null))
                 .thenReturn(new ServiceAliasService.Resolution("order-svc-prom", "orders", "shop", true));
 
@@ -47,6 +48,21 @@ class MetricQueryControllerAliasTest {
         var captured = ArgumentCaptor.forClass(MetricQuery.class);
         verify(queries).query(captured.capture());
         org.assertj.core.api.Assertions.assertThat(captured.getValue().service()).isEqualTo("orders");
+    }
+
+    @Test void metricResponseCarriesTheOriginalInputAndTheResolution() throws Exception {
+        when(aliases.resolve("order-svc-prom", null))
+                .thenReturn(new ServiceAliasService.Resolution("order-svc-prom", "orders", "shop", true));
+        when(queries.query(any())).thenReturn(new MetricQueries.Result(java.util.List.of(), false, "OK", START, END, MetricAggregation.RAW, 60));
+
+        mvc.perform(get("/api/metrics").param("service", "order-svc-prom").param("name", "cpu")
+                        .param("start", START.toString()).param("end", END.toString())
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("OK"))
+                .andExpect(jsonPath("$.resolution.input").value("order-svc-prom"))
+                .andExpect(jsonPath("$.resolution.service").value("orders"))
+                .andExpect(jsonPath("$.resolution.aliased").value(true));
     }
 
     @Test void aliasFromAnotherDomainIsRejectedBeforeQueryingStorage() throws Exception {

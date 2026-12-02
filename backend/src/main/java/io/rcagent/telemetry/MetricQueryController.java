@@ -10,12 +10,12 @@ public class MetricQueryController {
     private final MetricQueries queries;
     private final ServiceAliasService aliases;
     public MetricQueryController(MetricQueries queries, ServiceAliasService aliases) { this.queries=queries; this.aliases=aliases; }
-    @GetMapping public MetricQueries.Result query(@RequestParam String service,@RequestParam(required=false) String domain,@RequestParam String name,
+    @GetMapping public MetricsQueryResolvedView query(@RequestParam String service,@RequestParam(required=false) String domain,@RequestParam String name,
             @RequestParam(defaultValue="GAUGE") MetricKind kind,@RequestParam(required=false) String instance,
             @RequestParam Instant start,@RequestParam Instant end,@RequestParam(defaultValue="RAW") MetricAggregation aggregation,
             @RequestParam(defaultValue="60") int bucketSeconds,@RequestParam(defaultValue="500") int limit,
             @RequestParam(required=false) String labelKey,@RequestParam(required=false) String labelValue) {
         var resolution = aliases.resolve(service.strip(), domain == null || domain.isBlank() ? null : domain.strip());
-        return queries.query(new MetricQuery(resolution.service(),name,kind,instance,start,end,aggregation,bucketSeconds,limit,labelKey,labelValue));
+        return MetricsQueryResolvedView.of(queries.query(new MetricQuery(resolution.service(),name,kind,instance,start,end,aggregation,bucketSeconds,limit,labelKey,labelValue)), resolution);
     }
 }
