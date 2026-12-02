@@ -14,7 +14,6 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -23,12 +22,12 @@ import org.springframework.test.web.servlet.MockMvc;
 /** Routing and error mapping only; authentication is covered by AlertSecurityTest. */
 @WebMvcTest(controllers = AlertWebhookController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import(ApiErrors.class)
+@Import({ApiErrors.class, AlertWebhookControllerTest.Adapters.class})
 class AlertWebhookControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean AlertIngestion ingestion;
 
-    @TestConfiguration
+    /** 刻意不加 @TestConfiguration/@Configuration：否则 RcAgentApplication 的组件扫描会在 ApplicationWiringTest 中把它扫进生产上下文，造成 alertmanager 适配器重复。 */
     static class Adapters {
         @Bean
         AlertSourceAdapter alertmanagerStub() {
