@@ -16,12 +16,9 @@ export function settings(env) {
       || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('Use a dedicated localhost port >=18080 without credentials in URL')
   const config = { run, project: `rcagent-perf-${run}`, url: url.origin, service: `perf-${run}`,
     durationSeconds: integer('PERF_DURATION_SECONDS', 120, 1, 3600),
-    batchSize: integer('PERF_BATCH_SIZE', 100, 1, 500),
-    ingestRps: integer('PERF_INGEST_RPS', 10, 0, 1000),
     queryRps: integer('PERF_QUERY_RPS', 1, 0, 100),
-    ingestConcurrency: integer('PERF_INGEST_CONCURRENCY', 4, 1, 64),
     queryConcurrency: integer('PERF_QUERY_CONCURRENCY', 2, 1, 32) }
-  if (!config.ingestRps && !config.queryRps) throw new Error('At least one load rate must be positive')
+  if (!config.queryRps) throw new Error('Query load rate must be positive; telemetry ingestion is OTLP-only')
   return config
 }
 const buckets = [1, 5, 10, 25, 50, 100, 250, 500, 1000, 2000, 5000, 10000, 30000, Infinity]
@@ -37,10 +34,6 @@ export function percentileUpperBound(stats, fraction) {
     cumulative += stats.latencyBuckets[i]
     if (cumulative >= rank) return Number.isFinite(buckets[i]) ? buckets[i] : '>30000'
   }
-}
-export function batch(config, timestamp = new Date().toISOString()) {
-  return Array.from({ length: config.batchSize }, () => ({ eventId: randomUUID(), timestamp, service: config.service,
-    instance: 'performance-source', severity: 'INFO', message: 'Synthetic throughput measurement; not a fault scenario', traceId: null, spanId: null }))
 }
 async function request(url, options = {}) {
   return fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(10000) })
@@ -61,44 +54,35 @@ export async function runLoad(config, env) {
   if (env.PERF_AUTHORIZED !== 'yes' || env.PERF_PROJECT !== config.project) throw new Error('Explicit authorization and matching isolated PERF_PROJECT required')
   const marker = (await readFile(new URL(`./.runs/${config.run}`, import.meta.url), 'utf8')).trim().split('\n')
   if (marker[0] !== config.project || marker[1] !== new URL(config.url).port) throw new Error('Isolated run marker or port mismatch')
-  if (config.ingestRps && !env.INGESTION_TOKEN) throw new Error('INGESTION_TOKEN required')
-  if (config.queryRps && !env.PERF_ADMIN_PASSWORD) throw new Error('PERF_ADMIN_PASSWORD required for query load')
-  const cookie = config.queryRps ? await login(config, env) : ''
-  const ingest = statistics(), query = statistics()
+  if (!env.PERF_ADMIN_PASSWORD) throw new Error('PERF_ADMIN_PASSWORD required for query load')
+  const cookie = await login(config, env)
+  const query = statistics()
   const startedAt = new Date().toISOString(), started = performance.now(), deadline = started + config.durationSeconds * 1000
   const windowStart = new Date(Date.now() - 60000).toISOString()
-  async function operation(kind, stats) {
+  async function operation(stats) {
     const began = performance.now(); stats.attempted++
     try {
-      const response = kind === 'ingest' ? await request(`${config.url}/api/ingest/logs`, { method: 'POST',
-        headers: { Authorization: `Bearer ${env.INGESTION_TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify(batch(config)) }) :
-        await request(`${config.url}/api/logs?${new URLSearchParams({ service: config.service, start: windowStart,
+      const response = await request(`${config.url}/api/logs?${new URLSearchParams({ service: config.service, start: windowStart,
           end: new Date().toISOString(), limit: '200', offset: '0' })}`, { headers: { Cookie: cookie } })
       stats.statuses[response.status] = (stats.statuses[response.status] ?? 0) + 1
-      if (!response.ok) { await response.arrayBuffer(); stats.failed++; if (kind === 'ingest' && response.status >= 500) stats.uncertain++; return }
+      if (!response.ok) { await response.arrayBuffer(); stats.failed++; return }
       const result = await response.json()
-      if (kind === 'ingest') {
-        if (response.status !== 202 || result.accepted !== config.batchSize || result.state !== 'KAFKA_ACCEPTED') { stats.failed++; stats.uncertain++; return }
-        stats.acceptedRows += result.accepted
-      } else {
-        if (!Array.isArray(result.rows) || !['READY', 'NO_DATA'].includes(result.state)) { stats.failed++; return }
-        if (!result.rows.length) stats.emptyQueries++
-      }
+      if (!Array.isArray(result.rows) || !['READY', 'NO_DATA'].includes(result.state)) { stats.failed++; return }
+      if (!result.rows.length) stats.emptyQueries++
       stats.succeeded++
-    } catch { stats.failed++; if (kind === 'ingest') stats.uncertain++ }
+    } catch { stats.failed++ }
     finally { observe(stats, performance.now() - began) }
   }
-  await Promise.all([openLane(config.ingestRps, config.ingestConcurrency, ingest, started, deadline, () => operation('ingest', ingest)), openLane(config.queryRps, config.queryConcurrency, query, started, deadline, () => operation('query', query))])
+  await openLane(config.queryRps, config.queryConcurrency, query, started, deadline, () => operation(query))
   const elapsedSeconds = (performance.now() - started) / 1000
-  for (const stats of [ingest, query]) {
+  for (const stats of [query]) {
     stats.latencyP50UpperBoundMs = percentileUpperBound(stats, 0.5)
     stats.latencyP95UpperBoundMs = percentileUpperBound(stats, 0.95)
     stats.latencyP99UpperBoundMs = percentileUpperBound(stats, 0.99)
   }
   return { state: 'MEASURED_HTTP_ONLY', startedAt, endedAt: new Date().toISOString(), nodeVersion: process.version,
-    config, elapsedSeconds, dispatchSeconds: config.durationSeconds, ingest, query,
-    acceptedRowsPerElapsedSecond: ingest.acceptedRows / elapsedSeconds,
-    notice: 'Kafka acceptance only, not ClickHouse persistence throughput. Query emptiness is not health. Histogram quantiles are upper bounds; failures included. Drain time is included. No automatic retries of uncertain requests.' }
+    config, elapsedSeconds, dispatchSeconds: config.durationSeconds, query,
+    notice: 'Query load only; telemetry ingestion is OTLP-only. Query emptiness is not health. Histogram quantiles are upper bounds; failures included.' }
 }
 export async function openLane(rate, concurrency, stats, started, deadline, operation) {
     if (!rate) return

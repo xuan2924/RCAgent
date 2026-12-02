@@ -27,12 +27,10 @@ bash checks/performance/environment.sh up
 export PERF_PROJECT="rcagent-perf-$PERF_RUN"
 export PERF_URL="http://127.0.0.1:$PERF_PORT"
 export PERF_DURATION_SECONDS=120
-export PERF_BATCH_SIZE=100
-export PERF_INGEST_RPS=10
 export PERF_QUERY_RPS=1
-export PERF_INGEST_CONCURRENCY=4
 export PERF_QUERY_CONCURRENCY=2
-# 使用安全方式注入与独立环境一致的 INGESTION_TOKEN、PERF_ADMIN_PASSWORD。
+# 压测脚本只施加查询负载；遥测写入只走 OTLP，不再有 /api/ingest。
+# 使用安全方式注入与独立环境一致的 PERF_ADMIN_PASSWORD。
 # PERF_ADMIN_USERNAME 默认为 admin。不要 source .env 文件或打印这些环境值。
 node checks/performance/load.mjs            # 仅展示非秘密配置，无网络
 node checks/performance/load.mjs --execute  # 真正负载：要求授权、项目和本次端口标记匹配
