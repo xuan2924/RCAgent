@@ -39,7 +39,7 @@ public class TaskService {
     public CreatedTask createResolved(TaskRequest request, String administrator) {
         var resolution = aliases == null
                 ? new io.rcagent.alias.ServiceAliasService.Resolution(request.service(), request.service(), null, false)
-                : aliases.resolve(request.service(), null);
+                : aliases.resolve(request.service(), request.domain());
         return new CreatedTask(create(request, administrator), resolution);
     }
 
@@ -55,7 +55,7 @@ public class TaskService {
         String digest = digest(request);
         var receipt = store.findManual(administrator, request.requestId());
         if (receipt.isPresent()) return replay(receipt.get(), digest);
-        String canonicalService = aliases == null ? request.service() : aliases.resolve(request.service(), null).service();
+        String canonicalService = aliases == null ? request.service() : aliases.resolve(request.service(), request.domain()).service();
         var task =
                 new TaskView(
                         UUID.randomUUID(),

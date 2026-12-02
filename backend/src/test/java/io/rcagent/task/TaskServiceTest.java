@@ -104,6 +104,20 @@ class TaskServiceTest {
         assertThat(created.resolution().aliased()).isTrue();
     }
 
+    @Test void aliasFromAnotherDomainIsRejectedAndNoTaskIsStored() {
+        var aliases = org.mockito.Mockito.mock(io.rcagent.alias.ServiceAliasService.class);
+        org.mockito.Mockito.when(aliases.resolve("order-svc-prom", "finance")).thenThrow(
+                new BusinessException("CROSS_DOMAIN_DENIED", "别名不属于所请求的业务域", org.springframework.http.HttpStatus.FORBIDDEN));
+        var tasks = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), aliases);
+
+        assertThatThrownBy(() -> tasks.create(new TaskRequest("timeout", "order-svc-prom", start, start.plusSeconds(60), "req-x", "finance"), "admin"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.code()).isEqualTo("CROSS_DOMAIN_DENIED");
+                    assertThat(e.status().value()).isEqualTo(403);
+                });
+        assertThat(((MemoryStore) store).rows).isEmpty();
+    }
+
     static class MemoryStore implements TaskStore {
         final Map<List<String>,ManualReceipt> receipts = new HashMap<>();
         public Optional<ManualReceipt> findManual(String actor,String key) { return Optional.ofNullable(receipts.get(List.of(actor,key))); }
