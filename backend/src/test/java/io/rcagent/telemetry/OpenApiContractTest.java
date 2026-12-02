@@ -21,7 +21,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = {ObservationDiscoveryController.class, io.rcagent.attachment.AttachmentController.class,
-        io.rcagent.agent.AgentController.class,
+        io.rcagent.agent.AgentController.class, io.rcagent.agent.ReportFeedbackController.class,
         io.rcagent.alias.ServiceAliasController.class, io.rcagent.alias.DomainController.class,
         io.rcagent.task.TaskController.class, LogQueryController.class, MetricQueryController.class, TraceQueryController.class,
         CorrelationController.class, TopologyController.class}, properties = {
@@ -39,6 +39,7 @@ class OpenApiContractTest {
     @MockitoBean io.rcagent.agent.AgentConfigurationService agentConfiguration;
     @MockitoBean io.rcagent.agent.AgentWorkspaceQueries agentQueries;
     @MockitoBean io.rcagent.agent.AgentEventStreams agentStreams;
+    @MockitoBean io.rcagent.agent.ReportFeedbackService reportFeedback;
     @MockitoBean io.rcagent.alias.DomainService domainService;
     @MockitoBean LogQueries logQueries;
     @MockitoBean MetricQueries metricQueries;
