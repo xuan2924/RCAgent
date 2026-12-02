@@ -8,4 +8,8 @@ Alertmanager 的分组/去重不替代 RCAgent 的业务幂等。告警身份取
 
 事务方案采用 PostgreSQL 专用护栏行串行化告警关联决策，并锁定候选诊断任务，再批量写入告警、事件引用、任务和现有 Outbox；复用 MyBatis，不在事务中调用远端系统。V0 告警控制流以有限吞吐换取可审计的幂等和并发语义，不串行化遥测采集。未终结调查（含待审批/人工处理）追加引用，恢复通知不修改诊断任务状态。自动诊断采用配置的近期查询窗口，原告警发生时间另存于上下文，不能把窗口范围冒充整个异常历史。
 
+加锁顺序：先取告警护栏行，再取诊断准入护栏与候选诊断任务（任务按 `id ASC`）。批量写入时 `alert_group`、`alert_record`、`alert_event` 依次按主键升序 upsert，新任务按任务 `id` 升序插入，`task_alert_context` 按 `(task_id, event_id)` 升序追加，使并发批次对同一批行以同一全局顺序取行锁，不会交叉等待。
+
+I5 到达方式无关性：同一组投递以重复、乱序、拆批、合批四种方式到达时，告警与事件的 `status`、发生/恢复时间、`created_at`、`last_received_at` 必须一致。`deliveries` 是实际收到的投递次数：同一组投递换序、拆批或合批后保持一致，重复投递会累加，不要求重投后不变。任务关联（`task_id`）只在重复与乱序两种情况下比较，且乱序只比较相互独立的 firing。合批与拆批的任务关联不同是本决策的直接结果：同一批里同时收到 firing 与 resolved 时只归档不建任务；拆批时先到的 firing 单独成批，会建任务，之后的恢复通知不修改该任务。同一告警的 firing 与 resolved 对调到达顺序时同理，只比较归档状态。
+
 协议依据：[Alertmanager webhook v4](https://prometheus.io/docs/alerting/latest/configuration/#webhook_config) 与 [通知字段说明](https://prometheus.io/docs/alerting/latest/notifications/)。精度依据：[PostgreSQL17 时间类型](https://www.postgresql.org/docs/17/datatype-datetime.html) 与 [整数类型](https://www.postgresql.org/docs/17/datatype-numeric.html)。实际 PostgreSQL 并发、Alertmanager 发送和端到端运行仍需独立验收；替身与 SQL 契约检查不提供此类证明。

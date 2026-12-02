@@ -43,7 +43,8 @@
   - 本批新有效 `FIRING` → 仅在同一接收事务内按组最多 8 条切包（9 条得 `8 + 1`），`Item.taskId` 只指向事件实际落入的新建任务。
 
 ### 3.2 PG 调度与有界准入（`V23`）
-- **唯一加锁顺序**：`alert_ingestion_guard` → `diagnosis_admission_guard` → `diagnosis_task`（按 `id ASC`）。
+- **唯一加锁顺序**：`alert_ingestion_guard` → `diagnosis_admission_guard` → `diagnosis_task`（按 `id ASC`）。告警批量写入同样按主键升序：`alert_group` → `alert_record` → `alert_event`，任务按 `id` 升序插入，`task_alert_context` 按 `(task_id, event_id)` 升序追加（见 ADR 0010）。
+- **到达方式无关性（I5）**：重复、乱序、拆批、合批下告警/事件状态与各时间戳一致；`deliveries` 等于实际收到的投递次数（重投累加）；`task_id` 只在重复与乱序下比较，合批与拆批的差异由 ADR 0010 解释。
 - **准入上限与排期语义**：本地槽位 `Semaphore` 预占后才开事务领取；全局合法活跃租约 `<= 2`（`claim` 用 `clock_timestamp()`）；未结任务按来源隔离留位不互借（手动 `<= 8` 超额 `429`，告警 `<= 56` 需建单超额时整批回滚返 `503`）；排队过期（`queue_deadline_at <= clock_timestamp()`）显式转 `FAILED / QUEUE_TIMEOUT`，重试绝不刷新该期限；诊断侧不再保留 Kafka listener 或 Outbox 写入。
 
 ### 3.3 Agent 账本、只读安全与独立评测（`V24` / `scorer.mjs`）
