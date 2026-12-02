@@ -11,6 +11,7 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 public record AuthProperties(@NotBlank @Pattern(regexp = "local|oidc") String provider, @Valid List<Account> accounts) {
     public AuthProperties {
+        provider = provider == null || provider.isBlank() ? "local" : provider;
         accounts = accounts == null ? List.of() : List.copyOf(accounts);
     }
 

@@ -52,8 +52,9 @@ spring:
     listener:
       ack-mode: record
   session:
-    jdbc:
-      initialize-schema: never
+    redis:
+      namespace: rcagent:session
+      repository-type: default
   flyway:
     enabled: true
 mybatis:
