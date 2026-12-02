@@ -46,7 +46,8 @@ public final class AlertRows {
             Instant firstReceivedAt,
             Instant lastReceivedAt,
             long deliveries,
-            long truncatedAlerts) {}
+            long truncatedAlerts,
+            String taskOutcome) {}
 
     public record Context(
             UUID taskId, String eventId, String dispositionAtLink, Instant linkedAt) {}

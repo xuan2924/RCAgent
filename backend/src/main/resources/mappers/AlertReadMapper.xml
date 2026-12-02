@@ -31,6 +31,7 @@
       <arg column="last_received_at" javaType="java.time.Instant"/>
       <arg column="deliveries" javaType="_long"/>
       <arg column="truncated_alerts" javaType="_long"/>
+      <arg column="task_outcome" javaType="java.lang.String"/>
     </constructor>
   </resultMap>
   <sql id="columns">a.id,a.source,a.service,a.name,a.status,a.starts_at_nanos,a.ends_at_nanos,a.created_at,a.last_received_at,a.task_id,NULL AS task_status</sql>
@@ -51,7 +52,7 @@
   </select>
   <select id="labels" resultType="java.lang.String">SELECT labels FROM alert_record WHERE id=#{id}</select>
   <select id="events" resultMap="event">
-    SELECT id,alert_id,group_id,status,starts_at_nanos,ends_at_nanos,annotations,group_key,receiver,first_received_at,last_received_at,deliveries,truncated_alerts
+    SELECT id,alert_id,group_id,status,starts_at_nanos,ends_at_nanos,annotations,group_key,receiver,first_received_at,last_received_at,deliveries,truncated_alerts,task_outcome
     FROM alert_event WHERE alert_id=#{id}
     <if test="before != null">
       AND (first_received_at,id)&lt;(SELECT first_received_at,id FROM alert_event WHERE alert_id=#{id} AND id=#{before})

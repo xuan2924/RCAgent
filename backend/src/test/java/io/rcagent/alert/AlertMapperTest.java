@@ -215,7 +215,8 @@ class AlertMapperTest {
                                     received,
                                     received,
                                     3,
-                                    2));
+                                    2,
+                                    null));
         }
     }
 }

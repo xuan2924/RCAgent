@@ -85,13 +85,15 @@ class AlertQueriesTest {
                             time,
                             time,
                             4,
-                            2));
+                            2,
+                            "QUEUE_FULL"));
         when(mapper.events(id, null, 11)).thenReturn(rows);
         var page = queries.events(id, null, 10);
         assertThat(page.items()).hasSize(10);
         assertThat(page.hasMore()).isTrue();
         assertThat(page.nextCursor()).isEqualTo(rows.get(9).id());
         assertThat(page.items().getFirst().truncatedAlerts()).isEqualTo(2);
+        assertThat(page.items().getFirst().taskOutcome()).isEqualTo("QUEUE_FULL");
         assertThat(page.items().getFirst().annotations()).containsEntry("summary", "waiting");
         assertThatThrownBy(() -> queries.events(id, null, 11))
                 .isInstanceOf(BusinessException.class);

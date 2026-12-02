@@ -62,7 +62,7 @@ public final class AlertPlanner {
             items.put(n.key(),new AlertPlan.Item(n.key(),n.alertId(),n.scope().id(),action,lifecycle.disposition(),null));
             var occ=n.occurrence(); var d=n.delivery();
             events.add(new AlertRows.Event(n.key(),n.alertId(),n.scope().id(),occ.status().name(),occ.startsAt(),occ.endsAt(),n.annotations(),
-                    d.groupKey(),d.receiver(),receivedAt,receivedAt,batch.deliveries(n.key()),d.truncatedAlerts()));
+                    d.groupKey(),d.receiver(),receivedAt,receivedAt,batch.deliveries(n.key()),d.truncatedAlerts(),null));
         }
         var tasks=new ArrayList<TaskInputSnapshot>();
         var contexts=new ArrayList<AlertRows.Context>();

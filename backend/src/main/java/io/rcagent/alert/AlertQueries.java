@@ -39,7 +39,8 @@ public class AlertQueries {
             Instant firstReceivedAt,
             Instant lastReceivedAt,
             long deliveries,
-            long truncatedAlerts) {
+            long truncatedAlerts,
+            String taskOutcome) {
         public EventView {
             annotations = Map.copyOf(annotations);
         }
@@ -101,7 +102,8 @@ public class AlertQueries {
                                                 event.firstReceivedAt(),
                                                 event.lastReceivedAt(),
                                                 event.deliveries(),
-                                                event.truncatedAlerts()))
+                                                event.truncatedAlerts(),
+                                                event.taskOutcome()))
                         .toList();
         return new Page<>(items, more, more ? items.getLast().id() : null);
     }
