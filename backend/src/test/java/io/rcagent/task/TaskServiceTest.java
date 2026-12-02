@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.*;
 
 class TaskServiceTest {
-    private final TaskStore store = new MemoryStore();
+    private final MyBatisTaskStore store = new MemoryStore();
     private final TaskService service = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class));
     private final Instant start = Instant.parse("2026-01-01T00:00:00Z");
 
@@ -78,7 +78,8 @@ class TaskServiceTest {
         assertThat(racing.rows.values()).containsExactly(result);
     }
 
-    static class MemoryStore implements TaskStore {
+    static class MemoryStore extends MyBatisTaskStore {
+        MemoryStore() { super(null, SchedulingProperties.defaults()); }
         final Map<List<String>,ManualReceipt> receipts = new HashMap<>();
         public Optional<ManualReceipt> findManual(String actor,String key) { return Optional.ofNullable(receipts.get(List.of(actor,key))); }
         public TaskView insertManual(TaskView task,String key,String digest) {

@@ -9,7 +9,7 @@ import java.util.*;
 public interface TaskMapper {
     Optional<UUID> completedRun(@Param("id") UUID id);
 
-    Optional<TaskStore.ManualReceipt> findManual(@Param("actor") String actor, @Param("requestId") String requestId);
+    Optional<MyBatisTaskStore.ManualReceipt> findManual(@Param("actor") String actor, @Param("requestId") String requestId);
     int insertManual(@Param("input") TaskInputSnapshot input, @Param("requestId") String requestId, @Param("digest") String digest, @Param("queueSeconds") int queueSeconds);
 
     int insertMany(@Param("tasks") List<TaskInputSnapshot> tasks,@Param("queueSeconds") int queueSeconds);

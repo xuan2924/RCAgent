@@ -18,7 +18,7 @@
     </constructor>
   </resultMap>
   <sql id="viewColumns">id,symptom,service,window_start,window_end,status,created_by,created_at,failure</sql>
-  <select id="findManual" resultType="io.rcagent.task.TaskStore$ManualReceipt">
+  <select id="findManual" resultType="io.rcagent.task.MyBatisTaskStore$ManualReceipt">
     SELECT id,request_digest AS digest FROM diagnosis_task WHERE created_by=#{actor} AND request_id=#{requestId}
   </select>
   <insert id="insertManual">

@@ -16,7 +16,7 @@ import java.util.*;
 /** Verifies adapter ordering/batch contracts, not PostgreSQL transaction execution. */
 class MyBatisAlertStoreTest {
     private final AlertMapper mapper = mock(AlertMapper.class);
-    private final TaskStore tasks = mock(TaskStore.class);
+    private final MyBatisTaskStore tasks = mock(MyBatisTaskStore.class);
     private final MyBatisAlertStore store = new MyBatisAlertStore(mapper, tasks);
     private final Instant now = Instant.parse("2026-01-01T00:01:00Z");
 

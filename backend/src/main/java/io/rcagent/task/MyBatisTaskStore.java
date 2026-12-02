@@ -6,7 +6,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 
 @Repository
-public class MyBatisTaskStore implements TaskStore {
+public class MyBatisTaskStore {
+    public record ManualReceipt(UUID id, String digest) {}
     private final TaskMapper mapper;
 
     private final SchedulingProperties config;
