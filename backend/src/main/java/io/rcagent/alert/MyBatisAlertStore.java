@@ -42,14 +42,18 @@ public class MyBatisAlertStore implements AlertStore {
     }
 
     public void createTasks(AlertPlan plan) {
-        tasks.insertMany(plan.tasks());
+        var taskRows = new ArrayList<>(plan.tasks());
+        taskRows.sort(Comparator.comparing(t -> t.task().id()));
+        tasks.insertMany(taskRows);
         var groups = new ArrayList<>(plan.groups());
         groups.sort(Comparator.comparing(AlertRows.Group::id));
         var alerts = new ArrayList<>(plan.alerts());
         alerts.sort(Comparator.comparing(AlertRows.Archive::id));
         if (!groups.isEmpty()) check(mapper.upsertGroups(groups), groups.size());
         if (!alerts.isEmpty()) check(mapper.upsertAlerts(alerts), alerts.size());
-        if (!plan.contexts().isEmpty()) check(mapper.appendContexts(plan.contexts()), plan.contexts().size());
+        var contexts = new ArrayList<>(plan.contexts());
+        contexts.sort(Comparator.comparing(AlertRows.Context::taskId).thenComparing(AlertRows.Context::eventId));
+        if (!contexts.isEmpty()) check(mapper.appendContexts(contexts), contexts.size());
     }
 
     public void recordNoTask(Collection<String> eventIds, AlertTaskPolicy.Action reason) {

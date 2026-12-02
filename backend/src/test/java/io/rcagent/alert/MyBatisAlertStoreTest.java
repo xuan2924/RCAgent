@@ -102,4 +102,82 @@ class MyBatisAlertStoreTest {
         verify(mapper, never()).upsertAlerts(any());
         verify(mapper, never()).appendContexts(any());
     }
+
+    private void echoRowCounts() {
+        when(mapper.upsertGroups(any())).thenAnswer(i -> ((List<?>) i.getArgument(0)).size());
+        when(mapper.upsertAlerts(any())).thenAnswer(i -> ((List<?>) i.getArgument(0)).size());
+        when(mapper.upsertEvents(any())).thenAnswer(i -> ((List<?>) i.getArgument(0)).size());
+        when(mapper.appendContexts(any())).thenAnswer(i -> ((List<?>) i.getArgument(0)).size());
+    }
+
+    private AlertPlan unorderedPlan() {
+        UUID t1 = new UUID(0, 1), t2 = new UUID(0, 2);
+        var groups = List.of(
+                new AlertRows.Group("g-b", "primary", "orders", "{}", null, null),
+                new AlertRows.Group("g-a", "primary", "orders", "{}", null, null));
+        var alerts = List.of(
+                new AlertRows.Archive("a-b", "primary", "orders", null, "{}", "FIRING", now, null, null, now, now),
+                new AlertRows.Archive("a-a", "primary", "orders", null, "{}", "FIRING", now, null, null, now, now));
+        var events = List.of(
+                new AlertRows.Event("e-b", "a-b", "g-b", "FIRING", now, null, "{}", "k", "r", now, now, 1, 0, null),
+                new AlertRows.Event("e-a", "a-a", "g-a", "FIRING", now, null, "{}", "k", "r", now, now, 1, 0, null));
+        var contexts = List.of(
+                new AlertRows.Context(t2, "e-a", "NEW", now),
+                new AlertRows.Context(t1, "e-b", "NEW", now),
+                new AlertRows.Context(t1, "e-a", "NEW", now));
+        return new AlertPlan(alerts, groups, events, contexts, List.of(), null);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void archiveHandsMapperRowsInAscendingIdOrder() {
+        echoRowCounts();
+        store.archive(unorderedPlan());
+        var g = org.mockito.ArgumentCaptor.forClass(List.class);
+        var a = org.mockito.ArgumentCaptor.forClass(List.class);
+        var e = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(mapper).upsertGroups(g.capture());
+        verify(mapper).upsertAlerts(a.capture());
+        verify(mapper).upsertEvents(e.capture());
+        assertThat(g.getValue()).extracting("id").containsExactly("g-a", "g-b");
+        assertThat(a.getValue()).extracting("id").containsExactly("a-a", "a-b");
+        assertThat(e.getValue()).extracting("id").containsExactly("e-a", "e-b");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void createTasksHandsMapperGroupsAlertsAndContextsInAscendingKeyOrder() {
+        echoRowCounts();
+        store.createTasks(unorderedPlan());
+        var g = org.mockito.ArgumentCaptor.forClass(List.class);
+        var a = org.mockito.ArgumentCaptor.forClass(List.class);
+        var c = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(mapper).upsertGroups(g.capture());
+        verify(mapper).upsertAlerts(a.capture());
+        verify(mapper).appendContexts(c.capture());
+        assertThat(g.getValue()).extracting("id").containsExactly("g-a", "g-b");
+        assertThat(a.getValue()).extracting("id").containsExactly("a-a", "a-b");
+        assertThat(c.getValue()).extracting("taskId", "eventId")
+                .containsExactly(tuple(new UUID(0, 1), "e-a"), tuple(new UUID(0, 1), "e-b"), tuple(new UUID(0, 2), "e-a"));
+    }
+
+    private TaskInputSnapshot taskInput(UUID id) {
+        var view = new TaskView(id, "symptom", "orders", now.minusSeconds(60), now, "PENDING", "alert", now, null);
+        return new TaskInputSnapshot(view, "{}", "digest-" + id);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void createTasksHandsTaskStoreTasksInAscendingIdOrder() {
+        echoRowCounts();
+        var plan = new AlertPlan(
+                List.of(), List.of(), List.of(), List.of(),
+                List.of(taskInput(new UUID(0, 2)), taskInput(new UUID(0, 1))),
+                null);
+        store.createTasks(plan);
+        var captor = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(tasks).insertMany(captor.capture());
+        assertThat(captor.getValue()).extracting("task.id")
+                .containsExactly(new UUID(0, 1), new UUID(0, 2));
+    }
 }
