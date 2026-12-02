@@ -77,7 +77,7 @@ class FaultMatrixIT {
     }
     static class MatrixClickHouse implements AutoCloseable {
         final ClickHouseHttp http;
-        MatrixClickHouse(GenericContainer<?> c) { http=new ClickHouseHttp(new TelemetryProperties(URI.create("http://"+c.getHost()+":"+c.getMappedPort(8123)),"default","","logs","metrics","spans"),new StorageAdmission()); }
+        MatrixClickHouse(GenericContainer<?> c) { http=new ClickHouseHttp(new TelemetryProperties(URI.create("http://"+c.getHost()+":"+c.getMappedPort(8123)),"default",""),new StorageAdmission()); }
         public void close(){http.close();}
     }
     String git(String... args) throws Exception {var cmd=new ArrayList<>(List.of("git"));cmd.addAll(List.of(args));var p=new ProcessBuilder(cmd).start();String text=new String(p.getInputStream().readAllBytes());assertThat(p.waitFor()).isZero();return text.trim();}

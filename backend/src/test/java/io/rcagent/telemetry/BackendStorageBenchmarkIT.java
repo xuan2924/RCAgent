@@ -48,7 +48,7 @@ class BackendStorageBenchmarkIT {
             for(String ddl:List.of("001_logs.sql","002_metrics.sql","004_v1_indexes_and_rollups.sql")){
                 ch.copyFileToContainer(MountableFile.forHostPath(Path.of("../deploy/clickhouse",ddl).toAbsolutePath()),"/tmp/ddl.sql");
                 var r=ch.execInContainer("sh","-c","clickhouse-client --password \"$CLICKHOUSE_PASSWORD\" --multiquery < /tmp/ddl.sql");assertThat(r.getExitCode()).as(ddl).isZero();}
-            http=new ClickHouseHttp(new TelemetryProperties(URI.create("http://"+ch.getHost()+":"+ch.getMappedPort(8123)),"default",pw,"logs","metrics","spans"),new StorageAdmission());
+            http=new ClickHouseHttp(new TelemetryProperties(URI.create("http://"+ch.getHost()+":"+ch.getMappedPort(8123)),"default",pw),new StorageAdmission());
             try {
                 tagged=new Tagged();metrics=new ClickHouseMetrics(tagged,JSON);
                 http.insert("INSERT INTO metrics_1m_epoch VALUES ("+(START.toEpochMilli()-60000)+")");

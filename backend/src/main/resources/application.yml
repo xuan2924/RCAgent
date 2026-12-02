@@ -105,9 +105,6 @@ rcagent:
     clickhouse-url: ${CLICKHOUSE_URL:http://localhost:8123/}
     username: ${CLICKHOUSE_USER:rcagent}
     password: ${CLICKHOUSE_PASSWORD:}
-    log-topic: rcagent.logs.v1
-    metric-topic: rcagent.metrics.v1
-    span-topic: rcagent.spans.v1
   otlp:
     log-topic: rcagent.otlp.logs.v1
     metric-topic: rcagent.otlp.metrics.v1

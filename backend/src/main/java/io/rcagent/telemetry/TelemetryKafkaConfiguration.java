@@ -12,13 +12,6 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 public class TelemetryKafkaConfiguration {
     /** OTLP is the only telemetry entry; 16 partitions give consumer parallelism headroom (ticket range 16-32). */
     static final int OTLP_PARTITIONS=16;
-    @Bean KafkaAdmin.NewTopics telemetryTopics(TelemetryProperties config) {
-        var topics=new java.util.ArrayList<org.apache.kafka.clients.admin.NewTopic>();
-        for (var name:java.util.List.of(config.logTopic(),config.metricTopic(),config.spanTopic())) {
-            topics.add(topic(name,2)); topics.add(topic(name+".invalid",1));
-        }
-        return new KafkaAdmin.NewTopics(topics.toArray(org.apache.kafka.clients.admin.NewTopic[]::new));
-    }
     @Bean KafkaAdmin.NewTopics otlpTopics(OtlpProperties config) {
         return new KafkaAdmin.NewTopics(otlpTopicList(config).toArray(org.apache.kafka.clients.admin.NewTopic[]::new));
     }
@@ -33,9 +26,6 @@ public class TelemetryKafkaConfiguration {
     }
     private static org.apache.kafka.clients.admin.NewTopic topic(String name,int partitions) {
         return TopicBuilder.name(name).partitions(partitions).replicas(1).config("retention.ms","604800000").build();
-    }
-    @Bean(name={"logsContainerFactory","telemetryContainerFactory"}) ConcurrentKafkaListenerContainerFactory<String,String> telemetryContainerFactory(KafkaProperties properties) {
-        return factory(properties.buildConsumerProperties(null));
     }
     @Bean ConcurrentKafkaListenerContainerFactory<String,byte[]> otlpContainerFactory(KafkaProperties properties) {
         var options=properties.buildConsumerProperties(null);
