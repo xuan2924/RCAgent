@@ -9,11 +9,12 @@ import java.util.*;
 public interface TaskMapper {
     Optional<UUID> completedRun(@Param("id") UUID id);
 
-    Optional<TaskStore.ManualReceipt> findManual(@Param("actor") String actor, @Param("requestId") String requestId);
+    Optional<MyBatisTaskStore.ManualReceipt> findManual(@Param("actor") String actor, @Param("requestId") String requestId);
     int insertManual(@Param("input") TaskInputSnapshot input, @Param("requestId") String requestId, @Param("digest") String digest, @Param("queueSeconds") int queueSeconds);
 
     int insertMany(@Param("tasks") List<TaskInputSnapshot> tasks,@Param("queueSeconds") int queueSeconds);
     boolean lockAdmission();
+    boolean lockClaim();
     int countOpen(@Param("source") String source);
     int expireQueued();
     int activeRuns();
@@ -26,16 +27,9 @@ public interface TaskMapper {
 
     Optional<String> status(@Param("id") UUID id);
 
-    Optional<UUID> claimNext(
-            @Param("token") UUID token,
-            @Param("leaseSeconds") int leaseSeconds,
-            @Param("maxAttempts") int maxAttempts);
+    List<RunIdentity> claimBatch(@Param("limit") int limit);
 
-    int heartbeat(
-            @Param("id") UUID id,
-            @Param("token") UUID token,
-            @Param("leaseSeconds") int leaseSeconds,
-            @Param("timeoutSeconds") int timeoutSeconds);
+    int heartbeat(@Param("id") UUID id, @Param("token") UUID token);
 
     Optional<UUID> lockExecution(@Param("id") UUID id, @Param("token") UUID token);
 
@@ -43,15 +37,11 @@ public interface TaskMapper {
             @Param("id") UUID id,
             @Param("token") UUID token,
             @Param("status") String status,
-            @Param("failure") String failure,
-            @Param("timeoutSeconds") int timeoutSeconds);
+            @Param("failure") String failure);
 
-    List<UUID> renewActive(
-            @Param("tokens") Set<UUID> tokens,
-            @Param("leaseSeconds") int leaseSeconds,
-            @Param("timeoutSeconds") int timeoutSeconds);
+    List<UUID> renewActive(@Param("tokens") Set<UUID> tokens);
 
     int cancel(@Param("id") UUID id);
 
-    int recover(@Param("maxAttempts") int maxAttempts, @Param("timeoutSeconds") int timeoutSeconds);
+    int recover();
 }

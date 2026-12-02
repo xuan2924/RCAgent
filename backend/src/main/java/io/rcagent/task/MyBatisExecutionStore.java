@@ -18,17 +18,20 @@ public class MyBatisExecutionStore implements ExecutionStore {
         this.config = config;
     }
 
+    /** Claims up to {@code limit} queued tasks with SKIP LOCKED; concurrent workers never receive the same row. */
     @Transactional
-    public Optional<RunIdentity> claimNext() {
-        mapper.lockAdmission();
+    public List<RunIdentity> claimBatch(int limit) {
+        if (limit < 1) return List.of();
+        // Advisory lock first; the count below is a new statement, so it sees rows the previous holder committed.
+        mapper.lockClaim();
         mapper.expireQueued();
-        if (mapper.activeRuns()>=config.maxActiveRuns()) return Optional.empty();
-        UUID token=UUID.randomUUID();
-        return mapper.claimNext(token,config.leaseSeconds(),config.maxAttempts()).map(id -> new RunIdentity(id,token));
+        int free = Math.max(0, config.maxActiveRuns() - mapper.activeRuns());
+        if (free == 0) return List.of();
+        return mapper.claimBatch(Math.min(limit, free));
     }
 
     public boolean heartbeat(UUID id, UUID token) {
-        return mapper.heartbeat(id, token, config.leaseSeconds(), config.timeoutSeconds()) == 1;
+        return mapper.heartbeat(id, token) == 1;
     }
 
     @Transactional
@@ -37,7 +40,7 @@ public class MyBatisExecutionStore implements ExecutionStore {
             throw new IllegalArgumentException("Invalid terminal status");
         // Lock first; the following UPDATE evaluates wall-clock expiry after any lock wait.
         if (mapper.lockExecution(id, token).isEmpty()) return false;
-        return mapper.finish(id, token, status, failure, config.timeoutSeconds()) == 1;
+        return mapper.finish(id, token, status, failure) == 1;
     }
 
     public void cancel(UUID id) {
@@ -57,9 +60,8 @@ public class MyBatisExecutionStore implements ExecutionStore {
 
     @Transactional
     public int recover() {
-        mapper.lockAdmission();
         // Local worker slots can stay occupied for minutes; expire queued rows even then.
         mapper.expireQueued();
-        return mapper.recover(config.maxAttempts(), config.timeoutSeconds());
+        return mapper.recover();
     }
 }

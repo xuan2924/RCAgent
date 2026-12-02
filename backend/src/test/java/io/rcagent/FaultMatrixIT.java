@@ -67,7 +67,7 @@ class FaultMatrixIT {
                         report.trials.add(new Trial(w,i,List.copyOf(steps)));
                     }
                 }
-                var verdicts=MatrixRecovery.run(temp,transport.http,json);
+                var verdicts=MatrixRecovery.run(transport.http,json);
                 report.trials.add(new Trial(Window.WRONG_ACTION,0,List.of(observed("APPLIED",null,null,1),observed(verdicts.getFirst(),null,null,1))));
                 report.trials.add(new Trial(Window.MISSING_SAMPLES,0,List.of(observed(verdicts.getLast(),null,null,0))));
             }
@@ -77,7 +77,7 @@ class FaultMatrixIT {
     }
     static class MatrixClickHouse implements AutoCloseable {
         final ClickHouseHttp http;
-        MatrixClickHouse(GenericContainer<?> c) { http=new ClickHouseHttp(new TelemetryProperties(URI.create("http://"+c.getHost()+":"+c.getMappedPort(8123)),"default","","logs","metrics","spans"),new StorageAdmission()); }
+        MatrixClickHouse(GenericContainer<?> c) { http=new ClickHouseHttp(new TelemetryProperties(URI.create("http://"+c.getHost()+":"+c.getMappedPort(8123)),"default",""),new StorageAdmission()); }
         public void close(){http.close();}
     }
     String git(String... args) throws Exception {var cmd=new ArrayList<>(List.of("git"));cmd.addAll(List.of(args));var p=new ProcessBuilder(cmd).start();String text=new String(p.getInputStream().readAllBytes());assertThat(p.waitFor()).isZero();return text.trim();}
@@ -93,7 +93,7 @@ class FaultMatrixIT {
     void record(String state,UUID task,UUID token,long value){steps.add(observed(state,task,token,value));}
     int count(String table){return db.queryForObject("SELECT count(*) FROM "+table,Integer.class);}
     TaskView create(String key){return commit(()->service.create(new TaskRequest("matrix","matrix",Instant.EPOCH,Instant.EPOCH.plusSeconds(60),key),"tester"));}
-    RunIdentity claim(){var r=commit(()->worker.claimNext().orElseThrow());record("CLAIMED",r.taskId(),r.runId(),1);return r;}
+    RunIdentity claim(){var r=commit(()->worker.claimBatch(1).stream().findFirst().orElseThrow());record("CLAIMED",r.taskId(),r.runId(),1);return r;}
     void expire(RunIdentity r){assertThat(db.update("UPDATE diagnosis_task SET lease_until=clock_timestamp()-interval '1 second' WHERE id=? AND lease_token=?",r.taskId(),r.runId())).isOne();record("LEASE_EXPIRED",r.taskId(),r.runId(),1);}
     boolean finish(RunIdentity r){return commit(()->worker.finish(r.taskId(),r.runId(),"COMPLETED",null));}
     void draft(RunIdentity r){tx.executeWithoutResult(t->journal.report(r.taskId(),r.runId(),draft));}

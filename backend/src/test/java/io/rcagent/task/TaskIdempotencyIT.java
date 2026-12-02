@@ -34,7 +34,7 @@ class TaskIdempotencyIT {
             return ds;
         }
         @Bean DataSourceTransactionManager transactions(DataSource ds) { return new DataSourceTransactionManager(ds); }
-        @Bean TaskStore store(DataSource ds) throws Exception {
+        @Bean MyBatisTaskStore store(DataSource ds) throws Exception {
             var factory = new SqlSessionFactoryBean(); factory.setDataSource(ds);
             factory.setTypeHandlers(new UuidTypeHandler()); factory.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"));
             return new MyBatisTaskStore(new SqlSessionTemplate(factory.getObject()).getMapper(TaskMapper.class),SchedulingProperties.defaults());
@@ -47,7 +47,7 @@ class TaskIdempotencyIT {
             Flyway.configure().dataSource(ds).load().migrate();
             var db = new JdbcTemplate(ds);
             var startGate = new CyclicBarrier(100);
-            var service = new TaskService(context.getBean(TaskStore.class),mock(ExecutionStore.class),new io.rcagent.alias.ServiceAliasService(mock(io.rcagent.alias.AliasStore.class)));
+            var service = new TaskService(context.getBean(MyBatisTaskStore.class),mock(ExecutionStore.class),new io.rcagent.alias.ServiceAliasService(mock(io.rcagent.alias.AliasStore.class)));
             var start = Instant.parse("2026-01-01T00:00:00Z");
             var first = new TaskRequest("timeout","orders",start,start.plusSeconds(60),"first");
             try (var pool = new ThreadPoolExecutor(100,100,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(100))) {

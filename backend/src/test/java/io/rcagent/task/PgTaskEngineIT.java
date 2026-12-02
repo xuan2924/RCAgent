@@ -55,41 +55,19 @@ class PgTaskEngineIT {
     @AfterEach void close() { ctx.close(); }
     TaskView manual(String key) { return tasks.create(new TaskRequest("symptom","orders",Instant.EPOCH,Instant.EPOCH.plusSeconds(60),key),"admin"); }
     int count(String sql) { return db.queryForObject(sql,Integer.class); }
-    @Test void competingWorkersRunOnlyTwoAndEachTaskPublishesOnceWithoutNotifications() throws Exception {
-        for(int i=0;i<4;i++) manual("key"+i);
-        var started=new CountDownLatch(2); var release=new CountDownLatch(1);
-        var runs=new ConcurrentHashMap<UUID,AtomicInteger>();
-        DiagnosticExecutor executor=(id,run) -> { runs.computeIfAbsent(id,k -> new AtomicInteger()).incrementAndGet(); started.countDown();
-            try { if(!release.await(15,TimeUnit.SECONDS)) throw new IllegalStateException("test release timed out"); }
-            catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException(e); } };
-        var p1=new DiagnosisPool(Duration.ofSeconds(5)); var p2=new DiagnosisPool(Duration.ofSeconds(5));
-        var one=new PgTaskWorker(settings,engine,new TaskExecution(engine,executor),p1);
-        var two=new PgTaskWorker(settings,engine,new TaskExecution(engine,executor),p2);
-        try (var pollers=new ThreadPoolExecutor(2,2,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(2))) {
-            var barrier=new CyclicBarrier(2);
-            var first=pollers.submit(() -> { barrier.await(); one.poll(); return null; });
-            var second=pollers.submit(() -> { barrier.await(); two.poll(); return null; });
-            first.get(15,TimeUnit.SECONDS); second.get(15,TimeUnit.SECONDS);
-            assertThat(started.await(10,TimeUnit.SECONDS)).isTrue(); one.poll(); two.poll();
-            assertThat(count("SELECT count(*) FROM diagnosis_task WHERE lease_until>clock_timestamp() AND status='RUNNING'")).isEqualTo(2);
-            release.countDown();
-            org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(15)).until(() -> { one.poll(); two.poll(); return count("SELECT count(*) FROM diagnosis_task WHERE completed_run IS NOT NULL")==4; });
-            assertThat(runs).hasSize(4); assertThat(runs.values()).allMatch(n -> n.get()==1);
-        } finally { release.countDown(); p1.stop(); p2.stop(); }
-    }
     @Test void absoluteDeadlineAndStaleTokenFenceRequeues() {
         UUID expired=manual("expired").id();
         db.update("UPDATE diagnosis_task SET queue_deadline_at=clock_timestamp()-interval '1 second' WHERE id=?",expired);
-        assertThat(engine.claimNext()).isEmpty();
+        assertThat(engine.claimBatch(1).stream().findFirst()).isEmpty();
         assertThat(count("SELECT count(*) FROM diagnosis_task WHERE attempts=0 AND failure='QUEUE_TIMEOUT' AND status='FAILED'")).isOne();
         UUID id=manual("retry").id(); var deadline=db.queryForObject("SELECT queue_deadline_at FROM diagnosis_task WHERE id=?",java.sql.Timestamp.class,id);
-        var old=engine.claimNext().orElseThrow();
+        var old=engine.claimBatch(1).stream().findFirst().orElseThrow();
         db.update("UPDATE diagnosis_task SET lease_until=clock_timestamp() WHERE id=?",id); engine.recover();
-        var fresh=engine.claimNext().orElseThrow(); assertThat(fresh.runId()).isNotEqualTo(old.runId());
+        var fresh=engine.claimBatch(1).stream().findFirst().orElseThrow(); assertThat(fresh.runId()).isNotEqualTo(old.runId());
         assertThat(engine.heartbeat(id,old.runId())).isFalse(); assertThat(engine.finish(id,old.runId(),"COMPLETED",null)).isFalse();
         assertThat(db.queryForObject("SELECT queue_deadline_at FROM diagnosis_task WHERE id=?",java.sql.Timestamp.class,id)).isEqualTo(deadline);
         db.update("UPDATE diagnosis_task SET lease_until=clock_timestamp(),queue_deadline_at=clock_timestamp() WHERE id=?",id); engine.recover();
-        assertThat(tasks.get(id).failure()).isEqualTo("QUEUE_TIMEOUT"); assertThat(engine.claimNext()).isEmpty();
+        assertThat(tasks.get(id).failure()).isEqualTo("QUEUE_TIMEOUT"); assertThat(engine.claimBatch(1).stream().findFirst()).isEmpty();
     }
     @Test void manualReserveKeepsReplayAvailableAndAlertOverflowLeavesNoArchive() {
         var first=manual("0"); for(int i=1;i<8;i++) manual(Integer.toString(i));

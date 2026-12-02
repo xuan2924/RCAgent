@@ -1,6 +1,5 @@
 package io.rcagent.task;
 
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
@@ -23,14 +22,13 @@ public class LeaseMaintenance {
         this.config = config;
     }
 
-    @Scheduled(fixedDelay = 10000)
+    /** Driven by TaskWorker's dedicated heartbeat thread, never by the shared scheduler. */
     public void maintain() {
         var tokens = execution.activeTokens();
         if (!tokens.isEmpty()) {
             var renewed =
                     new HashSet<>(
-                            mapper.renewActive(
-                                    tokens, config.leaseSeconds(), config.timeoutSeconds()));
+                            mapper.renewActive(tokens));
             execution.interruptLostLeases(tokens, renewed);
         }
         store.recover();

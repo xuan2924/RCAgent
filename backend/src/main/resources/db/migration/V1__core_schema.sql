@@ -29,6 +29,7 @@ CREATE TABLE diagnosis_task (
     input_snapshot text,
     source_type varchar(16) NOT NULL DEFAULT 'MANUAL',
     queue_deadline_at timestamptz,
+    config_version bigint,
     CONSTRAINT valid_window CHECK (window_end > window_start AND window_end <= window_start + interval '24 hours'),
     CONSTRAINT task_status CHECK (status IN ('QUEUED','RUNNING','CANCELLED','FAILED','COMPLETED','WAITING_APPROVAL','NEEDS_ATTENTION')),
     CONSTRAINT task_source_type CHECK (source_type IN ('MANUAL','ALERT'))
@@ -39,9 +40,17 @@ CREATE UNIQUE INDEX diagnosis_task_manual_request_uq ON diagnosis_task(created_b
 CREATE INDEX diagnosis_task_queued ON diagnosis_task(created_at ASC, id ASC) WHERE status='QUEUED';
 CREATE INDEX diagnosis_task_active_source ON diagnosis_task(source_type) WHERE status IN ('QUEUED','RUNNING','WAITING_APPROVAL');
 
--- [legacy: 09] global admission lock
-CREATE TABLE diagnosis_admission_guard (singleton boolean PRIMARY KEY CHECK (singleton));
-INSERT INTO diagnosis_admission_guard VALUES (true);
+-- Wake idle workers as soon as a task becomes claimable (new row, or requeued by recovery).
+CREATE FUNCTION notify_task_queued() RETURNS trigger AS $$
+BEGIN
+    PERFORM pg_notify('task_queued', NEW.id::text);
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER diagnosis_task_queued_notify_insert AFTER INSERT ON diagnosis_task
+    FOR EACH ROW WHEN (NEW.status = 'QUEUED') EXECUTE FUNCTION notify_task_queued();
+CREATE TRIGGER diagnosis_task_queued_notify_update AFTER UPDATE OF status ON diagnosis_task
+    FOR EACH ROW WHEN (NEW.status = 'QUEUED' AND OLD.status IS DISTINCT FROM 'QUEUED') EXECUTE FUNCTION notify_task_queued();
 
 -- [reserved: 09] versioned runtime parameters (no free-form prompt)
 CREATE TABLE runtime_config (
@@ -50,6 +59,9 @@ CREATE TABLE runtime_config (
     created_by varchar(128) NOT NULL,
     created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
+-- Version 1 mirrors the shipped defaults (numeric only), so every claim pins a version.
+INSERT INTO runtime_config(version, content, created_by)
+VALUES (1, '{"leaseSeconds":60,"timeoutSeconds":600,"maxAttempts":3}'::jsonb, 'system:baseline');
 
 -- ===== Business domain and CI alias [reserved: 04] =====
 CREATE TABLE domain (

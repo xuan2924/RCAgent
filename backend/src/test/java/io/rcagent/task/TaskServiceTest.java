@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.*;
 
 class TaskServiceTest {
-    private final TaskStore store = new MemoryStore();
+    private final MyBatisTaskStore store = new MemoryStore();
     private static io.rcagent.alias.ServiceAliasService passThroughAliases() {
         return new io.rcagent.alias.ServiceAliasService(org.mockito.Mockito.mock(io.rcagent.alias.AliasStore.class));
     }
@@ -135,7 +135,8 @@ class TaskServiceTest {
         assertThat(((MemoryStore) store).rows).isEmpty();
     }
 
-    static class MemoryStore implements TaskStore {
+    static class MemoryStore extends MyBatisTaskStore {
+        MemoryStore() { super(null, SchedulingProperties.defaults()); }
         final Map<List<String>,ManualReceipt> receipts = new HashMap<>();
         public Optional<ManualReceipt> findManual(String actor,String key) { return Optional.ofNullable(receipts.get(List.of(actor,key))); }
         public TaskView insertManual(TaskView task,String key,String digest) {

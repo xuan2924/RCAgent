@@ -13,12 +13,12 @@ import java.util.*;
 
 @Service
 public class TaskService {
-    private final TaskStore store;
+    private final MyBatisTaskStore store;
     private final ExecutionStore execution;
 
     private final io.rcagent.alias.ServiceAliasService aliases;
 
-    public TaskService(TaskStore store, ExecutionStore execution, io.rcagent.alias.ServiceAliasService aliases) {
+    public TaskService(MyBatisTaskStore store, ExecutionStore execution, io.rcagent.alias.ServiceAliasService aliases) {
         this.store = store;
         this.execution = execution;
         this.aliases = aliases;
@@ -77,11 +77,11 @@ public class TaskService {
         }
     }
 
-    private TaskView replay(TaskStore.ManualReceipt receipt, String digest) {
+    private TaskView replay(MyBatisTaskStore.ManualReceipt receipt, String digest) {
         requireSameIntent(receipt,digest);
         return get(receipt.id());
     }
-    static void requireSameIntent(TaskStore.ManualReceipt receipt,String digest) {
+    static void requireSameIntent(MyBatisTaskStore.ManualReceipt receipt,String digest) {
         if (!digest.equals(receipt.digest())) throw new BusinessException("TASK_IDEMPOTENCY_CONFLICT", "该请求标识已用于其他建单参数", HttpStatus.CONFLICT);
     }
 

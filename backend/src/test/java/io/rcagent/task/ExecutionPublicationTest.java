@@ -18,11 +18,11 @@ class ExecutionPublicationTest {
                 new MyBatisExecutionStore(mapper, SchedulingProperties.defaults());
         UUID task = UUID.randomUUID(), run = UUID.randomUUID();
         when(mapper.lockExecution(task, run)).thenReturn(Optional.of(task));
-        when(mapper.finish(task, run, "COMPLETED", null, 600)).thenReturn(0);
+        when(mapper.finish(task, run, "COMPLETED", null)).thenReturn(0);
         assertThat(store.finish(task, run, "COMPLETED", null)).isFalse();
         var order = inOrder(mapper);
         order.verify(mapper).lockExecution(task, run);
-        order.verify(mapper).finish(task, run, "COMPLETED", null, 600);
+        order.verify(mapper).finish(task, run, "COMPLETED", null);
     }
 
     @Test

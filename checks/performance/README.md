@@ -27,12 +27,10 @@ bash checks/performance/environment.sh up
 export PERF_PROJECT="rcagent-perf-$PERF_RUN"
 export PERF_URL="http://127.0.0.1:$PERF_PORT"
 export PERF_DURATION_SECONDS=120
-export PERF_BATCH_SIZE=100
-export PERF_INGEST_RPS=10
 export PERF_QUERY_RPS=1
-export PERF_INGEST_CONCURRENCY=4
 export PERF_QUERY_CONCURRENCY=2
-# 使用安全方式注入与独立环境一致的 INGESTION_TOKEN、PERF_ADMIN_PASSWORD。
+# 压测脚本只施加查询负载；遥测写入只走 OTLP，不再有 /api/ingest。
+# 使用安全方式注入与独立环境一致的 PERF_ADMIN_PASSWORD。
 # PERF_ADMIN_USERNAME 默认为 admin。不要 source .env 文件或打印这些环境值。
 node checks/performance/load.mjs            # 仅展示非秘密配置，无网络
 node checks/performance/load.mjs --execute  # 真正负载：要求授权、项目和本次端口标记匹配
@@ -52,7 +50,7 @@ Compose子进程清除继承的数据库、管理员、接入、告警及Mock凭
 - ingestConcurrency：1–64，queryConcurrency：1–32。超过服务并发预算可能得到429，属于记录结果，不应删除。
 - 目标仅允许 localhost/127.0.0.1 的18080及以上端口；禁止URL内凭证。真实远端环境性能不在此脚本授权范围。
 - 自动结果：`checks/performance/results/performance-<run>.json`，权限0600、拒绝覆盖。配置/结果不含凭证、响应正文或Cookie。人工报告从 `result-template.md` 复制填写；已忽略原始结果目录以避免误提交。
-- 输出区分 scheduled、skipped、attempted、succeeded、failed、uncertain、acceptedRows 和空查询。HTTP状态计数不含网络错误；uncertain是接入失败子集，不可再相加当作请求总数。
+- 输出区分 scheduled、skipped、attempted、succeeded、failed 和空查询。HTTP状态计数不含网络错误，不可与请求总数相加。
 - 延迟记录P50/P95/P99直方图桶上界（1、5、10、25、50、100、250、500、1000、2000、5000、10000、30000ms及更长）。吞吐分母使用实际运行及尾部请求排空时间，不伪称完整目标速率。
 
 ## 无服务检查

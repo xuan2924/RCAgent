@@ -21,7 +21,7 @@ class ApplicationWiringTest {
         .withInitializer(new ConfigDataApplicationContextInitializer())
         .withAllowBeanDefinitionOverriding(false)
         .withUserConfiguration(RcAgentApplication.class, OfflineBoundaries.class)
-        .withPropertyValues("spring.flyway.enabled=false", "spring.kafka.listener.auto-startup=false",
+        .withPropertyValues("spring.flyway.enabled=false", "rcagent.scheduling.worker-enabled=false", "spring.kafka.listener.auto-startup=false",
             "spring.kafka.admin.auto-create=false", "VIEWER_PASSWORD_HASH=$2a$12$.....................................................", "OPERATOR_PASSWORD_HASH=$2a$12$.....................................................",
             "APPROVER_PASSWORD_HASH=$2a$12$.....................................................","ADMIN_USERNAME=wiring-admin",
             "ADMIN_PASSWORD_HASH=$2a$12$.....................................................",
@@ -34,7 +34,7 @@ class ApplicationWiringTest {
     @Test void actualApplicationScansBindsAndSelectsSecurityChainsWithoutExternalIo() {
         application.run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context).hasSingleBean(io.rcagent.task.PgTaskWorker.class);
+            assertThat(context).hasSingleBean(io.rcagent.task.TaskWorker.class);
             assertThat(context.containsBean("diagnosisTopic")).isFalse();
             assertThat(context.getBean(org.springframework.security.core.userdetails.UserDetailsService.class)
                 .loadUserByUsername("wiring-admin").getUsername()).isEqualTo("wiring-admin");
@@ -47,7 +47,10 @@ class ApplicationWiringTest {
             var request = new MockHttpServletRequest("POST", "/api/ingest/logs");
             request.setServletPath("/api/ingest/logs");
             var chain = security.getFilterChains().stream().filter(c -> c.matches(request)).findFirst().orElseThrow();
-            assertThat(chain.getFilters()).anyMatch(f -> f instanceof io.rcagent.common.BearerBodyBoundary);
+            assertThat(chain.getFilters()).noneMatch(f -> f instanceof io.rcagent.common.BearerBodyBoundary);
+            assertThat(context.getBeanNamesForType(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class)).isNotEmpty();
+            var mappings = context.getBean("requestMappingHandlerMapping", org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class).getHandlerMethods().keySet();
+            assertThat(mappings).noneMatch(m -> m.getPatternValues().stream().anyMatch(p -> p.startsWith("/api/ingest")));
             assertThat(context.getBean(io.rcagent.knowledge.EmbeddingProvider.class).configured()).isFalse();
         });
     }
