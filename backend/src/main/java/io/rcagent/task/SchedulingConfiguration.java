@@ -1,5 +1,7 @@
 package io.rcagent.task;
 
+import java.time.Duration;
+import javax.sql.DataSource;
 import org.springframework.context.annotation.*;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -13,5 +15,11 @@ public class SchedulingConfiguration {
         scheduler.setThreadNamePrefix("task-maintenance-");
         return scheduler;
     }
-    @Bean(destroyMethod = "stop") DiagnosisPool diagnosisPool() { return new DiagnosisPool(java.time.Duration.ofSeconds(5)); }
+
+    @Bean TaskWorker taskWorker(SchedulingProperties config, MyBatisExecutionStore store, TaskExecution execution,
+            LeaseMaintenance maintenance, DataSource dataSource) {
+        return new TaskWorker(config, store, execution, maintenance, dataSource,
+                        Duration.ofSeconds(config.fallbackPollSeconds()), Duration.ofSeconds(config.heartbeatSeconds()))
+                .autoStartup(config.workerEnabled());
+    }
 }

@@ -13,6 +13,7 @@ import javax.sql.DataSource;
 import org.postgresql.PGConnection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.SmartLifecycle;
 
 /**
  * Claims queued tasks in batches (FOR UPDATE SKIP LOCKED), wakes on LISTEN/NOTIFY instead of waiting for
@@ -20,7 +21,7 @@ import org.slf4j.LoggerFactory;
  * thread so a blocked executor can never starve the heartbeat. The lease token stays the only execution
  * authority (ADR 0001): this class never decides ownership, the store's conditional updates do.
  */
-public class TaskWorker {
+public class TaskWorker implements SmartLifecycle {
     static final String CHANNEL = "task_queued";
     /** Upper bound on one blocking wait; close() needs the connection lock that the wait holds. */
     private static final int WAIT_SLICE_MILLIS = 500;
@@ -58,6 +59,24 @@ public class TaskWorker {
         this.heartbeatInterval = heartbeatInterval;
     }
 
+    private volatile boolean autoStartup = true;
+
+    public TaskWorker autoStartup(boolean enabled) {
+        this.autoStartup = enabled;
+        return this;
+    }
+
+    @Override
+    public boolean isAutoStartup() {
+        return autoStartup;
+    }
+
+    @Override
+    public boolean isRunning() {
+        return running;
+    }
+
+    @Override
     public void start() {
         running = true;
         try {
@@ -70,6 +89,7 @@ public class TaskWorker {
         listener = Thread.ofPlatform().daemon(true).name("task-listener").start(this::listen);
     }
 
+    @Override
     public void stop() {
         running = false;
         heartbeat.shutdownNow();
