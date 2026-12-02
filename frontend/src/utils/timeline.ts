@@ -46,7 +46,7 @@ const SOURCE_TO_TOOL: Record<string, { title: string; toolName: string }> = {
   KNOWLEDGE: { title: '知识库匹配', toolName: 'search_knowledge' },
   KNOWLEDGE_HYBRID: { title: '知识库匹配', toolName: 'search_knowledge' },
   KNOWLEDGE_KEYWORD: { title: '知识库匹配', toolName: 'search_knowledge' },
-  WORKSPACE: { title: '沙箱工作区操作', toolName: 'workspace' },
+  TASK_ATTACHMENT: { title: '任务附件读取', toolName: 'read_attachment' },
   ROLE_SUMMARIES: { title: '子角色摘要', toolName: 'delegate_roles' },
 }
 

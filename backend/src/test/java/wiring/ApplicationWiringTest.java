@@ -22,7 +22,8 @@ class ApplicationWiringTest {
         .withAllowBeanDefinitionOverriding(false)
         .withUserConfiguration(RcAgentApplication.class, OfflineBoundaries.class)
         .withPropertyValues("spring.flyway.enabled=false", "rcagent.scheduling.worker-enabled=false", "spring.kafka.listener.auto-startup=false",
-            "spring.kafka.admin.auto-create=false", "spring.session.jdbc.cleanup-cron=-", "ADMIN_USERNAME=wiring-admin",
+            "spring.kafka.admin.auto-create=false", "VIEWER_PASSWORD_HASH=$2a$12$.....................................................", "OPERATOR_PASSWORD_HASH=$2a$12$.....................................................",
+            "APPROVER_PASSWORD_HASH=$2a$12$.....................................................","ADMIN_USERNAME=wiring-admin",
             "ADMIN_PASSWORD_HASH=$2a$12$.....................................................",
             "DATABASE_PASSWORD=synthetic", "CLICKHOUSE_PASSWORD=synthetic", "INGESTION_TOKEN=synthetic-ingestion-token-000000000000",
             "ALERT_SOURCE_ID=wiring-source", "READINESS_MAXIMUM_ATTEMPTS=4",

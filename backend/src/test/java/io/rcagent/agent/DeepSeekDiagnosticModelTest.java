@@ -65,7 +65,7 @@ class DeepSeekDiagnosticModelTest {
         assertThat(request.getValue().toolSpecifications())
                 .extracting("name")
                 .containsExactly(
-                        "workspace",
+                        "read_attachment",
                         "query_logs",
                         "aggregate_log_patterns",
                         "query_metrics",
@@ -78,23 +78,6 @@ class DeepSeekDiagnosticModelTest {
                         "search_knowledge",
                         "read_evidence",
                         "delegate_roles");
-    }
-
-    @Test
-    void disabledWorkspaceIsNotAdvertisedToModel() {
-        var sdk = mock(ChatModel.class);
-        when(sdk.chat(any(ChatRequest.class)))
-                .thenReturn(ChatResponse.builder().aiMessage(AiMessage.from("done")).build());
-        new DeepSeekDiagnosticModel(sdk, ToolDefinitions.rootNames(false))
-                .chat(
-                        List.of(DiagnosticModel.Message.text("user", "diagnose")),
-                        AgentLimits.defaults());
-        var request = ArgumentCaptor.forClass(ChatRequest.class);
-        verify(sdk).chat(request.capture());
-        assertThat(request.getValue().toolSpecifications())
-                .extracting("name")
-                .contains("list_metrics")
-                .doesNotContain("workspace");
     }
 
     @Test

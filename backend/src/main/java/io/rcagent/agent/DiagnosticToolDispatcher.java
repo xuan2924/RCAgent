@@ -9,18 +9,18 @@ import java.util.Objects;
 
 /** Fixed internal dispatch only; authorization and budgets remain owned by DiagnosticRuntime. */
 public final class DiagnosticToolDispatcher implements DiagnosticTools {
-    private final DiagnosticTools logs, observations, knowledge, workspace, delegation;
+    private final DiagnosticTools logs, observations, knowledge, attachments, delegation;
 
     public DiagnosticToolDispatcher(
             DiagnosticTools logs,
             DiagnosticTools observations,
             DiagnosticTools knowledge,
-            DiagnosticTools workspace,
+            DiagnosticTools attachments,
             DiagnosticTools delegation) {
         this.logs = Objects.requireNonNull(logs);
         this.observations = Objects.requireNonNull(observations);
         this.knowledge = Objects.requireNonNull(knowledge);
-        this.workspace = Objects.requireNonNull(workspace);
+        this.attachments = Objects.requireNonNull(attachments);
         this.delegation = Objects.requireNonNull(delegation);
     }
 
@@ -30,7 +30,7 @@ public final class DiagnosticToolDispatcher implements DiagnosticTools {
                     case LOGS -> logs;
                     case OBSERVATIONS -> observations;
                     case KNOWLEDGE -> knowledge;
-                    case WORKSPACE -> workspace;
+                    case ATTACHMENTS -> attachments;
                     case DELEGATION -> delegation;
                     case READ_EVIDENCE ->
                             throw new BusinessException(
