@@ -31,6 +31,19 @@ class OtlpConsumerTest {
     private final OtlpConsumer consumer=new OtlpConsumer(new KafkaBatches(kafka,json),new OtlpDecoder(json),new OtlpProperties("otlp.logs","otlp.metrics","otlp.spans"),
             new LogIngestion(validators.getValidator()),new MetricIngestion(validators.getValidator()),new SpanIngestion(validators.getValidator()),logs,metrics,spans);
     @AfterEach void close() { validators.close(); }
+    @Test void watermarkAdvancesOnlyAfterStorageAcknowledgesTheBatch() {
+        var watermark=new IngestionWatermark();
+        var gated=new OtlpConsumer(new KafkaBatches(kafka,json),new OtlpDecoder(json),new OtlpProperties("otlp.logs","otlp.metrics","otlp.spans"),
+                new LogIngestion(validators.getValidator()),new MetricIngestion(validators.getValidator()),new SpanIngestion(validators.getValidator()),logs,metrics,spans,watermark);
+        var records=List.of(new ConsumerRecord<String,byte[]>("otlp.logs",0,1,null,log()));
+        var observed=java.time.Instant.parse("2026-01-01T00:00:00.123Z");
+        doThrow(new BusinessException("LOG_WRITE_FAILED","down",org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE)).when(logs).append(any());
+        assertThatThrownBy(() -> gated.logs(records)).isInstanceOf(BusinessException.class);
+        assertThat(watermark.covers(IngestionWatermark.Signal.LOGS,observed)).isFalse();
+        doNothing().when(logs).append(any());
+        gated.logs(records);
+        assertThat(watermark.covers(IngestionWatermark.Signal.LOGS,observed)).isTrue();
+    }
     private Resource.Builder resource() {
         return Resource.newBuilder().addAttributes(KeyValue.newBuilder().setKey("service.name").setValue(AnyValue.newBuilder().setStringValue("orders")))
                 .addAttributes(KeyValue.newBuilder().setKey("service.instance.id").setValue(AnyValue.newBuilder().setStringValue("one")));

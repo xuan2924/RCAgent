@@ -17,24 +17,41 @@ public class OtlpConsumer {
     private final LogStore logStore;
     private final MetricStore metricStore;
     private final SpanStore spanStore;
+    private final IngestionWatermark watermark;
     public OtlpConsumer(KafkaBatches batches,OtlpDecoder decoder,OtlpProperties config,LogIngestion logs,MetricIngestion metrics,SpanIngestion spans,
                         LogStore logStore,MetricStore metricStore,SpanStore spanStore) {
+        this(batches,decoder,config,logs,metrics,spans,logStore,metricStore,spanStore,new IngestionWatermark());
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public OtlpConsumer(KafkaBatches batches,OtlpDecoder decoder,OtlpProperties config,LogIngestion logs,MetricIngestion metrics,SpanIngestion spans,
+                        LogStore logStore,MetricStore metricStore,SpanStore spanStore,IngestionWatermark watermark) {
         this.batches=batches; this.decoder=decoder; this.config=config; this.logs=logs; this.metrics=metrics; this.spans=spans;
-        this.logStore=logStore; this.metricStore=metricStore; this.spanStore=spanStore;
+        this.logStore=logStore; this.metricStore=metricStore; this.spanStore=spanStore; this.watermark=watermark;
+    }
+    /** The watermark moves only after the store call returns; a storage exception leaves it untouched and the offset uncommitted. */
+    private <T> java.util.function.Consumer<List<T>> stored(java.util.function.Consumer<List<T>> store,IngestionWatermark.Signal signal,
+                                                          java.util.function.Function<T,java.time.Instant> observedAt) {
+        return rows -> {
+            store.accept(rows);
+            rows.stream().map(observedAt).max(java.util.Comparator.naturalOrder()).ifPresent(latest -> watermark.advance(signal,latest));
+        };
     }
     @KafkaListener(topics="${rcagent.otlp.log-topic}",groupId="rcagent-otlp-logs-v1",containerFactory="otlpContainerFactory",concurrency="2")
     public void logs(List<ConsumerRecord<String,byte[]>> records) {
         batches.consumeBinary(records,config.logTopic(),(payload,rejections) -> decoder.logs(payload,
-                (index,error) -> rejections.add(new KafkaBatches.Rejection(index,error.code()))),logStore::append);
+                (index,error) -> rejections.add(new KafkaBatches.Rejection(index,error.code()))),
+                stored(logStore::append,IngestionWatermark.Signal.LOGS,LogEntry::timestamp));
     }
     @KafkaListener(topics="${rcagent.otlp.metric-topic}",groupId="rcagent-otlp-metrics-v1",containerFactory="otlpContainerFactory",concurrency="2")
     public void metrics(List<ConsumerRecord<String,byte[]>> records) {
         batches.consumeBinary(records,config.metricTopic(),(payload,rejections) -> decoder.metrics(payload,metrics::validate,
-                (index,error) -> rejections.add(new KafkaBatches.Rejection(index,error.code()))),metricStore::append);
+                (index,error) -> rejections.add(new KafkaBatches.Rejection(index,error.code()))),
+                stored(metricStore::append,IngestionWatermark.Signal.METRICS,MetricSample::timestamp));
     }
     @KafkaListener(topics="${rcagent.otlp.span-topic}",groupId="rcagent-otlp-spans-v1",containerFactory="otlpContainerFactory",concurrency="2")
     public void spans(List<ConsumerRecord<String,byte[]>> records) {
         batches.consumeBinary(records,config.spanTopic(),(payload,rejections) -> decoder.spans(payload,
-                (index,error) -> rejections.add(new KafkaBatches.Rejection(index,error.code()))),spanStore::append);
+                (index,error) -> rejections.add(new KafkaBatches.Rejection(index,error.code()))),
+                stored(spanStore::append,IngestionWatermark.Signal.TRACES,TraceSpan::end));
     }
 }
