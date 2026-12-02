@@ -949,6 +949,9 @@
           "mode" : {
             "type" : "string"
           },
+          "model" : {
+            "type" : "string"
+          },
           "outputTokens" : {
             "format" : "int32",
             "type" : "integer"

@@ -110,6 +110,8 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
     private static final class Metrics {
         long modelNs, toolNs;
         int calls, prefetches, folds, repairs;
+        String budgetStop, estimatedCostUsd;
+        boolean usageUnknown;
         final Map<String, Long> tokens = new LinkedHashMap<>();
         void add(String key, Integer count) { if (count != null) tokens.merge(key, count.longValue(), Long::sum); }
         Map<String, Object> summary() {
@@ -118,6 +120,9 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
             result.put("toolCalls", (long) calls); result.put("prefetchCalls", (long) prefetches);
             result.put("contextCompactions", (long) folds);
             result.put("reportRepairs", (long) repairs);
+            result.put("usageUnknown", usageUnknown);
+            if (estimatedCostUsd != null) result.put("estimatedCostUsd", estimatedCostUsd);
+            if (budgetStop != null) result.put("budgetStop", budgetStop);
             return result;
         }
     }
@@ -141,6 +146,8 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
         for (int round = 0; round < limits.rounds(); round++) {
             metrics.folds += contextBudget.check(messages, savedReplies);
             active.run();
+            String spent = context.budget().capReached();
+            if (spent != null) throw failure(spent);
             int remaining = context.budget().modelCall();
             if (!reportOnly
                     && limits.rounds() > 1
@@ -178,15 +185,25 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                             ? "USAGE_UNKNOWN"
                             : "COMPLETED",
                     usage,
-                    (System.nanoTime() - began) / 1_000_000);
+                    (System.nanoTime() - began) / 1_000_000,
+                    turn == null ? null : turn.model());
             if (usage != null) {
                 metrics.add("inputTokens", usage.inputTokens());
                 metrics.add("outputTokens", usage.outputTokens());
                 metrics.add("totalTokens", usage.totalTokens());
             }
+            context.budget().recordModelUsage(usage);
+            metrics.estimatedCostUsd = context.budget().estimatedCostUsd().toPlainString();
+            metrics.usageUnknown = context.budget().usageUnknown();
+            String capReached = context.budget().capReached();
+            if (capReached != null) {
+                metrics.budgetStop = capReached;
+                journal.event(taskId, runId, "MODEL_BUDGET_STOP", capReached);
+            }
             active.run();
             if (turn == null || encode(new ModelOutput(turn.content(), turn.calls())).length() > limits.responseCharacters())
                 throw failure("AGENT_RESPONSE_LIMIT");
+            if (capReached != null && turn.calls().isEmpty()) throw failure(capReached);
             if (turn.calls().isEmpty()) {
                 // Text reports are not parsed any more: the model must use the native tool.
                 lastReportFailure = failure("AGENT_REPORT_INVALID");
@@ -200,6 +217,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 continue;
             }
             boolean reportCall = turn.calls().stream().anyMatch(call -> ToolDefinitions.SUBMIT_REPORT.equals(call.name()));
+            if (capReached != null && !reportCall) throw failure(capReached);
             if (reportCall) {
                 validateCalls(turn.calls(), callIds, context.allowedTools());
                 messages.add(new DiagnosticModel.Message("assistant", null, null, turn.content(), turn.calls()));
@@ -223,6 +241,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                             List.of()));
                     }
                     lastReportFailure = failure("AGENT_TOOL_INVALID");
+                    if (capReached != null) throw failure(capReached);
                     if (round + 1 >= limits.rounds() || context.budget().remainingModels() == 0)
                         throw lastReportFailure;
                     continue;
@@ -240,6 +259,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                     call.name(),
                                     reportFeedback("AGENT_NO_QUERY", "本运行尚无真实观测查询；先执行至少一次观测查询，再提交报告。", context.evidence()),
                                     List.of()));
+                    if (capReached != null) throw failure(capReached);
                     if (round + 1 >= limits.rounds() || context.budget().remainingModels() == 0)
                         throw lastReportFailure;
                     continue;
@@ -261,6 +281,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                     call.name(),
                                     reportFeedback(invalidReport.code(), "报告未保存；按结构修正后重新调用 submit_report。", context.evidence()),
                                     List.of()));
+                    if (capReached != null) throw failure(capReached);
                     if (round + 1 >= limits.rounds() || context.budget().remainingModels() == 0)
                         throw invalidReport;
                     continue;

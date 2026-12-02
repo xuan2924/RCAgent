@@ -49,7 +49,9 @@ class ProtocolReplayTest {
         var configuration=mock(AgentConfigurationService.class); when(configuration.settings()).thenReturn(AgentSettings.defaults());
         var policies=mock(ToolPolicyService.class); when(policies.settings()).thenReturn(ToolPolicy.defaults());
         var ledger=mock(InvocationLedger.class); var attachments=mock(AttachmentDiagnosticTools.class);
-        var executor=new AgentRuntimeConfiguration().diagnosticExecutor(configuration,new ModelProperties("https://model.invalid",""),
+        var properties=ModelProperties.of("https://model.invalid","");
+        var gateway=new ModelGateway(properties,(endpoint,request)->{throw new AssertionError("no model call without a key");});
+        var executor=new AgentRuntimeConfiguration().diagnosticExecutor(configuration,properties,gateway,
                 mock(LogDiagnosticTools.class),mock(MultiSignalDiagnosticTools.class),mock(KnowledgeDiagnosticTools.class),mock(AgentJournal.class),ProtocolReplay.JSON,
                 policies,ledger,attachments,io.rcagent.task.SchedulingProperties.defaults());
         assertThatThrownBy(()->executor.execute(UUID.randomUUID(),UUID.randomUUID())).isInstanceOf(BusinessException.class).extracting("code").isEqualTo("DIAGNOSTICS_NOT_CONFIGURED");

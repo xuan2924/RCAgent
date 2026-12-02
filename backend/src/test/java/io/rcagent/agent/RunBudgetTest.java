@@ -29,6 +29,57 @@ class RunBudgetTest {
     }
 
     @Test
+    void tokenAndCostHardCapsStopTheRunAndUnknownUsageIsNeverZero() {
+        var tokenCaps =
+                new RunBudget(
+                        new AgentLimits(8, 10, 1000, 1000),
+                        new ModelCaps(100, new java.math.BigDecimal("1000"), java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO));
+        tokenCaps.recordModelUsage(new DiagnosticModel.Usage(60, 39, 99, "STOP"));
+        assertThat(tokenCaps.capReached()).isNull();
+        tokenCaps.recordModelUsage(new DiagnosticModel.Usage(1, 0, 1, "STOP"));
+        assertThat(tokenCaps.capReached()).isEqualTo("AGENT_TOKEN_BUDGET");
+        assertThat(tokenCaps.totalTokens()).isEqualTo(100);
+
+        var costCaps =
+                new RunBudget(
+                        new AgentLimits(8, 10, 1000, 1000),
+                        new ModelCaps(
+                                1_000_000,
+                                new java.math.BigDecimal("0.0005"),
+                                new java.math.BigDecimal("1.0"),
+                                new java.math.BigDecimal("1.0")));
+        costCaps.recordModelUsage(new DiagnosticModel.Usage(300, 200, 500, "STOP"));
+        assertThat(costCaps.capReached()).isEqualTo("AGENT_COST_BUDGET");
+
+        var unknown =
+                new RunBudget(
+                        new AgentLimits(8, 10, 1000, 1000),
+                        new ModelCaps(1_000_000, new java.math.BigDecimal("1000"), java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO));
+        unknown.recordModelUsage(new DiagnosticModel.Usage(10, null, 10, "STOP"));
+        assertThat(unknown.usageUnknown()).isTrue();
+        assertThat(unknown.capReached()).isNull();
+        assertThat(unknown.totalTokens()).as("reported total still counts without a split").isEqualTo(10);
+
+        var unknownWithoutTotal =
+                new RunBudget(
+                        new AgentLimits(8, 10, 1000, 1000),
+                        new ModelCaps(1_000_000, new java.math.BigDecimal("1000"), java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO));
+        unknownWithoutTotal.recordModelUsage(null);
+        assertThat(unknownWithoutTotal.usageUnknown()).isTrue();
+        assertThat(unknownWithoutTotal.totalTokens())
+                .as("unknown usage is charged a bounded estimate")
+                .isEqualTo(1250);
+
+        var unknownExhausts =
+                new RunBudget(
+                        new AgentLimits(8, 10, 1000, 1000),
+                        new ModelCaps(1000, new java.math.BigDecimal("1000"), java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO));
+        unknownExhausts.recordModelUsage(null);
+        assertThat(unknownExhausts.usageUnknown()).isTrue();
+        assertThat(unknownExhausts.capReached()).isEqualTo("AGENT_TOKEN_BUDGET");
+    }
+
+    @Test
     void concurrentCallsShareAnAtomicToolBudget() throws Exception {
         var budget = new RunBudget(new AgentLimits(8, 10, 1000, 1000));
         var admitted = new AtomicInteger();

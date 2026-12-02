@@ -170,7 +170,7 @@ class AgentPersistenceTest {
         when(ledger.start(any(), any(), any(), any(), any(), anyInt(), any(), anyInt())).thenReturn(0);
         assertThatThrownBy(() -> journal.modelStart(invocation, task, run, "ROOT", null, 1, "CHAT"))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("LEASE_LOST"));
-        when(ledger.finish(eq(invocation), any(), any(), anyLong(), anyInt())).thenReturn(0);
+        when(ledger.finish(eq(invocation), any(), any(), anyLong(), anyInt(), any())).thenReturn(0);
         when(leases.activeForInvocation(invocation, 600)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> journal.modelFinish(invocation, "FAILED", null, 1))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("LEASE_LOST"));

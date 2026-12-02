@@ -73,8 +73,19 @@ public class MyBatisAgentJournal implements AgentJournal {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void modelFinish(UUID id, String state, DiagnosticModel.Usage usage, long ms) {
+        finishModel(id, state, usage, ms, null);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void modelFinish(
+            UUID id, String state, DiagnosticModel.Usage usage, long ms, String model) {
+        finishModel(id, state, usage, ms, model);
+    }
+
+    private void finishModel(
+            UUID id, String state, DiagnosticModel.Usage usage, long ms, String model) {
         requireNotInterrupted();
-        if (ledger.finish(id, state, usage, ms, scheduling.timeoutSeconds()) == 1) return;
+        if (ledger.finish(id, state, usage, ms, scheduling.timeoutSeconds(), model) == 1) return;
         // Zero rows either means the invocation was already closed or the lease is gone.
         if (Thread.currentThread().isInterrupted()) throw interrupted();
         if (leaseMapper.activeForInvocation(id, scheduling.timeoutSeconds()).isEmpty()) throw lost();

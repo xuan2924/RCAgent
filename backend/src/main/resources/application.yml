@@ -83,6 +83,18 @@ rcagent:
   model:
     api-key: ${RCAGENT_MODEL_API_KEY:}
     base-url: ${RCAGENT_MODEL_BASE_URL:https://api.deepseek.com}
+    backup-api-key: ${RCAGENT_MODEL_BACKUP_API_KEY:}
+    backup-base-url: ${RCAGENT_MODEL_BACKUP_BASE_URL:}
+    backup-model: ${RCAGENT_MODEL_BACKUP_MODEL:}
+    retry-max-attempts: ${RCAGENT_MODEL_RETRY_MAX_ATTEMPTS:3}
+    retry-initial-backoff-millis: ${RCAGENT_MODEL_RETRY_INITIAL_BACKOFF_MS:200}
+    retry-backoff-multiplier: ${RCAGENT_MODEL_RETRY_BACKOFF_MULTIPLIER:2.0}
+    circuit-failure-threshold: ${RCAGENT_MODEL_CIRCUIT_FAILURE_THRESHOLD:5}
+    circuit-open-seconds: ${RCAGENT_MODEL_CIRCUIT_OPEN_SECONDS:30}
+    max-tokens-per-run: ${RCAGENT_MODEL_MAX_TOKENS_PER_RUN:200000}
+    max-cost-usd-per-run: ${RCAGENT_MODEL_MAX_COST_USD_PER_RUN:1.00}
+    input-cost-usd-per-million: ${RCAGENT_MODEL_INPUT_COST_USD_PER_MILLION:0.27}
+    output-cost-usd-per-million: ${RCAGENT_MODEL_OUTPUT_COST_USD_PER_MILLION:1.10}
   alerts:
     token: ${ALERT_WEBHOOK_TOKEN:}
     previous-token: ${ALERT_WEBHOOK_PREVIOUS_TOKEN:}

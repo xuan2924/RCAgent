@@ -128,7 +128,7 @@ class FaultMatrixIT {
                 var usage=iteration%2==0?new DiagnosticModel.Usage(2,3,5,"STOP"):null;String state=usage==null?"USAGE_UNKNOWN":"COMPLETED";
                 lost(()->tx.executeWithoutResult(t->journal.modelFinish(id,state,usage,3)));
                 var receipt=ledger.list(task,run).getFirst();assertThat(receipt.state()).as("late ledger write fenced").isEqualTo("STARTED");assertThat(receipt.totalTokens()).isNull();
-                assertThat(ledger.finish(id,"FAILED",null,4,600)).as("duplicate terminal transition").isZero();
+                assertThat(ledger.finish(id,"FAILED",null,4,600,null)).as("duplicate terminal transition").isZero();
                 lost(()->draft(old));assertThat(db.queryForObject("SELECT count(*) FROM agent_report WHERE task_id=?",Integer.class,task)).as("late business write").isZero();record("LEDGER_FENCED",task,run,0); }
             default -> throw new AssertionError(w);
         }

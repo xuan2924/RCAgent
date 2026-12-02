@@ -4,7 +4,7 @@
 
 复制 `.env.example` 为 `.env`（已被 `.gitignore` 忽略），填入独立随机凭证：
 - **必需**：`DATABASE_PASSWORD`、`CLICKHOUSE_PASSWORD`、`REDIS_PASSWORD`、`VIEWER_PASSWORD_HASH`、`OPERATOR_PASSWORD_HASH`、`APPROVER_PASSWORD_HASH`、`ADMIN_PASSWORD_HASH`（四级角色账号各自的 BCrypt 散列，用单引号包围保留 `$`；`AUTH_PROVIDER=local` 为已实现，`oidc` 仅为配置占位，启用会在启动时明确失败）、`INGESTION_TOKEN`（32+ 字符）、`ALERT_WEBHOOK_TOKEN`。
-- **在线 AI 诊断**：`RCAGENT_MODEL_API_KEY`（DeepSeek 或兼容端点 Key；留空时系统明确报错 `DIAGNOSTICS_NOT_CONFIGURED`，不伪造结论）。
+- **在线 AI 诊断**：`RCAGENT_MODEL_API_KEY`（DeepSeek 或兼容端点 Key；留空时系统明确报错 `DIAGNOSTICS_NOT_CONFIGURED`，不伪造结论）。可选用 `RCAGENT_MODEL_BACKUP_BASE_URL` / `RCAGENT_MODEL_BACKUP_API_KEY` / `RCAGENT_MODEL_BACKUP_MODEL` 配置主模型不可用时的备用端点（私网 `http://` 可用，密钥留空即禁用回退）；`RCAGENT_MODEL_RETRY_*`、`RCAGENT_MODEL_CIRCUIT_*` 调整重试与熔断，`RCAGENT_MODEL_MAX_*` 与 `RCAGENT_MODEL_*_COST_USD_PER_MILLION` 调整每次运行的 Token/费用硬上限。
 - **Mock 模拟闭环**：`MOCK_CONTROL_TOKEN`（mock-source 控制凭证）。启用 mock profile 时设 `RCAGENT_ACTION_DISPATCH_URL=http://mock-source:8091/api/mock/actions`；`ACTION_DISPATCH_TOKEN` 留空时回退使用 `MOCK_CONTROL_TOKEN`，生产应改为独立凭证。
 - **处突审批期限**：`REMEDIATION_APPROVAL_TTL_SECONDS`（默认 900 秒）；审批过期后不能下发。
 - **可选向量检索**：`RCAGENT_EMBEDDING_BASE_URL`、`RCAGENT_EMBEDDING_API_KEY`（留空则纯关键词检索仍正常可用）。
@@ -50,6 +50,7 @@ PostgreSQL 迁移要求 RCAgent 独占目标 schema。请为原型分配独立�
 - **常见排查**：
   - 登录后 401/403：核对本机 HTTP 时 `COOKIE_SECURE=false` 且浏览器通过 `127.0.0.1:8080` 同源访问。
   - 诊断提示 `DIAGNOSTICS_NOT_CONFIGURED`：确认启动环境中已注入 `RCAGENT_MODEL_API_KEY`。
+  - 诊断提示 `AGENT_TOKEN_BUDGET` / `AGENT_COST_BUDGET`：本次运行达到 Token 或费用硬上限，查看运行指标中的 `budgetStop` 与 `estimatedCostUsd`，必要时调整 `RCAGENT_MODEL_MAX_*` 上限或排查异常轮次。
   - 处突申请提示 `ACTION_DISPATCH_NOT_CONFIGURED`：设置 `RCAGENT_ACTION_DISPATCH_URL` 与 `ACTION_DISPATCH_TOKEN`（本地 mock profile 指向 `http://mock-source:8091/api/mock/actions`）。
   - 审批提示 `FOUR_EYES_VIOLATION`：审批人不能是申请人，请换另一个 `APPROVER` 账号。
   - ClickHouse Init SQL（`deploy/clickhouse/`）只在空卷首次运行，不提供增量升级脚本；表结构变化后按下文“本地清卷重建”处理。
