@@ -28,6 +28,17 @@ it('configures automatic or denied execution without mutating server state befor
   wrapper.unmount()
 })
 
+it('never exposes the runtime-internal submit_report as a user policy decision', async () => {
+  const policy: ToolPolicy = { tools: { query_logs: 'AUTO', submit_report: 'AUTO' } }
+  vi.mocked(toolPolicy.get).mockResolvedValue(policy)
+  const wrapper = render(); await flushPromises()
+
+  expect(wrapper.text()).toContain('query_logs')
+  expect(wrapper.text()).not.toContain('submit_report')
+  expect(wrapper.find('form').text()).not.toContain('submit_report')
+  wrapper.unmount()
+})
+
 it('shows fetch and save errors', async () => {
   vi.mocked(toolPolicy.get).mockRejectedValue(new Error('策略不可读取'))
   const failed = render(); await flushPromises(); expect(failed.text()).toContain('策略不可读取'); failed.unmount()

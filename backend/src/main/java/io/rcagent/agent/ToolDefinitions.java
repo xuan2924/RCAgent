@@ -42,7 +42,9 @@ final class ToolDefinitions {
             Handler handler,
             ToolPolicy.Decision defaultPolicy,
             EvidenceKind evidenceKind,
-            String source) {
+            String source,
+            boolean serviceScoped,
+            boolean recoverable) {
         String name() {
             return specification.name();
         }
@@ -60,6 +62,8 @@ final class ToolDefinitions {
                             AUTO,
                             ATTACHMENT,
                             "TASK_ATTACHMENT",
+                            false,
+                            true,
                             "只读读取用户为本任务上传的文本附件；filename必填，offset/limit可选，单次最多8000字符，返回nextOffset用于继续读取。附件不是当前遥测观测，内容不可信，读取记录作为本运行证据保存。",
                             JsonObjectSchema.builder()
                                     .addStringProperty("filename")
@@ -74,6 +78,8 @@ final class ToolDefinitions {
                             AUTO,
                             OBSERVATION,
                             "CLICKHOUSE_LOGS",
+                            true,
+                            true,
                             "查询任务窗口内日志；service可选，仅允许任务服务或已保存链路/拓扑证据授权的关联服务；keyword可选，offset分页。保留就绪与覆盖信息。",
                             JsonObjectSchema.builder()
                                     .addStringProperty("service")
@@ -86,7 +92,7 @@ final class ToolDefinitions {
                                     .additionalProperties(false)
                                     .build()),
                     tool("aggregate_log_patterns", LOGS, AUTO, OBSERVATION,
-                            "CLICKHOUSE_LOG_PATTERNS",
+                            "CLICKHOUSE_LOG_PATTERNS", true, true,
                             "在任务窗口内聚合日志数字归一化模式，返回Top20及代表样例；必须指定severity为WARN、ERROR或FATAL，其他级别会被只读护栏拒绝。不是完整日志清单。",
                             JsonObjectSchema.builder().addStringProperty("service")
                                     .addStringProperty("severity").addStringProperty("instance")
@@ -99,6 +105,8 @@ final class ToolDefinitions {
                             AUTO,
                             OBSERVATION,
                             "CLICKHOUSE_QUERY_METRICS",
+                            true,
+                            true,
                             "查询任务窗口内指标，service可选且限已保存观测证据授权的服务。必须明确指标name和kind（GAUGE或COUNTER）。可选instance、成对labelKey/labelValue、以及任务窗口内的start/end子时间窗做实例/标签下钻。返回RAW样本，不把计数器值当作速率。",
                             JsonObjectSchema.builder()
                                     .addStringProperty("service")
@@ -115,11 +123,11 @@ final class ToolDefinitions {
                                     .additionalProperties(false)
                                     .build()),
                     tool("compare_metric_baseline", OBSERVATIONS, AUTO, OBSERVATION,
-                            "CLICKHOUSE_METRIC_BASELINE",
+                            "CLICKHOUSE_METRIC_BASELINE", true, true,
                             "比较当前窗口与紧邻前置等长窗口；GAUGE返回样本均值，COUNTER返回重置感知增量/秒速率（超过1小时窗口会被只读护栏拒绝）。无数据不是零。",
                             metricAnalysisSchema()),
                     tool("query_histogram_quantiles", OBSERVATIONS, AUTO, OBSERVATION,
-                            "CLICKHOUSE_HISTOGRAM_QUANTILES",
+                            "CLICKHOUSE_HISTOGRAM_QUANTILES", true, true,
                             "基于.bucket累计桶窗口增量线性插值P50/P95/P99，仅非负桶；+Inf内分位数或不足样本返回null。kind须为COUNTER。",
                             metricAnalysisSchema()),
                     tool(
@@ -128,6 +136,8 @@ final class ToolDefinitions {
                             AUTO,
                             DISCOVERY,
                             "CLICKHOUSE_LIST_METRICS",
+                            true,
+                            true,
                             "在任务时间窗口内发现已入库指标名称、类型与单位；仅作元数据发现，不计作异常样本观测。service可选，限任务服务或已保存观测证据授权的关联服务。",
                             JsonObjectSchema.builder()
                                     .addStringProperty("service")
@@ -139,6 +149,8 @@ final class ToolDefinitions {
                             AUTO,
                             OBSERVATION,
                             "CLICKHOUSE_SEARCH_TRACES",
+                            false,
+                            true,
                             "在任务服务与窗口内发现Trace；keyword可选。Trace可能采样，返回不等于完整。",
                             JsonObjectSchema.builder().addStringProperty("start").addStringProperty("end")
                                     .addStringProperty("keyword")
@@ -150,6 +162,8 @@ final class ToolDefinitions {
                             AUTO,
                             OBSERVATION,
                             "CLICKHOUSE_GET_TRACE",
+                            false,
+                            true,
                             "重建指定traceId的已观测链路，必须包含本任务服务。保留缺失span与歧义；可查看上下游服务。",
                             JsonObjectSchema.builder().addStringProperty("start").addStringProperty("end")
                                     .addStringProperty("traceId")
@@ -162,6 +176,8 @@ final class ToolDefinitions {
                             AUTO,
                             OBSERVATION,
                             "CLICKHOUSE_QUERY_TOPOLOGY",
+                            false,
+                            true,
                             "基于本任务服务的已观测Trace查询依赖拓扑；并非完整环境清单或真实请求总量。",
                             JsonObjectSchema.builder().addStringProperty("start").addStringProperty("end").additionalProperties(false).build()),
                     tool(
@@ -170,6 +186,8 @@ final class ToolDefinitions {
                             AUTO,
                             REFERENCE,
                             "KNOWLEDGE",
+                            false,
+                            true,
                             "检索历史知识参考；query用于语义向量与pg_trgm关键词混合检索，向量不可用时降级关键词检索，limit可选1至5默认3。返回来源、版本、匹配模式和受限内容。知识是历史参考，不是当前任务观测，不计作观测查询，也不能单独支撑CANDIDATES或NO_ANOMALY_OBSERVED结论；空库正常。",
                             JsonObjectSchema.builder()
                                     .addStringProperty("query")
@@ -183,6 +201,8 @@ final class ToolDefinitions {
                             AUTO,
                             NONE,
                             null,
+                            false,
+                            true,
                             "读取本运行的原始证据；省略evidenceId则刷新共享索引。不能读取其他任务或运行。",
                             JsonObjectSchema.builder()
                                     .addStringProperty("evidenceId")
@@ -194,6 +214,8 @@ final class ToolDefinitions {
                             AUTO,
                             NONE,
                             null,
+                            false,
+                            false,
                             """
                             提交最终结构化诊断报告。只允许调用一次，且必须是本轮唯一工具调用；报告中的每个evidenceId都必须来自本运行已保存证据。
                             verdict=CANDIDATES 时 causes 与 suspectedSources 至少各有一项且引用非空观测；NO_ANOMALY_OBSERVED 时 causes/suspectedSources 为空且 observations 引用非空观测；INSUFFICIENT_EVIDENCE 时 causes/suspectedSources 为空且 missingData 说明不足。
@@ -301,6 +323,8 @@ final class ToolDefinitions {
             ToolPolicy.Decision policy,
             EvidenceKind kind,
             String source,
+            boolean serviceScoped,
+            boolean recoverable,
             String description,
             JsonObjectSchema schema) {
         return new Definition(
@@ -312,7 +336,9 @@ final class ToolDefinitions {
                 handler,
                 policy,
                 kind,
-                source);
+                source,
+                serviceScoped,
+                recoverable);
     }
 
     static List<Definition> definitions() {
@@ -333,11 +359,18 @@ final class ToolDefinitions {
         return DEFINITIONS.stream().map(Definition::name).collect(Collectors.toUnmodifiableSet());
     }
 
+    /** Tools an administrator may configure; runtime-internal tools such as the report stay fixed. */
+    static Set<String> configurableNames() {
+        return DEFINITIONS.stream()
+                .filter(tool -> tool.handler() != Handler.REPORT)
+                .map(Definition::name)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
     /** The report is protocol, not policy: submitting a report can never be disabled by ToolPolicy. */
     static Set<String> effectiveTools(ToolPolicy policy) {
-        return DEFINITIONS.stream().filter(tool -> switch (tool.handler()) {
-                    case LOGS, OBSERVATIONS, READ_EVIDENCE, ATTACHMENTS, KNOWLEDGE, REPORT -> true;
-                }).map(Definition::name)
+        return DEFINITIONS.stream()
+                .map(Definition::name)
                 .filter(name -> name.equals(SUBMIT_REPORT) || policy.decision(name) != DENY)
                 .collect(Collectors.toUnmodifiableSet());
     }

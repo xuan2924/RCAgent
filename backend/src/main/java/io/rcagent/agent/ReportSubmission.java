@@ -8,18 +8,52 @@ import io.rcagent.common.BusinessException;
 
 import org.springframework.http.HttpStatus;
 
+import java.util.LinkedHashMap;
 import java.util.Objects;
 
 /**
- * Decodes structured {@code submit_report} arguments. There is no text extraction or regex repair:
- * the model must use the native tool, and malformed structure is feedback with
- * {@code AGENT_REPORT_INVALID} while report-content validation keeps its own codes.
+ * Decodes structured {@code submit_report} arguments and owns the report repair protocol: strict
+ * structure, run-owned evidence validation, structured rejection feedback and the remaining-budget
+ * decision. Ticket 24's earlier text-extraction {@code ReportParser} was superseded by ticket 13 /
+ * ADR 0024, so there is no free-text extraction or regex repair here; malformed structure is
+ * feedback with {@code AGENT_REPORT_INVALID} while report-content validation keeps its own codes.
  */
 final class ReportSubmission {
     private final ObjectMapper json;
 
     ReportSubmission(ObjectMapper json) {
         this.json = Objects.requireNonNull(json);
+    }
+
+    /** Loop and budget state that decides whether a rejected report may be repaired and retried. */
+    record RepairBudget(int submittedRound, int rounds, int remainingModels, String capReached) {
+        boolean canRepair() {
+            return capReached == null && submittedRound < rounds && remainingModels > 0;
+        }
+    }
+
+    /** A validated report, or the structured rejection plus whether another submission is possible. */
+    record Submission(
+            DiagnosticReport report, BusinessException failure, String feedback, boolean repair) {
+        boolean accepted() {
+            return report != null;
+        }
+    }
+
+    Submission submit(String arguments, RunEvidence evidence, RepairBudget budget) {
+        try {
+            return new Submission(parse(arguments, evidence), null, null, false);
+        } catch (BusinessException invalid) {
+            if (AgentSupport.fatal(invalid.code())) throw invalid;
+            return new Submission(
+                    null,
+                    invalid,
+                    feedback(
+                            invalid.code(),
+                            "报告未保存；按结构修正后重新调用 submit_report。",
+                            evidence),
+                    budget.canRepair());
+        }
     }
 
     DiagnosticReport parse(String arguments, RunEvidence evidence) {
@@ -37,6 +71,16 @@ final class ReportSubmission {
         if (report == null) throw invalid();
         evidence.validate(report);
         return report;
+    }
+
+    String feedback(String code, String message, RunEvidence evidence) {
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put("status", "REPORT_REJECTED");
+        payload.put("errorCode", code);
+        payload.put("message", message);
+        payload.put("evidenceIndex", PromptAssembler.evidenceIndex(evidence));
+        payload.put("notice", "报告未保存。修正后重新调用 submit_report；每条 evidenceId 必须存在且属于本运行。");
+        return AgentSupport.encode(json, payload);
     }
 
     private static BusinessException invalid() {

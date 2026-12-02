@@ -1,5 +1,9 @@
 package io.rcagent.agent;
 
+import static io.rcagent.agent.AgentSupport.failure;
+import static io.rcagent.agent.AgentSupport.fatal;
+import static io.rcagent.agent.AgentSupport.interrupted;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -21,15 +25,6 @@ import java.util.concurrent.Future;
 public final class DiagnosticRuntime implements DiagnosticExecutor {
     /** Same-round tool fan-out stays bounded so one model turn cannot exhaust the host. */
     static final int MAX_PARALLEL_TOOLS = 4;
-
-    private static final Set<String> SERVICE_SCOPED =
-            Set.of(
-                    "query_logs",
-                    "aggregate_log_patterns",
-                    "query_metrics",
-                    "list_metrics",
-                    "compare_metric_baseline",
-                    "query_histogram_quantiles");
 
     private final DiagnosticModel model;
     private final DiagnosticTools tools;
@@ -95,7 +90,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
             throw e;
         } finally {
             try {
-                journal.event(taskId, runId, "RUN_METRICS", encode(metrics.summary()));
+                journal.event(taskId, runId, "RUN_METRICS", AgentSupport.encode(json,metrics.summary()));
             } catch (RuntimeException e) {
                 if (primary != null) primary.addSuppressed(e);
                 else org.slf4j.LoggerFactory.getLogger(DiagnosticRuntime.class).warn("Run metrics unavailable ({})", e.getClass().getSimpleName());
@@ -201,7 +196,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 journal.event(taskId, runId, "MODEL_BUDGET_STOP", capReached);
             }
             active.run();
-            if (turn == null || encode(new ModelOutput(turn.content(), turn.calls())).length() > limits.responseCharacters())
+            if (turn == null || AgentSupport.encode(json,new ModelOutput(turn.content(), turn.calls())).length() > limits.responseCharacters())
                 throw failure("AGENT_RESPONSE_LIMIT");
             if (capReached != null && turn.calls().isEmpty()) throw failure(capReached);
             if (turn.calls().isEmpty()) {
@@ -229,7 +224,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                             "tool",
                                             call.id(),
                                             call.name(),
-                                            reportFeedback("AGENT_TOOL_INVALID", "submit_report 必须是本轮唯一调用；本批其他工具均未执行。", context.evidence()),
+                                            reports.feedback("AGENT_TOOL_INVALID", "submit_report 必须是本轮唯一调用；本批其他工具均未执行。", context.evidence()),
                                             List.of()));
                         else
                             messages.add(
@@ -237,7 +232,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                             "tool",
                                             call.id(),
                                             call.name(),
-                                            encode(Map.of("status", "SKIPPED_REPORT_PROTOCOL", "executed", false)),
+                                            AgentSupport.encode(json,Map.of("status", "SKIPPED_REPORT_PROTOCOL", "executed", false)),
                                             List.of()));
                     }
                     lastReportFailure = failure("AGENT_TOOL_INVALID");
@@ -257,35 +252,42 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                     "tool",
                                     call.id(),
                                     call.name(),
-                                    reportFeedback("AGENT_NO_QUERY", "本运行尚无真实观测查询；先执行至少一次观测查询，再提交报告。", context.evidence()),
+                                    reports.feedback("AGENT_NO_QUERY", "本运行尚无真实观测查询；先执行至少一次观测查询，再提交报告。", context.evidence()),
                                     List.of()));
                     if (capReached != null) throw failure(capReached);
                     if (round + 1 >= limits.rounds() || context.budget().remainingModels() == 0)
                         throw lastReportFailure;
                     continue;
                 }
-                try {
-                    DiagnosticReport report = reports.parse(call.arguments(), context.evidence());
-                    journal.report(taskId, runId, report);
+                var submission =
+                        reports.submit(
+                                call.arguments(),
+                                context.evidence(),
+                                new ReportSubmission.RepairBudget(
+                                        round + 1,
+                                        limits.rounds(),
+                                        context.budget().remainingModels(),
+                                        capReached));
+                if (submission.accepted()) {
+                    journal.report(taskId, runId, submission.report());
                     journal.event(taskId, runId, "REPORT_DRAFT", "报告已保存；最终发布以任务完成为准");
                     return;
-                } catch (BusinessException invalidReport) {
-                    if (fatal(invalidReport.code())) throw invalidReport;
-                    lastReportFailure = invalidReport;
-                    metrics.repairs++;
-                    journal.event(taskId, runId, "REPORT_REPAIR_REQUESTED", invalidReport.code());
-                    messages.add(
-                            new DiagnosticModel.Message(
-                                    "tool",
-                                    call.id(),
-                                    call.name(),
-                                    reportFeedback(invalidReport.code(), "报告未保存；按结构修正后重新调用 submit_report。", context.evidence()),
-                                    List.of()));
-                    if (capReached != null) throw failure(capReached);
-                    if (round + 1 >= limits.rounds() || context.budget().remainingModels() == 0)
-                        throw invalidReport;
-                    continue;
                 }
+                lastReportFailure = submission.failure();
+                metrics.repairs++;
+                journal.event(taskId, runId, "REPORT_REPAIR_REQUESTED", submission.failure().code());
+                messages.add(
+                        new DiagnosticModel.Message(
+                                "tool",
+                                call.id(),
+                                call.name(),
+                                submission.feedback(),
+                                List.of()));
+                if (!submission.repair()) {
+                    if (capReached != null) throw failure(capReached);
+                    throw submission.failure();
+                }
+                continue;
             }
             if (reportOnly) throw failure("AGENT_TOOL_BUDGET");
             if (!context.budget().reserveTools(turn.calls().size())) {
@@ -359,7 +361,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 continue;
             }
             var result = outcome.result();
-            if (encode(result).length() > limits.contextCharacters()) throw failure("AGENT_CONTEXT_LIMIT");
+            if (AgentSupport.encode(json,result).length() > limits.contextCharacters()) throw failure("AGENT_CONTEXT_LIMIT");
             UUID evidenceId = journal.evidence(task.id(), runId, result, state.invocation);
             context.evidence().saved(evidenceId, result);
             metrics.prefetches++;
@@ -465,7 +467,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                         "tool",
                                         item.call.id(),
                                         item.call.name(),
-                                        encode(
+                                        AgentSupport.encode(json,
                                                 Map.of(
                                                         "status", failure.code(),
                                                         "message",
@@ -478,12 +480,12 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                     continue;
                 }
                 var result = outcome.result();
-                if (encode(result).length() > limits.contextCharacters()) throw failure("AGENT_CONTEXT_LIMIT");
+                if (AgentSupport.encode(json,result).length() > limits.contextCharacters()) throw failure("AGENT_CONTEXT_LIMIT");
                 UUID id = journal.evidence(task.id(), runId, result, item.invocation);
                 context.evidence().saved(id, result);
                 savedReplies.put(
                         messages.size(),
-                        encode(
+                        AgentSupport.encode(json,
                                 Map.of(
                                         "evidenceId", id,
                                         "source", result.source(),
@@ -524,7 +526,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                             "tool",
                             item.call.id(),
                             item.call.name(),
-                            encode(
+                            AgentSupport.encode(json,
                                     Map.of(
                                             "status", failure.code(),
                                             "executed", false,
@@ -540,7 +542,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                         "tool",
                         item.call.id(),
                         item.call.name(),
-                        encode(
+                        AgentSupport.encode(json,
                                 Map.of(
                                         "errorCode", failure.code(),
                                         "message", "只读查询未成功，未保存为观测证据",
@@ -575,7 +577,8 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
             DiagnosticModel.Call call,
             Runnable active,
             RunEvidence evidence) {
-        if (!SERVICE_SCOPED.contains(call.name())) return tools.execute(task, call, active);
+        if (!ToolDefinitions.require(call.name()).serviceScoped())
+            return tools.execute(task, call, active);
         JsonNode args;
         try {
             args = json.readTree(call.arguments());
@@ -600,7 +603,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                         task.createdBy(),
                         task.createdAt(),
                         task.failure());
-        return tools.execute(scope, new DiagnosticModel.Call(call.id(), call.name(), encode(args)), active);
+        return tools.execute(scope, new DiagnosticModel.Call(call.id(), call.name(), AgentSupport.encode(json,args)), active);
     }
 
     private String readEvidence(
@@ -608,7 +611,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
         var args = ToolArguments.bind("read_evidence", arguments, ToolArguments.ReadEvidence.class);
         String requested = args.evidenceId();
         if (requested == null)
-            return encode(
+            return AgentSupport.encode(json,
                     Map.of("sharedEvidenceIndex", PromptAssembler.evidenceIndex(evidence)));
         UUID id;
         try {
@@ -618,12 +621,12 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
         }
         var result = evidence.snapshot().get(id);
         if (result == null) throw failure("REPORT_REFERENCE_INVALID");
-        String omitted = encode(Map.of("evidenceId", id, "truncated", true, "contentOmitted", true, "source", result.source()));
+        String omitted = AgentSupport.encode(json,Map.of("evidenceId", id, "truncated", true, "contentOmitted", true, "source", result.source()));
         saved.put(index, omitted);
         String full = prompts.untrusted(id, result);
         if (full.length() <= limits.contextCharacters() / 2) return full;
         int bound = Math.min(result.content().length(), limits.contextCharacters() / 16);
-        return encode(
+        return AgentSupport.encode(json,
                 Map.of(
                         "evidenceId", id,
                         "truncated", true,
@@ -653,26 +656,8 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
         };
     }
 
-    private static boolean fatal(String code) {
-        return Set.of("LEASE_LOST", "AGENT_INTERRUPTED", "AGENT_TOOL_DENIED", "AGENT_CONTEXT_LIMIT")
-                .contains(code);
-    }
-
     private static boolean recoverable(String tool, BusinessException failure) {
-        if (!Set.of(
-                        "query_logs",
-                        "aggregate_log_patterns",
-                        "query_metrics",
-                        "compare_metric_baseline",
-                        "query_histogram_quantiles",
-                        "list_metrics",
-                        "search_traces",
-                        "get_trace",
-                        "query_topology",
-                        "search_knowledge",
-                        "read_evidence",
-                        "read_attachment")
-                .contains(tool)) return false;
+        if (!ToolDefinitions.require(tool).recoverable()) return false;
         if (Set.of("LEASE_LOST", "AGENT_INTERRUPTED", "AGENT_TOOL_DENIED", "AGENT_SCOPE_DENIED")
                 .contains(failure.code())) return false;
         return failure.code().equals("AGENT_TOOL_INVALID")
@@ -699,19 +684,9 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
         traces.put("start", windowStart);
         traces.put("end", windowEnd);
         return List.of(
-                new DiagnosticModel.Call("prefetch_logs", "query_logs", encode(logs)),
+                new DiagnosticModel.Call("prefetch_logs", "query_logs", AgentSupport.encode(json,logs)),
                 new DiagnosticModel.Call("prefetch_metrics", "list_metrics", "{}"),
-                new DiagnosticModel.Call("prefetch_traces", "search_traces", encode(traces)));
-    }
-
-    private String reportFeedback(String code, String message, RunEvidence evidence) {
-        var payload = new LinkedHashMap<String, Object>();
-        payload.put("status", "REPORT_REJECTED");
-        payload.put("errorCode", code);
-        payload.put("message", message);
-        payload.put("evidenceIndex", PromptAssembler.evidenceIndex(evidence));
-        payload.put("notice", "报告未保存。修正后重新调用 submit_report；每条 evidenceId 必须存在且属于本运行。");
-        return encode(payload);
+                new DiagnosticModel.Call("prefetch_traces", "search_traces", AgentSupport.encode(json,traces)));
     }
 
     private record PrefetchState(
@@ -741,19 +716,4 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
         }
     }
 
-    private String encode(Object value) {
-        try {
-            return json.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw failure("AGENT_SERIALIZATION_FAILED");
-        }
-    }
-
-    private static BusinessException failure(String code) {
-        return new BusinessException(code, "诊断未能在有效权限与资源限制内完成", HttpStatus.UNPROCESSABLE_ENTITY);
-    }
-
-    private static BusinessException interrupted() {
-        return new BusinessException("AGENT_INTERRUPTED", "诊断运行已被中断", HttpStatus.CONFLICT);
-    }
 }

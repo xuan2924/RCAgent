@@ -1,13 +1,9 @@
 package io.rcagent.agent;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import io.rcagent.common.BusinessException;
 import io.rcagent.common.ObservationRedaction;
 import io.rcagent.task.TaskView;
-
-import org.springframework.http.HttpStatus;
 
 import java.util.*;
 
@@ -124,15 +120,6 @@ final class PromptAssembler {
     }
 
     private String encode(Object value) {
-        try {
-            return json.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw failure("AGENT_SERIALIZATION_FAILED");
-        }
-    }
-
-    private static BusinessException failure(String code) {
-        return new BusinessException(
-                code, "诊断未能在有效权限与资源限制内完成", HttpStatus.UNPROCESSABLE_ENTITY);
+        return AgentSupport.encode(json, value);
     }
 }

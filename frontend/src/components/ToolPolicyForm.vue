@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import StatusBadge from './StatusBadge.vue'
-import { ref, watch, toRaw } from 'vue'
+import { computed, ref, watch, toRaw } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { toolPolicy, type ToolPolicy } from '../api/tool-policy'
 import { errorText } from '../api/client'
@@ -32,9 +32,12 @@ const toolDescriptions: Record<string, string> = {
   query_topology: '聚合跨服务上下游依赖拓扑',
   search_knowledge: '检索历史知识参考（不计作观测证据）',
   read_attachment: '只读读取任务附件文本（单次有界，记作本运行证据）',
-  remediation: '申请预定义模拟恢复动作',
-  report: '发布结构化诊断报告',
 }
+
+// submit_report is a runtime protocol, not a user-configurable tool; hide even if an older API echoes it.
+const configurableTools = computed(() =>
+  Object.keys(form.value?.tools ?? {}).filter(tool => tool !== 'submit_report'),
+)
 
 const options: { value: PolicyDecision; label: string; activeClass: string }[] = [
   { value: 'AUTO', label: '自动允许', activeClass: 'bg-success-subtle! text-success! font-semibold! shadow-success-control!' },
@@ -65,7 +68,7 @@ function setPolicy(tool: string, decision: PolicyDecision) {
     </div>
     <form v-else-if="form" @submit.prevent="save.mutate()">
       <div class="divide-y divide-border-subtle" role="table" aria-label="工具只读策略列表">
-        <div v-for="(_, tool) in form.tools" :key="tool" class="flex items-center justify-between gap-4 px-4 py-2.5 flex-wrap hover:bg-muted/50" role="row">
+        <div v-for="tool in configurableTools" :key="tool" class="flex items-center justify-between gap-4 px-4 py-2.5 flex-wrap hover:bg-muted/50" role="row">
           <div class="flex flex-col gap-0.5 min-w-[180px]" role="cell">
             <div><code class="font-mono text-xs font-medium text-code">{{ tool }}</code></div>
             <span class="text-xs text-tertiary">{{ toolDescriptions[String(tool)] ?? '受控诊断工具' }}</span>

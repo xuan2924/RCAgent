@@ -23,8 +23,8 @@ class ToolPolicyTest {
                         "query_topology",
                         "search_knowledge",
                         "read_attachment",
-                        "read_evidence",
-                        "submit_report");
+                        "read_evidence")
+                .doesNotContain("submit_report");
         for (String tool :
                 List.of(
                         "query_logs",
@@ -72,5 +72,12 @@ class ToolPolicyTest {
                                                 "read_attachment", ToolPolicy.Decision.DENY,
                                                 "query_logs", ToolPolicy.Decision.DENY))))
                 .doesNotContain("read_attachment", "query_logs");
+        assertThat(ToolDefinitions.effectiveTools(
+                        new ToolPolicy(Map.of("submit_report", ToolPolicy.Decision.DENY))))
+                .as("the report protocol is runtime-internal and cannot be denied by policy")
+                .contains("submit_report");
+        assertThat(new ToolPolicy(Map.of("submit_report", ToolPolicy.Decision.AUTO)).tools())
+                .as("submit_report is not user-configurable")
+                .doesNotContainKey("submit_report");
     }
 }

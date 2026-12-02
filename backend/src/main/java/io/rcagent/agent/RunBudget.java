@@ -97,7 +97,7 @@ public final class RunBudget {
         while (true) {
             int value = used.get();
             if (value >= maximum)
-                throw new BusinessException(code, "父运行共享预算已耗尽", HttpStatus.UNPROCESSABLE_ENTITY);
+                throw new BusinessException(code, "运行预算已耗尽", HttpStatus.UNPROCESSABLE_ENTITY);
             if (used.compareAndSet(value, value + 1)) return maximum - value - 1;
         }
     }

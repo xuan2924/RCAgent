@@ -73,4 +73,48 @@ class ReportSubmissionTest {
                         BusinessException.class,
                         e -> assertThat(e.code()).isEqualTo("REPORT_REFERENCE_INVALID"));
     }
+
+    @Test
+    void acceptedSubmissionsCarryNoRepairFeedback() {
+        var outcome =
+                reports.submit(
+                        reportJson(evidenceId),
+                        observedEvidence(),
+                        new ReportSubmission.RepairBudget(1, 3, 2, null));
+        assertThat(outcome.accepted()).isTrue();
+        assertThat(outcome.report().verdict()).isEqualTo(DiagnosticReport.Verdict.CANDIDATES);
+        assertThat(outcome.failure()).isNull();
+        assertThat(outcome.feedback()).isNull();
+        assertThat(outcome.repair()).isFalse();
+    }
+
+    @Test
+    void recoverableRejectionsReturnStructuredFeedbackAndTheBudgetDecision() {
+        var outcome =
+                reports.submit(
+                        "{",
+                        observedEvidence(),
+                        new ReportSubmission.RepairBudget(1, 3, 2, null));
+
+        assertThat(outcome.accepted()).isFalse();
+        assertThat(outcome.failure().code()).isEqualTo("AGENT_REPORT_INVALID");
+        assertThat(outcome.repair()).isTrue();
+        assertThat(outcome.feedback())
+                .contains("\"status\":\"REPORT_REJECTED\"", "\"errorCode\":\"AGENT_REPORT_INVALID\"",
+                        "\"evidenceIndex\"", "submit_report");
+    }
+
+    @Test
+    void repairBudgetRequiresRemainingRoundsModelsAndNoHardCap() {
+        assertThat(new ReportSubmission.RepairBudget(1, 3, 2, null).canRepair()).isTrue();
+        assertThat(new ReportSubmission.RepairBudget(3, 3, 2, null).canRepair())
+                .as("no rounds remain")
+                .isFalse();
+        assertThat(new ReportSubmission.RepairBudget(1, 3, 0, null).canRepair())
+                .as("no model calls remain")
+                .isFalse();
+        assertThat(new ReportSubmission.RepairBudget(1, 3, 2, "AGENT_TOKEN_BUDGET").canRepair())
+                .as("a reached hard cap stops the run instead of repairing")
+                .isFalse();
+    }
 }

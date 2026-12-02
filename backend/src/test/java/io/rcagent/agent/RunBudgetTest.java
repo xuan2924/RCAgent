@@ -25,7 +25,9 @@ class RunBudgetTest {
         assertThatCode(budget::modelCall).doesNotThrowAnyException();
         assertThatCode(budget::modelCall).doesNotThrowAnyException();
         assertThatCode(budget::modelCall).doesNotThrowAnyException();
-        assertThatThrownBy(budget::modelCall).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(budget::modelCall)
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("运行预算已耗尽");
     }
 
     @Test

@@ -14,9 +14,13 @@ public record ToolPolicy(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Ma
     public ToolPolicy {
         if (tools == null || !ToolDefinitions.rootNames().containsAll(tools.keySet()))
             throw new IllegalArgumentException("Invalid tool policy");
+        // Runtime-internal tools (submit_report) are excluded: the report protocol is not policy.
         var normalized = new TreeMap<String, Decision>();
-        ToolDefinitions.rootNames().forEach(name -> normalized.put(name, Decision.DENY));
-        normalized.putAll(tools);
+        ToolDefinitions.configurableNames().forEach(name -> normalized.put(name, Decision.DENY));
+        tools.forEach(
+                (name, decision) -> {
+                    if (normalized.containsKey(name)) normalized.put(name, decision);
+                });
         tools = Map.copyOf(normalized);
     }
 
@@ -26,7 +30,9 @@ public record ToolPolicy(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Ma
 
     public static ToolPolicy defaults() {
         Map<String, Decision> tools = new TreeMap<>();
-        ToolDefinitions.definitions().forEach(tool -> tools.put(tool.name(), tool.defaultPolicy()));
+        ToolDefinitions.definitions().stream()
+                .filter(tool -> ToolDefinitions.configurableNames().contains(tool.name()))
+                .forEach(tool -> tools.put(tool.name(), tool.defaultPolicy()));
         return new ToolPolicy(tools);
     }
 }

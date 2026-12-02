@@ -1,0 +1,50 @@
+package io.rcagent.agent;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+
+/** Per-tool runtime metadata lives in the closed catalog, not in branching runtime sets. */
+class ToolDefinitionsTest {
+    @Test
+    void serviceScopedAndRecoverableMetadataStayWithEachTool() {
+        for (String tool :
+                java.util.List.of(
+                        "query_logs",
+                        "aggregate_log_patterns",
+                        "query_metrics",
+                        "list_metrics",
+                        "compare_metric_baseline",
+                        "query_histogram_quantiles"))
+            assertThat(ToolDefinitions.require(tool).serviceScoped()).as(tool).isTrue();
+        for (String tool :
+                java.util.List.of(
+                        "search_traces",
+                        "get_trace",
+                        "query_topology",
+                        "search_knowledge",
+                        "read_evidence",
+                        "read_attachment",
+                        "submit_report"))
+            assertThat(ToolDefinitions.require(tool).serviceScoped()).as(tool).isFalse();
+
+        for (String tool :
+                java.util.List.of(
+                        "query_logs",
+                        "aggregate_log_patterns",
+                        "query_metrics",
+                        "compare_metric_baseline",
+                        "query_histogram_quantiles",
+                        "list_metrics",
+                        "search_traces",
+                        "get_trace",
+                        "query_topology",
+                        "search_knowledge",
+                        "read_evidence",
+                        "read_attachment"))
+            assertThat(ToolDefinitions.require(tool).recoverable()).as(tool).isTrue();
+        assertThat(ToolDefinitions.require("submit_report").recoverable())
+                .as("the terminal report is not a recoverable query failure")
+                .isFalse();
+    }
+}
