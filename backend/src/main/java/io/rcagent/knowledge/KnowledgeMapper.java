@@ -10,11 +10,9 @@ public interface KnowledgeMapper {
                String createdBy, String updatedBy, Instant createdAt, Instant updatedAt) {
         KnowledgeEntry view() { return new KnowledgeEntry(id, title, content, source, version, reportTask, reportRun, createdBy, updatedBy, createdAt, updatedAt); }
     }
-    record Version(UUID id, long version) {}
-    List<Version> versions();
-    Optional<Version> nextPending(long version);
+    List<Row> pendingBatch(@Param("version") long version, @Param("limit") int limit);
     List<Row> listEntries(@Param("query") String query, @Param("offset") int offset, @Param("limit") int limit);
-    List<Row> lexicalCandidates(@Param("terms") List<String> terms);
+    List<Row> lexicalCandidates(@Param("patterns") List<String> patterns);
     List<Row> findAll(@Param("ids") List<UUID> ids);
     Optional<Row> lockEntry(@Param("id") UUID id);
     Optional<Row> find(@Param("id") UUID id);

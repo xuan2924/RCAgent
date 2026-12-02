@@ -1,6 +1,7 @@
 package io.rcagent.knowledge;
 
 import io.rcagent.auth.SecurityConfig;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -18,45 +19,34 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 class EmbeddingControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean EmbeddingConfigurationService configuration;
-    @MockitoBean EmbeddingIndexService indexing;
-    @Test void indexingRequiresSessionCsrfAndUsesAuthenticatedActor() throws Exception {
+    @Test void configurationRequiresSessionCsrfAndUsesAuthenticatedActor() throws Exception {
         mvc.perform(get("/api/knowledge/embedding")).andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/knowledge/embedding/index-next").with(user("admin").roles("ADMIN"))
+        mvc.perform(put("/api/knowledge/embedding").with(user("admin").roles("ADMIN"))
             .contentType("application/json").content("{\"version\":1,\"confirmed\":true}")).andExpect(status().isForbidden());
-        verifyNoInteractions(configuration, indexing);
-        mvc.perform(post("/api/knowledge/embedding/index-next").with(user("real-admin").roles("ADMIN")).with(csrf())
-            .contentType("application/json").content("{\"version\":1,\"confirmed\":true,\"requestId\":\"00000000-0000-0000-0000-000000000001\",\"actor\":\"spoofed\"}")).andExpect(status().isOk());
-        verify(indexing).indexNext(1,true,"real-admin",java.util.UUID.fromString("00000000-0000-0000-0000-000000000001"));
-    }
-    @Test void lookupNeverAdmitsAnIndexingCommand() throws Exception {
-        var id = java.util.UUID.randomUUID();
-        String url = "/api/knowledge/embedding/requests/" + id;
-        when(indexing.request(id)).thenReturn(new EmbeddingIndexService.IndexResult("FAILED", id))
-                .thenThrow(new io.rcagent.common.BusinessException("EMBEDDING_REQUEST_NOT_FOUND", "索引请求不存在", org.springframework.http.HttpStatus.NOT_FOUND));
-        mvc.perform(get(url).with(user("admin").roles("ADMIN"))).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("FAILED"));
-        mvc.perform(get(url).with(user("admin").roles("ADMIN"))).andExpect(status().isNotFound());
-        verify(indexing, times(2)).request(id);
-        verifyNoMoreInteractions(indexing);
         verifyNoInteractions(configuration);
+        mvc.perform(put("/api/knowledge/embedding").with(user("real-admin").roles("ADMIN")).with(csrf())
+            .contentType("application/json").content("{\"version\":1,\"enabled\":true,\"model\":\"embedding\",\"dimensions\":1536,\"minimumScore\":0.2,\"confirmed\":true,\"actor\":\"spoofed\"}"))
+            .andExpect(status().isOk());
+        verify(configuration).configure(new EmbeddingConfigurationService.EmbeddingUpdate(1,true,"embedding",1536,0.2,true),"real-admin");
     }
-
-    @Test void generationRequiresStableRequestIdentity() throws Exception {
+    @Test void manualIndexingEndpointsNoLongerExist() throws Exception {
         mvc.perform(post("/api/knowledge/embedding/index-next").with(user("admin").roles("ADMIN")).with(csrf())
-            .contentType("application/json").content("{\"version\":1,\"confirmed\":true}"))
-            .andExpect(status().isBadRequest());
-        verifyNoInteractions(configuration, indexing);
-    }
-    @Test void successfulRetryReturnsNoContentRatherThanEmptyJson() throws Exception {
+            .contentType("application/json").content("{\"version\":1,\"confirmed\":true,\"requestId\":\"00000000-0000-0000-0000-000000000001\"}"))
+            .andExpect(status().isNotFound());
         mvc.perform(post("/api/knowledge/embedding/retry-failed").with(user("admin").roles("ADMIN")).with(csrf())
             .contentType("application/json").content("{\"version\":1,\"confirmed\":true}"))
-            .andExpect(status().isNoContent()).andExpect(content().string(""));
-        verify(configuration).retryFailed(1,true,"admin");
+            .andExpect(status().isNotFound());
+        verifyNoInteractions(configuration);
     }
-    @Test void statusPublishesAvailabilityNotCredentials() throws Exception {
-        var settings=new EmbeddingSettings(1,false,"embedding",2,0.2,"hash");
-        when(configuration.status()).thenReturn(new EmbeddingConfigurationService.Status(settings,false,false,new EmbeddingConfigurationService.Counts(0,0,0,0),"IDLE"));
+    @Test void statusPublishesBatchAndAvailabilityWithoutCredentials() throws Exception {
+        var settings=new EmbeddingSettings(1,false,"embedding",1536,0.2,"hash");
+        when(configuration.status()).thenReturn(new EmbeddingConfigurationService.EmbeddingStatus(settings,false,false,
+            new EmbeddingConfigurationService.EmbeddingCounts(70,64,6),
+            new EmbeddingConfigurationService.EmbeddingIndexer(false,null,64,64,0,Instant.EPOCH)));
         mvc.perform(get("/api/knowledge/embedding").with(user("admin").roles("ADMIN")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.keyConfigured").value(false)).andExpect(jsonPath("$.executionState").value("IDLE"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.keyConfigured").value(false))
+            .andExpect(jsonPath("$.counts.total").value(70)).andExpect(jsonPath("$.counts.ready").value(64))
+            .andExpect(jsonPath("$.counts.pending").value(6)).andExpect(jsonPath("$.indexer.lastBatchSize").value(64))
             .andExpect(jsonPath("$.apiKey").doesNotExist()).andExpect(jsonPath("$.settings.apiKey").doesNotExist());
     }
 }

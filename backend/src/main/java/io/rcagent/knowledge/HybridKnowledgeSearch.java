@@ -1,7 +1,10 @@
 package io.rcagent.knowledge;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.rcagent.common.BusinessException;
 import io.rcagent.common.ObservationRedaction;
+import java.time.Duration;
 import java.util.*;
 import org.springframework.stereotype.Service;
 
@@ -16,16 +19,13 @@ public final class HybridKnowledgeSearch implements KnowledgeSearch {
     private final EmbeddingMapper mapper;
     private final EmbeddingProvider provider;
     private final EmbeddingConfigurationService configuration;
-    private io.rcagent.telemetry.VolatileReadCache cache;
+    /** Hot repeated queries share the paid query embedding; entries are invalidated by space key + short TTL. */
+    private final Cache<String, String> queryVectors = Caffeine.newBuilder()
+            .maximumSize(512).expireAfterWrite(Duration.ofSeconds(20)).build();
 
     @org.springframework.beans.factory.annotation.Autowired
     public HybridKnowledgeSearch(KnowledgeMapper knowledge, EmbeddingMapper mapper, EmbeddingProvider provider,
-            EmbeddingConfigurationService configuration, io.rcagent.telemetry.VolatileReadCache cache) {
-        this(knowledge,mapper,provider,configuration);
-        this.cache=cache;
-    }
-
-    public HybridKnowledgeSearch(KnowledgeMapper knowledge, EmbeddingMapper mapper, EmbeddingProvider provider, EmbeddingConfigurationService configuration) {
+            EmbeddingConfigurationService configuration) {
         this.knowledge = knowledge;
         this.mapper = mapper;
         this.provider = provider;
@@ -40,11 +40,13 @@ public final class HybridKnowledgeSearch implements KnowledgeSearch {
         var settings = mapper.settings();
         var counts = configuration.counts(settings.version());
         String coverage = counts.pending() == 0 ? "READY" : "PARTIAL";
-        var lexical = knowledge.lexicalCandidates(KnowledgeService.terms(normalized));
+        var lexical = knowledge.lexicalCandidates(patterns(KnowledgeService.terms(normalized)));
         List<EmbeddingMapper.Scored> vectors = List.of();
         String degraded = null;
         if (!settings.enabled() || !provider.configured()) {
             degraded = "EMBEDDING_NOT_CONFIGURED";
+        } else if (settings.dimensions() != EmbeddingVector.DIMENSIONS) {
+            degraded = "EMBEDDING_DIMENSION_MISMATCH";
         } else if (!settings.providerIdentity().equals(provider.identity())) {
             degraded = "EMBEDDING_PROVIDER_CHANGED_REINDEX_REQUIRED";
         } else if (counts.ready() == 0) {
@@ -53,15 +55,17 @@ public final class HybridKnowledgeSearch implements KnowledgeSearch {
             String vector = null;
             // Only provider availability errors degrade. Database, cancellation and fencing errors propagate.
             try {
-                java.util.function.Supplier<String> load=() -> EmbeddingIndexService.vector(provider.embedQuery(settings, normalized), settings.dimensions());
-                vector = cache==null ? load.get() : cache.read("query-vector:"+settings.version()+":"+settings.providerIdentity()+":"+settings.dimensions()+":"+normalized,load);
+                String key = "query-vector:" + settings.version() + ":" + settings.providerIdentity() + ":"
+                        + EmbeddingVector.DIMENSIONS + ":" + normalized;
+                vector = queryVectors.get(key, ignored ->
+                        EmbeddingVector.literal(provider.embedQuery(settings, normalized), EmbeddingVector.DIMENSIONS));
             } catch (BusinessException failure) {
                 if (!FALLBACK_ERRORS.contains(failure.code())) throw failure;
                 degraded = failure.code();
             }
             if (Thread.currentThread().isInterrupted()) throw EmbeddingErrors.error("EMBEDDING_INTERRUPTED");
             if (vector != null) {
-                vectors = mapper.nearest(settings.version(), settings.dimensions(), vector, settings.minimumScore(), 20);
+                vectors = mapper.nearest(settings.version(), vector, settings.minimumScore(), 20);
             }
             if (mapper.settings().version() != settings.version()) {
                 vectors = List.of();
@@ -98,5 +102,10 @@ public final class HybridKnowledgeSearch implements KnowledgeSearch {
         return scores.entrySet().stream().map(entry -> new Ranked(entry.getKey(), entry.getValue()))
             .sorted(Comparator.comparingDouble(Ranked::score).reversed()
                 .thenComparing(row -> row.key().entryId()).thenComparingLong(row -> row.key().entryVersion())).toList();
+    }
+
+    /** pg_trgm-backed ILIKE patterns; wildcard characters stay literal. */
+    static List<String> patterns(List<String> terms) {
+        return terms.stream().map(term -> "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%").toList();
     }
 }

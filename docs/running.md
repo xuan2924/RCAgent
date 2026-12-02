@@ -8,7 +8,7 @@
 - **Mock 模拟闭环**：`MOCK_CONTROL_TOKEN`（mock-source 控制凭证）。启用 mock profile 时设 `RCAGENT_ACTION_DISPATCH_URL=http://mock-source:8091/api/mock/actions`；`ACTION_DISPATCH_TOKEN` 留空时回退使用 `MOCK_CONTROL_TOKEN`，生产应改为独立凭证。
 - **处突审批期限**：`REMEDIATION_APPROVAL_TTL_SECONDS`（默认 900 秒）；审批过期后不能下发。
 - **恢复校验**：`RCAGENT_RECOVERY_ENABLED`（默认 `true`）、`RCAGENT_RECOVERY_OBSERVATION_SECONDS`（默认 60）、`RCAGENT_RECOVERY_INTERVAL_SECONDS`（默认 30）、`RCAGENT_RECOVERY_MAX_CHECKS`（默认 5）；声明式规则位于 `backend/src/main/resources/application.yml` 的 `rcagent.recovery.rules`，新增场景只增加规则。默认规则对应 mock 场景指标，接入真实服务时按同一 schema 替换。
-- **可选向量检索**：`RCAGENT_EMBEDDING_BASE_URL`、`RCAGENT_EMBEDDING_API_KEY`（留空则纯关键词检索仍正常可用）。
+- **可选向量检索**：`RCAGENT_EMBEDDING_BASE_URL`、`RCAGENT_EMBEDDING_API_KEY`（留空则纯关键词检索仍正常可用）。保存或更新的知识由后台 worker 每批最多 64 条自动向量化，无需手动触发；`RCAGENT_KNOWLEDGE_INDEX_POLL_MILLIS`（默认 5000）调整轮询间隔。
 - **本机 HTTP 访问**：设 `COOKIE_SECURE=false`；生产反代 TLS 场景设 `COOKIE_SECURE=true`。
 
 > 切勿把真实密钥写进仓库、文档或命令行参数；校验配置使用 `docker compose ... config --quiet`。
@@ -40,7 +40,7 @@ PostgreSQL 迁移要求 RCAgent 独占目标 schema。请为原型分配独立�
    - 在页面查看 `DISPATCHED` / `FAILED` / `UNCERTAIN` 与外部回执。回执只表示动作被接收，不代表故障已恢复；`UNCERTAIN` 不会被自动重放。未配置下发端点时页面会明确提示且不能发起申请。
    - `DISPATCHED` 后在“恢复校验时间线”观察追加版本：校验器在独立观察窗口按 `rcagent.recovery.rules` 的声明式聚合阈值规则重查真实指标，结论为 `SIMULATED_RECOVERED` / `NOT_RECOVERED` / `INSUFFICIENT_DATA`。入库水位落后、缺样本或 `COUNTER` 重置都不会判为恢复；每次重查新增版本，旧版本仍可查看。可故意下发与真实场景不匹配的动作（例如慢下游场景选择 `EXPAND_DB_POOL`），确认回执为 `APPLIED` 但校验结论为 `NOT_RECOVERED`。
 4. **知识库与向量检索（可选）**：
-   - 在已完结报告中把结论导入 `/knowledge`，测试关键词检索；若配置了 Embedding 端点，再手动触发向量索引观察单账本状态流转与 RRF 混合检索。
+   - 在已完结报告中把结论导入 `/knowledge`，测试关键词检索；配置 Embedding 端点后保存或更新条目，等待后台 worker 自动批量向量化（配置页显示总数/就绪/待索引与最近批次），再验证 RRF 混合检索；停用 Embedding 可验证关键词降级提示。Agent 的 `search_knowledge` 结果只是历史参考，不能单独支撑 `CANDIDATES` 或 `NO_ANOMALY_OBSERVED`。
 
 ## 4. 数据、凭证与排障提示
 

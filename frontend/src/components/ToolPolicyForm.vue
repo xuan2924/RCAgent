@@ -29,7 +29,7 @@ const toolDescriptions: Record<string, string> = {
   search_traces: '搜索候选调用链',
   get_trace: '按 Trace ID 重建瀑布图',
   query_topology: '聚合跨服务上下游依赖拓扑',
-  search_knowledge: '检索运维手册与历史案例',
+  search_knowledge: '检索历史知识参考（不计作观测证据）',
   read_attachment: '只读读取任务附件文本（单次有界，记作本运行证据）',
   remediation: '申请预定义模拟恢复动作',
   report: '发布结构化诊断报告',

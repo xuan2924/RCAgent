@@ -9,7 +9,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["configuration"];
-        put: operations["configure"];
+        put: operations["configure_1"];
         post?: never;
         delete?: never;
         options?: never;
@@ -60,6 +60,22 @@ export interface paths {
         put: operations["update_1"];
         post?: never;
         delete: operations["delete_1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge/embedding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["status"];
+        put: operations["configure"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -527,6 +543,55 @@ export interface components {
         Domain: {
             id?: string;
             name?: string;
+        };
+        EmbeddingCounts: {
+            /** Format: int64 */
+            pending?: number;
+            /** Format: int64 */
+            ready?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        EmbeddingIndexer: {
+            /** Format: int32 */
+            lastBatchSize?: number;
+            lastErrorCode?: string;
+            /** Format: int32 */
+            lastFailed?: number;
+            /** Format: int32 */
+            lastPublished?: number;
+            /** Format: date-time */
+            lastRunAt?: string;
+            running?: boolean;
+        };
+        EmbeddingSettings: {
+            /** Format: int32 */
+            dimensions?: number;
+            enabled?: boolean;
+            /** Format: double */
+            minimumScore?: number;
+            model?: string;
+            providerIdentity?: string;
+            /** Format: int64 */
+            version?: number;
+        };
+        EmbeddingStatus: {
+            counts?: components["schemas"]["EmbeddingCounts"];
+            indexer?: components["schemas"]["EmbeddingIndexer"];
+            keyConfigured?: boolean;
+            providerMatches?: boolean;
+            settings?: components["schemas"]["EmbeddingSettings"];
+        };
+        EmbeddingUpdate: {
+            confirmed?: boolean;
+            /** Format: int32 */
+            dimensions?: number;
+            enabled?: boolean;
+            /** Format: double */
+            minimumScore?: number;
+            model?: string;
+            /** Format: int64 */
+            version?: number;
         };
         Event: {
             /** Format: date-time */
@@ -1049,7 +1114,7 @@ export interface operations {
             };
         };
     };
-    configure: {
+    configure_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -1184,6 +1249,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmbeddingStatus"];
+                };
+            };
+        };
+    };
+    configure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbeddingUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmbeddingStatus"];
+                };
             };
         };
     };

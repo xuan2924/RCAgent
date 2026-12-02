@@ -561,6 +561,37 @@ class DiagnosticRuntimeTest {
     }
 
     @Test
+    void knowledgeOnlyRunCannotSubmitNoAnomalyObserved() {
+        var memory = new RunEvidence(task, run);
+        var context = new AnalysisContext(memory, new RunBudget(AgentLimits.defaults()), ToolDefinitions.rootNames());
+        var step = new java.util.concurrent.atomic.AtomicInteger();
+        DiagnosticModel model =
+                (messages, limits) -> {
+                    if (step.getAndIncrement() == 0)
+                        return new DiagnosticModel.Turn(
+                                null, List.of(new DiagnosticModel.Call("knowledge", "search_knowledge", "{\"query\":\"timeout\"}")));
+                    UUID reference = memory.snapshot().entrySet().stream()
+                            .filter(entry -> entry.getValue().source().equals("KNOWLEDGE"))
+                            .findFirst().orElseThrow().getKey();
+                    var report = new DiagnosticReport(DiagnosticReport.Verdict.NO_ANOMALY_OBSERVED,
+                            "历史手册未提及异常", List.of(), List.of(),
+                            List.of(new DiagnosticReport.Observation("历史参考", List.of(reference))),
+                            List.of(), List.of(), List.of());
+                    return new DiagnosticModel.Turn(null, List.of(reportCall(report)));
+                };
+        assertThatThrownBy(
+                        () ->
+                                runtime(model,
+                                                (scope, call, active) -> new DiagnosticTools.Result(
+                                                        "KNOWLEDGE", "historical reference", false, Set.of()),
+                                                AgentLimits.defaults(), TestAuthorization.ALLOW)
+                                        .execute(task, run, context))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code").isEqualTo("AGENT_NO_QUERY");
+        assertThat(journal.saved).isNull();
+    }
+
+    @Test
     void modelCannotFinishWithPlainTextInsteadOfTheReportTool() {
         assertThatThrownBy(
                         () ->

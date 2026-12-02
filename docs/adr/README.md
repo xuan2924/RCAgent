@@ -1,6 +1,6 @@
 # 架构决策记录（ADR）索引
 
-共 25 份设计决策记录，按主题分组方便结合源码与面试追问查阅。
+共 26 份设计决策记录，按主题分组方便结合源码与面试追问查阅。
 
 ## 任务调度与数据架构
 - [0001：以 PostgreSQL 租约令牌隔离失效 Worker](0001-task-lease-fencing.md) — 为什么不用 Redis 锁或 Kafka offset 作为唯一执行权。
@@ -28,10 +28,11 @@
 
 ## 知识库、向量与处突动作
 - [0016：知识显式变更，报告来源与版本可追溯](0016-confirmed-knowledge-provenance.md) — 报告需经人工确认才能沉淀为知识。
-- [0017：向量空间按配置版本失效](0017-versioned-embedding-space.md) — 切换 Embedding 模型/空间后显式失效与重建。
+- [0017：向量空间按配置版本失效](0017-versioned-embedding-space.md) — **已被 0025 取代**：固定 1536 维空间、后台自动重建。
 - [0018：处突动作双人审批、指纹绑定与不确定不重放](0018-durable-simulated-action-intent.md) — 零线程审批状态机、CAS 一次性消费与 ActionDispatcher Webhook；回执不等于恢复。
+- [0020：向量生成按显式请求身份协调](0020-explicit-embedding-request-coordination.md) — **已被 0025 取代**：删除手动请求账本，改为后台批量索引。
+- [0025：后台批量向量化与历史参考检索](0025-background-knowledge-index-and-hybrid-search.md) — 取代 0017/0020：每批 64 条自动索引、固定 1536 维 HNSW + pg_trgm 混合检索、Caffeine 热点查询缓存与可观测降级；`search_knowledge` 仅作历史参考。
 - [0026：动作回执后的声明式恢复校验与追加版本](0026-declarative-recovery-verification.md) — 独立观察窗口、声明式聚合阈值规则、水位门控与不可覆盖的版本历史。
-- [0020：向量生成按显式请求身份协调](0020-explicit-embedding-request-coordination.md) — **注**：V0 收官已废除其中的 Redis 锁、本地信号量与 `knowledge_vector` 租约列，收敛为 `embedding_request` 单账本（详见文档顶部“现行方案（V0 收官版）”）。
 
 ## 工程治理
 - [0022：仓库门栏与架构规则](0022-repo-guardrails-and-architecture-rules.md) — guard/verify/merge-ticket 的职责、密钥规则范围与直接强制的架构规则。
