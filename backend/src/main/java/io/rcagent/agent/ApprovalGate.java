@@ -23,15 +23,9 @@ public final class ApprovalGate implements ToolAuthorization {
     private final ObjectMapper canonical;
     private final Pause pause;
     private final boolean interactive;
-    private io.rcagent.workspace.WorkspaceService workspace;
 
-    public ApprovalGate(
-            ToolPolicy policy,
-            ApprovalStore store,
-            ObjectMapper json,
-            io.rcagent.workspace.WorkspaceService workspace, boolean interactive) {
+    public ApprovalGate(ToolPolicy policy, ApprovalStore store, ObjectMapper json, boolean interactive) {
         this(policy, store, json, () -> Thread.sleep(500), interactive);
-        this.workspace = Objects.requireNonNull(workspace);
     }
 
     public ApprovalGate(ToolPolicy policy, ApprovalStore store, ObjectMapper json) {
@@ -72,9 +66,6 @@ public final class ApprovalGate implements ToolAuthorization {
             throw new InvalidAutoParameters();
         }
         if (!interactive) throw failure("TOOL_CONFIRMATION_REQUIRED");
-        if ("workspace".equals(call.name())
-                && workspace != null
-                && !workspace.parse(call.arguments()).requiresApproval()) return;
         String fingerprint = fingerprint(task, run, call.name(), parameters);
         UUID approval =
                 store.request(
@@ -111,9 +102,7 @@ public final class ApprovalGate implements ToolAuthorization {
             return ("aggregate_log_patterns".equals(name)
                             && !Set.of("WARN", "ERROR", "FATAL")
                                     .contains(args.path("severity").asText("").toUpperCase(Locale.ROOT)))
-                    || ("query_logs".equals(name) && args.path("offset").asInt() > 1000)
-                    || ("workspace".equals(name)
-                            && Set.of("WRITE", "SHELL").contains(args.path("kind").asText()));
+                    || ("query_logs".equals(name) && args.path("offset").asInt() > 1000);
     }
 
     String canonicalParameters(String arguments) {

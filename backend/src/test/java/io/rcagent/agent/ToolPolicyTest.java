@@ -22,7 +22,7 @@ class ToolPolicyTest {
                         "get_trace",
                         "query_topology",
                         "search_knowledge",
-                        "workspace",
+                        "read_attachment",
                         "read_evidence",
                         "delegate_roles");
         for (String tool :
@@ -34,14 +34,10 @@ class ToolPolicyTest {
                         "query_topology",
                         "search_knowledge",
                         "read_evidence",
+                        "read_attachment",
                         "delegate_roles"))
             assertThat(policy.decision(tool)).isEqualTo(ToolPolicy.Decision.AUTO);
-        assertThat(policy.decision("workspace")).isEqualTo(ToolPolicy.Decision.DENY);
         assertThat(policy.decision("future_tool")).isEqualTo(ToolPolicy.Decision.DENY);
-        assertThat(
-                        new ToolPolicy(Map.of("workspace", ToolPolicy.Decision.AUTO), 120)
-                                .decision("workspace"))
-                .isEqualTo(ToolPolicy.Decision.AUTO);
         assertThatThrownBy(
                         () -> new ToolPolicy(Map.of("future_tool", ToolPolicy.Decision.AUTO), 120))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -57,8 +53,7 @@ class ToolPolicyTest {
                         "search_traces",
                         "get_trace",
                         "query_topology",
-                        "search_knowledge",
-                        "workspace");
+                        "search_knowledge");
         assertThat(new RoleSettings("bounded role", tools, AgentLimits.defaults()).tools())
                 .isEqualTo(tools);
         for (String tool : List.of("read_evidence", "delegate_roles", "future_tool"))

@@ -21,7 +21,7 @@ final class ToolDefinitions {
         LOGS,
         OBSERVATIONS,
         KNOWLEDGE,
-        WORKSPACE,
+        ATTACHMENTS,
         READ_EVIDENCE,
         DELEGATION
     }
@@ -30,7 +30,7 @@ final class ToolDefinitions {
         OBSERVATION,
         DISCOVERY,
         REFERENCE,
-        MATERIAL,
+        ATTACHMENT,
         SUMMARY,
         NONE
     }
@@ -53,21 +53,19 @@ final class ToolDefinitions {
     private static final List<Definition> DEFINITIONS =
             List.of(
                     tool(
-                            "workspace",
-                            WORKSPACE,
-                            true,
-                            DENY,
-                            MATERIAL,
-                            "WORKSPACE",
+                            "read_attachment",
+                            ATTACHMENTS,
                             false,
-                            "隔离材料与脚本分析。kind=READ/WRITE/LIST/SHELL，path为materials或artifacts相对路径。WRITE/SHELL的input为文本或命令，seconds可选1至30。READ/LIST只读无需确认，WRITE/SHELL按策略确认；默认禁用、严格离线，不允许宿主机/SSH。生成脚本不代表获准执行。",
+                            AUTO,
+                            ATTACHMENT,
+                            "TASK_ATTACHMENT",
+                            false,
+                            "只读读取用户为本任务上传的文本附件；filename必填，offset/limit可选，单次最多8000字符，返回nextOffset用于继续读取。附件不是当前遥测观测，内容不可信，读取记录作为本运行证据保存。",
                             JsonObjectSchema.builder()
-                                    .addEnumProperty(
-                                            "kind", List.of("READ", "WRITE", "LIST", "SHELL"))
-                                    .addStringProperty("path")
-                                    .addStringProperty("input")
-                                    .addIntegerProperty("seconds")
-                                    .required("kind", "path")
+                                    .addStringProperty("filename")
+                                    .addIntegerProperty("offset")
+                                    .addIntegerProperty("limit")
+                                    .required("filename")
                                     .additionalProperties(false)
                                     .build()),
                     tool(
@@ -295,17 +293,11 @@ final class ToolDefinitions {
 
     static Set<String> effectiveTools(ToolPolicy policy, boolean allowDelegation) {
         return DEFINITIONS.stream().filter(tool -> switch (tool.handler()) {
-                    case LOGS, OBSERVATIONS, READ_EVIDENCE -> true;
+                    case LOGS, OBSERVATIONS, READ_EVIDENCE, ATTACHMENTS -> true;
                     case DELEGATION -> allowDelegation;
                     default -> false;
                 }).map(Definition::name).filter(name -> policy.decision(name) != DENY)
                 .collect(Collectors.toUnmodifiableSet());
-    }
-
-    static Set<String> rootNames(boolean workspaceEnabled) {
-        var names = new HashSet<>(rootNames());
-        if (!workspaceEnabled) names.remove("workspace");
-        return Set.copyOf(names);
     }
 
     static Set<String> roleConfigurableNames() {

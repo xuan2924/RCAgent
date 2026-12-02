@@ -11,6 +11,12 @@ server:
     include-message: never
     include-stacktrace: never
 spring:
+  servlet:
+    multipart:
+      # Above the 1 MiB attachment limit so AttachmentService returns ATTACHMENT_TOO_LARGE itself;
+      # larger bodies are mapped to the same code by ApiErrors.
+      max-file-size: 2MB
+      max-request-size: 3MB
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -52,8 +58,9 @@ spring:
     listener:
       ack-mode: record
   session:
-    jdbc:
-      initialize-schema: never
+    redis:
+      namespace: rcagent:session
+      repository-type: default
   flyway:
     enabled: true
 mybatis:
@@ -79,10 +86,6 @@ rcagent:
   model:
     api-key: ${RCAGENT_MODEL_API_KEY:}
     base-url: ${RCAGENT_MODEL_BASE_URL:https://api.deepseek.com}
-  workspace:
-    enabled: ${WORKSPACE_ENABLED:false}
-    daemon: ${WORKSPACE_DAEMON:unix:///var/run/docker.sock}
-    image: ${WORKSPACE_IMAGE:rcagent-workspace:v0}
   verification:
     observation-seconds: ${VERIFICATION_OBSERVATION_SECONDS:60}
     ingestion-grace-seconds: ${VERIFICATION_INGESTION_GRACE_SECONDS:20}
@@ -124,5 +127,17 @@ rcagent:
     manual-max-open: 8
     alert-max-open: 56
   auth:
-    username: ${ADMIN_USERNAME:admin}
-    password-hash: ${ADMIN_PASSWORD_HASH}
+    provider: ${AUTH_PROVIDER:local}
+    accounts:
+      - username: ${VIEWER_USERNAME:viewer}
+        password-hash: ${VIEWER_PASSWORD_HASH}
+        role: VIEWER
+      - username: ${OPERATOR_USERNAME:operator}
+        password-hash: ${OPERATOR_PASSWORD_HASH}
+        role: OPERATOR
+      - username: ${APPROVER_USERNAME:approver}
+        password-hash: ${APPROVER_PASSWORD_HASH}
+        role: APPROVER
+      - username: ${ADMIN_USERNAME:admin}
+        password-hash: ${ADMIN_PASSWORD_HASH}
+        role: ADMIN

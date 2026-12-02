@@ -30,7 +30,7 @@ const toolDescriptions: Record<string, string> = {
   get_trace: '按 Trace ID 重建瀑布图',
   query_topology: '聚合跨服务上下游依赖拓扑',
   search_knowledge: '检索运维手册与历史案例',
-  workspace: '离线沙箱文件与命令执行（最低要求人工审批）',
+  read_attachment: '只读读取任务附件文本（单次有界，记作本运行证据）',
   remediation: '申请预定义模拟恢复动作',
   report: '发布结构化诊断报告',
 }
@@ -43,7 +43,6 @@ const options: { value: ApprovalDecision; label: string; activeClass: string }[]
 
 function setPolicy(tool: string, decision: ApprovalDecision) {
   if (!form.value) return
-  if (tool === 'workspace' && decision === 'AUTO') return
   form.value.tools[tool] = decision
 }
 </script>
@@ -52,7 +51,7 @@ function setPolicy(tool: string, decision: ApprovalDecision) {
     <div class="px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
       <div class="flex items-center gap-2">
         <h2 class="m-0 text-sm font-semibold text-foreground">工具审批策略</h2>
-        <HelpTip text="workspace 服务端强制最低人工审批（AUTO 自动提升为 CONFIRM）。" />
+        <HelpTip text="read_attachment 仅读取本任务已上传的文本附件，不执行任何脚本。" />
       </div>
       <StatusBadge tone="neutral" :dot="false">下次运行生效</StatusBadge>
     </div>
@@ -78,7 +77,6 @@ function setPolicy(tool: string, decision: ApprovalDecision) {
               type="button"
               role="radio"
               :aria-checked="form.tools[tool] === opt.value"
-              :disabled="String(tool) === 'workspace' && opt.value === 'AUTO'"
               class="border-0 bg-transparent text-secondary text-xs font-medium px-2.5 py-1 rounded cursor-pointer transition-colors whitespace-nowrap hover:not-disabled:text-foreground disabled:opacity-40 disabled:cursor-not-allowed"
               :class="form.tools[tool] === opt.value ? opt.activeClass : ''"
               @click="setPolicy(String(tool), opt.value)"

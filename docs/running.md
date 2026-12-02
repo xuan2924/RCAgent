@@ -3,7 +3,7 @@
 ## 1. 环境准备（`.env`）
 
 复制 `.env.example` 为 `.env`（已被 `.gitignore` 忽略），填入独立随机凭证：
-- **必需**：`DATABASE_PASSWORD`、`CLICKHOUSE_PASSWORD`、`REDIS_PASSWORD`、`ADMIN_PASSWORD_HASH`（BCrypt 散列，用单引号包围保留 `$`）、`INGESTION_TOKEN`（32+ 字符）、`ALERT_WEBHOOK_TOKEN`。
+- **必需**：`DATABASE_PASSWORD`、`CLICKHOUSE_PASSWORD`、`REDIS_PASSWORD`、`VIEWER_PASSWORD_HASH`、`OPERATOR_PASSWORD_HASH`、`APPROVER_PASSWORD_HASH`、`ADMIN_PASSWORD_HASH`（四级角色账号各自的 BCrypt 散列，用单引号包围保留 `$`；`AUTH_PROVIDER=local` 为已实现，`oidc` 仅为配置占位，启用会在启动时明确失败）、`INGESTION_TOKEN`（32+ 字符）、`ALERT_WEBHOOK_TOKEN`。
 - **在线 AI 诊断**：`RCAGENT_MODEL_API_KEY`（DeepSeek 或兼容端点 Key；留空时系统明确报错 `DIAGNOSTICS_NOT_CONFIGURED`，不伪造结论）。
 - **Mock 模拟闭环**：`MOCK_CONTROL_TOKEN` 与 `RCAGENT_MOCK_CONTROL_URL=http://mock-source:8091/`。
 - **可选向量检索**：`RCAGENT_EMBEDDING_BASE_URL`、`RCAGENT_EMBEDDING_API_KEY`（留空则纯关键词检索仍正常可用）。
@@ -20,7 +20,6 @@ PostgreSQL 迁移要求 RCAgent 独占目标 schema。请为原型分配独立�
 | **低资源核心（推荐日常读码）** | PG、Redis、Kafka、ClickHouse、Backend、Frontend | `docker compose --project-name rcagent --env-file .env -f compose.yml -f compose.low-resource.yml up -d --build` |
 | **低资源核心 + Mock 观测（推荐看效果）** | 以上 + OTel Collector、Prometheus、Alertmanager、Mock | `docker compose --project-name rcagent --env-file .env -f compose.yml -f compose.low-resource.yml --profile mock up -d --build` |
 | **标准资源核心** | 同核心组合（默认高配限额） | `docker compose --project-name rcagent --env-file .env up -d --build` |
-| **离线工作区（仅 Linux Docker 28+）** | 额外启用严格离线容器沙箱（`network=none`） | 需先构建镜像（`docker compose -f compose.workspace.yml --profile workspace-build build workspace-image`）并设宿主机 `WORKSPACE_DOCKER_GID`，再叠加 `-f compose.workspace.yml` |
 
 默认端口：`http://127.0.0.1:8080`（前端与同源 API）、`4317/4318`（OTLP）、`9090`（Prometheus）、`8091`（Mock 控制）。
 

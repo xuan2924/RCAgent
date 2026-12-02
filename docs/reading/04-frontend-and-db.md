@@ -33,7 +33,7 @@
 | `V4–V6` | `agent_event`、`agent_evidence`、`agent_report`、`child_execution`、`tool_approval`（运行事件、证据、报告草稿与一次性参数指纹审批）。 |
 | `V7–V8` | `knowledge_entry`、`knowledge_vector`（pgvector 向量存储）。 |
 | `V9–V11` | `remediation_action`（唯一动作意图）、`query_checkpoint`（安全恢复检查点）、`recovery_verification`（恢复观察记录）。 |
-| `V12–V16` | `workspace_operation`、`workspace_session`、`workspace_network`（后在 V18 删除）及容器创建/清理账本。 |
+| `V12–V16` | 历史上的 Docker 工作区表（已随票 05 移除，现由 `task_attachment` 取代，见 `V1__core_schema.sql`）。 |
 | `V17–V18` | `embedding_request` 单执行账本；**V18 移除全部业务物理外键**（保留 Spring Session 框架外键）、移除 `workspace_network` 与向量表冗余租约列、新增失效触发器。 |
 | `V19–V20` | `V19` 为 `embedding_request` 增加 `retry_released` 防止失败条目队头阻塞；`V20` 扩展 `simulated_remediation.action` 约束以支持 5 类预定义定向模拟预案（由 `MigrationVersionTest` 离线守卫版本唯一与连续）。 |
 

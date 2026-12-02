@@ -20,9 +20,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = ObservationDiscoveryController.class, properties = {
-        "rcagent.auth.username=admin",
-        "rcagent.auth.password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
+@WebMvcTest(controllers = {ObservationDiscoveryController.class, io.rcagent.attachment.AttachmentController.class}, properties = {
+        "rcagent.auth.accounts[0].username=admin", "rcagent.auth.accounts[0].role=ADMIN",
+        "rcagent.auth.accounts[0].password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
 @Import(SecurityConfig.class)
 @ImportAutoConfiguration({SpringDocConfiguration.class, SpringDocConfigProperties.class, SpringDocWebMvcConfiguration.class})
 class OpenApiContractTest {
@@ -30,6 +30,8 @@ class OpenApiContractTest {
     @Autowired ObjectMapper json;
     @MockitoBean ObservationDiscovery discovery;
     @MockitoBean io.rcagent.alias.ServiceAliasService aliases;
+    @MockitoBean io.rcagent.attachment.AttachmentService attachmentService;
+    @MockitoBean io.rcagent.task.TaskService taskService;
 
     @Test void apiDocsRequireAdministrator() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());
