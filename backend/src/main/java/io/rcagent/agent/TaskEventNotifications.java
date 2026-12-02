@@ -56,9 +56,20 @@ public class TaskEventNotifications {
                     },
                     new ThreadPoolExecutor.AbortPolicy());
 
+    private final String nodeId;
+
+    @org.springframework.beans.factory.annotation.Autowired
     public TaskEventNotifications(
             ObjectProvider<RedisConnectionFactory> factories, AgentEventStreams streams) {
+        this(factories, streams, UUID.randomUUID().toString());
+    }
+
+    TaskEventNotifications(
+            ObjectProvider<RedisConnectionFactory> factories,
+            AgentEventStreams streams,
+            String nodeId) {
         this.streams = streams;
+        this.nodeId = nodeId;
         var factory = factories.getIfAvailable();
         if (factory == null) {
             redis = null;
@@ -71,17 +82,25 @@ public class TaskEventNotifications {
         listener.setTaskExecutor(this::submit);
         listener.setSubscriptionExecutor(subscription);
         listener.addMessageListener(
-                (message, pattern) -> {
-                    try {
-                        streams.wake(
-                                UUID.fromString(
-                                        new String(message.getBody(), StandardCharsets.UTF_8)));
-                    } catch (IllegalArgumentException invalid) {
-                        log.warn("Ignoring invalid task event notification");
-                    }
-                },
+                (message, pattern) ->
+                        receive(new String(message.getBody(), StandardCharsets.UTF_8)),
                 new ChannelTopic(CHANNEL));
         listener.afterPropertiesSet();
+    }
+
+    /** Payload is {@code nodeId:taskId}. Our own broadcast was already applied locally after commit. */
+    void receive(String payload) {
+        int separator = payload.indexOf(':');
+        if (separator <= 0) {
+            log.warn("Ignoring invalid task event notification");
+            return;
+        }
+        if (payload.substring(0, separator).equals(nodeId)) return;
+        try {
+            streams.wake(UUID.fromString(payload.substring(separator + 1)));
+        } catch (IllegalArgumentException invalid) {
+            log.warn("Ignoring invalid task event notification");
+        }
     }
 
     @PostConstruct
@@ -92,7 +111,7 @@ public class TaskEventNotifications {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void committed(TaskEventCreated event) {
         streams.wake(event.taskId());
-        if (redis != null) submit(() -> redis.convertAndSend(CHANNEL, event.taskId().toString()));
+        if (redis != null) submit(() -> redis.convertAndSend(CHANNEL, nodeId + ":" + event.taskId()));
     }
 
     private void submit(Runnable work) {
