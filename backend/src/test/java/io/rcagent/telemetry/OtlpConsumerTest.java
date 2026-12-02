@@ -84,6 +84,19 @@ class OtlpConsumerTest {
         consumer.metrics(records);
         verify(metrics).append(argThat(rows -> rows.stream().map(MetricSample::name).toList().equals(List.of("duration.bucket","duration.count"))));
     }
+    @Test void oneInvalidLogInAMixedBatchIsQuarantinedWithReasonWhileSiblingsAreStored() throws Exception {
+        var valid=LogRecord.newBuilder().setTimeUnixNano(1767225600123456789L).setSeverityNumberValue(17).setBody(AnyValue.newBuilder().setStringValue("timeout"));
+        var noSeverity=LogRecord.newBuilder().setTimeUnixNano(1767225600123456789L).setBody(AnyValue.newBuilder().setStringValue("no severity"));
+        var other=LogRecord.newBuilder().setTimeUnixNano(1767225601123456789L).setSeverityNumberValue(9).setBody(AnyValue.newBuilder().setStringValue("fine"));
+        byte[] payload=ExportLogsServiceRequest.newBuilder().addResourceLogs(ResourceLogs.newBuilder().setResource(resource())
+                .addScopeLogs(ScopeLogs.newBuilder().addLogRecords(valid).addLogRecords(noSeverity).addLogRecords(other))).build().toByteArray();
+        when(kafka.send(eq("otlp.logs.invalid"),anyString(),anyString())).thenReturn(CompletableFuture.completedFuture(null));
+        consumer.logs(List.of(new ConsumerRecord<String,byte[]>("otlp.logs",0,7,null,payload)));
+        verify(logs).append(argThat(rows -> rows.size()==2 && rows.stream().map(LogEntry::message).allMatch(m -> m.contains("timeout") || m.contains("fine"))));
+        var body=ArgumentCaptor.forClass(String.class);
+        verify(kafka).send(eq("otlp.logs.invalid"),eq("otlp.logs:0:7:1"),body.capture());
+        assertThat(json.readTree(body.getValue()).path("reason").asText()).isEqualTo("OTLP_SEVERITY_INVALID");
+    }
     @Test void storageFailureEscapesWithoutPoisonQuarantine() {
         doThrow(new IllegalStateException("storage unavailable")).when(logs).append(anyList());
         assertThatThrownBy(() -> consumer.logs(List.of(new ConsumerRecord<>("otlp.logs",0,1,null,log())))).isInstanceOf(IllegalStateException.class);

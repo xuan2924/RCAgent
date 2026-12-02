@@ -19,11 +19,19 @@ public class OtlpDecoder {
     private final OtlpValues values;
     public OtlpDecoder(ObjectMapper json) { values=new OtlpValues(json); }
     public List<LogEntry> logs(byte[] bytes) throws IOException {
-        var request=parse(bytes,ExportLogsServiceRequest.parser()); var result=new ArrayList<LogEntry>();
+        return logs(bytes,(index,error) -> { throw error; });
+    }
+    /** Per-record isolation: an invalid record is reported with its ordinal and does not affect its siblings. */
+    List<LogEntry> logs(byte[] bytes,BiConsumer<Integer,BusinessException> reject) throws IOException {
+        var request=parse(bytes,ExportLogsServiceRequest.parser()); var result=new ArrayList<LogEntry>(); int ordinal=0;
         for (var resource:request.getResourceLogsList()) {
             if (resource.getScopeLogsList().stream().allMatch(scope -> scope.getLogRecordsCount()==0)) continue;
-            var identity=values.identity(resource.getResource());
+            Identity identity=null; BusinessException identityError=null;
+            try { identity=values.identity(resource.getResource()); } catch (BusinessException invalid) { identityError=invalid; }
             for (var scope:resource.getScopeLogsList()) for (var record:scope.getLogRecordsList()) {
+                LogEntry entry;
+                try {
+                if (identityError!=null) throw identityError;
                 boolean observed=record.getTimeUnixNano()==0;
                 var time=time(observed?record.getObservedTimeUnixNano():record.getTimeUnixNano(),false);
                 var attributes=values.attributes(record.getAttributesList(),false);
@@ -45,7 +53,10 @@ public class OtlpDecoder {
                     try { event=UUID.fromString(supplied); if (!event.toString().equalsIgnoreCase(supplied)) throw new IllegalArgumentException(); }
                     catch (IllegalArgumentException invalid) { throw invalid("OTLP_EVENT_ID_INVALID","rcagent.event_id 必须为 UUID"); }
                 }
-                add(result,new LogEntry(event,time.truncatedTo(java.time.temporal.ChronoUnit.MILLIS),identity.service(),identity.instance(),severity,message,trace,span));
+                entry=new LogEntry(event,time.truncatedTo(java.time.temporal.ChronoUnit.MILLIS),identity.service(),identity.instance(),severity,message,trace,span);
+                } catch (BusinessException invalid) { reject.accept(ordinal++,invalid); continue; }
+                ordinal++;
+                add(result,entry);
             }
         }
         return List.copyOf(result);
