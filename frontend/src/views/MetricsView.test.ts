@@ -5,7 +5,7 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import MetricsView from './MetricsView.vue'
 import { queryMetrics, type MetricsQueryResult } from '../api/metrics'
 import { discoverMetrics, discoverServices } from '../api/discovery'
-const noAlias = { input: 'orders', service: 'orders', aliased: false }
+const noAlias = { input: 'orders', service: 'orders', domain: null, aliased: false }
 
 vi.mock('../api/metrics', () => ({ queryMetrics: vi.fn() }))
 vi.mock('../api/discovery', async importOriginal => ({
@@ -17,7 +17,7 @@ vi.mock('../api/discovery', async importOriginal => ({
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
-  vi.mocked(discoverMetrics).mockResolvedValue({ metrics: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
+  vi.mocked(discoverMetrics).mockResolvedValue({ metrics: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', resolution: noAlias })
 })
 
 const empty: MetricsQueryResult = { resolution: noAlias, series: [], truncated: false, state: 'NO_DATA', start: '2026-01-01T00:00:00Z', end: '2026-01-01T01:00:00Z', aggregation: 'RAW', bucketSeconds: 60 }
@@ -55,9 +55,9 @@ it('restores exact label and UTC subwindow, clearing labels preserves window', a
   await router.push({path:'/metrics',query:{service:'orders',metricName:'latency',metricKind:'GAUGE',labelKey:'route',labelValue:'/cart',...range}})
   vi.mocked(queryMetrics).mockResolvedValue(empty)
   const wrapper=mount(MetricsView,{global:{plugins:[router,[VueQueryPlugin,{queryClient:new QueryClient()}]]}}); await flushPromises()
-  expect(queryMetrics).toHaveBeenLastCalledWith(expect.objectContaining({...range,labelKey:'route',labelValue:'/cart'}))
+  expect(queryMetrics).toHaveBeenLastCalledWith(expect.objectContaining({...range,labelKey:'route',labelValue:'/cart'}), expect.anything())
   await wrapper.findAll('button').find(b=>b.text()==='清空标签')!.trigger('click'); await wrapper.find('form').trigger('submit'); await flushPromises()
-  expect(queryMetrics).toHaveBeenLastCalledWith(expect.objectContaining({...range,labelKey:undefined,labelValue:undefined})); wrapper.unmount()
+  expect(queryMetrics).toHaveBeenLastCalledWith(expect.objectContaining({...range,labelKey:undefined,labelValue:undefined}), expect.anything()); wrapper.unmount()
 })
 it('shows clean empty state for missing samples', async () => {
   vi.mocked(queryMetrics).mockResolvedValue(empty)
@@ -81,6 +81,7 @@ it('discovers service metrics and applies metric name and kind on chip click', a
     end: '2026-01-01T01:00:00.000Z',
   })
   vi.mocked(discoverMetrics).mockResolvedValue({
+    resolution: noAlias,
     metrics: [{ name: 'http_requests_total', kind: 'COUNTER', unit: '1', labelKeys: ['code'], labelsTruncated: false }],
     truncated: false,
     start: '2026-01-01T00:00:00.000Z',
@@ -107,7 +108,7 @@ it('discovers service metrics and applies metric name and kind on chip click', a
     name: 'http_requests_total',
     kind: 'COUNTER',
     aggregation: 'RAW',
-  }))
+  }), expect.anything())
   wrapper.unmount()
 })
 

@@ -1,23 +1,10 @@
+import dayjs from 'dayjs'
 import { api, queryParams } from './client'
 import type { components } from './generated/schema'
-import type { MetricKind } from './metrics'
 
 export type ServiceDiscoveryResult = components['schemas']['ServicesResult']
-
-export interface DiscoveredMetric {
-  name: string
-  kind: MetricKind
-  unit: string
-  labelKeys: string[]
-  labelsTruncated: boolean
-}
-
-export interface MetricDiscoveryResult {
-  metrics: DiscoveredMetric[]
-  truncated: boolean
-  start: string
-  end: string
-}
+export type DiscoveredMetric = components['schemas']['MetricDescriptor']
+export type MetricDiscoveryResult = components['schemas']['MetricsResolvedView']
 
 export interface DiscoveryWindow {
   start: string
@@ -31,24 +18,23 @@ export function isValidServiceName(service: string): boolean {
 }
 
 export function createDefaultDiscoveryWindow(hours = 1): DiscoveryWindow {
-  const endMs = Date.now()
-  const startMs = endMs - hours * 3600_000
+  const end = dayjs()
   return {
-    start: new Date(startMs).toISOString(),
-    end: new Date(endMs).toISOString(),
+    start: end.subtract(hours, 'hour').toISOString(),
+    end: end.toISOString(),
   }
 }
 
 export function normalizeDiscoveryWindow(start?: string, end?: string): DiscoveryWindow | null {
   if (!start || !end) return null
-  const lower = Date.parse(start)
-  const upper = Date.parse(end)
-  if (!Number.isFinite(lower) || !Number.isFinite(upper) || upper <= lower || upper - lower > 86400000) {
+  const lower = dayjs(start)
+  const upper = dayjs(end)
+  if (!lower.isValid() || !upper.isValid() || !upper.isAfter(lower) || upper.diff(lower) > 86400000) {
     return null
   }
   return {
-    start: new Date(lower).toISOString(),
-    end: new Date(upper).toISOString(),
+    start: lower.toISOString(),
+    end: upper.toISOString(),
   }
 }
 

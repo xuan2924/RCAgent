@@ -2,12 +2,14 @@
 import { ref, watch } from 'vue'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { tasks } from '../api/tasks'
+import { errorText } from '../api/client'
 import PendingButton from './PendingButton.vue'
 import TimeRangePicker from './TimeRangePicker.vue'
 import ServiceDiscoveryBar from './ServiceDiscoveryBar.vue'
 import { useObservationWindow } from '../observation-navigation'
 import { useServiceDiscovery } from '../discovery'
 import { fieldLabel, fieldInput, fieldTextarea, noticeBox } from './ui/recipes'
+import { newRequestId } from '../utils/uuid'
 import type { ServiceResolution } from '../api/logs'
 
 const props = defineProps<{
@@ -33,14 +35,14 @@ watch(
   { immediate: true },
 )
 
-const requestId = ref(crypto.randomUUID())
-watch([service, domain, symptom, start, end, () => props.initialStart, () => props.initialEnd], () => { requestId.value = crypto.randomUUID() }, { flush: 'sync' })
+const requestId = ref(newRequestId())
+watch([service, domain, symptom, start, end, () => props.initialStart, () => props.initialEnd], () => { requestId.value = newRequestId() }, { flush: 'sync' })
 
 const mutation = useMutation({
   mutationFn: tasks.create,
   onSuccess: async (task, input) => {
-    if (requestId.value === input.requestId) requestId.value = crypto.randomUUID()
-    resolution.value = task.resolution ?? null
+    if (requestId.value === input.requestId) requestId.value = newRequestId()
+    resolution.value = task.resolution
     await queryClient.invalidateQueries({ queryKey: ['tasks'] })
     emit('created', task.id)
   },
@@ -94,8 +96,8 @@ function submit() {
       <span class="text-xs font-medium text-secondary">故障观测窗口（本地时间，最长 24 小时）</span>
       <TimeRangePicker v-model:start="start" v-model:end="end" step="0.001" />
     </div>
-    <p v-if="validation || mutation.error.value" :class="noticeBox({ tone: 'danger' })" role="alert">
-      {{ validation || mutation.error.value?.message }}
+    <p v-if="validation || errorText(mutation.error.value)" :class="noticeBox({ tone: 'danger' })" role="alert">
+      {{ validation || errorText(mutation.error.value) }}
     </p>
     <p v-if="resolution?.aliased" data-testid="service-resolution" :class="noticeBox({ tone: 'info' })" role="status">
       输入服务 <span class="font-mono">{{ resolution.input }}</span> 已解析为规范服务 <span class="font-mono font-medium">{{ resolution.service }}</span>

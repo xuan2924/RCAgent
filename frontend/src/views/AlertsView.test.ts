@@ -11,7 +11,7 @@ vi.mock('../api/discovery', async importOriginal => ({ ...await importOriginal<t
 
 const wrappers: VueWrapper[] = [], clients: QueryClient[] = []
 const row: AlertSummary = { id: 'a'.repeat(64), source: 'primary', service: 'orders', name: 'PoolWaiting', status: 'RESOLVED', startsAt: '2026-01-01T00:00:00Z', endsAt: '2026-01-01T00:01:00Z', createdAt: '2026-01-01T00:00:00Z', lastReceivedAt: '2026-01-01T00:01:00Z', taskId: '00000000-0000-0000-0000-000000000001', taskStatus: 'RUNNING' }
-const event: AlertEvent = { id: 'b'.repeat(64), alertId: row.id, groupId: 'c'.repeat(64), status: 'FIRING', startsAt: row.startsAt, endsAt: null, annotations: { summary: '<script>unsafe()</script>' }, groupKey: 'group', receiver: 'rcagent', firstReceivedAt: row.createdAt, lastReceivedAt: row.lastReceivedAt, deliveries: 2, truncatedAlerts: 0 }
+const event: AlertEvent = { id: 'b'.repeat(64), alertId: row.id, groupId: 'c'.repeat(64), status: 'FIRING', startsAt: row.startsAt, endsAt: null, annotations: { summary: '<script>unsafe()</script>' }, groupKey: 'group', receiver: 'rcagent', firstReceivedAt: row.createdAt, lastReceivedAt: row.lastReceivedAt, deliveries: 2, truncatedAlerts: 0, taskOutcome: null }
 
 beforeEach(() => {
   vi.resetAllMocks()

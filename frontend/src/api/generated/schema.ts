@@ -1,6 +1,54 @@
 // 由 npm run generate:api-types 从 openapi/rcagent-api.json 生成，请勿手工修改。
 
 export interface paths {
+    "/api/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alerts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alerts/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["events_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/configuration/agent": {
         parameters: {
             query?: never;
@@ -9,7 +57,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["configuration"];
-        put: operations["configure"];
+        put: operations["configure_2"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configuration/tool-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["policy"];
+        put: operations["configure_1"];
         post?: never;
         delete?: never;
         options?: never;
@@ -40,6 +104,38 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        get: operations["list_6"];
+        put?: never;
+        post: operations["create_4"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/domains/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_2"];
+        post?: never;
+        delete: operations["delete_2"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
         get: operations["list_5"];
         put?: never;
         post: operations["create_3"];
@@ -49,7 +145,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/domains/{id}": {
+    "/api/knowledge/embedding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["status"];
+        put: operations["configure"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge/embedding/index-next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["index"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge/embedding/requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["request"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge/embedding/retry-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge/reports/{task}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -216,7 +392,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["report"];
+        get: operations["report_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -251,6 +427,22 @@ export interface paths {
         get: operations["list_4"];
         put?: never;
         post: operations["upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{task}/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["view"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -423,18 +615,76 @@ export interface components {
     schemas: {
         AgentLimits: {
             /** Format: int32 */
-            contextCharacters?: number;
+            contextCharacters: number;
             /** Format: int32 */
-            responseCharacters?: number;
+            responseCharacters: number;
             /** Format: int32 */
-            rounds?: number;
+            rounds: number;
             /** Format: int32 */
-            toolCalls?: number;
+            toolCalls: number;
         };
         AgentSettings: {
-            limits?: components["schemas"]["AgentLimits"];
-            model?: string;
-            prompt?: string;
+            limits: components["schemas"]["AgentLimits"];
+            model: string;
+            prompt: string;
+        };
+        AlertDetail: {
+            alert: components["schemas"]["AlertView"];
+            labels: {
+                [key: string]: string;
+            };
+        };
+        AlertEventView: {
+            alertId: string;
+            annotations: {
+                [key: string]: string;
+            };
+            /** Format: int64 */
+            deliveries: number;
+            /** Format: date-time */
+            endsAt: string | null;
+            /** Format: date-time */
+            firstReceivedAt: string;
+            groupId: string;
+            groupKey: string;
+            id: string;
+            /** Format: date-time */
+            lastReceivedAt: string;
+            receiver: string;
+            /** Format: date-time */
+            startsAt: string;
+            status: string;
+            taskOutcome: string | null;
+            /** Format: int64 */
+            truncatedAlerts: number;
+        };
+        AlertPageAlertEventView: {
+            hasMore: boolean;
+            items: components["schemas"]["AlertEventView"][];
+            nextCursor: string | null;
+        };
+        AlertPageAlertView: {
+            hasMore: boolean;
+            items: components["schemas"]["AlertView"][];
+            nextCursor: string | null;
+        };
+        AlertView: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            endsAt: string | null;
+            id: string;
+            /** Format: date-time */
+            lastReceivedAt: string;
+            name: string | null;
+            service: string | null;
+            source: string;
+            /** Format: date-time */
+            startsAt: string;
+            status: string;
+            /** Format: uuid */
+            taskId: string | null;
+            taskStatus: string | null;
         };
         AttachmentView: {
             /** Format: int32 */
@@ -496,21 +746,77 @@ export interface components {
             name: string;
         };
         DiagnosticReport: {
-            affectedServices?: string[];
-            causes?: components["schemas"]["Hypothesis"][];
-            missingData?: string[];
-            observations?: components["schemas"]["Observation"][];
-            recommendations?: components["schemas"]["Recommendation"][];
-            relatedTraces?: components["schemas"]["RelatedTrace"][];
-            summary?: string;
-            suspectedSources?: components["schemas"]["SuspectedSource"][];
-            uncertainties?: string[];
+            affectedServices: string[];
+            causes: components["schemas"]["Hypothesis"][];
+            missingData: string[];
+            observations: components["schemas"]["Observation"][];
+            recommendations: components["schemas"]["Recommendation"][];
+            relatedTraces: components["schemas"]["RelatedTrace"][];
+            summary: string;
+            suspectedSources: components["schemas"]["SuspectedSource"][];
+            uncertainties: string[];
             /** @enum {string} */
-            verdict?: "CANDIDATES" | "NO_ANOMALY_OBSERVED" | "INSUFFICIENT_EVIDENCE";
+            verdict: "CANDIDATES" | "NO_ANOMALY_OBSERVED" | "INSUFFICIENT_EVIDENCE";
         };
         Domain: {
             id?: string;
             name?: string;
+        };
+        EmbeddingConfirmation: {
+            confirmed: boolean;
+            /** Format: int64 */
+            version: number;
+        };
+        EmbeddingCounts: {
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            indexing: number;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            ready: number;
+        };
+        EmbeddingIndexRequest: {
+            confirmed: boolean;
+            /** Format: uuid */
+            requestId: string;
+            /** Format: int64 */
+            version: number;
+        };
+        EmbeddingIndexResult: {
+            /** Format: uuid */
+            entryId: string | null;
+            state: string;
+        };
+        EmbeddingSettings: {
+            /** Format: int32 */
+            dimensions: number;
+            enabled: boolean;
+            /** Format: double */
+            minimumScore: number;
+            model: string;
+            providerIdentity: string;
+            /** Format: int64 */
+            version: number;
+        };
+        EmbeddingStatus: {
+            counts: components["schemas"]["EmbeddingCounts"];
+            executionState: string;
+            keyConfigured: boolean;
+            providerMatches: boolean;
+            settings: components["schemas"]["EmbeddingSettings"];
+        };
+        EmbeddingUpdate: {
+            confirmed: boolean;
+            /** Format: int32 */
+            dimensions: number;
+            enabled: boolean;
+            /** Format: double */
+            minimumScore: number;
+            model: string;
+            /** Format: int64 */
+            version: number;
         };
         Event: {
             /** Format: date-time */
@@ -524,18 +830,18 @@ export interface components {
             type: string;
         };
         Evidence: {
-            content?: string;
+            content: string;
             /** Format: date-time */
-            createdAt?: string;
-            hasObservations?: boolean;
+            createdAt: string;
+            hasObservations: boolean;
             /** Format: uuid */
-            id?: string;
+            id: string;
             /** Format: uuid */
             invocationId?: string;
             /** Format: uuid */
-            runId?: string;
+            runId: string;
             scope?: components["schemas"]["JsonNode"];
-            source?: string;
+            source: string;
         };
         Field: {
             /** @description 空值或协议噪声字段 */
@@ -544,8 +850,8 @@ export interface components {
             value: string;
         };
         Hypothesis: {
-            description?: string;
-            evidenceIds?: string[];
+            description: string;
+            evidenceIds: string[];
         };
         Invocations: {
             /** Format: int64 */
@@ -555,6 +861,50 @@ export interface components {
             total?: number;
         };
         JsonNode: unknown;
+        KnowledgeConfirmation: {
+            confirmed: boolean;
+            /** Format: int64 */
+            version: number;
+        };
+        KnowledgeEntry: {
+            content: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            reportRun: string | null;
+            /** Format: uuid */
+            reportTask: string | null;
+            source: string;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+            updatedBy: string;
+            /** Format: int64 */
+            version: number;
+        };
+        KnowledgePage: {
+            entries: components["schemas"]["KnowledgeEntry"][];
+            hasMore: boolean;
+            /** Format: int32 */
+            nextOffset: number | null;
+        };
+        KnowledgeReportImport: {
+            confirmed: boolean;
+            /** Format: uuid */
+            runId: string;
+            title: string;
+        };
+        KnowledgeWrite: {
+            confirmed: boolean;
+            content: string;
+            source: string;
+            title: string;
+            /** Format: int64 */
+            version: number | null;
+        };
         LogView: {
             attributes: components["schemas"]["Field"][];
             /** @description 可读正文；无法解析的普通文本只填此字段 */
@@ -585,11 +935,11 @@ export interface components {
         };
         MetricDescriptor: {
             /** @enum {string} */
-            kind?: "GAUGE" | "COUNTER";
-            labelKeys?: string[];
-            labelsTruncated?: boolean;
-            name?: string;
-            unit?: string;
+            kind: "GAUGE" | "COUNTER";
+            labelKeys: string[];
+            labelsTruncated: boolean;
+            name: string;
+            unit: string;
         };
         MetricIdentity: {
             instance: string;
@@ -654,70 +1004,72 @@ export interface components {
             truncated: boolean;
         };
         Observation: {
-            description?: string;
-            evidenceIds?: string[];
+            description: string;
+            evidenceIds: string[];
         };
         Recommendation: {
-            action?: string;
-            commandExamples?: string[];
-            preconditions?: string[];
-            risk?: string;
-            rollback?: string;
-            steps?: string[];
-            target?: string;
+            action: string;
+            commandExamples: string[];
+            preconditions: string[];
+            risk: string;
+            rollback: string | null;
+            steps: string[];
+            target: string | null;
         };
         RelatedTrace: {
-            evidenceIds?: string[];
-            traceId?: string;
+            evidenceIds: string[];
+            traceId: string;
         };
         RemediationActionOption: {
-            code?: string;
-            description?: string;
-            label?: string;
+            code: string;
+            description: string;
+            label: string;
         };
         RemediationCatalog: {
-            actions?: components["schemas"]["RemediationActionOption"][];
-            configured?: boolean;
-            eligible?: boolean;
+            actions: components["schemas"]["RemediationActionOption"][];
+            configured: boolean;
+            eligible: boolean;
             /** Format: uuid */
-            runId?: string;
-            service?: string;
+            runId: string | null;
+            service: string | null;
         };
         RemediationCreateCommand: {
-            action?: string;
-            parameters?: components["schemas"]["JsonNode"];
+            action: string;
+            parameters: components["schemas"]["JsonNode"];
             /** Format: uuid */
-            requestId?: string;
+            requestId: string;
         };
         RemediationDecision: {
-            decision?: string;
-            fingerprint?: string;
+            /** @enum {string} */
+            decision: "APPROVE" | "REJECT";
+            fingerprint: string;
         };
         RemediationRequestView: {
-            action?: string;
+            action: string;
             /** Format: date-time */
-            consumedAt?: string;
+            consumedAt: string | null;
             /** Format: date-time */
-            deadlineAt?: string;
+            deadlineAt: string | null;
             /** Format: date-time */
-            decidedAt?: string;
-            decidedBy?: string;
-            failure?: string;
-            fingerprint?: string;
+            decidedAt: string | null;
+            decidedBy: string | null;
+            failure: string | null;
+            fingerprint: string;
             /** Format: uuid */
-            id?: string;
-            parameters?: components["schemas"]["JsonNode"];
-            receipt?: string;
+            id: string;
+            parameters: components["schemas"]["JsonNode"];
+            receipt: string | null;
             /** Format: date-time */
-            requestedAt?: string;
-            requestedBy?: string;
+            requestedAt: string;
+            requestedBy: string;
             /** Format: uuid */
-            runId?: string;
-            state?: string;
+            runId: string;
+            /** @enum {string} */
+            state: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "CONSUMED" | "DISPATCHED" | "UNCERTAIN" | "FAILED";
             /** Format: uuid */
-            taskId?: string;
+            taskId: string;
             /** Format: int64 */
-            version?: number;
+            version: number;
         };
         ReportFeedbackRequest: {
             accurate: boolean;
@@ -743,14 +1095,15 @@ export interface components {
         ReportView: {
             report?: components["schemas"]["DiagnosticReport"];
             /** Format: uuid */
-            runId?: string;
-            state?: string;
+            runId: string | null;
+            /** @enum {string} */
+            state: "PUBLISHED" | "NOT_PUBLISHED";
         };
         Resolution: {
-            aliased?: boolean;
-            domain?: string;
-            input?: string;
-            service?: string;
+            aliased: boolean;
+            domain: string | null;
+            input: string;
+            service: string;
         };
         Row: {
             actorRole?: string;
@@ -849,8 +1202,8 @@ export interface components {
             timeout?: number | null;
         };
         SuspectedSource: {
-            evidenceIds?: string[];
-            service?: string;
+            evidenceIds: string[];
+            service: string;
         };
         TaskCreatedView: {
             /** Format: date-time */
@@ -868,6 +1221,19 @@ export interface components {
             status: string;
             symptom: string;
         };
+        TaskRecoveryView: {
+            /** Format: int32 */
+            attemptTimeoutSeconds: number;
+            /** Format: int32 */
+            attempts: number;
+            /** Format: int32 */
+            maxAttempts: number;
+            reason: string | null;
+            /** Format: int32 */
+            recoveries: number;
+            replaySafe: boolean;
+            status: string;
+        };
         TaskRequest: {
             domain?: string;
             /** Format: date-time */
@@ -880,18 +1246,23 @@ export interface components {
         };
         TaskView: {
             /** Format: date-time */
-            createdAt?: string;
-            createdBy?: string;
+            createdAt: string;
+            createdBy: string;
             /** Format: date-time */
-            end?: string;
-            failure?: string;
+            end: string;
+            failure: string | null;
             /** Format: uuid */
-            id?: string;
-            service?: string;
+            id: string;
+            service: string;
             /** Format: date-time */
-            start?: string;
-            status?: string;
-            symptom?: string;
+            start: string;
+            status: string;
+            symptom: string;
+        };
+        ToolPolicy: {
+            tools: {
+                [key: string]: "AUTO" | "DENY";
+            };
         };
         TopologyIssue: {
             missingParentIds: string[];
@@ -983,8 +1354,8 @@ export interface components {
             name: string;
         };
         View: {
-            keyConfigured?: boolean;
-            settings?: components["schemas"]["AgentSettings"];
+            keyConfigured: boolean;
+            settings: components["schemas"]["AgentSettings"];
         };
     };
     responses: never;
@@ -995,6 +1366,78 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_7: {
+        parameters: {
+            query?: {
+                service?: string;
+                status?: "FIRING" | "RESOLVED";
+                before?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AlertPageAlertView"];
+                };
+            };
+        };
+    };
+    detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AlertDetail"];
+                };
+            };
+        };
+    };
+    events_1: {
+        parameters: {
+            query?: {
+                before?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AlertPageAlertEventView"];
+                };
+            };
+        };
+    };
     configuration: {
         parameters: {
             query?: never;
@@ -1015,7 +1458,7 @@ export interface operations {
             };
         };
     };
-    configure: {
+    configure_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -1035,6 +1478,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["View"];
+                };
+            };
+        };
+    };
+    policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ToolPolicy"];
+                };
+            };
+        };
+    };
+    configure_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolPolicy"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ToolPolicy"];
                 };
             };
         };
@@ -1067,7 +1554,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -1087,7 +1574,7 @@ export interface operations {
             };
         };
     };
-    create_3: {
+    create_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -1109,7 +1596,7 @@ export interface operations {
             };
         };
     };
-    update_1: {
+    update_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -1133,7 +1620,7 @@ export interface operations {
             };
         };
     };
-    delete_1: {
+    delete_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -1143,6 +1630,241 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_5: {
+        parameters: {
+            query?: {
+                query?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["KnowledgePage"];
+                };
+            };
+        };
+    };
+    create_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeWrite"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["KnowledgeEntry"];
+                };
+            };
+        };
+    };
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmbeddingStatus"];
+                };
+            };
+        };
+    };
+    configure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbeddingUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmbeddingStatus"];
+                };
+            };
+        };
+    };
+    index: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbeddingIndexRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmbeddingIndexResult"];
+                };
+            };
+        };
+    };
+    request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmbeddingIndexResult"];
+                };
+            };
+        };
+    };
+    retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbeddingConfirmation"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeReportImport"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["KnowledgeEntry"];
+                };
+            };
+        };
+    };
+    update_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeWrite"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["KnowledgeEntry"];
+                };
+            };
+        };
+    };
+    delete_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeConfirmation"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {
@@ -1464,7 +2186,7 @@ export interface operations {
             };
         };
     };
-    report: {
+    report_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -1558,6 +2280,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TaskRecoveryView"];
+                };
             };
         };
     };

@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import type { TraceMatch, TraceNode, TraceSpan, TraceView } from '../api/traces'
 
 export interface EnrichedTraceMatch extends TraceMatch {
@@ -44,9 +45,9 @@ export function enrichTraceMatches(
   cachedTraces?: Map<string, TraceView | undefined>,
 ): EnrichedTraceMatch[] {
   const durations = matches.map(m => {
-    const startMs = Date.parse(m.firstSeen)
-    const endMs = Date.parse(m.lastSeen)
-    return Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs ? endMs - startMs : 0
+    const startMs = dayjs(m.firstSeen)
+    const endMs = dayjs(m.lastSeen)
+    return startMs.isValid() && endMs.isValid() && !endMs.isBefore(startMs) ? endMs.diff(startMs) : 0
   })
   const maxDuration = Math.max(0, ...durations)
 

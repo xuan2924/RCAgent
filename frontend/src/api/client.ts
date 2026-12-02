@@ -6,6 +6,18 @@ let unauthorizedHandler: (() => void) | null = null
 /** Session expiry hook: the app registers cleanup (clear session, stop polling/SSE, go to login). */
 export function setUnauthorizedHandler(handler: (() => void) | null) { unauthorizedHandler = handler }
 
+export function isAbortError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'name' in error && (error as { name?: unknown }).name === 'AbortError'
+}
+
+/** Aborts are lifecycle signals, not failures: never render them as an error notice. */
+export function visibleError(error: unknown): Error | null {
+  return error instanceof Error && !isAbortError(error) ? error : null
+}
+export function errorText(error: unknown): string {
+  return visibleError(error)?.message ?? ''
+}
+
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)
   if (options.method && !['GET', 'HEAD'].includes(options.method)) {
@@ -14,7 +26,12 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   }
   let response: Response
   try { response = await fetch(`/api${path}`, { ...options, headers, credentials: 'same-origin' }) }
-  catch { throw new ApiError(0, 'NETWORK', '无法连接服务，请检查网络后重试') }
+  catch (error) {
+    // Callers own cancellation: propagate AbortError unchanged so a query can be
+    // discarded silently instead of being reported as a connectivity failure.
+    if (isAbortError(error)) throw error
+    throw new ApiError(0, 'NETWORK', '无法连接服务，请检查网络后重试')
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
     if (response.status === 401) {

@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSession } from '../stores/session'
+import { errorText } from '../api/client'
 import PendingButton from '../components/PendingButton.vue'
 import { fieldLabel, fieldInput, noticeBox } from '../components/ui/recipes'
 const session = useSession(), router = useRouter()
@@ -9,7 +10,7 @@ const username = ref('admin'), password = ref(''), error = ref(''), pending = re
 async function login() {
   pending.value = true; error.value = ''
   try { await session.login(username.value, password.value); await router.replace('/tasks') }
-  catch (e) { error.value = e instanceof Error ? e.message : '登录失败' }
+  catch (e) { error.value = errorText(e) || '登录失败' }
   finally { password.value = ''; pending.value = false }
 }
 </script>

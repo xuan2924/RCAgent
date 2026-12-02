@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.rcagent.common.BusinessException;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,7 +15,9 @@ public class AgentConfigurationService {
     private final ObjectMapper json;
     private final ModelProperties secrets;
 
-    public record View(AgentSettings settings, boolean keyConfigured) {}
+    public record View(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) AgentSettings settings,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean keyConfigured) {}
 
     public AgentConfigurationService(
             AgentConfigurationMapper mapper, ObjectMapper json, ModelProperties secrets) {

@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import dayjs from 'dayjs'
 import { isTaskActive, statusLabel } from '../api/tasks'
+import { errorText } from '../api/client'
 import DataTable from '../components/ui/DataTable.vue'
 import { computed, inject, ref } from 'vue'
 import { RouterLink, routerKey } from 'vue-router'
@@ -83,26 +85,19 @@ function select(id: string) {
 }
 
 function diagnosisWindow(row: AlertSummary): { start: string; end: string } {
-  const startMs = Date.parse(row.startsAt)
-  const lastMs = Date.parse(row.lastReceivedAt)
-  const endMs = row.endsAt ? Date.parse(row.endsAt) : NaN
-  const anchorStart = Number.isFinite(startMs)
-    ? startMs
-    : (Number.isFinite(lastMs) ? lastMs - 15 * 60_000 : Date.now() - 3600_000)
-  const anchorEnd = Math.max(
-    anchorStart,
-    Number.isFinite(lastMs) ? lastMs : anchorStart,
-    Number.isFinite(endMs) ? endMs : anchorStart,
-  )
-  const pad = 5 * 60_000
-  let fromMs = anchorStart - pad
-  let toMs = anchorEnd + pad
-  if (toMs <= fromMs) toMs = fromMs + 15 * 60_000
-  if (toMs - fromMs > 86400000) fromMs = toMs - 86400000
-  return {
-    start: new Date(fromMs).toISOString(),
-    end: new Date(toMs).toISOString(),
-  }
+  const start = dayjs(row.startsAt)
+  const last = dayjs(row.lastReceivedAt)
+  const ends = row.endsAt ? dayjs(row.endsAt) : null
+  const anchorStart = start.isValid()
+    ? start
+    : (last.isValid() ? last.subtract(15, 'minute') : dayjs().subtract(1, 'hour'))
+  const anchorEnd = [anchorStart, last.isValid() ? last : anchorStart, ends?.isValid() ? ends : anchorStart]
+    .reduce((latest, candidate) => (candidate.isAfter(latest) ? candidate : latest))
+  let from = anchorStart.subtract(5, 'minute')
+  let to = anchorEnd.add(5, 'minute')
+  if (!to.isAfter(from)) to = from.add(15, 'minute')
+  if (to.diff(from) > 86400000) from = to.subtract(86400000, 'millisecond')
+  return { start: from.toISOString(), end: to.toISOString() }
 }
 
 function diagnosisSymptom(row: AlertSummary): string {
@@ -204,9 +199,9 @@ function launchDiagnosis(row: AlertSummary) {
 
     <section class="flex-1 bg-surface" aria-live="polite">
       <p class="p-4 text-xs text-secondary" v-if="records.isPending.value" role="status">正在读取告警…</p>
-      <div v-else-if="records.error.value" class="p-4">
+      <div v-else-if="errorText(records.error.value)" class="p-4">
         <div role="alert" :class="noticeBox({ tone: 'danger' })">
-          <span>{{ records.error.value.message }}</span>
+          <span>{{ errorText(records.error.value) }}</span>
           <Button variant="outline" @click="records.refetch()">重试</Button>
         </div>
       </div>
@@ -309,8 +304,8 @@ function launchDiagnosis(row: AlertSummary) {
     >
       <div v-if="selected" class="space-y-4">
         <p class="text-xs text-secondary" v-if="detail.isPending.value" role="status">正在读取告警身份…</p>
-        <div v-else-if="detail.error.value" :class="noticeBox({ tone: 'danger' })" role="alert">
-          <span>{{ detail.error.value.message }}</span>
+        <div v-else-if="errorText(detail.error.value)" :class="noticeBox({ tone: 'danger' })" role="alert">
+          <span>{{ errorText(detail.error.value) }}</span>
           <Button variant="outline" @click="detail.refetch()">重试身份查询</Button>
         </div>
         <div v-else-if="detail.data.value" class="p-3 bg-muted border border-border-subtle rounded-md space-y-2 text-xs">
@@ -343,8 +338,8 @@ function launchDiagnosis(row: AlertSummary) {
         <div class="space-y-2">
           <h4 class="m-0 text-xs font-semibold text-foreground">通知事件流水</h4>
           <p class="text-xs text-secondary" v-if="history.isPending.value" role="status">正在读取通知事件…</p>
-          <div v-else-if="history.error.value" :class="noticeBox({ tone: 'danger' })" role="alert">
-            <span>{{ history.error.value.message }}</span>
+          <div v-else-if="errorText(history.error.value)" :class="noticeBox({ tone: 'danger' })" role="alert">
+            <span>{{ errorText(history.error.value) }}</span>
             <Button variant="outline" @click="history.refetch()">重试通知查询</Button>
           </div>
           <div v-else-if="!history.data.value?.items.length" :class="emptyState">

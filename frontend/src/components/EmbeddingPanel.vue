@@ -5,7 +5,8 @@ import { computed, ref, watch } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { BookOpen, RefreshCw } from 'lucide-vue-next'
 import { embedding, type EmbeddingUpdate, type EmbeddingConfirmation, type EmbeddingIndexRequest, type IndexResultState } from '../api/embedding'
-import { ApiError } from '../api/client'
+import { ApiError, errorText } from '../api/client'
+import { newRequestId } from '../utils/uuid'
 import Button from './ui/button/Button.vue'
 import PendingButton from './PendingButton.vue'
 import HelpTip from './HelpTip.vue'
@@ -15,7 +16,7 @@ import {
 } from './ui/recipes'
 
 const client = useQueryClient(), form = ref<EmbeddingUpdate>(), consent = ref(false)
-const query = useQuery({ queryKey: ['embedding'], queryFn: embedding.status })
+const query = useQuery({ queryKey: ['embedding'], queryFn: ({ signal }) => embedding.status(signal) })
 watch(query.data, value => {
   if (value && (!form.value || value.settings.version !== form.value.version)) {
     const { version, enabled, model, dimensions, minimumScore } = value.settings
@@ -61,7 +62,7 @@ const canStart = computed(() => !!consent.value && !!query.data.value?.settings.
 
 function startIndex() {
   if (!canStart.value || !query.data.value) return
-  const input = { version: query.data.value.settings.version, confirmed: true, requestId: crypto.randomUUID() }
+  const input = { version: query.data.value.settings.version, confirmed: true, requestId: newRequestId() }
   pendingRequest.value = { version: input.version, requestId: input.requestId }
   lookup.reset()
   index.mutate(input)
@@ -96,7 +97,7 @@ const states: Record<IndexResultState, string> = {
   UNCERTAIN: '结果不确定，不会自动重发模型请求，请显式重排',
   FAILED: '请求已失败，请显式重排条目',
 }
-const executionLabels = {
+const executionLabels: Record<string, string> = {
   IDLE: '空闲（可发起新索引请求）',
   PROCESSING: '已有生成请求处理中，不能启动新请求',
   RETRY_REQUIRED: '请求过期或结果不确定，需要显式恢复',
@@ -119,9 +120,9 @@ const indexReason = computed(() => pendingRequest.value ? '上一请求结果未
     </div>
 
     <p class="p-4 text-xs text-secondary m-0" v-if="query.isPending.value" role="status">正在读取 Embedding 配置…</p>
-    <div v-else-if="query.error.value" class="p-4" role="alert">
+    <div v-else-if="errorText(query.error.value)" class="p-4" role="alert">
       <div :class="noticeBox({ tone: 'danger' })">
-        <span>{{ query.error.value.message }}</span>
+        <span>{{ errorText(query.error.value) }}</span>
         <Button variant="outline" @click="query.refetch()">重试配置读取</Button>
       </div>
     </div>
@@ -138,14 +139,14 @@ const indexReason = computed(() => pendingRequest.value ? '上一请求结果未
             Embedding 模型
             <input :class="[fieldInput, 'font-mono']" v-model="form.model" required maxlength="128" pattern="[a-zA-Z0-9._:/-]+" />
           </label>
-          <label :class="fieldLabel">向量维度<input :class="[fieldInput, 'font-mono']" v-model.number="form.dimensions" type="number" min="1" max="2000" required /></label>
-          <label :class="fieldLabel">最低余弦相似度<input :class="[fieldInput, 'font-mono']" v-model.number="form.minimumScore" type="number" min="-1" max="1" step="0.01" required /></label>
+          <label :class="fieldLabel">向量维度<input :class="[fieldInput, 'font-mono']" v-model.number="form.dimensions" type="number" min="1" max="2000" step="0.001" required /></label>
+          <label :class="fieldLabel">最低余弦相似度<input :class="[fieldInput, 'font-mono']" v-model.number="form.minimumScore" type="number" min="-1" max="1" step="0.001" required /></label>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
           <label :class="checkboxLabel"><input :class="checkboxInput" v-model="form.confirmed" type="checkbox" />确认配置并重建现有向量</label>
           <PendingButton type="submit" :pending="save.isPending.value || !form.confirmed" :reason="!form.confirmed ? '请确认配置变更' : '正在保存'">保存 Embedding 配置</PendingButton>
         </div>
-        <p v-if="save.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ save.error.value.message }}</p>
+        <p v-if="errorText(save.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(save.error.value) }}</p>
       </form>
 
       <div class="p-4 space-y-3">
@@ -204,10 +205,10 @@ const indexReason = computed(() => pendingRequest.value ? '上一请求结果未
           </div>
         </div>
 
-        <p v-if="index.error.value || retry.error.value || (lookup.error.value && !lookupNotice)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ index.error.value?.message ?? retry.error.value?.message ?? lookup.error.value?.message }}</p>
+        <p v-if="errorText(index.error.value) || errorText(retry.error.value) || (errorText(lookup.error.value) && !lookupNotice)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(index.error.value) || errorText(retry.error.value) || errorText(lookup.error.value) }}</p>
         <p v-else-if="lookupNotice" role="status" :class="noticeBox({ tone: 'info' })">{{ lookupNotice }}</p>
         <p v-else-if="displayedIndexResult" role="status" :class="noticeBox({ tone: ['UNCERTAIN', 'RETRY_REQUIRED', 'FAILED'].includes(displayedIndexResult.state) ? 'warning' : 'info' })">
-          {{ states[displayedIndexResult.state] }}{{ displayedIndexResult.entryId ? ` · ${displayedIndexResult.entryId}` : '' }}
+          {{ states[displayedIndexResult.state as IndexResultState] }}{{ displayedIndexResult.entryId ? ` · ${displayedIndexResult.entryId}` : '' }}
         </p>
       </div>
     </template>

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { TabsRoot, TabsList, TabsTrigger, TabsContent, TooltipProvider, TooltipRoot, TooltipTrigger, TooltipPortal, TooltipContent, TooltipArrow } from 'reka-ui'
 import { Bot, ShieldCheck, Cpu, CheckCircle2, AlertTriangle } from 'lucide-vue-next'
 import { agent, type AgentSettings } from '../api/agent'
+import { errorText } from '../api/client'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 import ToolPolicyForm from '../components/ToolPolicyForm.vue'
@@ -14,7 +15,7 @@ import { fieldLabel, fieldInput, fieldTextarea, noticeBox } from '../components/
 const client = useQueryClient(), form = ref<AgentSettings>(), saved = ref(false)
 const activeTab = ref('orchestration')
 
-const query = useQuery({ queryKey: ['agent-configuration'], queryFn: agent.configuration })
+const query = useQuery({ queryKey: ['agent-configuration'], queryFn: ({ signal }) => agent.configuration(signal) })
 watch(query.data, value => { if (value && !form.value) form.value = structuredClone(toRaw(value.settings)) }, { immediate: true })
 const save = useMutation({
   mutationFn: () => agent.configure(form.value!),
@@ -58,8 +59,8 @@ const save = useMutation({
         <div class="max-w-4xl mx-auto">
           <TabsContent value="orchestration">
             <p class="text-xs text-secondary" v-if="query.isPending.value" role="status">正在读取配置…</p>
-            <div v-else-if="query.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">
-              <span>{{ query.error.value.message }}</span>
+            <div v-else-if="errorText(query.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">
+              <span>{{ errorText(query.error.value) }}</span>
               <Button variant="outline" @click="query.refetch()">重试</Button>
             </div>
             <form v-else-if="form" class="bg-surface border border-border rounded-lg divide-y divide-border-subtle" @submit.prevent="save.mutate()">
@@ -114,16 +115,16 @@ const save = useMutation({
                   <HelpTip text="单次模型请求上限 30 秒 / 4096 输出 token；达到预算将明确中止。" />
                 </div>
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl">
-                  <label :class="fieldLabel">最多模型轮次<input :class="[fieldInput, 'font-mono tabular-nums']" v-model.number="form.limits.rounds" type="number" min="1" max="32" required /></label>
-                  <label :class="fieldLabel">最多工具调用<input :class="[fieldInput, 'font-mono tabular-nums']" v-model.number="form.limits.toolCalls" type="number" min="1" max="64" required /></label>
-                  <label :class="fieldLabel">上下文字符上限<input :class="[fieldInput, 'font-mono tabular-nums']" v-model.number="form.limits.contextCharacters" type="number" min="1000" max="200000" required /></label>
-                  <label :class="fieldLabel">单轮响应字符上限<input :class="[fieldInput, 'font-mono tabular-nums']" v-model.number="form.limits.responseCharacters" type="number" min="1000" max="32000" required /></label>
+                  <label :class="fieldLabel">最多模型轮次<input :class="[fieldInput, 'font-mono tabular-nums']" v-model.number="form.limits.rounds" type="number" min="1" max="32" step="0.001" required /></label>
+                  <label :class="fieldLabel">最多工具调用<input :class="[fieldInput, 'font-mono tabular-nums']" v-model.number="form.limits.toolCalls" type="number" min="1" max="64" step="0.001" required /></label>
+                  <label :class="fieldLabel">上下文字符上限<input :class="[fieldInput, 'font-mono tabular-nums']" v-model.number="form.limits.contextCharacters" type="number" min="1000" max="200000" step="0.001" required /></label>
+                  <label :class="fieldLabel">单轮响应字符上限<input :class="[fieldInput, 'font-mono tabular-nums']" v-model.number="form.limits.responseCharacters" type="number" min="1000" max="32000" step="0.001" required /></label>
                 </div>
               </div>
 
               <div class="px-4 py-3 bg-muted/40 flex items-center justify-between gap-3 flex-wrap">
                 <div class="flex-1 min-w-0">
-                  <p v-if="save.error.value" :class="noticeBox({ tone: 'danger' })" class="m-0" role="alert">{{ save.error.value.message }}</p>
+                  <p v-if="errorText(save.error.value)" :class="noticeBox({ tone: 'danger' })" class="m-0" role="alert">{{ errorText(save.error.value) }}</p>
                   <p v-else-if="saved" role="status" class="m-0 text-xs text-success font-medium">配置已保存，下次运行生效</p>
                 </div>
                 <PendingButton :pending="save.isPending.value" reason="正在保存配置" type="submit">保存配置</PendingButton>

@@ -1,8 +1,9 @@
 import { api, json } from './client'
+import type { components } from './generated/schema'
 
-export interface ToolPolicy { tools: Record<string, 'AUTO' | 'DENY'> }
+export type ToolPolicy = components['schemas']['ToolPolicy']
 
 export const toolPolicy = {
-  get: () => api<ToolPolicy>('/configuration/tool-policy'),
+  get: (signal?: AbortSignal) => api<ToolPolicy>('/configuration/tool-policy', { signal }),
   update: (policy: ToolPolicy) => api<ToolPolicy>('/configuration/tool-policy', { ...json(policy), method: 'PUT' }),
 }

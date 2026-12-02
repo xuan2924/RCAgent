@@ -16,6 +16,6 @@ export type ServiceEdge = Schemas['ServiceEdge']
 export interface EvidenceScope { service: string; instance?: string; start: string; end: string }
 export interface CorrelationQuery extends EvidenceScope { traceId?: string | null; metricName?: string; metricKind: MetricKind }
 
-export function queryCorrelation(query: CorrelationQuery): Promise<CorrelationResult> { validateOptionalTraceId(query.traceId); return api<CorrelationResult>(`/correlation?${queryParams(query)}`) }
-export function queryTopology(query: EvidenceScope): Promise<ServiceTopology> { return api<ServiceTopology>(`/topology?${queryParams(query)}`) }
+export function queryCorrelation(query: CorrelationQuery, signal?: AbortSignal): Promise<CorrelationResult> { validateOptionalTraceId(query.traceId); return api<CorrelationResult>(`/correlation?${queryParams(query)}`, { signal }) }
+export function queryTopology(query: EvidenceScope, signal?: AbortSignal): Promise<ServiceTopology> { return api<ServiceTopology>(`/topology?${queryParams(query)}`, { signal }) }
 export const relationLabels: Record<CorrelationRelation, string> = { INVALID_TRACE_ID: '标识无效，未建立关联', UNLINKED: '未关联：无 Trace ID', TRACE_ID: '同一 Trace ID', OTHER_TRACE: '其他 Trace，仅时间上下文', HAS_TRACE_ID: '有 Trace ID，未指定关联目标' }

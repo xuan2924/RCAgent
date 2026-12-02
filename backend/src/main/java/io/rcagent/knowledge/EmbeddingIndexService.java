@@ -1,6 +1,7 @@
 package io.rcagent.knowledge;
 
 import io.rcagent.common.BusinessException;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -10,7 +11,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Embedding index execution: idempotent requests, short admission/finish transactions and vector publication. */
 @Service
 public class EmbeddingIndexService {
-    public record IndexResult(String state, UUID entryId) {}
+    @Schema(name = "EmbeddingIndexResult")
+    public record IndexResult(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String state,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UUID entryId) {}
     private final EmbeddingMapper mapper;
     private final KnowledgeMapper knowledge;
     private final EmbeddingProvider provider;

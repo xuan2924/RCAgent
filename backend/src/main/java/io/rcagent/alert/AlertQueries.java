@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.rcagent.common.BusinessException;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,34 +15,39 @@ import java.util.*;
 
 @Service
 public class AlertQueries {
-    public record Page<T>(List<T> items, boolean hasMore, String nextCursor) {
-        public Page {
+    public record AlertPage<T>(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<T> items,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasMore,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String nextCursor) {
+        public AlertPage {
             items = List.copyOf(items);
         }
     }
 
-    public record Detail(AlertView alert, Map<String, String> labels) {
-        public Detail {
+    public record AlertDetail(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) AlertView alert,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, String> labels) {
+        public AlertDetail {
             labels = Map.copyOf(labels);
         }
     }
 
-    public record EventView(
-            String id,
-            String alertId,
-            String groupId,
-            String status,
-            Instant startsAt,
-            Instant endsAt,
-            Map<String, String> annotations,
-            String groupKey,
-            String receiver,
-            Instant firstReceivedAt,
-            Instant lastReceivedAt,
-            long deliveries,
-            long truncatedAlerts,
-            String taskOutcome) {
-        public EventView {
+    public record AlertEventView(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String id,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String alertId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String groupId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String status,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant startsAt,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Instant endsAt,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, String> annotations,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String groupKey,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String receiver,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant firstReceivedAt,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant lastReceivedAt,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long deliveries,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long truncatedAlerts,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String taskOutcome) {
+        public AlertEventView {
             annotations = Map.copyOf(annotations);
         }
     }
@@ -54,7 +60,7 @@ public class AlertQueries {
         this.json = json;
     }
 
-    public Page<AlertView> list(
+    public AlertPage<AlertView> list(
             String service, AlertLifecycle.Status status, String before, int limit) {
         limit(limit, 100);
         if (service != null && !service.matches("[a-zA-Z0-9._:-]{1,128}")) throw invalid();
@@ -62,7 +68,7 @@ public class AlertQueries {
         var rows = mapper.list(service, status == null ? null : status.name(), before, limit + 1);
         boolean more = rows.size() > limit;
         var items = assemble(rows.stream().limit(limit).toList());
-        return new Page<>(items, more, more ? items.getLast().id() : null);
+        return new AlertPage<>(items, more, more ? items.getLast().id() : null);
     }
 
     public AlertView get(String id) {
@@ -70,12 +76,12 @@ public class AlertQueries {
         return assemble(List.of(mapper.find(id).orElseThrow(AlertQueries::missing))).getFirst();
     }
 
-    public Detail detail(String id) {
+    public AlertDetail detail(String id) {
         var alert = get(id);
-        return new Detail(alert, fields(mapper.labels(id).orElseThrow(AlertQueries::missing)));
+        return new AlertDetail(alert, fields(mapper.labels(id).orElseThrow(AlertQueries::missing)));
     }
 
-    public Page<EventView> events(String id, String before, int limit) {
+    public AlertPage<AlertEventView> events(String id, String before, int limit) {
         limit(limit, 10);
         get(id);
         if (before != null) {
@@ -89,7 +95,7 @@ public class AlertQueries {
                         .limit(limit)
                         .map(
                                 event ->
-                                        new EventView(
+                                        new AlertEventView(
                                                 event.id(),
                                                 event.alertId(),
                                                 event.groupId(),
@@ -105,7 +111,7 @@ public class AlertQueries {
                                                 event.truncatedAlerts(),
                                                 event.taskOutcome()))
                         .toList();
-        return new Page<>(items, more, more ? items.getLast().id() : null);
+        return new AlertPage<>(items, more, more ? items.getLast().id() : null);
     }
 
     private List<AlertView> assemble(List<AlertView> rows) {

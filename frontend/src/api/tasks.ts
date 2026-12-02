@@ -1,21 +1,18 @@
 import { api, json } from './client'
-import type { ServiceResolution } from './logs'
-export interface Task {
-  id: string; symptom: string; service: string; start: string; end: string;
-  status: string; createdBy: string; createdAt: string; failure: string | null
-  resolution?: ServiceResolution
-}
-export interface TaskInput { requestId: string; symptom: string; service: string; domain?: string; start: string; end: string }
+import type { components } from './generated/schema'
+export type Task = components['schemas']['TaskView']
+export type TaskInput = components['schemas']['TaskRequest']
+export type TaskCreated = components['schemas']['TaskCreatedView']
 export const tasks = {
-  list: (before?: string, limit = 20) => {
+  list: (before?: string, limit = 20, signal?: AbortSignal) => {
     const params = new URLSearchParams()
     if (before) params.set('before', before)
     if (limit !== 20) params.set('limit', String(limit))
     const query = params.toString()
-    return api<Task[]>(`/tasks${query ? `?${query}` : ''}`)
+    return api<Task[]>(`/tasks${query ? `?${query}` : ''}`, { signal })
   },
-  get: (id: string) => api<Task>(`/tasks/${encodeURIComponent(id)}`),
-  create: (input: TaskInput) => api<Task>('/tasks', json(input)),
+  get: (id: string, signal?: AbortSignal) => api<Task>(`/tasks/${encodeURIComponent(id)}`, { signal }),
+  create: (input: TaskInput) => api<TaskCreated>('/tasks', json(input)),
   cancel: (id: string) => api<void>(`/tasks/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
 }
 const taskStatusLabels = {

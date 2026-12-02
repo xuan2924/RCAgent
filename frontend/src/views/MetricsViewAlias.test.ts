@@ -17,7 +17,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   const window = { start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' }
   vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, ...window })
-  vi.mocked(discoverMetrics).mockResolvedValue({ metrics: [], truncated: false, ...window })
+  vi.mocked(discoverMetrics).mockResolvedValue({ metrics: [], truncated: false, ...window, resolution: { input: '', service: '', domain: null, aliased: false } })
 })
 
 async function submit(domain: string) {
@@ -33,15 +33,16 @@ async function submit(domain: string) {
   return wrapper
 }
 
-const result = (resolution: { input: string; service: string; domain?: string; aliased: boolean }) => ({
+const result = (resolution: { input: string; service: string; domain?: string | null; aliased: boolean }) => ({
+  resolution: { ...resolution, domain: resolution.domain ?? null },
   series: [], truncated: false, state: 'NO_DATA' as const, start: '2026-01-01T10:00:00.000Z', end: '2026-01-01T10:10:00.000Z',
-  aggregation: 'RAW' as const, bucketSeconds: 60, resolution,
+  aggregation: 'RAW' as const, bucketSeconds: 60,
 })
 
 it('passes the chosen domain to the metric query and shows the original input with the resolved service', async () => {
   vi.mocked(queryMetrics).mockResolvedValue(result({ input: 'order-svc-prom', service: 'orders', domain: 'shop', aliased: true }))
   const wrapper = await submit('shop')
-  expect(queryMetrics).toHaveBeenCalledWith(expect.objectContaining({ service: 'order-svc-prom', domain: 'shop' }))
+  expect(queryMetrics).toHaveBeenCalledWith(expect.objectContaining({ service: 'order-svc-prom', domain: 'shop' }), expect.anything())
   expect(wrapper.get('[data-testid="service-resolution"]').text()).toContain('order-svc-prom')
   expect(wrapper.get('[data-testid="service-resolution"]').text()).toContain('orders')
   wrapper.unmount()

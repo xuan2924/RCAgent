@@ -1,32 +1,20 @@
 import { api, json } from './client'
 import type { components } from './generated/schema'
-export interface AgentLimits { rounds: number; toolCalls: number; contextCharacters: number; responseCharacters: number }
-export interface AgentSettings { model: string; prompt: string; limits: AgentLimits }
-export interface AgentConfiguration { settings: AgentSettings; keyConfigured: boolean }
+export type AgentLimits = components['schemas']['AgentLimits']
+export type AgentSettings = components['schemas']['AgentSettings']
+export type AgentConfiguration = components['schemas']['View']
 export type RunEvent = components['schemas']['Event']
-export interface EvidenceScope { service?: string; queryStart?: string; queryEnd?: string; baselineStart?: string; baselineEnd?: string; instance?: string; labelKey?: string; labelValue?: string; sourceTruncated?: boolean; viewTruncated?: boolean; collectedRunId?: string; adoptedFromRunId?: string }
-export interface Evidence { invocationId?: string | null; scope?: EvidenceScope | null; id: string; runId: string; source: string; content: string; hasObservations: boolean; createdAt: string }
-export interface Recommendation {
-  action: string; risk: string; target?: string | null; steps?: string[]; commandExamples?: string[]; preconditions?: string[]; rollback?: string | null
-}
-export interface Report {
-  verdict: 'CANDIDATES' | 'NO_ANOMALY_OBSERVED' | 'INSUFFICIENT_EVIDENCE'; summary: string; affectedServices: string[]
-  causes: { description: string; evidenceIds: string[] }[]
-  observations: { description: string; evidenceIds: string[] }[]
-  missingData: string[]; uncertainties: string[]; recommendations: Recommendation[]
-  suspectedSources?: { service: string; evidenceIds: string[] }[]
-  relatedTraces?: { traceId: string; evidenceIds: string[] }[]
-}
-export interface Recovery {
-  attempts: number; recoveries: number; maxAttempts: number; attemptTimeoutSeconds: number
-  replaySafe: boolean; status: string; reason: string | null
-}
+export type Evidence = components['schemas']['Evidence']
+export type Recommendation = components['schemas']['Recommendation']
+export type Report = components['schemas']['DiagnosticReport']
+export type ReportView = components['schemas']['ReportView']
+export type Recovery = components['schemas']['TaskRecoveryView']
 export const agent = {
-  recovery: (id: string) => api<Recovery>(`/tasks/${encodeURIComponent(id)}/recovery`),
-  configuration: () => api<AgentConfiguration>('/configuration/agent'),
+  recovery: (id: string, signal?: AbortSignal) => api<Recovery>(`/tasks/${encodeURIComponent(id)}/recovery`, { signal }),
+  configuration: (signal?: AbortSignal) => api<AgentConfiguration>('/configuration/agent', { signal }),
   configure: (settings: AgentSettings) => api<AgentConfiguration>('/configuration/agent', { ...json(settings), method: 'PUT' }),
-  report: (id: string) => api<{ state: 'PUBLISHED' | 'NOT_PUBLISHED'; runId: string | null; report: Report | null }>(`/tasks/${encodeURIComponent(id)}/report`),
-  evidence: (id: string, run: string) => api<Evidence[]>(`/tasks/${encodeURIComponent(id)}/evidence?run=${encodeURIComponent(run)}`),
+  report: (id: string, signal?: AbortSignal) => api<ReportView>(`/tasks/${encodeURIComponent(id)}/report`, { signal }),
+  evidence: (id: string, run: string, signal?: AbortSignal) => api<Evidence[]>(`/tasks/${encodeURIComponent(id)}/evidence?run=${encodeURIComponent(run)}`, { signal }),
   events: (id: string, after = '0', signal?: AbortSignal) => api<RunEvent[]>(`/tasks/${encodeURIComponent(id)}/events?after=${encodeURIComponent(after)}`, { signal }),
 }
 export type StreamState = 'connecting' | 'connected' | 'reconnecting' | 'failed' | 'closed'

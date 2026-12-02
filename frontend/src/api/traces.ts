@@ -16,11 +16,11 @@ export type TraceMatches = Schemas['TracesSearchResolvedView']
 export interface TraceWindow { traceId: string; start: string; end: string }
 export interface TraceSearch { service: string; domain?: string; instance?: string; keyword?: string; start: string; end: string }
 
-export function queryTraces(query: TraceSearch): Promise<TraceMatches> { return api<TraceMatches>(`/traces?${queryParams(query)}`) }
-export function queryTrace(query: TraceWindow): Promise<TraceView> {
+export function queryTraces(query: TraceSearch, signal?: AbortSignal): Promise<TraceMatches> { return api<TraceMatches>(`/traces?${queryParams(query)}`, { signal }) }
+export function queryTrace(query: TraceWindow, signal?: AbortSignal): Promise<TraceView> {
   requireTraceId(query.traceId)
   const { traceId, ...window } = query
-  return api<TraceView>(`/traces/${encodeURIComponent(traceId)}?${queryParams(window)}`)
+  return api<TraceView>(`/traces/${encodeURIComponent(traceId)}?${queryParams(window)}`, { signal })
 }
 const warnings: Record<string, string> = { MISSING_PARENT: '当前结果未包含父 Span', CYCLE: '父关系存在环，未连接异常边', CONFLICTING_SPAN_ID: '相同 Span ID 存在冲突版本', AMBIGUOUS_PARENT: '父 Span 身份存在冲突', MULTIPLE_ROOTS: '存在多个未连接的根', TRUNCATED: '结果已截断', TIMING_OUTSIDE_PARENT: '时间超出父 Span，可能存在异步执行或时钟偏差' }
 export function traceWarning(code: string): string { return warnings[code] ?? '其他链路数据异常' }

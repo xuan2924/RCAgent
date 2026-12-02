@@ -5,6 +5,7 @@ import { routeLocationKey, useRouter } from 'vue-router'
 import { DialogRoot, DialogOverlay, DialogContent, DialogTitle, DialogDescription, DialogClose } from 'reka-ui'
 import { ClipboardList, Plus, RefreshCw, X } from 'lucide-vue-next'
 import { tasks, statusLabel } from '../api/tasks'
+import { errorText } from '../api/client'
 import TaskForm from '../components/TaskForm.vue'
 import Button from '../components/ui/button/Button.vue'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -23,7 +24,7 @@ const serviceDiscovery = useServiceDiscovery()
 const PAGE_SIZE = 20
 const query = useQuery({
   queryKey: ['tasks', before],
-  queryFn: () => tasks.list(before.value, PAGE_SIZE + 1),
+  queryFn: ({ signal }) => tasks.list(before.value, PAGE_SIZE + 1, signal),
   refetchInterval: 5000,
 })
 const visibleTasks = computed(() => (query.data.value ?? []).slice(0, PAGE_SIZE))
@@ -108,8 +109,8 @@ function onCreated(id: string) {
 
     <section class="flex-1 bg-surface">
       <p class="p-4 text-xs text-secondary" v-if="query.isPending.value" role="status">正在读取任务…</p>
-      <div v-else-if="query.error.value" class="p-4">
-        <p :class="noticeBox({ tone: 'danger' })" role="alert">{{ query.error.value.message }}</p>
+      <div v-else-if="errorText(query.error.value)" class="p-4">
+        <p :class="noticeBox({ tone: 'danger' })" role="alert">{{ errorText(query.error.value) }}</p>
       </div>
       <div v-else-if="!visibleTasks.length" class="p-6">
         <div :class="emptyState">

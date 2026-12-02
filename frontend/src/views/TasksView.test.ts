@@ -50,6 +50,20 @@ it('renders real discovered services without hardcoded scenario presets and show
   wrapper.unmount(); client.clear()
 })
 
+it('does not surface an intentionally cancelled query as a user-facing error', async () => {
+  vi.mocked(tasks.list).mockRejectedValue(new DOMException('The operation was aborted.', 'AbortError'))
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/tasks', component: TasksView }] })
+  await router.push('/tasks'); await router.isReady()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = mount(TasksView, {
+    global: { plugins: [router, [VueQueryPlugin, { queryClient: client }]] },
+  })
+  await flushPromises()
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('aborted')
+  wrapper.unmount(); client.clear()
+})
+
 it('opens the create modal prefilled when navigated with create=1 query parameters', async () => {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/tasks', component: TasksView }] })
   await router.push({
@@ -102,7 +116,7 @@ it('uses limit+1 probing so an exact 20-item final page does not link to an empt
     },
   })
   await flushPromises()
-  expect(tasks.list).toHaveBeenCalledWith(undefined, 21)
+  expect(tasks.list).toHaveBeenCalledWith(undefined, 21, expect.anything())
   expect(wrapper.findAll('button').some(b => b.text() === '更早任务')).toBe(false)
   wrapper.unmount(); client.clear()
 })

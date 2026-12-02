@@ -12,7 +12,7 @@ public class AlertQueryController {
     }
 
     @GetMapping
-    public AlertQueries.Page<AlertView> list(
+    public AlertQueries.AlertPage<AlertView> list(
             @RequestParam(required = false) String service,
             @RequestParam(required = false) AlertLifecycle.Status status,
             @RequestParam(required = false) String before,
@@ -21,12 +21,12 @@ public class AlertQueryController {
     }
 
     @GetMapping("/{id}")
-    public AlertQueries.Detail detail(@PathVariable String id) {
+    public AlertQueries.AlertDetail detail(@PathVariable String id) {
         return queries.detail(id);
     }
 
     @GetMapping("/{id}/events")
-    public AlertQueries.Page<AlertQueries.EventView> events(
+    public AlertQueries.AlertPage<AlertQueries.AlertEventView> events(
             @PathVariable String id,
             @RequestParam(required = false) String before,
             @RequestParam(defaultValue = "10") int limit) {

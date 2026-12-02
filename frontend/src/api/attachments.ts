@@ -6,7 +6,7 @@ export type TaskAttachment = components['schemas']['AttachmentView']
 export const MAX_ATTACHMENT_BYTES = 1048576
 
 export const attachments = {
-  list: (task: string) => api<TaskAttachment[]>(`/tasks/${encodeURIComponent(task)}/attachments`),
+  list: (task: string, signal?: AbortSignal) => api<TaskAttachment[]>(`/tasks/${encodeURIComponent(task)}/attachments`, { signal }),
   upload: (task: string, file: File) => {
     const body = new FormData()
     body.append('file', file)

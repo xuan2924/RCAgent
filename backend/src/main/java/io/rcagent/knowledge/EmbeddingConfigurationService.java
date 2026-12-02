@@ -1,5 +1,6 @@
 package io.rcagent.knowledge;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -7,11 +8,29 @@ import org.springframework.transaction.annotation.Transactional;
 /** Embedding configuration state: status, counts, explicit saves, retries and vector-space invalidation. */
 @Service
 public class EmbeddingConfigurationService {
-    public record Update(long version, boolean enabled, String model, int dimensions, double minimumScore, boolean confirmed) {}
-    public record Counts(long pending, long indexing, long ready, long failed) {
+    @Schema(name = "EmbeddingUpdate")
+    public record Update(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long version,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean enabled,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String model,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int dimensions,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) double minimumScore,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean confirmed) {}
+    @Schema(name = "EmbeddingCounts")
+    public record Counts(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long pending,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long indexing,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long ready,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long failed) {
         public long total() { return pending + indexing + ready + failed; }
     }
-    public record Status(EmbeddingSettings settings, boolean keyConfigured, boolean providerMatches, Counts counts, String executionState) {}
+    @Schema(name = "EmbeddingStatus")
+    public record Status(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) EmbeddingSettings settings,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean keyConfigured,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean providerMatches,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Counts counts,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String executionState) {}
     private final EmbeddingMapper mapper;
     private final KnowledgeMapper knowledge;
     private final EmbeddingProvider provider;

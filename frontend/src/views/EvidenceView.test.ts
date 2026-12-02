@@ -17,7 +17,7 @@ vi.mock('../api/discovery', async importOriginal => ({
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
-  vi.mocked(discoverMetrics).mockResolvedValue({ metrics: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
+  vi.mocked(discoverMetrics).mockResolvedValue({ metrics: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', resolution: { input: '', service: '', domain: null, aliased: false } })
 })
 
 const start = '2026-01-01T00:00:00Z', end = '2026-01-01T01:00:00Z'
@@ -52,7 +52,9 @@ it('keeps unlinked logs and real zero metrics distinct from causal claims', asyn
     metrics: { method: 'SERVICE_INSTANCE_TIME', state: 'READY', result: { series: [{ identity: { service: 'gateway', instance: 'gateway-one', name: 'active', kind: 'GAUGE', unit: '1', labels: {} }, points: [{ timestamp: start, value: 0, sampleCount: 1, partial: false }] }], truncated: false, state: 'READY', start, end, aggregation: 'RAW', bucketSeconds: 60 } },
   })
   const wrapper = await search('active')
+  await wrapper.findAll('button').find(btn => btn.text().includes('时间上下文日志'))!.trigger('click')
   expect(wrapper.text()).toContain('未关联：无 Trace ID')
+  await wrapper.findAll('button').find(btn => btn.text().includes('关联指标'))!.trigger('click')
   expect(wrapper.findAll('td')[1]!.text()).toBe('0')
   wrapper.unmount()
 })
@@ -61,6 +63,7 @@ it('shows clean empty topology and unrequested metrics state', async () => {
   vi.mocked(queryTopology).mockResolvedValue(noTopology); vi.mocked(queryCorrelation).mockResolvedValue(empty)
   const wrapper = await search()
   expect(wrapper.text()).toContain('当前窗口暂无可用拓扑观测')
+  await wrapper.findAll('button').find(btn => btn.text().includes('关联指标'))!.trigger('click')
   expect(wrapper.text()).toContain('未指定关联指标名称')
   wrapper.unmount()
 })
@@ -96,7 +99,7 @@ it('cross-service navigation clears the previous instance but keeps the time win
   vi.mocked(queryTopology).mockResolvedValue({ ...noTopology, state: 'READY', nodes: [{ service: 'orders', instances: ['orders-one'], observedSpans: 1, errorSpans: 0, conflictingSpans: 0 }] })
   const wrapper = await search()
   await wrapper.findAll('button').find(button => button.text().includes('orders') && button.text().includes('Span 1'))!.trigger('click'); await flushPromises()
-  expect(queryTopology).toHaveBeenLastCalledWith(expect.objectContaining({ service: 'orders', instance: undefined }))
+  expect(queryTopology).toHaveBeenLastCalledWith(expect.objectContaining({ service: 'orders', instance: undefined }), expect.anything())
   expect(vi.mocked(queryTopology).mock.calls[0]![0].start).toBe(vi.mocked(queryTopology).mock.calls.at(-1)![0].start); wrapper.unmount()
 })
 
@@ -107,6 +110,7 @@ it('discovers services and service metrics without hardcoded presets', async () 
     truncated: false,
     start,
     end,
+    resolution: { input: 'edge-gateway', service: 'edge-gateway', domain: null, aliased: false },
   })
   vi.mocked(queryCorrelation).mockResolvedValue(empty)
   vi.mocked(queryTopology).mockResolvedValue(noTopology)
@@ -115,7 +119,7 @@ it('discovers services and service metrics without hardcoded presets', async () 
   await flushPromises()
   await wrapper.findAll('[data-slot="service-discovery"] button').find(btn => btn.text() === 'edge-gateway')!.trigger('click')
   await flushPromises()
-  expect(queryTopology).toHaveBeenCalledWith(expect.objectContaining({ service: 'edge-gateway' }))
+  expect(queryTopology).toHaveBeenCalledWith(expect.objectContaining({ service: 'edge-gateway' }), expect.anything())
 
   await wrapper.findAll('[data-slot="metric-discovery"] button').find(btn => btn.text().includes('upstream_5xx_total'))!.trigger('click')
   await flushPromises()
@@ -123,7 +127,7 @@ it('discovers services and service metrics without hardcoded presets', async () 
     service: 'edge-gateway',
     metricName: 'upstream_5xx_total',
     metricKind: 'COUNTER',
-  }))
+  }), expect.anything())
   wrapper.unmount()
 })
 
@@ -162,6 +166,7 @@ it('parses OTel logs in correlation tabs and filters linked signals when topolog
   })
 
   const wrapper = await search()
+  await wrapper.findAll('button').find(btn => btn.text().includes('时间上下文日志'))!.trigger('click')
   expect(wrapper.text()).toContain('simulated gateway returned HTTP 504')
   expect(wrapper.text()).not.toContain('"attributes"')
 

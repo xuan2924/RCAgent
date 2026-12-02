@@ -1,7 +1,12 @@
 package io.rcagent.agent;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /** Public non-secret settings, snapshotted once per run. Endpoint is deployment-owned. */
-public record AgentSettings(String model, String prompt, AgentLimits limits) {
+public record AgentSettings(
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String model,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String prompt,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) AgentLimits limits) {
     public AgentSettings {
         if (model == null
                 || !model.matches("[a-zA-Z0-9._:-]{1,128}")

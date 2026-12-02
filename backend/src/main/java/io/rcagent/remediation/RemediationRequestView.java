@@ -1,25 +1,26 @@
 package io.rcagent.remediation;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
 import java.util.UUID;
 
-/** Queryable approval/dispatch state; an acknowledgement is not evidence of recovery. */
 public record RemediationRequestView(
-        UUID id,
-        UUID taskId,
-        UUID runId,
-        String action,
-        JsonNode parameters,
-        String fingerprint,
-        String state,
-        long version,
-        String requestedBy,
-        Instant requestedAt,
-        String decidedBy,
-        Instant decidedAt,
-        Instant deadlineAt,
-        Instant consumedAt,
-        String receipt,
-        String failure) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID taskId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID runId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String action,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) JsonNode parameters,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String fingerprint,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED,
+                allowableValues = {"PENDING", "APPROVED", "REJECTED", "EXPIRED", "CONSUMED", "DISPATCHED", "UNCERTAIN", "FAILED"}) String state,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long version,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String requestedBy,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant requestedAt,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String decidedBy,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Instant decidedAt,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Instant deadlineAt,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Instant consumedAt,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String receipt,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String failure) {}

@@ -1,13 +1,18 @@
 package io.rcagent.alias;
 
 import io.rcagent.common.BusinessException;
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ServiceAliasService {
     /** Original input plus its resolution; domain is null when the input was not an alias. */
-    public record Resolution(String input, String service, String domain, boolean aliased) {}
+    public record Resolution(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String input,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String service,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String domain,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean aliased) {}
 
     private final AliasStore store;
 

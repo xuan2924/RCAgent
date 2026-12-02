@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { ChartNoAxesCombined, Play, ChevronRight, ChevronLeft, Layers } from 'lucide-vue-next'
 import { queryMetrics, type MetricQuery, type MetricKind, type MetricAggregation } from '../api/metrics'
+import { errorText } from '../api/client'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 import MetricChart from '../components/MetricChart.vue'
@@ -38,7 +39,7 @@ watch(kind, () => { if (!aggregations.value.includes(aggregation.value)) aggrega
 
 const query = useQuery({
   queryKey: ['metrics', submitted],
-  queryFn: () => queryMetrics(submitted.value!),
+  queryFn: ({ signal }) => queryMetrics(submitted.value!, signal),
   enabled: computed(() => submitted.value !== null),
 })
 
@@ -193,6 +194,7 @@ const counterModeOptions: { value: CounterViewMode; label: string }[] = [
                 type="number"
                 min="1"
                 max="3600"
+                step="0.001"
                 aria-label="桶宽（秒）"
                 class="font-mono"
                 :class="fieldInput"
@@ -244,8 +246,8 @@ const counterModeOptions: { value: CounterViewMode; label: string }[] = [
         <template v-if="query.data.value.resolution.domain">（业务域 {{ query.data.value.resolution.domain }}）</template>
       </p>
       <p class="text-xs text-secondary" v-if="query.isFetching.value" role="status">正在查询指标…</p>
-      <div v-else-if="query.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">
-        <span>{{ query.error.value.message }}</span>
+      <div v-else-if="errorText(query.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">
+        <span>{{ errorText(query.error.value) }}</span>
         <Button variant="outline" @click="query.refetch()">重试</Button>
       </div>
       <div v-else-if="!submitted" :class="emptyState">

@@ -2,6 +2,7 @@ package io.rcagent.agent;
 
 import io.rcagent.common.BusinessException;
 import io.rcagent.task.SchedulingProperties;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,14 +15,15 @@ import java.util.UUID;
  */
 @Service
 public class TaskRecoveryService {
+    @Schema(name = "TaskRecoveryView")
     public record View(
-            int attempts,
-            int recoveries,
-            int maxAttempts,
-            int attemptTimeoutSeconds,
-            boolean replaySafe,
-            String status,
-            String reason) {}
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int attempts,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int recoveries,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int maxAttempts,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int attemptTimeoutSeconds,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean replaySafe,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String status,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String reason) {}
 
     private final AgentRecoveryMapper mapper;
     private final SchedulingProperties scheduling;

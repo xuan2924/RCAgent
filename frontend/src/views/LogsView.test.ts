@@ -6,7 +6,7 @@ import LogsView from './LogsView.vue'
 import { queryLogs } from '../api/logs'
 import { discoverServices } from '../api/discovery'
 import { localInputTime } from '../observation-navigation'
-const noAlias = { input: 'orders', service: 'orders', aliased: false }
+const noAlias = { input: 'orders', service: 'orders', domain: null, aliased: false }
 
 vi.mock('../observation-navigation', async importOriginal => {
   const actual = await importOriginal<typeof import('../observation-navigation')>()
@@ -40,12 +40,12 @@ it('loads the saved evidence service and UTC window from navigation', async () =
   await router.push({ path: '/logs', query: { service: 'orders', severity: 'error', start: '2026-01-01T00:00:00.123Z', end: '2026-01-01T00:01:00.456Z' } })
   const wrapper = mount(LogsView, { global: { plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
   await flushPromises()
-  expect(queryLogs).toHaveBeenCalledWith(expect.objectContaining({ service: 'orders', severity: 'ERROR', start: '2026-01-01T00:00:00.123Z', end: '2026-01-01T00:01:00.456Z', offset: 0 }))
+  expect(queryLogs).toHaveBeenCalledWith(expect.objectContaining({ service: 'orders', severity: 'ERROR', start: '2026-01-01T00:00:00.123Z', end: '2026-01-01T00:01:00.456Z', offset: 0 }), expect.anything())
   expect((wrapper.find('input[aria-label="服务"]').element as HTMLInputElement).value).toBe('orders')
   const level = wrapper.get('select[aria-label="日志级别"]')
   expect((level.element as HTMLSelectElement).value).toBe('ERROR')
   await level.setValue(''); await wrapper.find('form').trigger('submit'); await flushPromises()
-  expect(queryLogs).toHaveBeenLastCalledWith(expect.objectContaining({ severity: undefined }))
+  expect(queryLogs).toHaveBeenLastCalledWith(expect.objectContaining({ severity: undefined }), expect.anything())
   await router.push({ path: '/logs', query: { ...router.currentRoute.value.query, severity: 'bogus' } }); await flushPromises()
   expect(wrapper.text()).toContain('级别无效')
   await router.push({ path: '/logs', query: { service: 'orders', start: 'invalid', end: '2026-01-01T00:01:00.456Z' } }); await flushPromises()
@@ -60,9 +60,9 @@ it('never reparses a saved UTC instant through an ambiguous DST display hour', a
   await router.push({ path: '/logs', query: { service: 'orders', start: '2026-11-01T06:30:00.000Z', end: '2026-11-01T06:31:00.000Z' } })
   const wrapper = mount(LogsView, { global: { plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
   await flushPromises()
-  expect(queryLogs).toHaveBeenLastCalledWith(expect.objectContaining({ start: '2026-11-01T06:30:00.000Z', end: '2026-11-01T06:31:00.000Z' }))
+  expect(queryLogs).toHaveBeenLastCalledWith(expect.objectContaining({ start: '2026-11-01T06:30:00.000Z', end: '2026-11-01T06:31:00.000Z' }), expect.anything())
   await wrapper.find('form').trigger('submit'); await flushPromises()
-  expect(queryLogs).toHaveBeenLastCalledWith(expect.objectContaining({ start: '2026-11-01T06:30:00.000Z', end: '2026-11-01T06:31:00.000Z' }))
+  expect(queryLogs).toHaveBeenLastCalledWith(expect.objectContaining({ start: '2026-11-01T06:30:00.000Z', end: '2026-11-01T06:31:00.000Z' }), expect.anything())
   wrapper.unmount()
 })
 
@@ -74,11 +74,32 @@ it('renders stored messages as text with missing correlation clearly marked and 
     state: 'READY',
   })
   const wrapper = await search()
-  expect(wrapper.find('tbody').text()).toContain('<script>untrusted()</script>')
+  expect(wrapper.text()).toContain('<script>untrusted()</script>')
   expect(wrapper.find('script').exists()).toBe(false)
   expect(wrapper.text()).toContain('未关联')
-  await wrapper.find('tbody tr').trigger('click'); await flushPromises()
+  await wrapper.find('[data-slot="log-row"]').trigger('click'); await flushPromises()
   expect(wrapper.find('pre').text()).toBe('<script>untrusted()</script>')
+  wrapper.unmount()
+})
+
+it('renders only a bounded window of log rows for a large result set', async () => {
+  vi.mocked(queryLogs).mockResolvedValue({
+    resolution: noAlias,
+    rows: Array.from({ length: 500 }, (_, index) => ({
+      eventId: `event-${index}`, timestamp: `2026-01-01T00:00:${String(index % 60).padStart(2, '0')}Z`,
+      service: 'orders', instance: 'one', severity: 'INFO', message: `message ${index}`, body: `message ${index}`,
+      attributes: [], protocol: [], structured: false, traceId: null, spanId: null,
+    })),
+    hasMore: false,
+    nextOffset: null,
+    state: 'READY',
+  })
+  const wrapper = await search()
+  const rendered = wrapper.findAll('[data-slot="log-row"]')
+  expect(rendered.length).toBeGreaterThan(0)
+  expect(rendered.length).toBeLessThan(50)
+  expect(wrapper.text()).toContain('message 0')
+  expect(wrapper.text()).not.toContain('message 499')
   wrapper.unmount()
 })
 
@@ -111,7 +132,7 @@ it('renders discovered service chips, queries on click, and shows honest empty a
   expect(wrapper.text()).toContain('已截断（最多 100 个）')
   await chip!.trigger('click'); await flushPromises()
   expect((wrapper.find('input[aria-label="服务"]').element as HTMLInputElement).value).toBe('checkout-api')
-  expect(queryLogs).toHaveBeenCalledWith(expect.objectContaining({ service: 'checkout-api' }))
+  expect(queryLogs).toHaveBeenCalledWith(expect.objectContaining({ service: 'checkout-api' }), expect.anything())
   wrapper.unmount()
 
   vi.mocked(discoverServices).mockResolvedValueOnce({
@@ -161,12 +182,12 @@ it('parses OTel JSON log envelopes in table rows and provides structured vs JSON
   })
 
   const wrapper = await search()
-  const rowText = wrapper.find('tbody').text()
+  const rowText = wrapper.text()
   expect(rowText).toContain('simulated gateway returned HTTP 504 waiting for mock-orders')
   expect(rowText).toContain('mock.epoch=9')
   expect(rowText).not.toContain('scopeSchemaUrl')
 
-  await wrapper.find('tbody tr').trigger('click'); await flushPromises()
+  await wrapper.find('[data-slot="log-row"]').trigger('click'); await flushPromises()
   expect(wrapper.find('pre').text()).toBe('simulated gateway returned HTTP 504 waiting for mock-orders')
   expect(wrapper.text()).toContain('显示 2 个空字段')
 

@@ -24,7 +24,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         io.rcagent.agent.AgentController.class, io.rcagent.agent.ReportFeedbackController.class,
         io.rcagent.alias.ServiceAliasController.class, io.rcagent.alias.DomainController.class,
         io.rcagent.task.TaskController.class, LogQueryController.class, MetricQueryController.class, TraceQueryController.class,
-        CorrelationController.class, TopologyController.class, io.rcagent.remediation.RemediationApprovalController.class}, properties = {
+        CorrelationController.class, TopologyController.class, io.rcagent.remediation.RemediationApprovalController.class,
+        io.rcagent.alert.AlertQueryController.class, io.rcagent.knowledge.KnowledgeController.class,
+        io.rcagent.knowledge.EmbeddingController.class, io.rcagent.agent.ToolPolicyController.class,
+        io.rcagent.agent.RecoveryController.class}, properties = {
         "rcagent.auth.accounts[0].username=admin", "rcagent.auth.accounts[0].role=ADMIN",
         "rcagent.auth.accounts[0].password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
 @Import({SecurityConfig.class, ReadBulkheads.class})
@@ -47,6 +50,12 @@ class OpenApiContractTest {
     @MockitoBean SignalCorrelation signalCorrelation;
     @MockitoBean ServiceTopology serviceTopology;
     @MockitoBean io.rcagent.remediation.RemediationApprovalService remediationApprovalService;
+    @MockitoBean io.rcagent.alert.AlertQueries alertQueries;
+    @MockitoBean io.rcagent.knowledge.KnowledgeService knowledgeService;
+    @MockitoBean io.rcagent.knowledge.EmbeddingConfigurationService embeddingConfiguration;
+    @MockitoBean io.rcagent.knowledge.EmbeddingIndexService embeddingIndex;
+    @MockitoBean io.rcagent.agent.ToolPolicyService toolPolicyService;
+    @MockitoBean io.rcagent.agent.TaskRecoveryService taskRecoveryService;
 
     @Test void apiDocsRequireAdministrator() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());

@@ -9,6 +9,8 @@ import { queryTrace, queryTraces, traceWarning, type TraceWindow, type TraceSear
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 import TraceWaterfall from '../components/TraceWaterfall.vue'
+import VirtualList from '../components/VirtualList.vue'
+import { errorText } from '../api/client'
 import SamplingNoticeChip from '../components/SamplingNoticeChip.vue'
 import TimeRangePicker from '../components/TimeRangePicker.vue'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -29,8 +31,8 @@ const copiedTraceId = ref<string | null>(null)
 const hasDirectTraceId = computed(() => traceId.value.trim().length > 0)
 const timeWindow = useObservationWindow(start, end)
 const submitted = ref<TraceSearch | null>(null), selected = ref<TraceWindow | null>(null)
-const matches = useQuery({ queryKey: ['traces', submitted], queryFn: () => queryTraces(submitted.value!), enabled: computed(() => submitted.value !== null) })
-const trace = useQuery({ queryKey: ['trace', selected], queryFn: () => queryTrace(selected.value!), enabled: computed(() => selected.value !== null) })
+const matches = useQuery({ queryKey: ['traces', submitted], queryFn: ({ signal }) => queryTraces(submitted.value!, signal), enabled: computed(() => submitted.value !== null) })
+const trace = useQuery({ queryKey: ['trace', selected], queryFn: ({ signal }) => queryTrace(selected.value!, signal), enabled: computed(() => selected.value !== null) })
 const pending = computed(() => matches.isFetching.value || trace.isFetching.value)
 
 let lastSyncedTraceQuery: TraceWindow | null = null
@@ -328,9 +330,9 @@ const traceBoundaryDetails = computed(() => {
         </div>
 
         <p class="p-3 m-0 text-xs text-secondary" v-if="matches.isFetching.value" role="status">正在检索 Trace…</p>
-        <div v-else-if="matches.error.value" class="p-3" role="alert">
+        <div v-else-if="errorText(matches.error.value)" class="p-3" role="alert">
           <div :class="noticeBox({ tone: 'danger' })">
-            <span>{{ matches.error.value.message }}</span>
+            <span>{{ errorText(matches.error.value) }}</span>
             <Button variant="outline" @click="matches.refetch()">重试</Button>
           </div>
         </div>
@@ -341,11 +343,16 @@ const traceBoundaryDetails = computed(() => {
             <Button variant="outline" @click="matches.refetch()">刷新</Button>
           </div>
         </div>
-        <div v-else class="divide-y divide-border-subtle">
+        <VirtualList
+          v-else
+          :items="enrichedMatches"
+          :estimate-size="78"
+          :item-key="match => match.traceId"
+          class="max-h-[min(420px,55vh)]"
+        >
+          <template #default="{ item: match }">
           <div
-            v-for="match in enrichedMatches"
-            :key="match.traceId"
-            class="px-3.5 py-2.5 flex items-center justify-between gap-4 flex-wrap cursor-pointer transition-colors"
+            class="px-3.5 py-2.5 flex items-center justify-between gap-4 flex-wrap cursor-pointer transition-colors border-b border-border-subtle"
             :class="selected?.traceId === match.traceId ? 'bg-selected/60' : 'hover:bg-muted/60'"
             @click="select(match.traceId)"
           >
@@ -412,7 +419,8 @@ const traceBoundaryDetails = computed(() => {
               <Button variant="outline" class="h-7 text-xs" @click.stop="select(match.traceId)">查看调用链</Button>
             </div>
           </div>
-        </div>
+          </template>
+        </VirtualList>
       </section>
 
       <!-- Trace Waterfall + Span Detail -->
@@ -431,9 +439,9 @@ const traceBoundaryDetails = computed(() => {
         </div>
 
         <p class="p-3 m-0 text-xs text-secondary" v-if="trace.isFetching.value" role="status">正在重建调用链…</p>
-        <div v-else-if="trace.error.value" class="p-3" role="alert">
+        <div v-else-if="errorText(trace.error.value)" class="p-3" role="alert">
           <div :class="noticeBox({ tone: 'danger' })">
-            <span>{{ trace.error.value.message }}</span>
+            <span>{{ errorText(trace.error.value) }}</span>
             <Button variant="outline" @click="trace.refetch()">重试</Button>
           </div>
         </div>

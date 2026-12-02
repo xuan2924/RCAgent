@@ -1,15 +1,17 @@
 package io.rcagent.task;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.time.Instant;
 import java.util.UUID;
 
 public record TaskView(
-        UUID id,
-        String symptom,
-        String service,
-        Instant start,
-        Instant end,
-        String status,
-        String createdBy,
-        Instant createdAt,
-        String failure) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String symptom,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String service,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant start,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant end,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String status,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String createdBy,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String failure) {}
