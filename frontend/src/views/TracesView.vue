@@ -24,7 +24,7 @@ const router = inject(routerKey, null)
 const route = inject(routeLocationKey, null)
 const queryClient = useQueryClient()
 
-const service = ref(''), instance = ref(''), keyword = ref(''), traceId = ref(''), start = ref(''), end = ref(''), validation = ref('')
+const service = ref(''), domain = ref(''), instance = ref(''), keyword = ref(''), traceId = ref(''), start = ref(''), end = ref(''), validation = ref('')
 const copiedTraceId = ref<string | null>(null)
 const hasDirectTraceId = computed(() => traceId.value.trim().length > 0)
 const timeWindow = useObservationWindow(start, end)
@@ -137,7 +137,7 @@ function search() {
     }
   } else {
     selected.value = null
-    const next: TraceSearch = { ...window, service: service.value, instance: instance.value, keyword: keyword.value }
+    const next: TraceSearch = { ...window, service: service.value, domain: domain.value.trim() || undefined, instance: instance.value, keyword: keyword.value }
     if (JSON.stringify(submitted.value) === JSON.stringify(next)) void matches.refetch()
     else submitted.value = next
     if (router) {
@@ -226,6 +226,15 @@ const traceBoundaryDetails = computed(() => {
           :class="fieldInput"
         />
         <input
+          v-model="domain"
+          :disabled="hasDirectTraceId"
+          maxlength="64"
+          aria-label="业务域（可选）"
+          placeholder="业务域"
+          class="w-28 shrink-0"
+          :class="fieldInput"
+        />
+        <input
           v-model="keyword"
           :disabled="hasDirectTraceId"
           maxlength="200"
@@ -302,6 +311,10 @@ const traceBoundaryDetails = computed(() => {
     </ObservabilityToolbar>
 
     <div class="flex-1 p-4 bg-surface space-y-4">
+      <p v-if="matches.data.value?.resolution?.aliased" data-testid="service-resolution" :class="noticeBox({ tone: 'info' })" class="m-0">
+        输入服务 <span class="font-mono">{{ matches.data.value.resolution.input }}</span> 已解析为规范服务 <span class="font-mono font-medium">{{ matches.data.value.resolution.service }}</span>
+        <template v-if="matches.data.value.resolution.domain">（业务域 {{ matches.data.value.resolution.domain }}）</template>
+      </p>
       <!-- Candidate Traces List -->
       <section v-if="submitted" class="border border-border rounded-lg overflow-hidden" aria-live="polite">
         <div class="px-3.5 py-2 bg-muted/60 border-b border-border flex items-center justify-between gap-2">

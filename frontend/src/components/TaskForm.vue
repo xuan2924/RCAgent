@@ -8,6 +8,7 @@ import ServiceDiscoveryBar from './ServiceDiscoveryBar.vue'
 import { useObservationWindow } from '../observation-navigation'
 import { useServiceDiscovery } from '../discovery'
 import { fieldLabel, fieldInput, fieldTextarea, noticeBox } from './ui/recipes'
+import type { ServiceResolution } from '../api/logs'
 
 const props = defineProps<{
   initialService?: string
@@ -17,7 +18,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ created: [id: string] }>()
 const queryClient = useQueryClient()
-const symptom = ref(props.initialSymptom ?? ''), service = ref(props.initialService ?? ''), start = ref(''), end = ref(''), validation = ref('')
+const symptom = ref(props.initialSymptom ?? ''), service = ref(props.initialService ?? ''), domain = ref(''), start = ref(''), end = ref(''), validation = ref('')
+const resolution = ref<ServiceResolution | null>(null)
 const timeWindow = useObservationWindow(start, end)
 const serviceDiscovery = useServiceDiscovery()
 
@@ -32,12 +34,13 @@ watch(
 )
 
 const requestId = ref(crypto.randomUUID())
-watch([service, symptom, start, end, () => props.initialStart, () => props.initialEnd], () => { requestId.value = crypto.randomUUID() }, { flush: 'sync' })
+watch([service, domain, symptom, start, end, () => props.initialStart, () => props.initialEnd], () => { requestId.value = crypto.randomUUID() }, { flush: 'sync' })
 
 const mutation = useMutation({
   mutationFn: tasks.create,
   onSuccess: async (task, input) => {
     if (requestId.value === input.requestId) requestId.value = crypto.randomUUID()
+    resolution.value = task.resolution ?? null
     await queryClient.invalidateQueries({ queryKey: ['tasks'] })
     emit('created', task.id)
   },
@@ -54,6 +57,7 @@ function submit() {
     requestId: requestId.value,
     symptom: symptom.value,
     service: service.value,
+    domain: domain.value.trim() || undefined,
     start: window.start,
     end: window.end,
   })
@@ -64,6 +68,10 @@ function submit() {
     <label :class="fieldLabel">
       目标服务
       <input :class="fieldInput" v-model="service" required pattern="[a-zA-Z0-9._:\-]{1,128}" maxlength="128" placeholder="输入已接入服务名" />
+    </label>
+    <label :class="fieldLabel">
+      业务域（可选）
+      <input :class="fieldInput" v-model="domain" maxlength="64" aria-label="业务域（可选）" placeholder="限定别名所属业务域，留空则跨域解析" />
     </label>
     <ServiceDiscoveryBar
       :services="serviceDiscovery.services.value"
@@ -88,6 +96,10 @@ function submit() {
     </div>
     <p v-if="validation || mutation.error.value" :class="noticeBox({ tone: 'danger' })" role="alert">
       {{ validation || mutation.error.value?.message }}
+    </p>
+    <p v-if="resolution?.aliased" data-testid="service-resolution" :class="noticeBox({ tone: 'info' })" role="status">
+      输入服务 <span class="font-mono">{{ resolution.input }}</span> 已解析为规范服务 <span class="font-mono font-medium">{{ resolution.service }}</span>
+      <template v-if="resolution.domain">（业务域 {{ resolution.domain }}）</template>
     </p>
     <p class="m-0 text-xs text-secondary" v-if="mutation.isPending.value" role="status">正在创建任务…</p>
     <div class="pt-1 flex justify-end">

@@ -16,16 +16,33 @@ public class TaskService {
     private final MyBatisTaskStore store;
     private final ExecutionStore execution;
 
-    public TaskService(MyBatisTaskStore store, ExecutionStore execution) {
+    private final io.rcagent.alias.ServiceAliasService aliases;
+
+    public TaskService(MyBatisTaskStore store, ExecutionStore execution, io.rcagent.alias.ServiceAliasService aliases) {
         this.store = store;
         this.execution = execution;
+        this.aliases = aliases;
     }
 
     public void cancel(UUID id) {
         execution.cancel(id);
     }
 
+    /** Task plus how the requested service name was resolved; the original input is not persisted on the task. */
+    public record CreatedTask(TaskView task, io.rcagent.alias.ServiceAliasService.Resolution resolution) {}
+
+    public CreatedTask createResolved(TaskRequest request, String administrator) {
+        validateWindow(request);
+        var resolution = aliases.resolve(request.service(), request.domain());
+        return new CreatedTask(create(request, administrator, resolution), resolution);
+    }
+
     public TaskView create(TaskRequest request, String administrator) {
+        validateWindow(request);
+        return create(request, administrator, aliases.resolve(request.service(), request.domain()));
+    }
+
+    private static void validateWindow(TaskRequest request) {
         if (request.start() == null
                 || request.end() == null
                 || !request.start().isBefore(request.end())
@@ -34,14 +51,18 @@ public class TaskService {
             throw new BusinessException(
                     "INVALID_WINDOW", "时间范围须递增且不超过 24 小时", HttpStatus.BAD_REQUEST);
         }
+    }
+
+    private TaskView create(TaskRequest request, String administrator, io.rcagent.alias.ServiceAliasService.Resolution resolution) {
         String digest = digest(request);
         var receipt = store.findManual(administrator, request.requestId());
         if (receipt.isPresent()) return replay(receipt.get(), digest);
+        String canonicalService = resolution.service();
         var task =
                 new TaskView(
                         UUID.randomUUID(),
                         request.symptom(),
-                        request.service(),
+                        canonicalService,
                         request.start(),
                         request.end(),
                         TaskStatus.QUEUED.name(),
@@ -65,8 +86,9 @@ public class TaskService {
     }
 
     private static String digest(TaskRequest request) {
-        // The first three fields cannot contain newlines; free-form symptom is last.
-        String payload = String.join("\n", request.start().toString(), request.end().toString(), request.service(), request.symptom());
+        // All fields before symptom cannot contain newlines; free-form symptom is last. Absent domain is the empty string.
+        String payload = String.join("\n", request.start().toString(), request.end().toString(), request.service(),
+                request.domain() == null ? "" : request.domain(), request.symptom());
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8))); }
         catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }

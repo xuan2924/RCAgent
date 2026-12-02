@@ -1,9 +1,11 @@
 import { api, json } from './client'
+import type { ServiceResolution } from './logs'
 export interface Task {
   id: string; symptom: string; service: string; start: string; end: string;
   status: string; createdBy: string; createdAt: string; failure: string | null
+  resolution?: ServiceResolution
 }
-export interface TaskInput { requestId: string; symptom: string; service: string; start: string; end: string }
+export interface TaskInput { requestId: string; symptom: string; service: string; domain?: string; start: string; end: string }
 export const tasks = {
   list: (before?: string, limit = 20) => {
     const params = new URLSearchParams()

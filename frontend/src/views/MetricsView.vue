@@ -22,7 +22,7 @@ import { noticeBox, emptyState, fieldInput, fieldLabel, detailsBox, summaryTrigg
 
 const SAMPLE_PAGE_SIZE = 20
 
-const service = ref(''), instance = ref(''), name = ref(''), start = ref(''), end = ref(''), validation = ref('')
+const service = ref(''), domain = ref(''), instance = ref(''), name = ref(''), start = ref(''), end = ref(''), validation = ref('')
 const labelKey = ref(''), labelValue = ref('')
 const window = useObservationWindow(start, end)
 const kind = ref<MetricKind>('GAUGE'), aggregation = ref<MetricAggregation>('RAW'), bucketSeconds = ref(60)
@@ -115,6 +115,7 @@ function search() {
   }
   const next: MetricQuery = {
     service: service.value,
+    domain: domain.value.trim() || undefined,
     name: name.value,
     kind: kind.value,
     instance: instance.value,
@@ -156,6 +157,7 @@ const counterModeOptions: { value: CounterViewMode; label: string }[] = [
     <ObservabilityToolbar title="指标查询">
       <form class="flex flex-wrap items-center gap-2 flex-1 min-w-0" @submit.prevent="search">
         <input v-model="service" required maxlength="128" aria-label="服务" placeholder="服务名 *" class="w-36 shrink-0" :class="fieldInput" />
+        <input v-model="domain" maxlength="64" aria-label="业务域（可选）" placeholder="业务域" class="w-28 shrink-0" :class="fieldInput" />
         <input v-model="name" required maxlength="128" aria-label="指标名称" placeholder="指标名 *" class="flex-1 min-w-[160px] max-w-xs font-mono" :class="fieldInput" />
         <label :class="fieldLabel">标签名<input v-model="labelKey" aria-label="标签名" maxlength="128" :class="fieldInput" /></label>
         <label :class="fieldLabel">标签值<input v-model="labelValue" aria-label="标签值" maxlength="256" :class="fieldInput" /></label>
@@ -237,6 +239,10 @@ const counterModeOptions: { value: CounterViewMode; label: string }[] = [
     </ObservabilityToolbar>
 
     <section class="flex-1 p-4 bg-surface space-y-3" aria-live="polite">
+      <p v-if="query.data.value?.resolution?.aliased" data-testid="service-resolution" :class="noticeBox({ tone: 'info' })" class="m-0">
+        输入服务 <span class="font-mono">{{ query.data.value.resolution.input }}</span> 已解析为规范服务 <span class="font-mono font-medium">{{ query.data.value.resolution.service }}</span>
+        <template v-if="query.data.value.resolution.domain">（业务域 {{ query.data.value.resolution.domain }}）</template>
+      </p>
       <p class="text-xs text-secondary" v-if="query.isFetching.value" role="status">正在查询指标…</p>
       <div v-else-if="query.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">
         <span>{{ query.error.value.message }}</span>

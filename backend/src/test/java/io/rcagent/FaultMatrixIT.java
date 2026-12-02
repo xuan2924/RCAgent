@@ -86,7 +86,7 @@ class FaultMatrixIT {
         var cfg=new org.apache.ibatis.session.Configuration();cfg.setMapUnderscoreToCamelCase(true);cfg.addMapper(InvocationLedger.class);
         var f=new SqlSessionFactoryBean();f.setDataSource(ds);f.setConfiguration(cfg);f.setTypeHandlers(new UuidTypeHandler());f.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"),new ClassPathResource("mappers/AgentMapper.xml"),new ClassPathResource("mappers/AlertMapper.xml"));
         var session=new SqlSessionTemplate(f.getObject());var tasks=session.getMapper(TaskMapper.class); agent=session.getMapper(AgentMapper.class);ledger=session.getMapper(InvocationLedger.class);alerts=session.getMapper(AlertMapper.class);
-        var config=SchedulingProperties.defaults();var store=new MyBatisTaskStore(tasks,config);worker=new MyBatisExecutionStore(tasks,config);service=new TaskService(store,worker);
+        var config=SchedulingProperties.defaults();var store=new MyBatisTaskStore(tasks,config);worker=new MyBatisExecutionStore(tasks,config);service=new TaskService(store,worker,new io.rcagent.alias.ServiceAliasService(org.mockito.Mockito.mock(io.rcagent.alias.AliasStore.class)));
         journal=new MyBatisAgentJournal(agent,tasks,config,json,event->{},alerts,ledger);intake=new AlertIngestion(new AlertNormalizer(json,"matrix"),new AlertPlanner(new AlertTaskPolicy(),Duration.ofMinutes(1),UUID::randomUUID),new MyBatisAlertStore(alerts,store),tx,Clock.systemUTC());
     }
     <T>T commit(Supplier<T> s){return tx.execute(t->s.get());}

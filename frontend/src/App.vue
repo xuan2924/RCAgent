@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
-import { Activity, Bell, ClipboardList, FileSearch, ChartNoAxesCombined, Workflow, Network, BookOpen, Settings, LogOut } from 'lucide-vue-next'
+import { Activity, Bell, ClipboardList, FileSearch, ChartNoAxesCombined, Workflow, Network, BookOpen, Settings, Tags, LogOut } from 'lucide-vue-next'
 import { useSession } from './stores/session'
 
 const session = useSession(), router = useRouter(), client = useQueryClient(), error = ref('')
@@ -33,6 +33,7 @@ async function logout() {
         <div class="h-px bg-border-subtle my-1.5 shrink-0" />
         <RouterLink to="/knowledge"><BookOpen :size="16" />知识库</RouterLink>
         <RouterLink to="/configuration"><Settings :size="16" />诊断配置</RouterLink>
+        <RouterLink to="/aliases"><Tags :size="16" />别名与业务域</RouterLink>
       </nav>
       <div v-if="session.username" class="mt-auto pt-2 border-t border-border-subtle flex items-center justify-between gap-2 px-1.5 text-xs font-medium text-secondary shrink-0 max-[650px]:mt-2">
         <span class="truncate font-mono text-foreground">{{ session.username }}</span>
