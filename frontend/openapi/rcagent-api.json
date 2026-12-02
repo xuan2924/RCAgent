@@ -689,6 +689,47 @@
         },
         "type" : "object"
       },
+      "RecoveryVerificationView" : {
+        "properties" : {
+          "checkedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "observations" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "ruleKey" : {
+            "type" : "string"
+          },
+          "taskId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "verdict" : {
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "windowEnd" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "windowStart" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "RelatedTrace" : {
         "properties" : {
           "evidenceIds" : {
@@ -2609,6 +2650,44 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/RemediationRequestView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "remediation-approval-controller" ]
+      }
+    },
+    "/api/tasks/{task}/remediation-requests/{id}/verifications" : {
+      "get" : {
+        "operationId" : "verifications",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/RecoveryVerificationView"
+                  },
+                  "type" : "array"
                 }
               }
             },

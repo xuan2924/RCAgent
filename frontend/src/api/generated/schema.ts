@@ -321,6 +321,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/{task}/remediation-requests/{id}/verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["verifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks/{task}/report/feedback": {
         parameters: {
             query?: never;
@@ -665,6 +681,24 @@ export interface components {
             rollback?: string;
             steps?: string[];
             target?: string;
+        };
+        RecoveryVerificationView: {
+            /** Format: date-time */
+            checkedAt?: string;
+            observations?: components["schemas"]["JsonNode"];
+            reason?: string;
+            /** Format: uuid */
+            requestId?: string;
+            ruleKey?: string;
+            /** Format: uuid */
+            taskId?: string;
+            verdict?: string;
+            /** Format: int32 */
+            version?: number;
+            /** Format: date-time */
+            windowEnd?: string;
+            /** Format: date-time */
+            windowStart?: string;
         };
         RelatedTrace: {
             evidenceIds?: string[];
@@ -1677,6 +1711,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RemediationRequestView"];
+                };
+            };
+        };
+    };
+    verifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RecoveryVerificationView"][];
                 };
             };
         };

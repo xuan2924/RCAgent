@@ -13,6 +13,7 @@ import { useSession, hasRole } from '../stores/session'
 import Button from './ui/button/Button.vue'
 import PendingButton from './PendingButton.vue'
 import StatusBadge from './StatusBadge.vue'
+import RecoveryVerificationTimeline from './RecoveryVerificationTimeline.vue'
 import {
   itemCard, noticeBox, emptyState, checkboxLabel, checkboxInput,
   sectionHeader, sectionTitle, subTitle, bodyText, codeBlock, detailsBox,
@@ -228,6 +229,12 @@ function refresh() {
             <summary :class="summaryTrigger" class="text-xs">外部系统回执</summary>
             <pre :class="codeBlock">{{ request.receipt }}</pre>
           </details>
+
+          <RecoveryVerificationTimeline
+            v-if="request.state === 'DISPATCHED' && request.id"
+            :task-id="taskId"
+            :request-id="request.id"
+          />
 
           <div v-if="request.state === 'APPROVED' && canApprove" class="flex items-center justify-end gap-2 mt-2">
             <PendingButton :pending="dispatch.isPending.value" reason="正在下发" @click="dispatch.mutate(request.id ?? '')">

@@ -28,7 +28,7 @@ vi.mock('../api/attachments', async importOriginal => ({
   attachments: { list: vi.fn(), upload: vi.fn() },
 }))
 vi.mock('../api/remediation', () => ({
-  remediation: { catalog: vi.fn(), list: vi.fn(), create: vi.fn(), decide: vi.fn(), dispatch: vi.fn() },
+  remediation: { catalog: vi.fn(), list: vi.fn(), create: vi.fn(), decide: vi.fn(), dispatch: vi.fn(), verifications: vi.fn() },
 }))
 
 beforeEach(() => {

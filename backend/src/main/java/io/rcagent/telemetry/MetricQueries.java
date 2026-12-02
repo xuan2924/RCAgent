@@ -35,7 +35,8 @@ public class MetricQueries {
             throw new BusinessException("INVALID_AGGREGATION","速率需要累计计数原始样本",HttpStatus.BAD_REQUEST);
         return counterChanges(query(query));
     }
-    private List<CounterChange> counterChanges(Result result) {
+    /** Reset-aware counter analysis of an already projected result; callers must supply RAW counters. */
+    public List<CounterChange> counterChanges(Result result) {
         if(result.truncated()) throw new BusinessException("METRIC_ANALYSIS_TRUNCATED","样本不完整，请缩小窗口",HttpStatus.UNPROCESSABLE_ENTITY);
         return result.series().stream().map(series -> {
             // Storage keeps millisecond precision: cumulative points inside one millisecond collapse to their highest value.

@@ -7,8 +7,10 @@ export type RemediationCatalog = components['schemas']['RemediationCatalog']
 export type RemediationCreateCommand = components['schemas']['RemediationCreateCommand']
 export type RemediationDecision = components['schemas']['RemediationDecision']
 export type RemediationRequest = components['schemas']['RemediationRequestView']
+export type RecoveryVerification = components['schemas']['RecoveryVerificationView']
 
 export type RemediationState = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CONSUMED' | 'DISPATCHED' | 'UNCERTAIN' | 'FAILED'
+export type RecoveryVerdict = 'SIMULATED_RECOVERED' | 'NOT_RECOVERED' | 'INSUFFICIENT_DATA'
 export type RemediationParameters = { service?: string; [key: string]: unknown }
 
 function base(task: string) {
@@ -23,4 +25,6 @@ export const remediation = {
     api<RemediationRequest>(`${base(task)}/${encodeURIComponent(id)}/decision`, json(input)),
   dispatch: (task: string, id: string) =>
     api<RemediationRequest>(`${base(task)}/${encodeURIComponent(id)}/dispatch`, { method: 'POST' }),
+  verifications: (task: string, id: string) =>
+    api<RecoveryVerification[]>(`${base(task)}/${encodeURIComponent(id)}/verifications`),
 }

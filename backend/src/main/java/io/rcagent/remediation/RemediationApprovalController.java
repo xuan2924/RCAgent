@@ -12,9 +12,13 @@ import java.util.UUID;
 @RequestMapping("/api/tasks/{task}/remediation-requests")
 public class RemediationApprovalController {
     private final RemediationApprovalService service;
+    private final RecoveryVerificationService verifications;
 
-    public RemediationApprovalController(RemediationApprovalService service) {
+    public RemediationApprovalController(
+            RemediationApprovalService service,
+            RecoveryVerificationService verifications) {
         this.service = service;
+        this.verifications = verifications;
     }
 
     @GetMapping("/catalog")
@@ -48,5 +52,12 @@ public class RemediationApprovalController {
     @PostMapping("/{id}/dispatch")
     public RemediationRequestView dispatch(@PathVariable UUID task, @PathVariable UUID id) {
         return service.dispatch(task, id);
+    }
+
+    /** Append-only verdict history, oldest version first; independent of the dispatch receipt. */
+    @GetMapping("/{id}/verifications")
+    public List<RecoveryVerificationView> verifications(
+            @PathVariable UUID task, @PathVariable UUID id) {
+        return verifications.list(task, id);
     }
 }

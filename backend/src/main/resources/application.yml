@@ -76,6 +76,63 @@ rcagent:
     dispatch-token: ${ACTION_DISPATCH_TOKEN:}
     control-token: ${MOCK_CONTROL_TOKEN:}
     approval-ttl-seconds: ${REMEDIATION_APPROVAL_TTL_SECONDS:900}
+  recovery:
+    # Receipts are not recovery evidence: every re-check queries these declarative rules afresh.
+    enabled: ${RCAGENT_RECOVERY_ENABLED:true}
+    rule-set-key: ${RCAGENT_RECOVERY_RULE_SET_KEY:baseline-health-v1}
+    initial-delay-seconds: ${RCAGENT_RECOVERY_INITIAL_DELAY_SECONDS:10}
+    observation-seconds: ${RCAGENT_RECOVERY_OBSERVATION_SECONDS:60}
+    interval-seconds: ${RCAGENT_RECOVERY_INTERVAL_SECONDS:30}
+    max-checks: ${RCAGENT_RECOVERY_MAX_CHECKS:5}
+    lease-seconds: ${RCAGENT_RECOVERY_LEASE_SECONDS:30}
+    batch-size: ${RCAGENT_RECOVERY_BATCH_SIZE:4}
+    poll-millis: ${RCAGENT_RECOVERY_POLL_MILLIS:1000}
+    # Adding a scenario means adding rules (metric + aggregate + threshold), not verifier branches.
+    rules:
+      - key: pool-pending
+        metric: db.client.connection.pending_requests
+        kind: GAUGE
+        aggregation: MAX
+        comparison: LTE
+        threshold: 0
+      - key: pool-used
+        metric: db.client.connection.count
+        kind: GAUGE
+        aggregation: MAX
+        comparison: LTE
+        threshold: 10
+        label-key: state
+        label-value: used
+      - key: downstream-duration
+        metric: mock.downstream.duration
+        kind: GAUGE
+        aggregation: MAX
+        comparison: LTE
+        threshold: 500
+      - key: cpu-utilization
+        metric: mock.cpu.utilization
+        kind: GAUGE
+        aggregation: MAX
+        comparison: LT
+        threshold: 90
+      - key: cpu-throttled
+        metric: mock.cpu.throttled
+        kind: GAUGE
+        aggregation: MAX
+        comparison: LTE
+        threshold: 0
+      - key: release-error-ratio
+        metric: mock.release.error_ratio
+        kind: GAUGE
+        aggregation: MAX
+        comparison: LTE
+        threshold: 0
+      - key: error-counter
+        metric: log.error.count
+        kind: COUNTER
+        aggregation: RAW
+        comparison: LTE
+        threshold: 0
   embedding:
     base-url: ${RCAGENT_EMBEDDING_BASE_URL:}
     api-key: ${RCAGENT_EMBEDDING_API_KEY:}

@@ -20,3 +20,7 @@
 - **动作指纹（Action Fingerprint）**：对动作代码与规范化参数计算的 SHA-256。审批绑定该指纹，审批后修改参数会失配并被拒绝。
 - **一次性消费（One-shot Consume）**：`APPROVED → CONSUMED` 的条件更新，同一审批被并发消费时只有一个请求成功，保证一次审批最多下发一次。
 - **动作下发（Action Dispatch）**：审批通过后 `ActionDispatcher` Webhook 向外部动作接收方发起的一次调用；只有回执确认才记 `DISPATCHED`，结果不确定记 `UNCERTAIN` 且不自动重放。
+- **恢复校验（Recovery Verification）**：动作下发回执后，在独立观察窗口内按声明式规则重查真实遥测并给出 `SIMULATED_RECOVERED`/`NOT_RECOVERED`/`INSUFFICIENT_DATA` 的判定；回执与调度本身不构成恢复证据。
+- **恢复校验规则（Recovery Verification Rule）**：一条声明式指标检查，包含指标名、类型、聚合、比较符、阈值与可选服务/实例/标签过滤；规则是配置数据，新增场景不改校验器代码。
+- **恢复校验版本（Verification Version）**：每次重查追加的一条不可变结论记录，主键 `(request_id, version)`；旧版本永久保留并可查询。
+- **入库水位门控（Watermark Gating）**：恢复校验窗口末端晚于指标入库水位时，结论必须为 `INSUFFICIENT_DATA`，不得判为恢复。

@@ -28,6 +28,7 @@ OTLP ─▶ Collector(尾部采样) ─┬─▶ Kafka ─▶ 批量消费者 �
   ─▶ PG (证据范围 + 草稿 + 条件发布报告) ─(AFTER_COMMIT)─▶ Redis Pub/Sub ─▶ SSE
   ─▶ OPERATOR 发起处突申请 ─▶ APPROVER 双人审批（指纹绑定 / CAS 一次性消费）
   ─▶ ActionDispatcher Webhook（本地 mock-source / 生产 ITSM）
+  ─▶ 声明式恢复校验（独立观察窗口 / 追加版本结论）
 ```
 
 ## 3. 核心能力与硬性约束
@@ -53,3 +54,4 @@ OTLP ─▶ Collector(尾部采样) ─┬─▶ Kafka ─▶ 批量消费者 �
    - 预设故障/对照基准覆盖 5 类场景：`POOL_TIMEOUT`、`DOWNSTREAM_SLOW_CASCADE`、`ERROR_SPIKE_BAD_DEPLOY`、`CPU_THROTTLE_PRESSURE` 与 `HEALTHY_NOISE_TRAFFIC`；慢故障类场景输出同症表层日志，需结合调用链与指标下钻鉴别根因。
    - 对已发布报告，`OPERATOR` 发起预定义动作申请（`EXPAND_DB_POOL`、`ISOLATE_SLOW_DOWNSTREAM`、`ROLLBACK_BAD_DEPLOY`、`RELIEVE_CPU_THROTTLE` 或兜底 `RESTORE_MOCK_OUTPUT`），`APPROVER` 核对动作参数的 SHA-256 指纹后审批，审批人不能是申请人。审批是零线程持久化状态机，`APPROVED → CONSUMED` 条件更新保证同一审批只消费一次；`deadline_at` 过期后不能审批或下发（I7）。
    - 审批通过后 `ActionDispatcher` Webhook SPI 在事务外调用一次外部动作接收方：本地指向 `mock-source`，生产可替换为 ITSM。只有携带同一 `requestId` 且状态 `APPLIED` 的回执才记为 `DISPATCHED`；明确拒绝记为 `FAILED`；超时、5xx、回执缺失或不匹配记为 `UNCERTAIN`，不自动重放并保留为可查询终态。回执只代表动作被接收，不代表故障已恢复；核心代码不包含 Mock 服务名。
+   - 回执后由声明式恢复校验独立判定：调度行按条件更新领取，校验器在独立观察窗口内按启动时校验的 ClickHouse 聚合阈值规则（`GAUGE` 聚合值、`COUNTER` 重置感知增量）批量重查真实指标，结论为 `SIMULATED_RECOVERED` / `NOT_RECOVERED` / `INSUFFICIENT_DATA`。新增场景只增加规则、不改校验器代码；入库水位落后（`INGESTION_LAGGING`）、缺样本或计数器重置一律不能判为恢复。每次重查向 `recovery_verification` 追加 `(request_id, version)` 版本记录，历史只增不改、可查询；单条坏回执或记录不阻塞其他校验；ClickHouse 查询不包裹事务。

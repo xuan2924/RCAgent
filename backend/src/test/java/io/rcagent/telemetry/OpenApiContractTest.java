@@ -47,6 +47,7 @@ class OpenApiContractTest {
     @MockitoBean SignalCorrelation signalCorrelation;
     @MockitoBean ServiceTopology serviceTopology;
     @MockitoBean io.rcagent.remediation.RemediationApprovalService remediationApprovalService;
+    @MockitoBean io.rcagent.remediation.RecoveryVerificationService recoveryVerificationService;
 
     @Test void apiDocsRequireAdministrator() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());

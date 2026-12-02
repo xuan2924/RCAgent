@@ -1,0 +1,251 @@
+package io.rcagent.remediation;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+import io.rcagent.common.BusinessException;
+import io.rcagent.telemetry.IngestionWatermark;
+import io.rcagent.telemetry.MetricAggregation;
+import io.rcagent.telemetry.MetricKind;
+import io.rcagent.telemetry.MetricQueries;
+import io.rcagent.telemetry.MetricQuery;
+
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Re-queries real ClickHouse metric aggregates against the declarative rule document. Every rule is
+ * evaluated; a single violated rule is enough for NOT_RECOVERED, while missing data is never treated
+ * as a healthy zero. The verifier has no scenario branches: new scenarios are new rules.
+ */
+@Component
+public class RecoveryVerifier {
+    private static final int QUERY_BATCH = 10;
+    private static final int MAX_SERIES = 2000;
+    private static final int MAX_REASON = 200;
+
+    private final RecoveryRuleSet rules;
+    private final MetricQueries metrics;
+    private final IngestionWatermark watermark;
+    private final ObjectMapper json;
+
+    public RecoveryVerifier(
+            RecoveryRuleSet rules,
+            MetricQueries metrics,
+            IngestionWatermark watermark,
+            ObjectMapper json) {
+        this.rules = rules;
+        this.metrics = metrics;
+        this.watermark = watermark;
+        this.json = json;
+    }
+
+    public RecoveryVerdict verify(String service, Instant windowStart, Instant windowEnd) {
+        ObjectNode observations = json.createObjectNode();
+        observations.put("ingestion", "CAUGHT_UP");
+        observations.put("windowStart", windowStart.toString());
+        observations.put("windowEnd", windowEnd.toString());
+        observations.put("ruleSet", rules.key());
+        if (!watermark.covers(IngestionWatermark.Signal.METRICS, windowEnd)) {
+            observations.put("ingestion", "INGESTION_LAGGING");
+            return new RecoveryVerdict(
+                    RecoveryVerdict.INSUFFICIENT_DATA,
+                    reason("INGESTION_LAGGING"),
+                    observations);
+        }
+
+        List<RecoveryRule> configured = rules.rules();
+        ArrayNode outcomes = observations.putArray("rules");
+        boolean notMet = false;
+        String firstNotMet = null;
+        boolean insufficient = false;
+        String firstInsufficient = null;
+        try {
+            List<Result> results = evaluate(configured, service, windowStart, windowEnd);
+            for (int index = 0; index < configured.size(); index++) {
+                RecoveryRule rule = configured.get(index);
+                ObjectNode node = outcomes.addObject();
+                node.put("key", rule.key());
+                node.put("metric", rule.metric());
+                node.put("kind", rule.kind().name());
+                node.put("aggregation", rule.aggregation().name());
+                node.put("comparison", rule.comparison().name());
+                node.put("threshold", rule.threshold());
+                Outcome outcome = rule.kind() == MetricKind.COUNTER
+                        ? counterOutcome(rule, results.get(index).result(), node)
+                        : gaugeOutcome(rule, results.get(index).result(), node);
+                node.put("status", outcome.status());
+                if (outcome.detail() != null) node.put("detail", outcome.detail());
+                if ("NOT_MET".equals(outcome.status()) && !notMet) {
+                    notMet = true;
+                    firstNotMet = rule.key();
+                }
+                if ("INSUFFICIENT".equals(outcome.status()) && !insufficient) {
+                    insufficient = true;
+                    firstInsufficient = rule.key() + ":" + outcome.detail();
+                }
+            }
+        } catch (RuntimeException queryFailure) {
+            observations.put("queryFailure", failureCode(queryFailure));
+            return new RecoveryVerdict(
+                    RecoveryVerdict.INSUFFICIENT_DATA,
+                    reason("OBSERVATION_QUERY_FAILED"),
+                    observations);
+        }
+        if (notMet) {
+            return new RecoveryVerdict(
+                    RecoveryVerdict.NOT_RECOVERED, reason("RULE_NOT_MET:" + firstNotMet), observations);
+        }
+        if (insufficient) {
+            return new RecoveryVerdict(
+                    RecoveryVerdict.INSUFFICIENT_DATA,
+                    reason("INSUFFICIENT_DATA:" + firstInsufficient),
+                    observations);
+        }
+        return new RecoveryVerdict(
+                RecoveryVerdict.SIMULATED_RECOVERED, reason("ALL_RULES_MET"), observations);
+    }
+
+    private List<Result> evaluate(
+            List<RecoveryRule> configured,
+            String service,
+            Instant windowStart,
+            Instant windowEnd) {
+        int bucketSeconds =
+                (int)
+                        Math.max(
+                                1,
+                                Math.min(
+                                        3600,
+                                        Duration.between(windowStart, windowEnd).getSeconds()));
+        List<MetricQuery> queries = new ArrayList<>(configured.size());
+        for (RecoveryRule rule : configured) {
+            queries.add(
+                    new MetricQuery(
+                            rule.effectiveService(service),
+                            rule.metric(),
+                            rule.kind(),
+                            blankToNull(rule.instance()),
+                            windowStart,
+                            windowEnd,
+                            rule.kind() == MetricKind.COUNTER
+                                    ? MetricAggregation.RAW
+                                    : rule.aggregation(),
+                            bucketSeconds,
+                            MAX_SERIES,
+                            blankToNull(rule.labelKey()),
+                            blankToNull(rule.labelValue())));
+        }
+        List<Result> results = new ArrayList<>(queries.size());
+        for (int index = 0; index < queries.size(); index += QUERY_BATCH) {
+            var chunk = queries.subList(index, Math.min(queries.size(), index + QUERY_BATCH));
+            var projected = metrics.queryBatch(chunk);
+            for (int offset = 0; offset < chunk.size(); offset++) {
+                results.add(new Result(chunk.get(offset), projected.get(offset)));
+            }
+        }
+        return results;
+    }
+
+    private Outcome gaugeOutcome(RecoveryRule rule, MetricQueries.Result result, ObjectNode node) {
+        if (result.truncated()) return Outcome.insufficient("TRUNCATED");
+        if (result.series().isEmpty()) return Outcome.insufficient("NO_DATA");
+        ArrayNode seriesNodes = node.putArray("series");
+        boolean notMet = false;
+        boolean empty = false;
+        for (MetricQueries.Series series : result.series()) {
+            ObjectNode seriesNode = seriesNodes.addObject();
+            seriesNode.put("instance", series.identity().instance());
+            seriesNode.set("labels", json.valueToTree(series.identity().labels()));
+            ArrayNode values = seriesNode.putArray("values");
+            if (series.points().isEmpty()) {
+                empty = true;
+                continue;
+            }
+            for (MetricQueries.Point point : series.points()) {
+                values.add(point.value());
+                if (!rule.accepts(point.value())) notMet = true;
+            }
+        }
+        if (notMet) return Outcome.notMet();
+        if (empty) return Outcome.insufficient("NO_DATA");
+        return Outcome.met();
+    }
+
+    private Outcome counterOutcome(
+            RecoveryRule rule, MetricQueries.Result result, ObjectNode node) {
+        if (result.truncated()) return Outcome.insufficient("TRUNCATED");
+        if (result.series().isEmpty()) return Outcome.insufficient("NO_DATA");
+        List<MetricQueries.CounterChange> changes;
+        try {
+            changes = metrics.counterChanges(result);
+        } catch (BusinessException invalid) {
+            return Outcome.insufficient(invalid.code());
+        }
+        ArrayNode seriesNodes = node.putArray("series");
+        boolean notMet = false;
+        boolean insufficient = false;
+        for (MetricQueries.CounterChange change : changes) {
+            ObjectNode seriesNode = seriesNodes.addObject();
+            seriesNode.put("instance", change.identity().instance());
+            seriesNode.set("labels", json.valueToTree(change.identity().labels()));
+            if (change.increase() == null) {
+                insufficient = true;
+                seriesNode.put("status", "NO_INCREASE");
+                continue;
+            }
+            seriesNode.put("increase", change.increase());
+            seriesNode.put("rate", change.rate());
+            seriesNode.put("resets", change.resets());
+            seriesNode.put("samples", change.samples());
+            if (!rule.accepts(change.increase())) {
+                notMet = true;
+                seriesNode.put("status", "NOT_MET");
+            } else if (change.resets() > 0) {
+                // A reset destroys the absolute counter identity; the window increase is a lower
+                // bound, so it cannot prove recovery.
+                insufficient = true;
+                seriesNode.put("status", "COUNTER_RESET");
+            } else {
+                seriesNode.put("status", "MET");
+            }
+        }
+        if (notMet) return Outcome.notMet();
+        if (insufficient) return Outcome.insufficient("COUNTER_RESET");
+        return Outcome.met();
+    }
+
+    private static String failureCode(RuntimeException failure) {
+        if (failure instanceof BusinessException business) return business.code();
+        return failure.getClass().getSimpleName();
+    }
+
+    private static String reason(String value) {
+        return value.length() <= MAX_REASON ? value : value.substring(0, MAX_REASON);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+
+    private record Result(MetricQuery query, MetricQueries.Result result) {}
+
+    private record Outcome(String status, String detail) {
+        static Outcome met() {
+            return new Outcome("MET", null);
+        }
+
+        static Outcome notMet() {
+            return new Outcome("NOT_MET", null);
+        }
+
+        static Outcome insufficient(String detail) {
+            return new Outcome("INSUFFICIENT", detail);
+        }
+    }
+}

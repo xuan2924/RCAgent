@@ -33,6 +33,7 @@ class RemediationApprovalControllerTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @MockitoBean RemediationApprovalService service;
+    @MockitoBean RecoveryVerificationService verifications;
 
     final UUID task = UUID.randomUUID();
     final UUID id = UUID.randomUUID();
@@ -129,6 +130,34 @@ class RemediationApprovalControllerTest {
                                 .with(csrf()))
                 .andExpect(status().isOk());
         verify(service).dispatch(task, id);
+    }
+
+    @Test
+    void viewersCanReadEveryAppendedRecoveryVersion() throws Exception {
+        when(verifications.list(task, id))
+                .thenReturn(
+                        List.of(
+                                new RecoveryVerificationView(
+                                        id,
+                                        1,
+                                        task,
+                                        "baseline-health-v1",
+                                        Instant.EPOCH,
+                                        Instant.EPOCH.plusSeconds(60),
+                                        "SIMULATED_RECOVERED",
+                                        "ALL_RULES_MET",
+                                        json.createObjectNode().put("round", 1),
+                                        Instant.EPOCH.plusSeconds(61))));
+
+        mvc.perform(
+                        get("/api/tasks/" + task + "/remediation-requests/" + id + "/verifications")
+                                .with(user("viewer").roles("VIEWER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].version").value(1))
+                .andExpect(jsonPath("$[0].verdict").value("SIMULATED_RECOVERED"))
+                .andExpect(jsonPath("$[0].reason").value("ALL_RULES_MET"))
+                .andExpect(jsonPath("$[0].observations.round").value(1));
+        verify(verifications).list(task, id);
     }
 
     @Test

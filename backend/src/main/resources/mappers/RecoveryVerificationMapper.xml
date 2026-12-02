@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.remediation.RecoveryVerificationMapper">
+  <!-- Dispatched receipts become due jobs; a restart or pre-existing row is reconciled idempotently. -->
+  <insert id="scheduleMissing">
+    INSERT INTO recovery_verification_job(request_id,task_id,next_check_at)
+    SELECT r.id,r.task_id,clock_timestamp()+(#{initialDelaySeconds}*interval '1 second')
+    FROM remediation_request r
+    WHERE r.state='DISPATCHED'
+      AND NOT EXISTS(SELECT 1 FROM recovery_verification_job j WHERE j.request_id=r.id)
+    ON CONFLICT (request_id) DO NOTHING
+  </insert>
+  <!-- Claiming is a single conditional update with SKIP LOCKED; no room transaction spans a query. -->
+  <select id="claimDue" resultType="io.rcagent.remediation.RecoveryVerificationMapper$JobRow">
+    WITH picked AS (
+      SELECT j.request_id FROM recovery_verification_job j
+      WHERE j.completed_at IS NULL AND j.next_check_at&lt;=clock_timestamp()
+        AND (j.lock_until IS NULL OR j.lock_until&lt;=clock_timestamp())
+      ORDER BY j.next_check_at,j.request_id
+      LIMIT #{limit} FOR UPDATE OF j SKIP LOCKED)
+    UPDATE recovery_verification_job j
+    SET lock_token=#{token},lock_until=clock_timestamp()+(#{leaseSeconds}*interval '1 second')
+    FROM picked,diagnosis_task t,remediation_request r
+    WHERE j.request_id=picked.request_id AND t.id=j.task_id AND r.id=j.request_id
+    RETURNING j.request_id AS "requestId",j.task_id AS "taskId",t.service AS service,r.action AS action,
+      j.attempts AS attempts,j.created_at AS "dispatchedAt",r.receipt AS receipt,j.lock_token AS "lockToken"
+  </select>
+  <!-- Append-only version: MAX(version)+1 is computed in the same statement; history is never updated. -->
+  <insert id="append">
+    INSERT INTO recovery_verification(request_id,version,task_id,rule_key,window_start,window_end,verdict,reason,observations)
+    SELECT #{requestId},COALESCE(MAX(version),0)+1,#{taskId},#{ruleKey},#{windowStart},#{windowEnd},
+      #{verdict},#{reason},CAST(#{observations} AS jsonb)
+    FROM recovery_verification WHERE request_id=#{requestId}
+  </insert>
+  <update id="finish">
+    UPDATE recovery_verification_job SET attempts=attempts+1,lock_token=NULL,lock_until=NULL,
+      last_verdict=#{verdict},next_check_at=clock_timestamp()+(#{intervalSeconds}*interval '1 second'),
+      completed_at=CASE WHEN #{terminal} THEN clock_timestamp() ELSE NULL END
+    WHERE request_id=#{requestId} AND lock_token=#{token} AND lock_until&gt;clock_timestamp()
+  </update>
+  <update id="release">
+    UPDATE recovery_verification_job SET lock_token=NULL,lock_until=NULL
+    WHERE request_id=#{requestId} AND lock_token=#{token}
+  </update>
+  <select id="history" resultType="io.rcagent.remediation.RecoveryVerificationMapper$Row">
+    SELECT request_id AS "requestId",version,task_id AS "taskId",rule_key AS "ruleKey",
+      window_start AS "windowStart",window_end AS "windowEnd",verdict,reason,
+      observations::text AS observations,checked_at AS "checkedAt"
+    FROM recovery_verification WHERE task_id=#{task} AND request_id=#{request}
+    ORDER BY version ASC
+  </select>
+</mapper>

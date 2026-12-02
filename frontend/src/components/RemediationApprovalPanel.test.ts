@@ -8,7 +8,7 @@ import { useSession } from '../stores/session'
 
 vi.mock('../api/remediation', async importOriginal => ({
   ...await importOriginal<typeof import('../api/remediation')>(),
-  remediation: { catalog: vi.fn(), list: vi.fn(), create: vi.fn(), decide: vi.fn(), dispatch: vi.fn() },
+  remediation: { catalog: vi.fn(), list: vi.fn(), create: vi.fn(), decide: vi.fn(), dispatch: vi.fn(), verifications: vi.fn() },
 }))
 
 const fingerprint = 'f'.repeat(64)
@@ -128,6 +128,27 @@ it('an approved but undispatched request can be dispatched manually once', async
   await button(wrapper, '立即下发')!.trigger('click')
   await flushPromises()
   expect(remediation.dispatch).toHaveBeenCalledExactlyOnceWith('task', 'req-1')
+  wrapper.unmount()
+})
+
+it('a dispatched request shows the versioned recovery verification timeline', async () => {
+  vi.mocked(remediation.catalog).mockResolvedValue(catalog)
+  vi.mocked(remediation.list).mockResolvedValue([
+    request({ state: 'DISPATCHED', decidedBy: 'approver', receipt: '{"status":"APPLIED"}' }),
+  ])
+  vi.mocked(remediation.verifications).mockResolvedValue([{
+    requestId: 'req-1', version: 1, taskId: 'task', ruleKey: 'baseline-health-v1',
+    windowStart: '2026-12-03T00:00:00Z', windowEnd: '2026-12-03T00:01:00Z',
+    verdict: 'SIMULATED_RECOVERED', reason: 'ALL_RULES_MET',
+    observations: { rules: [] }, checkedAt: '2026-12-03T00:01:01Z',
+  }])
+  const wrapper = render('viewer', ['VIEWER'])
+  await flushPromises()
+
+  expect(wrapper.text()).toContain('恢复校验时间线')
+  expect(wrapper.text()).toContain('第 1 次校验')
+  expect(wrapper.text()).toContain('模拟恢复')
+  expect(remediation.verifications).toHaveBeenCalledWith('task', 'req-1')
   wrapper.unmount()
 })
 
