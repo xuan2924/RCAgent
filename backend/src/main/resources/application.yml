@@ -84,7 +84,7 @@ rcagent:
     observation-seconds: ${RCAGENT_RECOVERY_OBSERVATION_SECONDS:60}
     interval-seconds: ${RCAGENT_RECOVERY_INTERVAL_SECONDS:30}
     max-checks: ${RCAGENT_RECOVERY_MAX_CHECKS:5}
-    lease-seconds: ${RCAGENT_RECOVERY_LEASE_SECONDS:30}
+    lease-seconds: ${RCAGENT_RECOVERY_LEASE_SECONDS:120}
     batch-size: ${RCAGENT_RECOVERY_BATCH_SIZE:4}
     poll-millis: ${RCAGENT_RECOVERY_POLL_MILLIS:1000}
     # Adding a scenario means adding rules (metric + aggregate + threshold), not verifier branches.
