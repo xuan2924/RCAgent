@@ -117,7 +117,7 @@ class SafeCheckpointTest {
     void unknownOrNonObservationCheckpointSourcesCannotBeAdopted() throws Exception {
         var journal = journal();
         when(mapper.resumeFrom(task)).thenReturn(Optional.of(prior));
-        for (String source : List.of("FUTURE_SOURCE", "KNOWLEDGE", "WORKSPACE", "ROLE_SUMMARIES")) {
+        for (String source : List.of("FUTURE_SOURCE", "KNOWLEDGE", "TASK_ATTACHMENT", "ROLE_SUMMARIES")) {
             var result =
                     new DiagnosticTools.Result(source, "not a recoverable query", true, Set.of());
             when(mapper.checkpoints(task, prior))
