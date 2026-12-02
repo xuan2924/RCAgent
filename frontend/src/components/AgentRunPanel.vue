@@ -24,6 +24,7 @@ import { aggregateTimelineSteps, groupTimelineItems, type TimelineStep } from '.
 import { formatCompactTime, shortId } from '../utils/format'
 import Button from './ui/button/Button.vue'
 import ReportKnowledgeImport from './ReportKnowledgeImport.vue'
+import ReportFeedbackPanel from './ReportFeedbackPanel.vue'
 import RecommendationList from './RecommendationList.vue'
 import RecoveryPanel from './RecoveryPanel.vue'
 import EvidenceChips from './EvidenceChips.vue'
@@ -591,6 +592,11 @@ const streamLabels = {
           </div>
 
           <RecommendationList :items="report.data.value.report.recommendations" />
+
+          <ReportFeedbackPanel
+            :key="`feedback-${report.data.value.runId}`"
+            :task-id="taskId"
+          />
         </template>
       </div>
     </section>

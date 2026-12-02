@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.agent.ReportFeedbackMapper">
+  <!-- Publication gate and (run, submitter) upsert in one statement: a draft run yields no source row. -->
+  <select id="upsert" resultType="io.rcagent.agent.ReportFeedbackMapper$Row">
+    WITH published AS (
+      SELECT report.run_id, report.task_id
+      FROM agent_report report
+      JOIN diagnosis_task task ON task.id = report.task_id
+      WHERE report.task_id = #{task}
+        AND task.status = 'COMPLETED'
+        AND task.completed_run = report.run_id
+    ), saved AS (
+      INSERT INTO report_feedback(id, run_id, task_id, accurate, actual_root_cause, note, submitted_by)
+      SELECT #{id}, published.run_id, published.task_id, #{accurate}, #{actualRootCause}, #{note}, #{submittedBy}
+      FROM published
+      ON CONFLICT (run_id, submitted_by) DO UPDATE
+        SET accurate = EXCLUDED.accurate,
+            actual_root_cause = EXCLUDED.actual_root_cause,
+            note = EXCLUDED.note,
+            updated_at = clock_timestamp()
+      RETURNING id, run_id, task_id, accurate, actual_root_cause, note, submitted_by, submitted_at, updated_at
+    )
+    SELECT id, run_id AS runId, task_id AS taskId, accurate,
+           actual_root_cause AS actualRootCause, note,
+           submitted_by AS submittedBy, submitted_at AS submittedAt, updated_at AS updatedAt
+    FROM saved
+  </select>
+
+  <select id="publishedFeedback" resultType="io.rcagent.agent.ReportFeedbackMapper$Row">
+    SELECT feedback.id, feedback.run_id AS runId, feedback.task_id AS taskId, feedback.accurate,
+           feedback.actual_root_cause AS actualRootCause, feedback.note,
+           feedback.submitted_by AS submittedBy, feedback.submitted_at AS submittedAt,
+           feedback.updated_at AS updatedAt
+    FROM report_feedback feedback
+    JOIN diagnosis_task task ON task.id = feedback.task_id
+    WHERE feedback.task_id = #{task}
+      AND task.status = 'COMPLETED'
+      AND task.completed_run = feedback.run_id
+    ORDER BY feedback.submitted_at, feedback.id
+  </select>
+</mapper>
