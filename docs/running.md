@@ -38,7 +38,7 @@ PostgreSQL 迁移要求 RCAgent 独占目标 schema。请为原型分配独立�
    - 任务 `COMPLETED` 后，用 `OPERATOR` 账号在详情页“处突审批”选择预定义动作并确认发起申请；再用另一位 `APPROVER` 账号核对 SHA-256 指纹后审批。审批通过会由 `ActionDispatcher` 调用配置的 mock-source action webhook。
    - 在页面查看 `DISPATCHED` / `FAILED` / `UNCERTAIN` 与外部回执。回执只表示动作被接收，不代表故障已恢复；`UNCERTAIN` 不会被自动重放。未配置下发端点时页面会明确提示且不能发起申请。
 4. **知识库与向量检索（可选）**：
-   - 在已完结报告中把结论导入 `/knowledge`，测试关键词检索；若配置了 Embedding 端点，再手动触发向量索引观察单账本状态流转与 RRF 混合检索。
+   - 在已完结报告中把结论导入 `/knowledge`，测试关键词检索；配置 Embedding 端点后保存或更新条目，等待后台 worker 自动批量向量化（配置页显示总数/就绪/待索引与最近批次），再验证 RRF 混合检索；停用 Embedding 可验证关键词降级提示。Agent 的 `search_knowledge` 结果只是历史参考，不能单独支撑 `CANDIDATES` 或 `NO_ANOMALY_OBSERVED`。
 
 ## 4. 数据、凭证与排障提示
 
