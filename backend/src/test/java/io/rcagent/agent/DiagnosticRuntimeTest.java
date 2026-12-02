@@ -750,8 +750,10 @@ class DiagnosticRuntimeTest {
         var maxActive = new java.util.concurrent.atomic.AtomicInteger();
         var active = new java.util.concurrent.atomic.AtomicInteger();
         DiagnosticTools tools = (scope, call, control) -> {
-            started.countDown();
+            // Register activity before releasing the latch: otherwise the releaser can let the
+            // first two calls finish before the third increments, making maxActive observe 2.
             maxActive.accumulateAndGet(active.incrementAndGet(), Math::max);
+            started.countDown();
             try {
                 if (!release.await(5, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("prefetch blocked");
             } catch (InterruptedException e) {
