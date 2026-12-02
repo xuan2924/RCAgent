@@ -61,10 +61,21 @@ public class AlertIngestion {
         } catch (BusinessException refused) {
             if (!"ALERT_QUEUE_FULL".equals(refused.code())) throw refused;
             LOG.warn("Alert tasks not created, quota full: {} tasks", plan.tasks().size());
-            return plan.withQueueFull();
+            return recorded(plan, AlertTaskPolicy.Action.QUEUE_FULL);
         } catch (DataAccessException | TransactionException uncertain) {
             LOG.warn("Alert task creation uncertain ({}), archive is committed", uncertain.getClass().getSimpleName());
-            return plan.withoutTasks(AlertTaskPolicy.Action.TASK_CREATE_FAILED);
+            return recorded(plan, AlertTaskPolicy.Action.TASK_CREATE_FAILED);
         }
+    }
+
+    private AlertPlan.Receipt recorded(AlertPlan plan, AlertTaskPolicy.Action reason) {
+        var receipt = plan.withoutTasks(reason);
+        var ids = receipt.items().stream().filter(i -> i.action() == reason).map(AlertPlan.Item::eventId).distinct().toList();
+        try {
+            transactions.executeWithoutResult(t -> store.recordNoTask(ids, reason));
+        } catch (DataAccessException | TransactionException failure) {
+            LOG.warn("No-task reason {} not persisted for {} events ({})", reason, ids.size(), failure.getClass().getSimpleName());
+        }
+        return receipt;
     }
 }

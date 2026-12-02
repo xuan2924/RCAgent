@@ -52,6 +52,11 @@ public class MyBatisAlertStore implements AlertStore {
         if (!plan.contexts().isEmpty()) check(mapper.appendContexts(plan.contexts()), plan.contexts().size());
     }
 
+    public void recordNoTask(Collection<String> eventIds, AlertTaskPolicy.Action reason) {
+        if (eventIds.isEmpty()) return;
+        mapper.markNoTask(new TreeSet<>(eventIds), reason.name());
+    }
+
     private static void check(int actual, int expected) {
         if (actual != expected) throw new DataIntegrityViolationException("Alert batch row count mismatch");
     }

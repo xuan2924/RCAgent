@@ -123,6 +123,7 @@ CREATE TABLE alert_event (
     last_received_at timestamptz NOT NULL,
     deliveries bigint NOT NULL DEFAULT 1 CHECK (deliveries>0),
     truncated_alerts bigint NOT NULL DEFAULT 0 CHECK (truncated_alerts>=0),
+    task_outcome varchar(32),
     CONSTRAINT alert_event_state CHECK (
         (status='FIRING' AND ends_at_nanos IS NULL) OR
         (status='RESOLVED' AND ends_at_nanos IS NOT NULL AND ends_at_nanos>=starts_at_nanos))

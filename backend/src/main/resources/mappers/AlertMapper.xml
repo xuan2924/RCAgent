@@ -77,6 +77,10 @@
     ON CONFLICT(id) DO UPDATE SET deliveries=alert_event.deliveries+EXCLUDED.deliveries,
       last_received_at=GREATEST(alert_event.last_received_at,EXCLUDED.last_received_at)
   </insert>
+  <update id="markNoTask">
+    UPDATE alert_event SET task_outcome=#{reason} WHERE task_outcome IS NULL AND id IN
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </update>
   <insert id="appendContexts">
     INSERT INTO task_alert_context(task_id,event_id,disposition_at_link,linked_at) VALUES
     <foreach collection="rows" item="row" separator=",">

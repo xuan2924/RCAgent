@@ -25,4 +25,6 @@ public interface AlertMapper {
     int upsertEvents(@Param("rows") List<AlertRows.Event> rows);
 
     int appendContexts(@Param("rows") List<AlertRows.Context> rows);
+
+    int markNoTask(@Param("ids") Set<String> ids, @Param("reason") String reason);
 }

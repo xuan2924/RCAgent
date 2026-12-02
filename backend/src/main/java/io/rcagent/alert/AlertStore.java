@@ -10,4 +10,7 @@ public interface AlertStore {
 
     /** Task transaction: tasks, links and contexts. May fail with ALERT_QUEUE_FULL without affecting the archive. */
     void createTasks(AlertPlan plan);
+
+    /** Third short transaction: persists why archived events got no task. */
+    void recordNoTask(java.util.Collection<String> eventIds, AlertTaskPolicy.Action reason);
 }

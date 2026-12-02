@@ -147,6 +147,15 @@ class AlertIngestionTest {
     }
 
     @Test
+    void theReasonNoTaskWasCreatedIsPersistedWithTheArchivedEvent() {
+        var store = new MemoryStore();
+        store.quotaFull = true;
+        var receipt = service(store, new SerializedTransactions()).accept(notification(false));
+        assertThat(store.noTaskReasons).containsOnlyKeys(receipt.items().getFirst().eventId());
+        assertThat(store.noTaskReasons.values()).containsOnly(AlertTaskPolicy.Action.QUEUE_FULL.name());
+    }
+
+    @Test
     void databaseFailureInTheTaskTransactionIsNotReportedAsQuotaFull() {
         var store = new MemoryStore();
         store.taskFailure = true;
@@ -171,6 +180,11 @@ class AlertIngestionTest {
         final Map<UUID, TaskView> tasks = new HashMap<>();
         boolean quotaFull;
         boolean taskFailure;
+        final Map<String, String> noTaskReasons = new HashMap<>();
+
+        public void recordNoTask(Collection<String> eventIds, AlertTaskPolicy.Action reason) {
+            eventIds.forEach(id -> noTaskReasons.put(id, reason.name()));
+        }
 
         public AlertPlan.Snapshot lockSnapshot(AlertNormalizer.Batch batch) {
             return new AlertPlan.Snapshot(
