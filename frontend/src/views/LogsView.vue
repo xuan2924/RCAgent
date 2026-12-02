@@ -23,7 +23,7 @@ import { noticeBox, emptyState, fieldInput, fieldLabel } from '../components/ui/
 
 type DrawerTab = 'structured' | 'raw'
 
-const service = ref(''), instance = ref(''), start = ref(''), end = ref(''), keyword = ref(''), traceId = ref(''), validation = ref('')
+const service = ref(''), domain = ref(''), instance = ref(''), start = ref(''), end = ref(''), keyword = ref(''), traceId = ref(''), validation = ref('')
 const severity = ref('')
 const severities = ['TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL']
 const timeWindow = useObservationWindow(start, end)
@@ -94,6 +94,7 @@ function search() {
   selectedLog.value = null
   const next = {
     service: service.value,
+    domain: domain.value.trim() || undefined,
     instance: instance.value,
     ...window,
     keyword: keyword.value,
@@ -172,6 +173,14 @@ async function copyField(key: string, value: string) {
           class="w-36 shrink-0"
           :class="fieldInput"
         />
+        <input
+          v-model="domain"
+          maxlength="64"
+          aria-label="业务域（可选）"
+          placeholder="业务域"
+          class="w-28 shrink-0"
+          :class="fieldInput"
+        />
         <div class="relative flex-1 min-w-[160px] max-w-md">
           <Search :size="13" class="text-placeholder absolute left-2.5 top-2.5 pointer-events-none" aria-hidden="true" />
           <input
@@ -241,6 +250,10 @@ async function copyField(key: string, value: string) {
     </ObservabilityToolbar>
 
     <section class="flex-1 flex flex-col bg-surface" aria-live="polite">
+      <p v-if="query.data.value?.resolution?.aliased" data-testid="service-resolution" :class="noticeBox({ tone: 'info' })" class="m-3 mb-0">
+        输入服务 <span class="font-mono">{{ query.data.value.resolution.input }}</span> 已解析为规范服务 <span class="font-mono font-medium">{{ query.data.value.resolution.service }}</span>
+        <template v-if="query.data.value.resolution.domain">（业务域 {{ query.data.value.resolution.domain }}）</template>
+      </p>
       <p class="p-4 text-xs text-secondary" v-if="query.isFetching.value" role="status">正在查询日志…</p>
       <div v-else-if="query.error.value" class="p-4">
         <div role="alert" :class="noticeBox({ tone: 'danger' })">

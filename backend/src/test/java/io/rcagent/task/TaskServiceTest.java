@@ -11,7 +11,10 @@ import java.util.*;
 
 class TaskServiceTest {
     private final MyBatisTaskStore store = new MemoryStore();
-    private final TaskService service = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class));
+    private static io.rcagent.alias.ServiceAliasService passThroughAliases() {
+        return new io.rcagent.alias.ServiceAliasService(org.mockito.Mockito.mock(io.rcagent.alias.AliasStore.class));
+    }
+    private final TaskService service = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), passThroughAliases());
     private final Instant start = Instant.parse("2026-01-01T00:00:00Z");
 
     @Test
@@ -65,6 +68,20 @@ class TaskServiceTest {
         assertThat(service.create(new TaskRequest("timeout","orders",start,same.end(),"second"),"admin").id()).isNotEqualTo(original.id());
     }
 
+    @Test void replayingTheSameRequestIdWithADifferentDomainIsAnIdempotencyConflict() {
+        var original = service.create(new TaskRequest("timeout", "orders", start, start.plusSeconds(60), "req-dom", "shop"), "admin");
+
+        assertThat(service.create(new TaskRequest("timeout", "orders", start, start.plusSeconds(60), "req-dom", "shop"), "admin"))
+                .isEqualTo(original);
+        assertThatThrownBy(() -> service.create(new TaskRequest("timeout", "orders", start, start.plusSeconds(60), "req-dom", "finance"), "admin"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.code()).isEqualTo("TASK_IDEMPOTENCY_CONFLICT");
+                    assertThat(e.status().value()).isEqualTo(409);
+                });
+        assertThatThrownBy(() -> service.create(new TaskRequest("timeout", "orders", start, start.plusSeconds(60), "req-dom"), "admin"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("TASK_IDEMPOTENCY_CONFLICT"));
+    }
+
     @Test void losingInsertRechecksCommittedReceiptOutsideFailedWrite() {
         var racing = new MemoryStore() {
             public TaskView insertManual(TaskView task,String key,String digest) {
@@ -73,9 +90,49 @@ class TaskServiceTest {
                 throw new org.springframework.dao.DuplicateKeyException("lost unique race");
             }
         };
-        var result = new TaskService(racing,org.mockito.Mockito.mock(ExecutionStore.class))
+        var result = new TaskService(racing,org.mockito.Mockito.mock(ExecutionStore.class),passThroughAliases())
                 .create(new TaskRequest("timeout","orders",start,start.plusSeconds(60),"req"),"admin");
         assertThat(racing.rows.values()).containsExactly(result);
+    }
+
+    @Test void aliasInputIsStoredUnderTheCanonicalService() {
+        var aliases = org.mockito.Mockito.mock(io.rcagent.alias.ServiceAliasService.class);
+        org.mockito.Mockito.when(aliases.resolve("order-svc-prom", null)).thenReturn(
+                new io.rcagent.alias.ServiceAliasService.Resolution("order-svc-prom", "orders", "shop", true));
+        var tasks = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), aliases);
+
+        var result = tasks.create(new TaskRequest("timeout", "order-svc-prom", start, start.plusSeconds(60), "req"), "admin");
+
+        assertThat(result.service()).isEqualTo("orders");
+        assertThat(store.find(result.id()).orElseThrow().service()).isEqualTo("orders");
+    }
+
+    @Test void creationResultCarriesTheOriginalInputAndTheResolvedService() {
+        var aliases = org.mockito.Mockito.mock(io.rcagent.alias.ServiceAliasService.class);
+        org.mockito.Mockito.when(aliases.resolve("order-svc-prom", null)).thenReturn(
+                new io.rcagent.alias.ServiceAliasService.Resolution("order-svc-prom", "orders", "shop", true));
+        var tasks = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), aliases);
+
+        var created = tasks.createResolved(new TaskRequest("timeout", "order-svc-prom", start, start.plusSeconds(60), "req-resolved"), "admin");
+
+        assertThat(created.task().service()).isEqualTo("orders");
+        assertThat(created.resolution().input()).isEqualTo("order-svc-prom");
+        assertThat(created.resolution().service()).isEqualTo("orders");
+        assertThat(created.resolution().aliased()).isTrue();
+    }
+
+    @Test void aliasFromAnotherDomainIsRejectedAndNoTaskIsStored() {
+        var aliases = org.mockito.Mockito.mock(io.rcagent.alias.ServiceAliasService.class);
+        org.mockito.Mockito.when(aliases.resolve("order-svc-prom", "finance")).thenThrow(
+                new BusinessException("CROSS_DOMAIN_DENIED", "别名不属于所请求的业务域", org.springframework.http.HttpStatus.FORBIDDEN));
+        var tasks = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), aliases);
+
+        assertThatThrownBy(() -> tasks.create(new TaskRequest("timeout", "order-svc-prom", start, start.plusSeconds(60), "req-x", "finance"), "admin"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.code()).isEqualTo("CROSS_DOMAIN_DENIED");
+                    assertThat(e.status().value()).isEqualTo(403);
+                });
+        assertThat(((MemoryStore) store).rows).isEmpty();
     }
 
     static class MemoryStore extends MyBatisTaskStore {

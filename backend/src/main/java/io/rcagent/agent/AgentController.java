@@ -16,7 +16,13 @@ import java.util.*;
 @RestController
 @RequestMapping("/api")
 public class AgentController {
-    public record Event(String id, UUID runId, String type, String summary, Instant createdAt,UUID invocationId) {}
+    public record Event(
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) String id,
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) UUID runId,
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) String type,
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) String summary,
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) Instant createdAt,
+            UUID invocationId) {}
 
     public record Evidence(
             UUID id,
@@ -119,7 +125,7 @@ public class AgentController {
     public List<Event> events(@PathVariable UUID id, @RequestParam(defaultValue = "0") long after) {
         tasks.get(id);
         validateCursor(after);
-        return mapper.events(id, after).stream().map(AgentController::event).toList();
+        return mapper.eventsById(id, after).stream().map(AgentController::event).toList();
     }
 
     @GetMapping(value = "/tasks/{id}/stream", produces = "text/event-stream")

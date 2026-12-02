@@ -12,16 +12,17 @@ import {
   sectionHeader, sectionTitle, bodyText, codeBlock, detailsBox, summaryTrigger,
 } from './ui/recipes'
 import { formatCompactTime, shortId } from '../utils/format'
+import { streamConnected } from '../run-event-synchronization'
 
 const props = defineProps<{ taskId: string; status: string }>()
 const client = useQueryClient()
 const nowMs = ref(Date.now())
 
-const query = useQuery({
-  queryKey: ['approvals', () => props.taskId],
+const query = useQuery(computed(() => ({
+  queryKey: ['approvals', props.taskId],
   queryFn: () => approvals.list(props.taskId),
-  refetchInterval: () => (canDecideTaskApproval(props.status) ? 2000 : false),
-})
+  refetchInterval: canDecideTaskApproval(props.status) && !streamConnected(props.taskId) ? 2000 : false,
+})))
 watch(() => props.status, () => { void query.refetch() })
 
 const decision = useMutation({

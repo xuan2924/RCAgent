@@ -7,7 +7,7 @@ import java.util.*;
 
 @Mapper
 public interface AgentMapper {
-    record Event(long id, UUID runId, String type, String summary, Instant createdAt, UUID invocationId) {}
+    record Event(long id, UUID runId, String type, String summary, Instant createdAt, UUID invocationId, long xid) {}
 
     record Evidence(
             UUID id,
@@ -41,7 +41,13 @@ public interface AgentMapper {
 
     int report(@Param("task") UUID task, @Param("run") UUID run, @Param("content") String content);
 
-    List<Event> events(@Param("task") UUID task, @Param("after") long after);
+    /** Legacy id-ordered page (REST history). Not a safe push cursor: ids can commit out of order. */
+    List<Event> eventsById(@Param("task") UUID task, @Param("after") long after);
+
+    Optional<Long> xidOf(@Param("task") UUID task, @Param("id") long id);
+
+    /** (xid, id) cursor page, limited to xid below the snapshot xmin so the returned prefix can no longer change. */
+    List<Event> events(@Param("task") UUID task, @Param("xid") long xid, @Param("id") long id);
 
     List<Evidence> evidenceList(@Param("task") UUID task, @Param("run") UUID run);
 

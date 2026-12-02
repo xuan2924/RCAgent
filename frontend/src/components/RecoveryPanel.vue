@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import { isKnownTaskStatus, isTaskActive, statusLabel } from '../api/tasks'
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { ShieldCheck } from 'lucide-vue-next'
 import { agent } from '../api/agent'
 import Button from './ui/button/Button.vue'
 import { noticeBox } from './ui/recipes'
 import { shortId } from '../utils/format'
+import { streamConnected } from '../run-event-synchronization'
 
 const props = defineProps<{ taskId: string; status?: string }>()
-const recovery = useQuery({
-  queryKey: ['recovery', () => props.taskId],
-  queryFn: () => agent.recovery(props.taskId),
-  refetchInterval: (q): number | false => (isTaskActive(props.status ?? q.state.data?.status ?? '') ? 3000 : false),
-})
+const recovery = useQuery(computed(() => {
+  const connected = streamConnected(props.taskId)
+  return {
+    queryKey: ['recovery', props.taskId],
+    queryFn: () => agent.recovery(props.taskId),
+    refetchInterval: (q: { state: { data?: { status?: string } } }): number | false => (isTaskActive(props.status ?? q.state.data?.status ?? '') && !connected ? 3000 : false),
+  }
+}))
 watch(() => props.status, () => { void recovery.refetch() })
 const emit = defineEmits<{ evidence: [run: string] }>()
 </script>

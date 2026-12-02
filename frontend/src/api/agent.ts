@@ -1,4 +1,5 @@
 import { api, json } from './client'
+import type { components } from './generated/schema'
 export interface AgentLimits { rounds: number; toolCalls: number; contextCharacters: number; responseCharacters: number }
 export type DiagnosticRole = 'LOGS' | 'METRICS' | 'TRACES'
 export interface RoleSettings { prompt: string; tools: string[]; limits: AgentLimits }
@@ -9,7 +10,7 @@ export interface ChildExecution {
   report: Report | null; failure: string | null; createdAt: string; completedAt: string | null
 }
 export interface AgentConfiguration { settings: AgentSettings; keyConfigured: boolean }
-export interface RunEvent { invocationId?: string | null; id: string; runId: string; type: string; summary: string; createdAt: string }
+export type RunEvent = components['schemas']['Event']
 export interface EvidenceScope { service?: string; queryStart?: string; queryEnd?: string; baselineStart?: string; baselineEnd?: string; instance?: string; labelKey?: string; labelValue?: string; sourceTruncated?: boolean; viewTruncated?: boolean; collectedRunId?: string; adoptedFromRunId?: string }
 export interface Evidence { invocationId?: string | null; scope?: EvidenceScope | null; id: string; runId: string; source: string; content: string; hasObservations: boolean; createdAt: string }
 export interface Recommendation {
@@ -37,6 +38,9 @@ export const agent = {
   events: (id: string, after = '0', signal?: AbortSignal) => api<RunEvent[]>(`/tasks/${encodeURIComponent(id)}/events?after=${encodeURIComponent(after)}`, { signal }),
 }
 export type StreamState = 'connecting' | 'connected' | 'reconnecting' | 'failed' | 'closed'
+const openSubscriptions = new Set<() => void>()
+/** Session expiry: close every open run subscription directly instead of waiting for views to unmount. */
+export function closeAllRunSubscriptions() { for (const close of [...openSubscriptions]) close() }
 /** Transport only: native EventSource owns Last-Event-ID; the query synchronizer merges replay. */
 export function subscribeRun(id: string, receive: (event: RunEvent) => void, state: (state: StreamState) => void,
   reconcile: () => void, after = '0', create = (url: string) => new EventSource(url)) {
@@ -60,5 +64,7 @@ export function subscribeRun(id: string, receive: (event: RunEvent) => void, sta
       receive(event)
     } catch { state('reconnecting'); reconcile() }
   })
-  return () => { if (!closed) { closed = true; source.close(); state('closed') } }
+  const dispose = () => { if (!closed) { closed = true; openSubscriptions.delete(dispose); source.close(); state('closed') } }
+  openSubscriptions.add(dispose)
+  return dispose
 }

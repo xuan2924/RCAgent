@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/vue-query'
 import { setUnauthorizedHandler } from './api/client'
+import { closeAllRunSubscriptions } from './api/agent'
 
 interface ExpiryRouter { currentRoute: { value: { path: string } }; replace: (to: string) => unknown }
 interface ExpirySession { username: string | null }
@@ -11,6 +12,7 @@ export function installSessionExpiry({ client, router, session }: { client: Quer
     if (handling) return
     handling = true
     session.username = null
+    closeAllRunSubscriptions()
     void client.cancelQueries()
     client.clear()
     const redirect = router.currentRoute.value.path === '/login' ? Promise.resolve() : Promise.resolve(router.replace('/login'))

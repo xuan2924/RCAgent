@@ -19,7 +19,7 @@ import {
   Layers,
 } from 'lucide-vue-next'
 import { agent } from '../api/agent'
-import { useRunEventSynchronization } from '../run-event-synchronization'
+import { streamConnected, useRunEventSynchronization } from '../run-event-synchronization'
 import { aggregateTimelineSteps, groupTimelineItems, type TimelineStep } from '../utils/timeline'
 import { formatCompactTime, shortId } from '../utils/format'
 import Button from './ui/button/Button.vue'
@@ -84,17 +84,20 @@ const active = computed(() => isTaskActive(props.status))
 
 const { events, state, reconnect } = useRunEventSynchronization(() => props.taskId, () => props.status)
 
-const children = useQuery({
-  queryKey: ['child-executions', () => props.taskId],
-  queryFn: () => agent.children(props.taskId),
-  refetchInterval: () => (isTaskActive(props.status) ? 3000 : false),
-})
+// Computed options: a flag read inside a refetchInterval callback is never tracked by vue-query.
+const poll = computed(() => (isTaskActive(props.status) && !streamConnected(props.taskId) ? 3000 : false))
 
-const report = useQuery({
-  queryKey: ['report', () => props.taskId],
+const children = useQuery(computed(() => ({
+  queryKey: ['child-executions', props.taskId],
+  queryFn: () => agent.children(props.taskId),
+  refetchInterval: poll.value,
+})))
+
+const report = useQuery(computed(() => ({
+  queryKey: ['report', props.taskId],
   queryFn: () => agent.report(props.taskId),
-  refetchInterval: () => (isTaskActive(props.status) ? 3000 : false),
-})
+  refetchInterval: poll.value,
+})))
 
 const evidence = useQuery({
   queryKey: ['run-evidence', () => props.taskId, selectedRun],

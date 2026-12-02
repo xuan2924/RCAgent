@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import TaskDetailView from './TaskDetailView.vue'
 import { tasks } from '../api/tasks'
 import { approvals } from '../api/approvals'
-import { agent } from '../api/agent'
+import { agent, subscribeRun } from '../api/agent'
 import { attachments } from '../api/attachments'
 import { remediation, verification } from '../api/remediation'
 
@@ -56,6 +56,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 async function render() {
@@ -185,5 +186,45 @@ it('maps REPORT_OBSERVATION_REFERENCE_INVALID to a friendly Chinese diagnostic c
   await flushPromises()
   expect(wrapper.text()).toContain('缺少有效的观测数据引用')
   expect(wrapper.text()).toContain('REPORT_OBSERVATION_REFERENCE_INVALID')
+  wrapper.unmount()
+})
+
+const runningTask = { id: 'task-1', status: 'RUNNING', service: 'orders', symptom: 'timeout', start: '2026-01-01T00:00:00Z', end: '2026-01-01T01:00:00Z', createdBy: 'admin', createdAt: 'now', failure: null } as Awaited<ReturnType<typeof tasks.get>>
+
+it('stops polling every task query while the SSE stream is connected', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('EventSource', class {})
+  vi.mocked(subscribeRun).mockImplementation((_id, _receive, state) => { state('connected'); return vi.fn() })
+  vi.mocked(tasks.get).mockResolvedValue(runningTask)
+  const wrapper = await render()
+  await flushPromises()
+  const before = {
+    task: vi.mocked(tasks.get).mock.calls.length,
+    report: vi.mocked(agent.report).mock.calls.length,
+    children: vi.mocked(agent.children).mock.calls.length,
+    recovery: vi.mocked(agent.recovery).mock.calls.length,
+    approvals: vi.mocked(approvals.list).mock.calls.length,
+  }
+  await vi.advanceTimersByTimeAsync(10000)
+  await flushPromises()
+  expect(vi.mocked(tasks.get).mock.calls.length).toBe(before.task)
+  expect(vi.mocked(agent.report).mock.calls.length).toBe(before.report)
+  expect(vi.mocked(agent.children).mock.calls.length).toBe(before.children)
+  expect(vi.mocked(agent.recovery).mock.calls.length).toBe(before.recovery)
+  expect(vi.mocked(approvals.list).mock.calls.length).toBe(before.approvals)
+  wrapper.unmount()
+})
+
+it('keeps polling while the SSE stream is not connected', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('EventSource', class {})
+  vi.mocked(subscribeRun).mockImplementation((_id, _receive, state) => { state('reconnecting'); return vi.fn() })
+  vi.mocked(tasks.get).mockResolvedValue(runningTask)
+  const wrapper = await render()
+  await flushPromises()
+  const before = vi.mocked(tasks.get).mock.calls.length
+  await vi.advanceTimersByTimeAsync(10000)
+  await flushPromises()
+  expect(vi.mocked(tasks.get).mock.calls.length).toBeGreaterThan(before)
   wrapper.unmount()
 })

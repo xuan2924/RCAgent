@@ -19,8 +19,8 @@ public class TaskController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public TaskView create(@Valid @RequestBody TaskRequest request, Principal principal) {
-        return service.create(request, principal.getName());
+    public TaskCreatedView create(@Valid @RequestBody TaskRequest request, Principal principal) {
+        return TaskCreatedView.of(service.createResolved(request, principal.getName()));
     }
 
     @GetMapping

@@ -19,8 +19,18 @@
   <insert id="report">
     INSERT INTO agent_report(task_id,run_id,content) VALUES(#{task},#{run},#{content})
   </insert>
+  <select id="eventsById" resultType="io.rcagent.agent.AgentMapper$Event">
+    SELECT id,run_id,type,summary,created_at,invocation_id,0::bigint AS xid FROM agent_event WHERE task_id=#{task} AND id&gt;#{after} ORDER BY id LIMIT 100
+  </select>
+  <select id="xidOf" resultType="java.lang.Long">
+    SELECT xid::text::bigint FROM agent_event WHERE task_id=#{task} AND id=#{id}
+  </select>
   <select id="events" resultType="io.rcagent.agent.AgentMapper$Event">
-    SELECT id,run_id,type,summary,created_at,invocation_id FROM agent_event WHERE task_id=#{task} AND id&gt;#{after} ORDER BY id LIMIT 100
+    SELECT id,run_id,type,summary,created_at,invocation_id,xid::text::bigint AS xid FROM agent_event
+    WHERE task_id=#{task}
+      AND (xid,id) &gt; (CAST(CAST(#{xid} AS text) AS xid8),#{id})
+      AND xid &lt; pg_snapshot_xmin(pg_current_snapshot())
+    ORDER BY xid,id LIMIT 100
   </select>
   <select id="evidenceList" resultType="io.rcagent.agent.AgentMapper$Evidence">
     SELECT id,run_id,source,content,has_observations,created_at,invocation_id,scope_json FROM agent_evidence

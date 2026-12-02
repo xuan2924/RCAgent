@@ -1,9 +1,12 @@
 import { isTaskActive } from './api/tasks'
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { agent, subscribeRun, type RunEvent, type StreamState } from './api/agent'
 
 const historyLimit = 2000
+const connectedTasks = reactive(new Set<string>())
+/** True while the task's SSE stream is connected; its events invalidate the queries, so pollers stand down. */
+export function streamConnected(taskId: string) { return connectedTasks.has(taskId) }
 function mergeEvents(previous: RunEvent[] = [], incoming: RunEvent[] = []) {
   const byId = new Map<string, RunEvent>()
   // Events are immutable. A delayed history response cannot replace an observed event.
@@ -43,7 +46,7 @@ export function useRunEventSynchronization(taskId: () => string, status: () => s
     const reconcile = () => {
       if (!disposed) invalidate(id, ['run-events', 'report', 'child-executions', 'run-evidence', 'approvals', 'task', 'tasks', 'recovery'])
     }
-    if (!running) { state.value = 'closed'; reconcile(); return }
+    if (!running) { state.value = 'closed'; connectedTasks.delete(id); reconcile(); return }
     if (typeof EventSource === 'undefined') return
     const cursor = client.getQueryData<RunEvent[]>(['run-events', id])?.at(-1)?.id ?? '0'
     const close = subscribeRun(id, event => {
@@ -58,8 +61,13 @@ export function useRunEventSynchronization(taskId: () => string, status: () => s
       if (event.type.startsWith('APPROVAL_')) invalidate(id, ['approvals'])
       // Event summaries never determine task status or report publication.
       invalidate(id, ['task', 'tasks', 'recovery'])
-    }, value => { if (!disposed) state.value = value }, reconcile, cursor)
-    cleanup(() => { disposed = true; close() })
+    }, value => {
+      if (disposed) return
+      state.value = value
+      if (value === 'connected') connectedTasks.add(id)
+      else connectedTasks.delete(id)
+    }, reconcile, cursor)
+    cleanup(() => { disposed = true; connectedTasks.delete(id); close() })
   }, { immediate: true })
   return { events, state, reconnect: () => { retry.value++ } }
 }
