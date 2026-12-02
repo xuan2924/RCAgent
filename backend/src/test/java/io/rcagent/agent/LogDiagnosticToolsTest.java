@@ -17,9 +17,9 @@ import java.util.*;
 
 class LogDiagnosticToolsTest {
     private final LogQueries logs = mock(LogQueries.class);
-    private final ReadinessChecks readiness = mock(ReadinessChecks.class);
+    private final IngestionWatermark watermark = new IngestionWatermark();
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
-    private final LogDiagnosticTools tools = new LogDiagnosticTools(logs, readiness, json);
+    private final LogDiagnosticTools tools = new LogDiagnosticTools(logs, watermark, json);
     private final TaskView task =
             new TaskView(
                     UUID.randomUUID(),
@@ -34,27 +34,12 @@ class LogDiagnosticToolsTest {
 
     @Test
     void redactsRecognizableCredentialsBeforeEvidenceCanReachModelOrPersistence() throws Exception {
-        var target =
-                new DataReadiness.Target(
-                        "orders",
-                        Instant.parse("2026-01-01T00:00:00.001Z"),
-                        Instant.parse("2026-01-01T00:01:00.999Z"),
-                        Set.of(DataReadiness.Signal.LOGS),
-                        null);
-        when(readiness.await(any(), any(), any()))
-                .thenReturn(
-                        new DataReadiness.Result(
-                                DataReadiness.State.OBSERVATIONS_AVAILABLE,
-                                target,
-                                1,
-                                0,
-                                Map.of(
-                                        DataReadiness.Signal.LOGS,
-                                        DataReadiness.Availability.OBSERVED)));
+        var entryTime = Instant.parse("2026-01-01T00:00:00.001Z");
+        watermark.advance(IngestionWatermark.Signal.LOGS, Instant.parse("2026-01-01T00:02:00Z"));
         var entry =
                 new LogEntry(
                         UUID.randomUUID(),
-                        target.start(),
+                        entryTime,
                         "orders",
                         "instance1",
                         "ERROR",
@@ -84,8 +69,6 @@ class LogDiagnosticToolsTest {
     void logQueryReadinessAndNavigationUseTheRequestedSubwindow() throws Exception {
         var start = task.start().plusSeconds(5).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         var end = start.plusSeconds(10);
-        var target = new DataReadiness.Target(task.service(),start,end,Set.of(DataReadiness.Signal.LOGS),null);
-        when(readiness.await(eq(target),any(),any())).thenReturn(new DataReadiness.Result(DataReadiness.State.INSUFFICIENT_DATA,target,1,0,Map.of()));
         when(logs.query(any())).thenReturn(new LogQueries.Page(List.of(),false,null,"NO_DATA"));
         var args = json.writeValueAsString(Map.of("start",start.toString(),"end",end.toString()));
         var result = tools.execute(task,new DiagnosticModel.Call("id","query_logs",args),() -> {});
@@ -105,28 +88,15 @@ class LogDiagnosticToolsTest {
                                                 "id", "query_logs", "{\"service\":\"payments\"}"),
                                         () -> {}))
                 .isInstanceOf(BusinessException.class);
-        verifyNoInteractions(readiness, logs);
+        verifyNoInteractions(logs);
     }
 
     @Test
     void noDataCarriesReadinessAndInwardRoundedScopeNotHealth() throws Exception {
-        var target =
-                new DataReadiness.Target(
-                        "orders",
-                        Instant.parse("2026-01-01T00:00:00.001Z"),
-                        Instant.parse("2026-01-01T00:01:00.999Z"),
-                        Set.of(DataReadiness.Signal.LOGS),
-                        null);
-        when(readiness.await(any(), any(), any()))
-                .thenReturn(
-                        new DataReadiness.Result(
-                                DataReadiness.State.INSUFFICIENT_DATA,
-                                target,
-                                3,
-                                2000,
-                                Map.of(
-                                        DataReadiness.Signal.LOGS,
-                                        DataReadiness.Availability.NOT_OBSERVED)));
+        var target = new Object() {
+            final Instant start = Instant.parse("2026-01-01T00:00:00.001Z");
+            final Instant end = Instant.parse("2026-01-01T00:01:00.999Z");
+        };
         when(logs.query(any())).thenReturn(new LogQueries.Page(List.of(), false, null, "NO_DATA"));
         var result =
                 tools.execute(
@@ -136,12 +106,13 @@ class LogDiagnosticToolsTest {
         assertThat(result.hasObservations()).isFalse();
         assertThat(result.services()).isEmpty();
         var body = json.readTree(result.content());
-        assertThat(body.get("readiness").asText()).isEqualTo("INSUFFICIENT_DATA");
+        assertThat(body.get("ingestion").asText()).isEqualTo("INGESTION_LAGGING");
+        assertThat(result.ingestionLagging()).isTrue();
         assertThat(body.get("queryState").asText()).isEqualTo("NO_DATA");
         var query = ArgumentCaptor.forClass(LogQuery.class);
         verify(logs).query(query.capture());
-        assertThat(query.getValue().start()).isEqualTo(target.start());
-        assertThat(query.getValue().end()).isEqualTo(target.end());
+        assertThat(query.getValue().start()).isEqualTo(target.start);
+        assertThat(query.getValue().end()).isEqualTo(target.end);
         assertThat(query.getValue().service()).isEqualTo("orders");
     }
 }

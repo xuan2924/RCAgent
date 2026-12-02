@@ -19,10 +19,10 @@ class MultiSignalDiagnosticToolsTest {
     private final MetricQueries metrics = mock(MetricQueries.class);
     private final TraceQueries traces = mock(TraceQueries.class);
     private final ServiceTopology topology = mock(ServiceTopology.class);
-    private final ReadinessChecks readiness = mock(ReadinessChecks.class);
+    private final IngestionWatermark watermark = new IngestionWatermark();
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
     private final MultiSignalDiagnosticTools tools =
-            new MultiSignalDiagnosticTools(metrics, traces, topology, readiness, json);
+            new MultiSignalDiagnosticTools(metrics, traces, topology, watermark, json);
     private final Instant start = Instant.parse("2026-01-01T00:00:00Z"),
             end = start.plusSeconds(60);
     private final TaskView task =
@@ -36,21 +36,6 @@ class MultiSignalDiagnosticToolsTest {
                     "admin",
                     start,
                     null);
-
-    @BeforeEach
-    void ready() throws Exception {
-        when(readiness.await(any(), any(), any()))
-                .thenAnswer(
-                        call ->
-                                new DataReadiness.Result(
-                                        DataReadiness.State.INSUFFICIENT_DATA,
-                                        call.getArgument(0),
-                                        3,
-                                        2000,
-                                        Map.of(
-                                                DataReadiness.Signal.METRICS,
-                                                DataReadiness.Availability.NOT_OBSERVED)));
-    }
 
     @Test
     void metricDiscoveryUsesTaskWindowWithoutInventingReadinessSelection() throws Exception {
@@ -70,13 +55,13 @@ class MultiSignalDiagnosticToolsTest {
                                 end));
         var adapter =
                 new MultiSignalDiagnosticTools(
-                        metrics, traces, topology, readiness, json, discovery);
+                        metrics, traces, topology, watermark, json, discovery);
         var result =
                 adapter.execute(
                         task, new DiagnosticModel.Call("list", "list_metrics", "{}"), () -> {});
         assertThat(result.source()).isEqualTo("CLICKHOUSE_LIST_METRICS");
         assertThat(result.hasObservations()).isFalse();
-        assertThat(result.content()).contains("latency", "GAUGE", "ms", "NOT_CHECKED");
+        assertThat(result.content()).contains("latency", "GAUGE", "ms");
         assertThat(
                         json.readTree(result.content())
                                 .path("navigation")
@@ -85,7 +70,6 @@ class MultiSignalDiagnosticToolsTest {
                                 .asText())
                 .isEqualTo("orders");
         verify(discovery).metrics("orders", start, end);
-        verifyNoInteractions(readiness);
         assertThat(ToolDefinitions.checkpoint("list_metrics", result)).isTrue();
         var evidence = UUID.randomUUID();
         var report = new DiagnosticReport(
@@ -195,7 +179,7 @@ class MultiSignalDiagnosticToolsTest {
         assertThat(result.hasObservations()).isFalse();
         assertThat(result.services()).isEmpty();
         var content = json.readTree(result.content());
-        assertThat(content.path("readiness").asText()).isEqualTo("INSUFFICIENT_DATA");
+        assertThat(content.path("ingestion").asText()).isEqualTo("INGESTION_LAGGING");
         assertThat(content.path("observations").path("state").asText()).isEqualTo("NO_DATA");
         assertThat(content.path("navigation").path("query").path("metricName").asText())
                 .isEqualTo("pool.wait");
@@ -228,7 +212,7 @@ class MultiSignalDiagnosticToolsTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("code")
                 .isEqualTo("AGENT_TOOL_INVALID");
-        verifyNoInteractions(metrics, traces, topology, readiness);
+        verifyNoInteractions(metrics, traces, topology);
     }
 
     @Test
@@ -538,5 +522,23 @@ class MultiSignalDiagnosticToolsTest {
                                         }))
                 .isInstanceOf(BusinessException.class);
         verifyNoInteractions(traces, store);
+    }
+
+    @Test
+    void windowBeyondTheIngestionWatermarkIsFlaggedLaggingEvenWhenRowsAreReturned() throws Exception {
+        var points = List.of(new MetricQueries.Point(start.plusSeconds(1), 1, 1, false));
+        when(metrics.query(any())).thenReturn(new MetricQueries.Result(List.of(new MetricQueries.Series(null, points)),
+                false, "READY", start, end, MetricAggregation.RAW, 60));
+        var gated = tools;
+        var call = new DiagnosticModel.Call("1", "query_metrics", "{\"name\":\"pool\",\"kind\":\"GAUGE\"}");
+
+        var lagging = gated.execute(task, call, () -> {});
+        assertThat(lagging.ingestionLagging()).isTrue();
+        assertThat(json.readTree(lagging.content()).path("ingestion").asText()).isEqualTo("INGESTION_LAGGING");
+
+        watermark.advance(IngestionWatermark.Signal.METRICS, end);
+        var caughtUp = gated.execute(task, call, () -> {});
+        assertThat(caughtUp.ingestionLagging()).isFalse();
+        assertThat(json.readTree(caughtUp.content()).path("ingestion").asText()).isEqualTo("CAUGHT_UP");
     }
 }

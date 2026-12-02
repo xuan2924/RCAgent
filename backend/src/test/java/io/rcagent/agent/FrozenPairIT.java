@@ -58,8 +58,9 @@ class FrozenPairIT {
                 try {
                     var futures=new ArrayList<Future<Void>>();
                     for(var pair:pairs) futures.add(pool.submit(()->{
-                        // Each pair has its own readiness admission, so workers don't contend for an artificial test semaphore.
-                        var ready=new ReadinessChecks(new DataReadiness(1,Duration.ofMillis(50),Duration.ofSeconds(5),new ClickHouseReadinessProbe(l,m,t),Thread::sleep,System::nanoTime));
+                        // Frozen rows are inserted directly rather than through the consumer, so mark every signal as fully ingested.
+                        var ready=new IngestionWatermark();
+                        for(var signal:IngestionWatermark.Signal.values()) ready.advance(signal,Instant.parse("2100-01-01T00:00:00Z"));
                         var lt=new LogDiagnosticTools(l,ready,JSON);var st=new MultiSignalDiagnosticTools(m,t,top,ready,JSON);
                         DiagnosticTools tools=(task,c,a)->Set.of("query_logs","aggregate_log_patterns").contains(c.name())?lt.execute(task,c,a):st.execute(task,c,a);
                         for(var arm:pair.path("arms")) runOne(arm.asText(),pair,tools,key,results);
