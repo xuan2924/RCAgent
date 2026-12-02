@@ -197,7 +197,7 @@ final class ToolDefinitions {
                             """
                             提交最终结构化诊断报告。只允许调用一次，且必须是本轮唯一工具调用；报告中的每个evidenceId都必须来自本运行已保存证据。
                             verdict=CANDIDATES 时 causes 与 suspectedSources 至少各有一项且引用非空观测；NO_ANOMALY_OBSERVED 时 causes/suspectedSources 为空且 observations 引用非空观测；INSUFFICIENT_EVIDENCE 时 causes/suspectedSources 为空且 missingData 说明不足。
-                            报告的键观测必须引用真实观测查询，知识、附件和空查询不能充当关键观测。报告校验失败会作为结构化工具结果返回，可在剩余预算内修正后重试。
+                            CANDIDATES 与 NO_ANOMALY_OBSERVED 的键观测必须引用真实观测查询，知识、附件和空查询不能充当这两类结论的关键观测；INSUFFICIENT_EVIDENCE 可引用本运行历史知识说明缺失。报告校验失败会作为结构化工具结果返回，可在剩余预算内修正后重试。
                             """,
                             submitReportSchema()));
 

@@ -86,13 +86,20 @@ class RunEvidenceTest {
         assertThatThrownBy(() -> ledger.validate(noAnomaly))
                 .extracting("code").isEqualTo("REPORT_SUPPORT_MISSING");
 
-        // Historical references are never promoted to observation entries, even when evidence is insufficient.
+    }
+
+    @Test
+    void insufficientEvidenceMayCiteKnowledgeReferencesWithoutPromotingThemToObservations() {
+        UUID knowledge = UUID.randomUUID();
+        var ledger = new RunEvidence(UUID.randomUUID(), UUID.randomUUID());
+        ledger.saved(knowledge, new DiagnosticTools.Result("KNOWLEDGE",
+                "{\"mode\":\"KEYWORD\",\"matches\":[{\"title\":\"历史手册\"}]}", false, Set.of()));
+
         var insufficient = new DiagnosticReport(DiagnosticReport.Verdict.INSUFFICIENT_EVIDENCE, "只能参考历史",
                 List.of(), List.of(),
                 List.of(new DiagnosticReport.Observation("历史手册仅供参考", List.of(knowledge))),
                 List.of("没有当前观测"), List.of(), List.of());
-        assertThatThrownBy(() -> ledger.validate(insufficient))
-                .extracting("code").isEqualTo("REPORT_OBSERVATION_REFERENCE_INVALID");
+        assertThatCode(() -> ledger.validate(insufficient)).doesNotThrowAnyException();
     }
 
     @Test

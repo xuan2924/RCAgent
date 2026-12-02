@@ -29,7 +29,7 @@ public record AgentSettings(
         return prompt + "\n本次仅可使用：" + String.join("、", new java.util.TreeSet<>(tools)) + "。\n"
                 + (tools.contains("list_metrics") ? "未知指标可先用list_metrics发现；元数据不能充当根因证据。\n" : "")
                 + (tools.contains("search_knowledge")
-                        ? "search_knowledge只提供历史参考，不代表当前观测，不计作观测查询，也不能单独支撑CANDIDATES或NO_ANOMALY_OBSERVED；报告中可引用证据必须来自本运行观测。\n"
+                        ? "search_knowledge只提供历史参考，不代表当前观测，不计作观测查询，也不能单独支撑CANDIDATES或NO_ANOMALY_OBSERVED；这两类结论的观测引用必须来自本运行真实观测查询，INSUFFICIENT_EVIDENCE可引用本运行历史知识说明缺失。\n"
                         : "")
                 + """
             诊断开始时系统会确定性地并行预取日志、指标目录与调用链并保存为本运行证据；至少一条真实观测查询已计入。仍应自主选择日志、指标、Trace或拓扑及调用顺序，不要求固定信号流水线。

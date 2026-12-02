@@ -391,11 +391,46 @@ class DiagnosticRuntimeTest {
         runtime(model, tools, AgentLimits.defaults(), new ReadOnlyGuardrail(ToolPolicy.defaults(), json))
                 .execute(task, run);
         assertThat(executed).containsExactly("safe_alt");
-        assertThat(journal.events).contains("TOOL_GUARDRAIL_DENIED", "REPORT_DRAFT");
+        assertThat(journal.events)
+                .contains("REPORT_DRAFT")
+                .doesNotContain("TOOL_GUARDRAIL_DENIED", "TOOL_ERROR");
         assertThat(journal.events.stream().filter("TOOL_STARTED"::equals).count()).isEqualTo(1);
-        assertThat(journal.summaries.get("TOOL_GUARDRAIL_DENIED")).contains(tool);
+        assertThat(journal.summaries).doesNotContainKey("TOOL_GUARDRAIL_DENIED");
         assertThat(journal.evidenceWrites).isEqualTo(1);
         assertThat(journal.saved.verdict()).isEqualTo(DiagnosticReport.Verdict.NO_ANOMALY_OBSERVED);
+    }
+
+    @Test
+    void guardrailDenialAloneWritesNoEventOrEvidence() {
+        journal.windowEnd = Instant.parse("2026-01-01T02:00:00Z");
+        var round = new java.util.concurrent.atomic.AtomicInteger();
+        DiagnosticModel model =
+                (messages, limits) ->
+                        new DiagnosticModel.Turn(
+                                null,
+                                List.of(
+                                        new DiagnosticModel.Call(
+                                                "bad-" + round.incrementAndGet(), "query_logs", "{}")));
+        DiagnosticTools neverExecutes =
+                (scope, call, active) -> {
+                    throw new AssertionError("Guardrail-denied call must never execute");
+                };
+        assertThatThrownBy(
+                        () ->
+                                runtime(
+                                                model,
+                                                neverExecutes,
+                                                AgentLimits.defaults(),
+                                                new ReadOnlyGuardrail(ToolPolicy.defaults(), json))
+                                        .execute(task, run))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo("AGENT_ROUND_BUDGET");
+        assertThat(journal.events)
+                .doesNotContain(
+                        "TOOL_GUARDRAIL_DENIED", "TOOL_ERROR", "TOOL_STARTED", "EVIDENCE_SAVED");
+        assertThat(journal.evidenceWrites).isZero();
+        assertThat(journal.saved).isNull();
     }
 
     @Test
@@ -474,7 +509,7 @@ class DiagnosticRuntimeTest {
     }
 
     @Test
-    void anEmptyLogQueryDoesNotTurnKnowledgeIntoAReportedObservation() {
+    void insufficientEvidenceMayCiteKnowledgeWhileNoAnomalyStillNeedsAnObservation() {
         var memory = new RunEvidence(task, run);
         var context =
                 new AnalysisContext(
@@ -496,27 +531,30 @@ class DiagnosticRuntimeTest {
                                     "观测不足",
                                     List.of(),
                                     List.of(),
-                                    List.of(new DiagnosticReport.Observation("历史案例不应成为当前观测", List.of(reference))),
+                                    List.of(new DiagnosticReport.Observation("历史案例仅供参考", List.of(reference))),
                                     List.of("日志为空"),
                                     List.of(),
                                     List.of());
                     return new DiagnosticModel.Turn(null, List.of(reportCall(report)));
                 };
-        assertThatThrownBy(
-                        () ->
-                                runtime(
-                                                model,
-                                                (scope, call, active) ->
-                                                        new DiagnosticTools.Result(
-                                                                call.name().equals("search_knowledge") ? "KNOWLEDGE" : "CLICKHOUSE_LOGS",
-                                                                "empty or historical",
-                                                                false,
-                                                                Set.of()),
-                                                AgentLimits.defaults(),
-                                                TestAuthorization.ALLOW)
-                                        .execute(task, run, context))
-                .isInstanceOf(BusinessException.class)
-                .extracting("code").isEqualTo("REPORT_OBSERVATION_REFERENCE_INVALID");
+        runtime(
+                        model,
+                        (scope, call, active) ->
+                                new DiagnosticTools.Result(
+                                        call.name().equals("search_knowledge") ? "KNOWLEDGE" : "CLICKHOUSE_LOGS",
+                                        "empty or historical",
+                                        false,
+                                        Set.of()),
+                        AgentLimits.defaults(),
+                        TestAuthorization.ALLOW)
+                .execute(task, run, context);
+        assertThat(journal.saved).isNotNull();
+        assertThat(journal.saved.verdict()).isEqualTo(DiagnosticReport.Verdict.INSUFFICIENT_EVIDENCE);
+        assertThat(journal.saved.observations().getFirst().evidenceIds())
+                .allSatisfy(
+                        id ->
+                                assertThat(memory.snapshot().get(id).source())
+                                        .isEqualTo("KNOWLEDGE"));
         UUID emptyQuery =
                 memory.snapshot().entrySet().stream()
                         .filter(entry -> entry.getValue().source().equals("CLICKHOUSE_LOGS"))
@@ -534,7 +572,39 @@ class DiagnosticRuntimeTest {
                                                 List.of(),
                                                 List.of())))
                 .doesNotThrowAnyException();
-        assertThat(journal.saved).isNull();
+        assertThatThrownBy(
+                        () ->
+                                memory.validate(
+                                        new DiagnosticReport(
+                                                DiagnosticReport.Verdict.NO_ANOMALY_OBSERVED,
+                                                "历史手册未提及异常",
+                                                List.of(),
+                                                List.of(),
+                                                List.of(
+                                                        new DiagnosticReport.Observation(
+                                                                "历史参考",
+                                                                List.of(
+                                                                        memory.snapshot().entrySet()
+                                                                                .stream()
+                                                                                .filter(
+                                                                                        entry ->
+                                                                                                entry.getValue()
+                                                                                                        .source()
+                                                                                                        .equals(
+                                                                                                                "KNOWLEDGE"))
+                                                                                .findFirst()
+                                                                                .orElseThrow()
+                                                                                .getKey()))),
+                                                List.of(),
+                                                List.of(),
+                                                List.of())))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        failure ->
+                                assertThat(failure.code())
+                                        .isIn(
+                                                "REPORT_SUPPORT_MISSING",
+                                                "REPORT_OBSERVATION_REFERENCE_INVALID"));
     }
 
     @Test

@@ -53,15 +53,19 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
     }
 
     private Turn request(List<Message> context, List<ToolSpecification> tools) {
-        String body;
-        try {
-            body = requestBody(context, tools);
-        } catch (RuntimeException malformed) {
-            throw providerFailure();
-        }
         ModelGateway.Reply reply;
         try {
-            reply = gateway.chat(primary, body);
+            // The gateway encodes the body per endpoint so a failover request names the backup model.
+            reply =
+                    gateway.chat(
+                            primary,
+                            model -> {
+                                try {
+                                    return requestBody(model, context, tools);
+                                } catch (RuntimeException malformed) {
+                                    throw providerFailure();
+                                }
+                            });
         } catch (BusinessException failure) {
             throw failure;
         } catch (RuntimeException failure) {
@@ -71,9 +75,9 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
         return parse(reply);
     }
 
-    private String requestBody(List<Message> context, List<ToolSpecification> tools) {
+    private String requestBody(String model, List<Message> context, List<ToolSpecification> tools) {
         ObjectNode root = json.createObjectNode();
-        root.put("model", primary.model());
+        root.put("model", model);
         ArrayNode messages = root.putArray("messages");
         for (var item : context) {
             ObjectNode message = messages.addObject();

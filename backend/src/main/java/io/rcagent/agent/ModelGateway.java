@@ -12,14 +12,16 @@ import io.rcagent.common.BusinessException;
 import org.springframework.http.HttpStatus;
 
 import java.time.Duration;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
  * Shared model-call resilience state: exponential-backoff retry for transient transport failures,
  * a circuit breaker per endpoint, and primary-to-backup failover. The primary is retried only for
- * connection errors, timeouts, 408, 429 and 5xx; semantic 4xx responses are never retried. A
- * completed call reports the model name that actually answered so the invocation ledger stays
- * truthful across failover. Retry wraps the endpoint circuit breaker (Resilience4j's recommended
+ * connection errors, timeouts, 408, 429 and 5xx; semantic 4xx responses are never retried. The
+ * request body is encoded per endpoint, so failover sends the backup model name rather than the
+ * primary one; a completed call reports the model name that actually answered so the invocation
+ * ledger stays truthful. Retry wraps the endpoint circuit breaker (Resilience4j's recommended
  * order), so every retried attempt is itself recorded and the threshold counts consecutive failed
  * attempts. An attempt denied by an open circuit is never retried, which is what triggers failover.
  */
@@ -55,19 +57,21 @@ public final class ModelGateway {
 
     public record Reply(String model, String body) {}
 
-    public Reply chat(ModelEndpoint primary, String requestJson) {
+    public Reply chat(ModelEndpoint primary, Function<String, String> requestBody) {
         try {
-            return new Reply(primary.model(), invoke(primary, primaryCircuit, requestJson));
+            return new Reply(primary.model(), invoke(primary, primaryCircuit, requestBody));
         } catch (CallNotPermittedException open) {
-            return failover(primary, requestJson, open);
+            return failover(primary, requestBody, open);
         } catch (ModelCallException failure) {
             if (!failure.retryable()) throw translate(failure);
-            return failover(primary, requestJson, failure);
+            return failover(primary, requestBody, failure);
         }
     }
 
     private Reply failover(
-            ModelEndpoint primary, String requestJson, RuntimeException primaryFailure) {
+            ModelEndpoint primary,
+            Function<String, String> requestBody,
+            RuntimeException primaryFailure) {
         if (!properties.backupConfigured()) throw translate(primaryFailure);
         var backup =
                 new ModelEndpoint(
@@ -75,7 +79,7 @@ public final class ModelGateway {
                         properties.backupApiKey(),
                         properties.backupModelOr(primary.model()));
         try {
-            return new Reply(backup.model(), invoke(backup, backupCircuit, requestJson));
+            return new Reply(backup.model(), invoke(backup, backupCircuit, requestBody));
         } catch (CallNotPermittedException open) {
             open.addSuppressed(primaryFailure);
             throw translate(open);
@@ -85,8 +89,13 @@ public final class ModelGateway {
         }
     }
 
-    private String invoke(ModelEndpoint endpoint, CircuitBreaker circuit, String requestJson) {
-        Supplier<String> call = () -> transport.chat(endpoint, requestJson);
+    private String invoke(
+            ModelEndpoint endpoint,
+            CircuitBreaker circuit,
+            Function<String, String> requestBody) {
+        // Encode once per endpoint so every retry sends the same bytes with that endpoint's model.
+        String body = requestBody.apply(endpoint.model());
+        Supplier<String> call = () -> transport.chat(endpoint, body);
         return Retry.decorateSupplier(retry, CircuitBreaker.decorateSupplier(circuit, call)).get();
     }
 

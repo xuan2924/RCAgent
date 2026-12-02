@@ -166,13 +166,18 @@ public final class RunEvidence {
                     observationQuery(result) && result.hasObservations() && result.services().contains(source.service())))
                 throw new BusinessException("REPORT_SERVICE_INVALID", "所引观测不包含疑似来源服务", HttpStatus.UNPROCESSABLE_ENTITY);
         }
-        for (var observation : report.observations()) {
-            if (observation.evidenceIds().stream()
-                    .noneMatch(id -> observationQuery(snapshot.get(id))))
-                throw new BusinessException(
-                        "REPORT_OBSERVATION_REFERENCE_INVALID",
-                        "关键观测必须引用当前运行的观测查询；历史知识参考不能充当当前观测",
-                        HttpStatus.UNPROCESSABLE_ENTITY);
+        // A knowledge-only reference can never support a positive or a "no anomaly" conclusion.
+        // INSUFFICIENT_EVIDENCE is different: historical references may be listed as the material
+        // that was available without promoting them to a current observation.
+        if (report.verdict() != DiagnosticReport.Verdict.INSUFFICIENT_EVIDENCE) {
+            for (var observation : report.observations()) {
+                if (observation.evidenceIds().stream()
+                        .noneMatch(id -> observationQuery(snapshot.get(id))))
+                    throw new BusinessException(
+                            "REPORT_OBSERVATION_REFERENCE_INVALID",
+                            "关键观测必须引用当前运行的观测查询；历史知识参考不能充当当前观测",
+                            HttpStatus.UNPROCESSABLE_ENTITY);
+            }
         }
     }
 }

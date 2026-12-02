@@ -123,9 +123,12 @@ class DeepSeekDiagnosticModelTest {
     }
 
     @Test
-    void failoverReportsTheBackupModelThatActuallyAnswered() {
+    void failoverSendsTheBackupModelInTheBodyAndReportsTheModelThatActuallyAnswered()
+            throws Exception {
+        var sent = new java.util.concurrent.ConcurrentHashMap<String, String>();
         ModelTransport transport =
                 (endpoint, request) -> {
+                    sent.put(endpoint.model(), request);
                     if (endpoint.model().equals("deepseek-chat"))
                         throw ModelCallException.transientFailure("MODEL_PROVIDER_FAILED");
                     return "{\"choices\":[{\"message\":{\"content\":\"from backup\"}}]}";
@@ -137,6 +140,11 @@ class DeepSeekDiagnosticModelTest {
         var turn = adapter.chat(List.of(), AgentLimits.defaults());
         assertThat(turn.model()).isEqualTo("backup-chat");
         assertThat(turn.content()).isEqualTo("from backup");
+        assertThat(JSON.readTree(sent.get("deepseek-chat")).path("model").asText())
+                .isEqualTo("deepseek-chat");
+        assertThat(JSON.readTree(sent.get("backup-chat")).path("model").asText())
+                .as("the backup endpoint must receive its own model name")
+                .isEqualTo("backup-chat");
     }
 
     @Test

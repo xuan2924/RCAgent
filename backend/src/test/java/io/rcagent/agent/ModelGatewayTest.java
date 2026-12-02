@@ -6,6 +6,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 
 import io.rcagent.common.BusinessException;
@@ -26,6 +27,9 @@ import java.util.function.IntFunction;
 class ModelGatewayTest {
     private static final String PRIMARY_MODEL = "primary-chat";
     private static final String BACKUP_MODEL = "backup-chat";
+    /** Mirrors the production adapter: the body names whichever endpoint model is about to answer. */
+    private static final java.util.function.Function<String, String> REQUEST =
+            model -> "{\"model\":\"" + model + "\",\"messages\":[]}";
 
     @Test
     void retriesTransientFailuresWithExponentialBackoff() throws Exception {
@@ -37,7 +41,7 @@ class ModelGatewayTest {
                                         : new Reply(200, "{\"ok\":true}"))) {
             var gateway = gateway(properties(server, 3, 150, 2.0, 5));
             long began = System.nanoTime();
-            var reply = gateway.chat(endpoint(server, PRIMARY_MODEL), "{\"messages\":[]}");
+            var reply = gateway.chat(endpoint(server, PRIMARY_MODEL), REQUEST);
             long elapsedMs = (System.nanoTime() - began) / 1_000_000;
 
             assertThat(reply.model()).isEqualTo(PRIMARY_MODEL);
@@ -55,7 +59,7 @@ class ModelGatewayTest {
             assertThatThrownBy(
                             () ->
                                     gateway.chat(
-                                            endpoint(server, PRIMARY_MODEL), "{\"messages\":[]}"))
+                                            endpoint(server, PRIMARY_MODEL), REQUEST))
                     .isInstanceOfSatisfying(
                             BusinessException.class,
                             e -> assertThat(e.code()).isEqualTo("MODEL_PROVIDER_FAILED"));
@@ -71,7 +75,7 @@ class ModelGatewayTest {
             assertThatThrownBy(
                             () ->
                                     gateway.chat(
-                                            endpoint(server, PRIMARY_MODEL), "{\"messages\":[]}"))
+                                            endpoint(server, PRIMARY_MODEL), REQUEST))
                     .isInstanceOfSatisfying(
                             BusinessException.class,
                             e -> assertThat(e.code()).isEqualTo("MODEL_PROVIDER_FAILED"));
@@ -89,14 +93,14 @@ class ModelGatewayTest {
                 assertThatThrownBy(
                                 () ->
                                         gateway.chat(
-                                                endpoint(server, PRIMARY_MODEL), "{\"messages\":[]}"))
+                                                endpoint(server, PRIMARY_MODEL), REQUEST))
                         .isInstanceOf(BusinessException.class);
             }
             assertThat(server.requests()).hasSize(2);
             assertThatThrownBy(
                             () ->
                                     gateway.chat(
-                                            endpoint(server, PRIMARY_MODEL), "{\"messages\":[]}"))
+                                            endpoint(server, PRIMARY_MODEL), REQUEST))
                     .isInstanceOfSatisfying(
                             BusinessException.class,
                             e -> assertThat(e.code()).isEqualTo("MODEL_PROVIDER_FAILED"));
@@ -110,15 +114,22 @@ class ModelGatewayTest {
                 var backup = new StubServer(n -> new Reply(200, "{\"ok\":true}"))) {
             var properties = properties(primary, 1, 10, 2.0, 1, backup.baseUrl());
             var gateway = gateway(properties);
-            var reply = gateway.chat(endpoint(primary, PRIMARY_MODEL), "{\"messages\":[]}");
+            var reply = gateway.chat(endpoint(primary, PRIMARY_MODEL), REQUEST);
 
             assertThat(reply.model()).isEqualTo(BACKUP_MODEL);
             assertThat(reply.body()).contains("\"ok\"");
             assertThat(primary.requests()).hasSize(1);
             assertThat(backup.requests()).hasSize(1);
+            var canonical = new ObjectMapper();
+            assertThat(canonical.readTree(primary.bodies().getFirst()).path("model").asText())
+                    .as("the primary request names the primary model")
+                    .isEqualTo(PRIMARY_MODEL);
+            assertThat(canonical.readTree(backup.bodies().getFirst()).path("model").asText())
+                    .as("failover must not send the primary model name to the backup endpoint")
+                    .isEqualTo(BACKUP_MODEL);
 
             // Once the primary circuit is open the next run goes straight to the backup.
-            var again = gateway.chat(endpoint(primary, PRIMARY_MODEL), "{\"messages\":[]}");
+            var again = gateway.chat(endpoint(primary, PRIMARY_MODEL), REQUEST);
             assertThat(again.model()).isEqualTo(BACKUP_MODEL);
             assertThat(primary.requests()).hasSize(1);
             assertThat(backup.requests()).hasSize(2);
@@ -130,7 +141,7 @@ class ModelGatewayTest {
         try (var server = new StubServer(n -> new Reply(200, "{\"ok\":true}"))) {
             var reply =
                     gateway(properties(server, 1, 10, 2.0, 5))
-                            .chat(endpoint(server, PRIMARY_MODEL), "{\"messages\":[]}");
+                            .chat(endpoint(server, PRIMARY_MODEL), REQUEST);
             assertThat(reply.model()).isEqualTo(PRIMARY_MODEL);
             assertThat(server.requests()).hasSize(1);
         }
@@ -138,9 +149,7 @@ class ModelGatewayTest {
             assertThatThrownBy(
                             () ->
                                     gateway(properties(huge, 1, 10, 2.0, 5))
-                                            .chat(
-                                                    endpoint(huge, PRIMARY_MODEL),
-                                                    "{\"messages\":[]}"))
+                                            .chat(endpoint(huge, PRIMARY_MODEL), REQUEST))
                     .isInstanceOfSatisfying(
                             BusinessException.class,
                             e -> assertThat(e.code()).isEqualTo("MODEL_RESPONSE_LIMIT"));
@@ -155,7 +164,7 @@ class ModelGatewayTest {
                                     gateway(properties(server, 1, 10, 2.0, 5))
                                             .chat(
                                                     endpoint(server, PRIMARY_MODEL),
-                                                    "x".repeat(1024 * 1024 + 1)))
+                                                    model -> "x".repeat(1024 * 1024 + 1)))
                     .isInstanceOfSatisfying(
                             BusinessException.class,
                             e -> assertThat(e.code()).isEqualTo("MODEL_REQUEST_LIMIT"));
@@ -199,7 +208,7 @@ class ModelGatewayTest {
                                                                 server.baseUrl(),
                                                                 secret,
                                                                 PRIMARY_MODEL),
-                                                        "{\"messages\":[]}"))
+                                                        REQUEST))
                         .isInstanceOfSatisfying(
                                 BusinessException.class,
                                 e -> {
@@ -276,6 +285,7 @@ class ModelGatewayTest {
         private final HttpServer server;
         private final List<Long> requests = new CopyOnWriteArrayList<>();
         private final List<String> authorization = new CopyOnWriteArrayList<>();
+        private final List<String> bodies = new CopyOnWriteArrayList<>();
 
         StubServer(IntFunction<Reply> responder) throws IOException {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -285,6 +295,10 @@ class ModelGatewayTest {
                         requests.add(System.nanoTime());
                         var header = exchange.getRequestHeaders().getFirst("Authorization");
                         if (header != null) authorization.add(header);
+                        bodies.add(
+                                new String(
+                                        exchange.getRequestBody().readAllBytes(),
+                                        StandardCharsets.UTF_8));
                         var reply = responder.apply(requests.size());
                         byte[] body = reply.body().getBytes(StandardCharsets.UTF_8);
                         exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -312,6 +326,10 @@ class ModelGatewayTest {
 
         List<String> authorization() {
             return authorization;
+        }
+
+        List<String> bodies() {
+            return bodies;
         }
 
         @Override

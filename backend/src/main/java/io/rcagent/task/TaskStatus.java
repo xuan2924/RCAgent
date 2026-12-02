@@ -38,10 +38,6 @@ public enum TaskStatus {
         return this == QUEUED || canHoldLease();
     }
 
-    public boolean canResumeQueryEvidence(boolean replaySafe, int attempts, int maxAttempts) {
-        return this == RUNNING && replaySafe && attempts < maxAttempts;
-    }
-
     public boolean isExecutionOutcome() {
         return this == COMPLETED || this == FAILED;
     }

@@ -517,7 +517,8 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
             BusinessException failure) {
         if (fatal(failure.code())) throw failure;
         if (ReadOnlyGuardrail.DENIED.equals(failure.code())) {
-            journal.event(taskId, runId, "TOOL_GUARDRAIL_DENIED", item.call.name() + ": " + failure.code(), item.invocation);
+            // Guardrail denial means zero execution and zero persistence: the structured tool reply
+            // is the only output, so no journal event or evidence is written for the rejected call.
             messages.add(
                     new DiagnosticModel.Message(
                             "tool",
@@ -564,6 +565,8 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
 
     private void recordToolFailure(
             UUID taskId, UUID runId, DiagnosticModel.Call call, UUID invocation, BusinessException failure) {
+        // A guardrail denial never writes: the prefetch bundle reports it back as a structured failure.
+        if (ReadOnlyGuardrail.DENIED.equals(failure.code())) return;
         journal.event(taskId, runId, "TOOL_ERROR", call.name() + ": " + failure.code(), invocation);
     }
 
