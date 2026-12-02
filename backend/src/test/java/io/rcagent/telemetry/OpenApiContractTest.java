@@ -20,7 +20,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = {ObservationDiscoveryController.class, io.rcagent.attachment.AttachmentController.class}, properties = {
+@WebMvcTest(controllers = {ObservationDiscoveryController.class, io.rcagent.attachment.AttachmentController.class,
+        io.rcagent.alias.ServiceAliasController.class, io.rcagent.alias.DomainController.class,
+        io.rcagent.task.TaskController.class, LogQueryController.class, MetricQueryController.class, TraceQueryController.class}, properties = {
         "rcagent.auth.accounts[0].username=admin", "rcagent.auth.accounts[0].role=ADMIN",
         "rcagent.auth.accounts[0].password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
 @Import(SecurityConfig.class)
@@ -32,6 +34,10 @@ class OpenApiContractTest {
     @MockitoBean io.rcagent.alias.ServiceAliasService aliases;
     @MockitoBean io.rcagent.attachment.AttachmentService attachmentService;
     @MockitoBean io.rcagent.task.TaskService taskService;
+    @MockitoBean io.rcagent.alias.DomainService domainService;
+    @MockitoBean LogQueries logQueries;
+    @MockitoBean MetricQueries metricQueries;
+    @MockitoBean TraceQueries traceQueries;
 
     @Test void apiDocsRequireAdministrator() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());

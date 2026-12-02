@@ -28,6 +28,99 @@
         "required" : [ "byteLength", "filename", "id", "mediaType", "uploadedAt", "uploadedBy" ],
         "type" : "object"
       },
+      "CreateRequest" : {
+        "properties" : {
+          "id" : {
+            "minLength" : 1,
+            "pattern" : "[a-z0-9][a-z0-9._-]{0,63}",
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
+      "Domain" : {
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "LogEntry" : {
+        "properties" : {
+          "eventId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "instance" : {
+            "maxLength" : 128,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "message" : {
+            "maxLength" : 16384,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "service" : {
+            "minLength" : 1,
+            "pattern" : "[a-zA-Z0-9._:-]{1,128}",
+            "type" : "string"
+          },
+          "severity" : {
+            "pattern" : "TRACE|DEBUG|INFO|WARN|ERROR|FATAL",
+            "type" : "string"
+          },
+          "spanId" : {
+            "pattern" : "[0-9a-f]{16}",
+            "type" : "string"
+          },
+          "timestamp" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "traceId" : {
+            "pattern" : "[0-9a-f]{32}",
+            "type" : "string"
+          }
+        },
+        "required" : [ "eventId", "instance", "message", "service", "severity", "timestamp" ],
+        "type" : "object"
+      },
+      "LogsResolvedView" : {
+        "properties" : {
+          "hasMore" : {
+            "type" : "boolean"
+          },
+          "nextOffset" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "resolution" : {
+            "$ref" : "#/components/schemas/Resolution"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LogEntry"
+            },
+            "type" : "array"
+          },
+          "state" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "hasMore", "resolution", "rows", "state" ],
+        "type" : "object"
+      },
       "MetricDescriptor" : {
         "properties" : {
           "kind" : {
@@ -52,7 +145,71 @@
         },
         "type" : "object"
       },
-      "MetricsResult" : {
+      "MetricIdentity" : {
+        "properties" : {
+          "instance" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "GAUGE", "COUNTER" ],
+            "type" : "string"
+          },
+          "labels" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "service" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "MetricsQueryResolvedView" : {
+        "properties" : {
+          "aggregation" : {
+            "enum" : [ "RAW", "AVG", "MIN", "MAX", "LAST" ],
+            "type" : "string"
+          },
+          "bucketSeconds" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "end" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "resolution" : {
+            "$ref" : "#/components/schemas/Resolution"
+          },
+          "series" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Series"
+            },
+            "type" : "array"
+          },
+          "start" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "aggregation", "bucketSeconds", "end", "resolution", "series", "start", "state", "truncated" ],
+        "type" : "object"
+      },
+      "MetricsResolvedView" : {
         "properties" : {
           "end" : {
             "format" : "date-time",
@@ -64,6 +221,9 @@
             },
             "type" : "array"
           },
+          "resolution" : {
+            "$ref" : "#/components/schemas/Resolution"
+          },
           "start" : {
             "format" : "date-time",
             "type" : "string"
@@ -72,6 +232,133 @@
             "type" : "boolean"
           }
         },
+        "required" : [ "end", "metrics", "resolution", "start", "truncated" ],
+        "type" : "object"
+      },
+      "Node" : {
+        "properties" : {
+          "conflictingVariants" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TraceSpan"
+            },
+            "type" : "array"
+          },
+          "depth" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "durationMillis" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "offsetMillis" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "span" : {
+            "$ref" : "#/components/schemas/TraceSpan"
+          },
+          "warnings" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "Point" : {
+        "properties" : {
+          "partial" : {
+            "type" : "boolean"
+          },
+          "sampleCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "timestamp" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "value" : {
+            "format" : "double",
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "Resolution" : {
+        "properties" : {
+          "aliased" : {
+            "type" : "boolean"
+          },
+          "domain" : {
+            "type" : "string"
+          },
+          "input" : {
+            "type" : "string"
+          },
+          "service" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "Series" : {
+        "properties" : {
+          "identity" : {
+            "$ref" : "#/components/schemas/MetricIdentity"
+          },
+          "points" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Point"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "ServiceAlias" : {
+        "properties" : {
+          "alias" : {
+            "type" : "string"
+          },
+          "canonicalService" : {
+            "type" : "string"
+          },
+          "domainId" : {
+            "type" : "string"
+          },
+          "sourceSystem" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ServiceAliasRequest" : {
+        "properties" : {
+          "alias" : {
+            "maxLength" : 256,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "canonicalService" : {
+            "minLength" : 1,
+            "pattern" : "[a-zA-Z0-9._:-]{1,128}",
+            "type" : "string"
+          },
+          "domainId" : {
+            "minLength" : 1,
+            "pattern" : "[a-z0-9][a-z0-9._-]{0,63}",
+            "type" : "string"
+          },
+          "sourceSystem" : {
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "alias", "canonicalService", "domainId", "sourceSystem" ],
         "type" : "object"
       },
       "ServicesResult" : {
@@ -96,6 +383,314 @@
         },
         "required" : [ "end", "services", "start", "truncated" ],
         "type" : "object"
+      },
+      "TaskCreatedView" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "end" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "failure" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "resolution" : {
+            "$ref" : "#/components/schemas/Resolution"
+          },
+          "service" : {
+            "type" : "string"
+          },
+          "start" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "symptom" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "createdBy", "end", "id", "resolution", "service", "start", "status", "symptom" ],
+        "type" : "object"
+      },
+      "TaskRequest" : {
+        "properties" : {
+          "domain" : {
+            "pattern" : "[a-z0-9][a-z0-9._-]{0,63}",
+            "type" : "string"
+          },
+          "end" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "requestId" : {
+            "minLength" : 1,
+            "pattern" : "[A-Za-z0-9._:-]{1,128}",
+            "type" : "string"
+          },
+          "service" : {
+            "minLength" : 1,
+            "pattern" : "[a-zA-Z0-9._:-]{1,128}",
+            "type" : "string"
+          },
+          "start" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "symptom" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "end", "requestId", "service", "start", "symptom" ],
+        "type" : "object"
+      },
+      "TaskView" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "end" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "failure" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "service" : {
+            "type" : "string"
+          },
+          "start" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "symptom" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TraceCoverage" : {
+        "properties" : {
+          "historicalPolicy" : {
+            "type" : "string"
+          },
+          "notice" : {
+            "type" : "string"
+          },
+          "populationCoverage" : {
+            "type" : "string"
+          },
+          "requestTotalsAvailable" : {
+            "type" : "boolean"
+          },
+          "samplingPossible" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "TraceMatch" : {
+        "properties" : {
+          "firstSeen" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "lastSeen" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "matchedErrorCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "matchedSpanCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TraceSpan" : {
+        "properties" : {
+          "attributes" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "end" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "instance" : {
+            "maxLength" : 128,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "INTERNAL", "SERVER", "CLIENT", "PRODUCER", "CONSUMER" ],
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 256,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "parentSpanId" : {
+            "pattern" : "(?!0{16}$)[0-9a-f]{16}",
+            "type" : "string"
+          },
+          "service" : {
+            "minLength" : 1,
+            "pattern" : "[a-zA-Z0-9._:-]{1,128}",
+            "type" : "string"
+          },
+          "spanId" : {
+            "pattern" : "(?!0{16}$)[0-9a-f]{16}",
+            "type" : "string"
+          },
+          "start" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "UNSET", "OK", "ERROR" ],
+            "type" : "string"
+          },
+          "statusMessage" : {
+            "maxLength" : 4096,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "traceId" : {
+            "pattern" : "(?!0{32}$)[0-9a-f]{32}",
+            "type" : "string"
+          }
+        },
+        "required" : [ "attributes", "end", "instance", "kind", "name", "service", "spanId", "start", "status", "statusMessage", "traceId" ],
+        "type" : "object"
+      },
+      "TraceView" : {
+        "properties" : {
+          "completeness" : {
+            "type" : "string"
+          },
+          "end" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "missingParentIds" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "nodes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Node"
+            },
+            "type" : "array"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "start" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "traceCoverage" : {
+            "$ref" : "#/components/schemas/TraceCoverage"
+          },
+          "traceId" : {
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "warnings" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "TracesSearchResolvedView" : {
+        "properties" : {
+          "end" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "resolution" : {
+            "$ref" : "#/components/schemas/Resolution"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "start" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "traceCoverage" : {
+            "$ref" : "#/components/schemas/TraceCoverage"
+          },
+          "traces" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TraceMatch"
+            },
+            "type" : "array"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "end", "resolution", "source", "start", "state", "traces", "truncated" ],
+        "type" : "object"
+      },
+      "UpdateRequest" : {
+        "properties" : {
+          "name" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
+        "type" : "object"
       }
     }
   },
@@ -105,9 +700,499 @@
   },
   "openapi" : "3.1.0",
   "paths" : {
-    "/api/tasks/{task}/attachments" : {
+    "/api/domains" : {
+      "get" : {
+        "operationId" : "list_3",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/Domain"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "domain-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_2",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "domain-controller" ]
+      }
+    },
+    "/api/domains/{id}" : {
+      "delete" : {
+        "operationId" : "delete_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "domain-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "domain-controller" ]
+      }
+    },
+    "/api/logs" : {
+      "get" : {
+        "operationId" : "query_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "service",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "domain",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "instance",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "start",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "end",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "keyword",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "traceId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "severity",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 100,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "offset",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LogsResolvedView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "log-query-controller" ]
+      }
+    },
+    "/api/metrics" : {
+      "get" : {
+        "operationId" : "query",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "service",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "domain",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "required" : false,
+          "schema" : {
+            "default" : "GAUGE",
+            "enum" : [ "GAUGE", "COUNTER" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "instance",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "start",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "end",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "aggregation",
+          "required" : false,
+          "schema" : {
+            "default" : "RAW",
+            "enum" : [ "RAW", "AVG", "MIN", "MAX", "LAST" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "bucketSeconds",
+          "required" : false,
+          "schema" : {
+            "default" : 60,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 500,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "labelKey",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "labelValue",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MetricsQueryResolvedView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "metric-query-controller" ]
+      }
+    },
+    "/api/service-aliases" : {
+      "delete" : {
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "alias",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "service-alias-controller" ]
+      },
       "get" : {
         "operationId" : "list",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "domainId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ServiceAlias"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "service-alias-controller" ]
+      },
+      "post" : {
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ServiceAliasRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "service-alias-controller" ]
+      },
+      "put" : {
+        "operationId" : "update",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ServiceAliasRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "service-alias-controller" ]
+      }
+    },
+    "/api/tasks" : {
+      "get" : {
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "before",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/TaskView"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "task-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TaskRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TaskCreatedView"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "task-controller" ]
+      }
+    },
+    "/api/tasks/{id}" : {
+      "get" : {
+        "operationId" : "get",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TaskView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "task-controller" ]
+      }
+    },
+    "/api/tasks/{id}/cancel" : {
+      "post" : {
+        "operationId" : "cancel",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "task-controller" ]
+      }
+    },
+    "/api/tasks/{task}/attachments" : {
+      "get" : {
+        "operationId" : "list_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "task",
@@ -181,6 +1266,13 @@
           }
         }, {
           "in" : "query",
+          "name" : "domain",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
           "name" : "start",
           "required" : true,
           "schema" : {
@@ -201,7 +1293,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/MetricsResult"
+                  "$ref" : "#/components/schemas/MetricsResolvedView"
                 }
               }
             },
@@ -244,6 +1336,120 @@
           }
         },
         "tags" : [ "observation-discovery-controller" ]
+      }
+    },
+    "/api/traces" : {
+      "get" : {
+        "operationId" : "search",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "service",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "domain",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "instance",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "start",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "end",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "keyword",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TracesSearchResolvedView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trace-query-controller" ]
+      }
+    },
+    "/api/traces/{traceId}" : {
+      "get" : {
+        "operationId" : "trace",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "traceId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "start",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "end",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TraceView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trace-query-controller" ]
       }
     }
   },
