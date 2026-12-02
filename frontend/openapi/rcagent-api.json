@@ -262,6 +262,122 @@
         },
         "type" : "object"
       },
+      "EmbeddingCounts" : {
+        "properties" : {
+          "pending" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "ready" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "EmbeddingIndexer" : {
+        "properties" : {
+          "lastBatchSize" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lastErrorCode" : {
+            "type" : "string"
+          },
+          "lastFailed" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lastPublished" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lastRunAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "running" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "EmbeddingSettings" : {
+        "properties" : {
+          "dimensions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "minimumScore" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "providerIdentity" : {
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "EmbeddingStatus" : {
+        "properties" : {
+          "counts" : {
+            "$ref" : "#/components/schemas/EmbeddingCounts"
+          },
+          "indexer" : {
+            "$ref" : "#/components/schemas/EmbeddingIndexer"
+          },
+          "keyConfigured" : {
+            "type" : "boolean"
+          },
+          "providerMatches" : {
+            "type" : "boolean"
+          },
+          "settings" : {
+            "$ref" : "#/components/schemas/EmbeddingSettings"
+          }
+        },
+        "type" : "object"
+      },
+      "EmbeddingUpdate" : {
+        "properties" : {
+          "confirmed" : {
+            "type" : "boolean"
+          },
+          "dimensions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "minimumScore" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "Event" : {
         "properties" : {
           "createdAt" : {
@@ -1486,7 +1602,7 @@
         "tags" : [ "agent-controller" ]
       },
       "put" : {
-        "operationId" : "configure",
+        "operationId" : "configure_1",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -1668,6 +1784,50 @@
           }
         },
         "tags" : [ "domain-controller" ]
+      }
+    },
+    "/api/knowledge/embedding" : {
+      "get" : {
+        "operationId" : "status",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmbeddingStatus"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "embedding-controller" ]
+      },
+      "put" : {
+        "operationId" : "configure",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EmbeddingUpdate"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmbeddingStatus"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "embedding-controller" ]
       }
     },
     "/api/logs" : {

@@ -170,7 +170,7 @@ final class ToolDefinitions {
                             AUTO,
                             REFERENCE,
                             "KNOWLEDGE",
-                            "检索知识参考；query用于语义向量与关键词混合检索，向量不可用时降级关键词检索，limit可选1至5默认3。返回来源、版本、匹配模式和受限内容；知识不是当前任务观测，空库正常。",
+                            "检索历史知识参考；query用于语义向量与pg_trgm关键词混合检索，向量不可用时降级关键词检索，limit可选1至5默认3。返回来源、版本、匹配模式和受限内容。知识是历史参考，不是当前任务观测，不计作观测查询，也不能单独支撑CANDIDATES或NO_ANOMALY_OBSERVED结论；空库正常。",
                             JsonObjectSchema.builder()
                                     .addStringProperty("query")
                                     .addIntegerProperty("limit")
@@ -336,8 +336,7 @@ final class ToolDefinitions {
     /** The report is protocol, not policy: submitting a report can never be disabled by ToolPolicy. */
     static Set<String> effectiveTools(ToolPolicy policy) {
         return DEFINITIONS.stream().filter(tool -> switch (tool.handler()) {
-                    case LOGS, OBSERVATIONS, READ_EVIDENCE, ATTACHMENTS, REPORT -> true;
-                    default -> false;
+                    case LOGS, OBSERVATIONS, READ_EVIDENCE, ATTACHMENTS, KNOWLEDGE, REPORT -> true;
                 }).map(Definition::name)
                 .filter(name -> name.equals(SUBMIT_REPORT) || policy.decision(name) != DENY)
                 .collect(Collectors.toUnmodifiableSet());

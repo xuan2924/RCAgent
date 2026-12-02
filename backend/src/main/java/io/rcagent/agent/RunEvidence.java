@@ -171,7 +171,7 @@ public final class RunEvidence {
                     .noneMatch(id -> observationQuery(snapshot.get(id))))
                 throw new BusinessException(
                         "REPORT_OBSERVATION_REFERENCE_INVALID",
-                        "关键观测必须引用当前运行的观测查询，不能仅引用知识或委派摘要",
+                        "关键观测必须引用当前运行的观测查询；历史知识参考不能充当当前观测",
                         HttpStatus.UNPROCESSABLE_ENTITY);
         }
     }

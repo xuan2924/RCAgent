@@ -77,6 +77,8 @@ rcagent:
     base-url: ${RCAGENT_EMBEDDING_BASE_URL:}
     api-key: ${RCAGENT_EMBEDDING_API_KEY:}
     space-id: ${RCAGENT_EMBEDDING_SPACE_ID:default}
+  knowledge:
+    index-poll-millis: ${RCAGENT_KNOWLEDGE_INDEX_POLL_MILLIS:5000}
   model:
     api-key: ${RCAGENT_MODEL_API_KEY:}
     base-url: ${RCAGENT_MODEL_BASE_URL:https://api.deepseek.com}

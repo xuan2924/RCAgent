@@ -23,7 +23,9 @@ public record AgentSettings(String model, String prompt, AgentLimits limits) {
     public String systemPrompt(java.util.Set<String> tools) {
         return prompt + "\n本次仅可使用：" + String.join("、", new java.util.TreeSet<>(tools)) + "。\n"
                 + (tools.contains("list_metrics") ? "未知指标可先用list_metrics发现；元数据不能充当根因证据。\n" : "")
-                + (tools.contains("search_knowledge") ? "search_knowledge只提供历史参考，不代表当前观测。\n" : "")
+                + (tools.contains("search_knowledge")
+                        ? "search_knowledge只提供历史参考，不代表当前观测，不计作观测查询，也不能单独支撑CANDIDATES或NO_ANOMALY_OBSERVED；报告中可引用证据必须来自本运行观测。\n"
+                        : "")
                 + """
             诊断开始时系统会确定性地并行预取日志、指标目录与调用链并保存为本运行证据；至少一条真实观测查询已计入。仍应自主选择日志、指标、Trace或拓扑及调用顺序，不要求固定信号流水线。
             查询服务由服务器固定，时间窗可缩小至任务范围内子窗口，不能越权扩大；单次查询窗不得超过一小时，日志分页offset不得超过1000。

@@ -3,7 +3,7 @@ package io.rcagent.knowledge;
 import io.rcagent.common.BusinessException;
 import org.springframework.http.HttpStatus;
 
-/** Error codes and confirmations shared by embedding configuration and index execution. */
+/** Error codes and confirmations shared by embedding configuration. */
 final class EmbeddingErrors {
     private EmbeddingErrors() {}
 
@@ -13,9 +13,5 @@ final class EmbeddingErrors {
 
     static void confirmed(boolean value) {
         if (!value) throw error("EMBEDDING_CONFIRMATION_REQUIRED");
-    }
-
-    static void requireCompletion(int changed) {
-        if (changed != 1) throw error("EMBEDDING_RETRY_REQUIRED");
     }
 }

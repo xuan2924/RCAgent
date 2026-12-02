@@ -23,7 +23,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {ObservationDiscoveryController.class, io.rcagent.attachment.AttachmentController.class,
         io.rcagent.agent.AgentController.class, io.rcagent.agent.ReportFeedbackController.class,
         io.rcagent.alias.ServiceAliasController.class, io.rcagent.alias.DomainController.class,
-        io.rcagent.task.TaskController.class, LogQueryController.class, MetricQueryController.class, TraceQueryController.class,
+        io.rcagent.task.TaskController.class, io.rcagent.knowledge.EmbeddingController.class,
+        LogQueryController.class, MetricQueryController.class, TraceQueryController.class,
         CorrelationController.class, TopologyController.class}, properties = {
         "rcagent.auth.accounts[0].username=admin", "rcagent.auth.accounts[0].role=ADMIN",
         "rcagent.auth.accounts[0].password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
@@ -40,6 +41,7 @@ class OpenApiContractTest {
     @MockitoBean io.rcagent.agent.AgentWorkspaceQueries agentQueries;
     @MockitoBean io.rcagent.agent.AgentEventStreams agentStreams;
     @MockitoBean io.rcagent.agent.ReportFeedbackService reportFeedback;
+    @MockitoBean io.rcagent.knowledge.EmbeddingConfigurationService embeddingConfiguration;
     @MockitoBean io.rcagent.alias.DomainService domainService;
     @MockitoBean LogQueries logQueries;
     @MockitoBean MetricQueries metricQueries;
