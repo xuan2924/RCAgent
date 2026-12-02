@@ -16,6 +16,7 @@ import StatusBadge from '../components/StatusBadge.vue'
 import { describeTaskFailure } from '../utils/error-catalog'
 import { noticeBox } from '../components/ui/recipes'
 import { formatCompactWindow, shortId } from '../utils/format'
+import { streamConnected } from '../run-event-synchronization'
 
 type CockpitTab = 'timeline' | 'report' | 'subagents' | 'approvals' | 'attachments' | 'readiness' | 'remediation'
 
@@ -25,23 +26,27 @@ const client = useQueryClient()
 const activeTab = ref<CockpitTab>('timeline')
 const runCounts = ref({ steps: 0, children: 0, hasReport: false })
 
-const query = useQuery({
-  queryKey: ['task', id],
-  queryFn: () => tasks.get(id.value),
-  refetchInterval: q => {
-    const status = q.state.data?.status ?? ''
-    return status && isTaskActive(status) ? 3000 : false
-  },
-})
+// Options are a computed so a stream state change re-applies them; a flag read inside the refetchInterval callback is never tracked.
+const query = useQuery(computed(() => {
+  const connected = streamConnected(id.value)
+  return {
+    queryKey: ['task', id.value],
+    queryFn: () => tasks.get(id.value),
+    refetchInterval: (q: { state: { data?: { status?: string } } }) => {
+      const status = q.state.data?.status ?? ''
+      return status && isTaskActive(status) && !connected ? 3000 : false
+    },
+  }
+}))
 
 const taskStatus = computed(() => query.data.value?.status ?? '')
 
-const approvalsQuery = useQuery({
-  queryKey: ['approvals', id],
+const approvalsQuery = useQuery(computed(() => ({
+  queryKey: ['approvals', id.value],
   queryFn: () => approvals.list(id.value),
-  enabled: () => !!query.data.value,
-  refetchInterval: () => (canDecideTaskApproval(taskStatus.value) ? 2000 : false),
-})
+  enabled: !!query.data.value,
+  refetchInterval: canDecideTaskApproval(taskStatus.value) && !streamConnected(id.value) ? 2000 : false,
+})))
 
 const pendingApprovalCount = computed(() =>
   approvalsQuery.data.value?.filter(item => item.state === 'PENDING').length ?? 0,
