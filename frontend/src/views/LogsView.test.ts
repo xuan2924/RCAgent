@@ -67,7 +67,7 @@ it('never reparses a saved UTC instant through an ambiguous DST display hour', a
 
 it('renders stored messages as text with missing correlation clearly marked and opens drawer on click', async () => {
   vi.mocked(queryLogs).mockResolvedValue({
-    rows: [{ eventId: 'id', timestamp: '1970-01-01T00:00:00Z', service: 'orders', instance: 'one', severity: 'INFO', message: '<script>untrusted()</script>', traceId: null, spanId: null }],
+    rows: [{ eventId: 'id', timestamp: '1970-01-01T00:00:00Z', service: 'orders', instance: 'one', severity: 'INFO', message: '<script>untrusted()</script>', body: '<script>untrusted()</script>', attributes: [], protocol: [], structured: false, traceId: null, spanId: null }],
     hasMore: false,
     nextOffset: null,
     state: 'READY',
@@ -142,6 +142,17 @@ it('parses OTel JSON log envelopes in table rows and provides structured vs JSON
         scopeSchemaUrl: '',
         droppedAttributes: 0,
       }),
+      body: 'simulated gateway returned HTTP 504 waiting for mock-orders',
+      attributes: [
+        { key: 'mock.epoch', value: '9', empty: false },
+        { key: 'rcagent.source', value: 'mock', empty: false },
+      ],
+      protocol: [
+        { key: 'scope', value: 'gateway', empty: false },
+        { key: 'scopeSchemaUrl', value: '', empty: true },
+        { key: 'droppedAttributes', value: '0', empty: true },
+      ],
+      structured: true,
     }],
     hasMore: false,
     nextOffset: null,

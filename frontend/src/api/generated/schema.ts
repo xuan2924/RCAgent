@@ -400,6 +400,12 @@ export interface components {
             scope?: components["schemas"]["JsonNode"];
             source?: string;
         };
+        Field: {
+            /** @description 空值或协议噪声字段 */
+            empty: boolean;
+            key: string;
+            value: string;
+        };
         Hypothesis: {
             description?: string;
             evidenceIds?: string[];
@@ -412,14 +418,21 @@ export interface components {
             total?: number;
         };
         JsonNode: unknown;
-        LogEntry: {
+        LogView: {
+            attributes: components["schemas"]["Field"][];
+            /** @description 可读正文；无法解析的普通文本只填此字段 */
+            body: string;
             /** Format: uuid */
             eventId: string;
             instance: string;
+            /** @description 原始存储文本 */
             message: string;
+            protocol: components["schemas"]["Field"][];
             service: string;
             severity: string;
             spanId?: string;
+            /** @description message 是否为可解析的 JSON 结构 */
+            structured: boolean;
             /** Format: date-time */
             timestamp: string;
             traceId?: string;
@@ -429,7 +442,7 @@ export interface components {
             /** Format: int32 */
             nextOffset?: number;
             resolution: components["schemas"]["Resolution"];
-            rows: components["schemas"]["LogEntry"][];
+            rows: components["schemas"]["LogView"][];
             state: string;
         };
         MetricDescriptor: {

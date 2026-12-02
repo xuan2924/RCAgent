@@ -61,13 +61,7 @@ const hiddenNoiseCount = computed(() =>
   selectedParsed.value ? selectedParsed.value.protocolFields.filter(f => f.isNoiseEmpty).length : 0,
 )
 
-const drawerRawDocument = computed(() => {
-  if (!selectedLog.value || !selectedParsed.value) return null
-  return {
-    ...selectedLog.value,
-    message: selectedParsed.value.prettyJson ?? selectedLog.value.message,
-  }
-})
+const drawerRawDocument = computed(() => selectedLog.value)
 
 function ensureDefaultWindow() {
   if (start.value && end.value) return
