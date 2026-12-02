@@ -30,6 +30,11 @@ final class ReportSubmission {
         boolean canRepair() {
             return capReached == null && submittedRound < rounds && remainingModels > 0;
         }
+
+        /** A reached hard cap wins over the report failure, exactly as the run-level stop does. */
+        BusinessException terminalFailure(BusinessException failure) {
+            return capReached == null ? failure : AgentSupport.failure(capReached);
+        }
     }
 
     /** A validated report, or the structured rejection plus whether another submission is possible. */
@@ -37,6 +42,10 @@ final class ReportSubmission {
             DiagnosticReport report, BusinessException failure, String feedback, boolean repair) {
         boolean accepted() {
             return report != null;
+        }
+
+        BusinessException terminalFailure(RepairBudget budget) {
+            return budget.terminalFailure(failure);
         }
     }
 

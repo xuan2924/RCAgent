@@ -117,4 +117,15 @@ class ReportSubmissionTest {
                 .as("a reached hard cap stops the run instead of repairing")
                 .isFalse();
     }
+
+    @Test
+    void aReachedHardCapWinsOverTheReportFailure() {
+        var reportFailure =
+                new BusinessException(
+                        "AGENT_REPORT_INVALID", "invalid", org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY);
+        var budget = new ReportSubmission.RepairBudget(3, 3, 0, "AGENT_TOKEN_BUDGET");
+        assertThat(budget.terminalFailure(reportFailure).code()).isEqualTo("AGENT_TOKEN_BUDGET");
+        assertThat(new ReportSubmission.RepairBudget(3, 3, 0, null).terminalFailure(reportFailure))
+                .isSameAs(reportFailure);
+    }
 }

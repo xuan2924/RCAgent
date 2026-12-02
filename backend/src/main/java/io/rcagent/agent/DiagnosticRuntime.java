@@ -259,15 +259,14 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                         throw lastReportFailure;
                     continue;
                 }
+                var repairBudget =
+                        new ReportSubmission.RepairBudget(
+                                round + 1,
+                                limits.rounds(),
+                                context.budget().remainingModels(),
+                                capReached);
                 var submission =
-                        reports.submit(
-                                call.arguments(),
-                                context.evidence(),
-                                new ReportSubmission.RepairBudget(
-                                        round + 1,
-                                        limits.rounds(),
-                                        context.budget().remainingModels(),
-                                        capReached));
+                        reports.submit(call.arguments(), context.evidence(), repairBudget);
                 if (submission.accepted()) {
                     journal.report(taskId, runId, submission.report());
                     journal.event(taskId, runId, "REPORT_DRAFT", "报告已保存；最终发布以任务完成为准");
@@ -283,10 +282,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                 call.name(),
                                 submission.feedback(),
                                 List.of()));
-                if (!submission.repair()) {
-                    if (capReached != null) throw failure(capReached);
-                    throw submission.failure();
-                }
+                if (!submission.repair()) throw submission.terminalFailure(repairBudget);
                 continue;
             }
             if (reportOnly) throw failure("AGENT_TOOL_BUDGET");
