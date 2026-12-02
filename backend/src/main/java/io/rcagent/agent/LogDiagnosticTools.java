@@ -18,11 +18,19 @@ public class LogDiagnosticTools implements DiagnosticTools {
     private final LogQueries logs;
     private final IngestionWatermark watermark;
     private final ObjectMapper json;
+    private final ReadBulkheads bulkheads;
 
     public LogDiagnosticTools(LogQueries logs, IngestionWatermark watermark, ObjectMapper json) {
+        this(logs, watermark, json, new ReadBulkheads());
+    }
+
+    /** Agent log reads take Agent read-bulkhead permits only, so a busy Agent cannot starve UI log reads. */
+    @org.springframework.beans.factory.annotation.Autowired
+    public LogDiagnosticTools(LogQueries logs, IngestionWatermark watermark, ObjectMapper json, ReadBulkheads bulkheads) {
         this.logs = logs;
         this.watermark = watermark;
         this.json = json;
+        this.bulkheads = bulkheads;
     }
 
     public Result execute(TaskView task, DiagnosticModel.Call call, Runnable checkActive) {
@@ -72,7 +80,8 @@ public class LogDiagnosticTools implements DiagnosticTools {
         if (severity != null && !severity.isBlank()) navQuery.put("severity", severity);
         if ("aggregate_log_patterns".equals(call.name())) {
             if (offset != 0) throw invalid();
-            var patterns = logs.patterns(new LogQuery(task.service(), instance, start, end, keyword, traceId, 20, 0, severity));
+            var patternQuery = new LogQuery(task.service(), instance, start, end, keyword, traceId, 20, 0, severity);
+            var patterns = bulkheads.agent(() -> logs.patterns(patternQuery));
             var safe = patterns.stream().map(p -> Map.of("pattern", excerpt(p.pattern()),
                     "count", p.count(), "example", excerpt(p.example()),
                     "textTruncated", p.pattern().length()>400 || p.example().length()>400)).toList();
@@ -81,9 +90,8 @@ public class LogDiagnosticTools implements DiagnosticTools {
                     "topN", 20, "ingestion", ingestion, "navigation", Map.of("path", "/logs", "query", navQuery))), !patterns.isEmpty(),
                     patterns.isEmpty() ? Set.of() : Set.of(task.service()), Set.of(),scope,lagging);
         }
-        var page =
-                logs.query(
-                        new LogQuery(task.service(), instance, start, end, keyword, traceId, 20, offset, severity));
+        var pageQuery = new LogQuery(task.service(), instance, start, end, keyword, traceId, 20, offset, severity);
+        var page = bulkheads.agent(() -> logs.query(pageQuery));
         var rows =
                 new ArrayList<>(
                         page.rows().stream()

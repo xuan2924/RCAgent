@@ -9,15 +9,17 @@ import org.springframework.web.bind.annotation.*;
 public class ObservationDiscoveryController {
     private final ObservationDiscovery discovery;
     private final ServiceAliasService aliases;
+    private final ReadBulkheads bulkheads;
 
-    public ObservationDiscoveryController(ObservationDiscovery discovery, ServiceAliasService aliases) {
+    public ObservationDiscoveryController(ObservationDiscovery discovery, ServiceAliasService aliases, ReadBulkheads bulkheads) {
         this.discovery = discovery;
         this.aliases = aliases;
+        this.bulkheads = bulkheads;
     }
 
     @GetMapping("/services")
     public ObservationDiscovery.ServicesResult services(@RequestParam Instant start, @RequestParam Instant end) {
-        return discovery.services(start, end);
+        return bulkheads.ui(() -> discovery.services(start, end));
     }
 
     @GetMapping("/metrics")
@@ -25,6 +27,7 @@ public class ObservationDiscoveryController {
             @RequestParam(required = false) String domain,
             @RequestParam Instant start, @RequestParam Instant end) {
         var resolution = aliases.resolve(service.strip(), domain == null || domain.isBlank() ? null : domain.strip());
-        return MetricsResolvedView.of(discovery.metrics(resolution.service(), start, end), resolution);
+        var result = bulkheads.ui(() -> discovery.metrics(resolution.service(), start, end));
+        return MetricsResolvedView.of(result, resolution);
     }
 }

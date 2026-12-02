@@ -78,7 +78,7 @@ class ObservationDiscoveryTest {
                 "{\"name\":\"cpu\",\"kind\":\"GAUGE\",\"unit\":\"%\",\"labelKeys\":[]}");
         var aliases = org.mockito.Mockito.mock(io.rcagent.alias.ServiceAliasService.class);
         when(aliases.resolve("api", null)).thenReturn(new io.rcagent.alias.ServiceAliasService.Resolution("api", "api", null, false));
-        var mvc = MockMvcBuilders.standaloneSetup(new ObservationDiscoveryController(discovery, aliases)).build();
+        var mvc = MockMvcBuilders.standaloneSetup(new ObservationDiscoveryController(discovery, aliases, new ReadBulkheads())).build();
         mvc.perform(get("/api/telemetry/services").param("start", start.toString()).param("end", end.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.services[0]").value("api"));
         mvc.perform(get("/api/telemetry/metrics").param("service", "api").param("start", start.toString()).param("end", end.toString()))
