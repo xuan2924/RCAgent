@@ -46,7 +46,7 @@ it('keeps unlinked logs and real zero metrics distinct from causal claims', asyn
   vi.mocked(queryTopology).mockResolvedValue(noTopology)
   vi.mocked(queryCorrelation).mockResolvedValue({
     ...empty,
-    timeContext: [{ entry: { eventId: 'one', timestamp: start, service: 'gateway', instance: 'gateway-one', severity: 'INFO', message: 'observed', traceId: null, spanId: null }, relation: 'UNLINKED' }],
+    timeContext: [{ entry: { eventId: 'one', timestamp: start, service: 'gateway', instance: 'gateway-one', severity: 'INFO', message: 'observed', body: 'observed', attributes: [], protocol: [], structured: false, traceId: null, spanId: null }, relation: 'UNLINKED' }],
     timeContextState: 'READY',
     metrics: { method: 'SERVICE_INSTANCE_TIME', state: 'READY', result: { series: [{ identity: { service: 'gateway', instance: 'gateway-one', name: 'active', kind: 'GAUGE', unit: '1', labels: {} }, points: [{ timestamp: start, value: 0, sampleCount: 1, partial: false }] }], truncated: false, state: 'READY', start, end, aggregation: 'RAW', bucketSeconds: 60 } },
   })
@@ -150,6 +150,10 @@ it('parses OTel logs in correlation tabs and filters linked signals when topolog
           traceId: '00000000000000000000000000000001',
           spanId: 's1',
           message: JSON.stringify({ body: 'simulated gateway returned HTTP 504', attributes: { 'mock.epoch': '2' } }),
+          body: 'simulated gateway returned HTTP 504',
+          attributes: [{ key: 'mock.epoch', value: '2', empty: false }],
+          protocol: [],
+          structured: true,
         },
         relation: 'HAS_TRACE_ID',
       },

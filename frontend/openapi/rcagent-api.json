@@ -216,6 +216,22 @@
         },
         "type" : "object"
       },
+      "Field" : {
+        "properties" : {
+          "empty" : {
+            "description" : "空值或协议噪声字段",
+            "type" : "boolean"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "empty", "key", "value" ],
+        "type" : "object"
+      },
       "Hypothesis" : {
         "properties" : {
           "description" : {
@@ -251,45 +267,57 @@
         "type" : "object"
       },
       "JsonNode" : { },
-      "LogEntry" : {
+      "LogView" : {
         "properties" : {
+          "attributes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Field"
+            },
+            "type" : "array"
+          },
+          "body" : {
+            "description" : "可读正文；无法解析的普通文本只填此字段",
+            "type" : "string"
+          },
           "eventId" : {
             "format" : "uuid",
             "type" : "string"
           },
           "instance" : {
-            "maxLength" : 128,
-            "minLength" : 0,
             "type" : "string"
           },
           "message" : {
-            "maxLength" : 16384,
-            "minLength" : 0,
+            "description" : "原始存储文本",
             "type" : "string"
           },
+          "protocol" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Field"
+            },
+            "type" : "array"
+          },
           "service" : {
-            "minLength" : 1,
-            "pattern" : "[a-zA-Z0-9._:-]{1,128}",
             "type" : "string"
           },
           "severity" : {
-            "pattern" : "TRACE|DEBUG|INFO|WARN|ERROR|FATAL",
             "type" : "string"
           },
           "spanId" : {
-            "pattern" : "[0-9a-f]{16}",
             "type" : "string"
+          },
+          "structured" : {
+            "description" : "message 是否为可解析的 JSON 结构",
+            "type" : "boolean"
           },
           "timestamp" : {
             "format" : "date-time",
             "type" : "string"
           },
           "traceId" : {
-            "pattern" : "[0-9a-f]{32}",
             "type" : "string"
           }
         },
-        "required" : [ "eventId", "instance", "message", "service", "severity", "timestamp" ],
+        "required" : [ "attributes", "body", "eventId", "instance", "message", "protocol", "service", "severity", "structured", "timestamp" ],
         "type" : "object"
       },
       "LogsResolvedView" : {
@@ -306,7 +334,7 @@
           },
           "rows" : {
             "items" : {
-              "$ref" : "#/components/schemas/LogEntry"
+              "$ref" : "#/components/schemas/LogView"
             },
             "type" : "array"
           },
