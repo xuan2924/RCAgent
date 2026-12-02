@@ -52,6 +52,22 @@ class OtlpConsumerTest {
         return ExportLogsServiceRequest.newBuilder().addResourceLogs(ResourceLogs.newBuilder().setResource(resource()).addScopeLogs(ScopeLogs.newBuilder()
                 .addLogRecords(LogRecord.newBuilder().setTimeUnixNano(1767225600123456789L).setSeverityNumberValue(17).setBody(AnyValue.newBuilder().setStringValue("timeout"))))).build().toByteArray();
     }
+    @Test void slowStoragePausesTheListenersButStillStoresTheBatchAndProbeResumes() {
+        var calls=new ArrayList<String>();
+        var clock=new java.util.concurrent.atomic.AtomicLong();
+        var gate=new WriteBackpressure(new WriteBackpressure.Pausable() {
+            public void pause() { calls.add("pause"); }
+            public void resume() { calls.add("resume"); }
+        },java.time.Duration.ofSeconds(2),clock::get,() -> true);
+        var gated=new OtlpConsumer(new KafkaBatches(kafka,json),new OtlpDecoder(json),new OtlpProperties("otlp.logs","otlp.metrics","otlp.spans"),
+                new LogIngestion(validators.getValidator()),new MetricIngestion(validators.getValidator()),new SpanIngestion(validators.getValidator()),logs,metrics,spans,new IngestionWatermark(),gate);
+        doAnswer(call -> { clock.addAndGet(java.time.Duration.ofSeconds(3).toNanos()); return null; }).when(logs).append(any());
+        gated.logs(List.of(new ConsumerRecord<String,byte[]>("otlp.logs",0,1,null,log())));
+        verify(logs).append(argThat(entries -> entries.size()==1));
+        assertThat(calls).containsExactly("pause");
+        gate.probe();
+        assertThat(calls).containsExactly("pause","resume");
+    }
     @Test void confirmsBinaryQuarantineBeforeStoringAnyValidRecords() throws Exception {
         byte[] invalid={(byte)0xff};
         var records=List.of(new ConsumerRecord<String,byte[]>("otlp.logs",0,1,null,log()),new ConsumerRecord<String,byte[]>("otlp.logs",0,2,null,invalid));

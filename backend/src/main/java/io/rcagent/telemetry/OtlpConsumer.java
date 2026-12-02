@@ -18,21 +18,28 @@ public class OtlpConsumer {
     private final MetricStore metricStore;
     private final SpanStore spanStore;
     private final IngestionWatermark watermark;
+    private final WriteBackpressure gate;
     public OtlpConsumer(KafkaBatches batches,OtlpDecoder decoder,OtlpProperties config,LogIngestion logs,MetricIngestion metrics,SpanIngestion spans,
                         LogStore logStore,MetricStore metricStore,SpanStore spanStore) {
         this(batches,decoder,config,logs,metrics,spans,logStore,metricStore,spanStore,new IngestionWatermark());
     }
-    @org.springframework.beans.factory.annotation.Autowired
     public OtlpConsumer(KafkaBatches batches,OtlpDecoder decoder,OtlpProperties config,LogIngestion logs,MetricIngestion metrics,SpanIngestion spans,
                         LogStore logStore,MetricStore metricStore,SpanStore spanStore,IngestionWatermark watermark) {
+        this(batches,decoder,config,logs,metrics,spans,logStore,metricStore,spanStore,watermark,
+                new WriteBackpressure(new WriteBackpressure.Pausable() { public void pause() {} public void resume() {} },
+                        java.time.Duration.ofSeconds(2),System::nanoTime,() -> true));
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public OtlpConsumer(KafkaBatches batches,OtlpDecoder decoder,OtlpProperties config,LogIngestion logs,MetricIngestion metrics,SpanIngestion spans,
+                        LogStore logStore,MetricStore metricStore,SpanStore spanStore,IngestionWatermark watermark,WriteBackpressure gate) {
         this.batches=batches; this.decoder=decoder; this.config=config; this.logs=logs; this.metrics=metrics; this.spans=spans;
-        this.logStore=logStore; this.metricStore=metricStore; this.spanStore=spanStore; this.watermark=watermark;
+        this.logStore=logStore; this.metricStore=metricStore; this.spanStore=spanStore; this.watermark=watermark; this.gate=gate;
     }
     /** The watermark moves only after the store call returns; a storage exception leaves it untouched and the offset uncommitted. */
     private <T> java.util.function.Consumer<List<T>> stored(java.util.function.Consumer<List<T>> store,IngestionWatermark.Signal signal,
                                                           java.util.function.Function<T,java.time.Instant> observedAt) {
         return rows -> {
-            store.accept(rows);
+            gate.write(rows,store);
             rows.stream().map(observedAt).max(java.util.Comparator.naturalOrder()).ifPresent(latest -> watermark.advance(signal,latest));
         };
     }
