@@ -5,7 +5,12 @@ import {bundleFor,caseIds,shuffledIds} from './frozen/bundles.mjs'
 import {validateNoLeakage,rebaseBundle,loadFrozen,jsonEachRow} from './loader.mjs'
 const truth=JSON.parse(readFileSync(new URL('./frozen/judge/truth.json',import.meta.url)))
 const tables=['logs','metrics','spans'], anchor=1767225600123
-const columns=tables.map((t,i)=>readFileSync(new URL(`../../deploy/clickhouse/00${i+1}_${t}.sql`,import.meta.url),'utf8').split('\n').filter(line=>/^    \w+ /.test(line) && !/MATERIALIZED|DEFAULT|INDEX /.test(line)).map(line=>line.trim().split(' ')[0]))
+const columns=tables.map((t,i)=>{
+  const sql=readFileSync(new URL(`../../deploy/clickhouse/00${i+1}_${t}.sql`,import.meta.url),'utf8')
+  const block=sql.match(new RegExp(`CREATE TABLE IF NOT EXISTS rcagent\\.${t} \\(([\\s\\S]*?)\\n\\) ENGINE`))
+  if(!block) throw new Error(`missing CREATE TABLE for ${t}`)
+  return block[1].split('\n').filter(line=>/^    \w+ /.test(line) && !/MATERIALIZED|DEFAULT|INDEX |PROJECTION /.test(line)).map(line=>line.trim().split(' ')[0])
+})
 
 test('six opaque views serialize to deployed writable columns with invariant relative times',()=>{
   assert.equal(caseIds().length,6)
