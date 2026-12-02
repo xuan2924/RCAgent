@@ -66,7 +66,7 @@ class RunEvidenceTest {
     }
 
     @Test
-    void rolesCanShareSavedEvidenceButNotAnotherLeaseAttempt() {
+    void savedEvidenceIsUsableButAnotherLeaseAttemptIsNot() {
         UUID task = UUID.randomUUID(), run = UUID.randomUUID(), evidence = UUID.randomUUID();
         var ledger = new RunEvidence(task, run);
         ledger.saved(

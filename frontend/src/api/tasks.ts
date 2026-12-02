@@ -19,7 +19,7 @@ export const tasks = {
   cancel: (id: string) => api<void>(`/tasks/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
 }
 const taskStatusLabels = {
-  QUEUED: '待执行', RUNNING: '运行中', CANCELLED: '已取消', FAILED: '失败', COMPLETED: '已完成', WAITING_APPROVAL: '待审批', NEEDS_ATTENTION: '需人工处理',
+  QUEUED: '待执行', RUNNING: '运行中', CANCELLED: '已取消', FAILED: '失败', COMPLETED: '已完成', NEEDS_ATTENTION: '需人工处理',
 } as const
 export type KnownTaskStatus = keyof typeof taskStatusLabels
 export function isKnownTaskStatus(status: string): status is KnownTaskStatus {
@@ -29,9 +29,6 @@ export function statusLabel(status: string): string {
   return isKnownTaskStatus(status) ? taskStatusLabels[status] : `未知任务状态（${status}）`
 }
 export function isTaskActive(status: string): boolean {
-  return status === 'QUEUED' || status === 'RUNNING' || status === 'WAITING_APPROVAL'
+  return status === 'QUEUED' || status === 'RUNNING'
 }
 export function canCancelTask(status: string): boolean { return isTaskActive(status) }
-export function canDecideTaskApproval(status: string): boolean {
-  return status === 'RUNNING' || status === 'WAITING_APPROVAL'
-}

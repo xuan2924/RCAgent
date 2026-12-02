@@ -7,7 +7,7 @@ export interface FriendlyErrorGuide {
 const FAILURE_CATALOG: Record<string, FriendlyErrorGuide> = {
   REPORT_OBSERVATION_REFERENCE_INVALID: {
     title: '诊断证据校验失败：缺少有效的观测数据引用',
-    explanation: '生成的关键观测仅引用了历史知识库或子角色摘要，未关联本轮真实遥测（日志 / 指标 / 调用链）查询结果。',
+    explanation: '生成的关键观测仅引用了历史知识或非观测参考，未关联本轮真实遥测（日志 / 指标 / 调用链）查询结果。',
     actionHint: '请确认观测窗口内有数据入库，或在证据中查看 ingestion 标记，若为 INGESTION_LAGGING 请待入库水位追上后重新发起诊断。',
   },
   REPORT_SUPPORT_MISSING: {

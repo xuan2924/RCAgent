@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 class RunBudgetTest {
     @Test
-    void concurrentRolesCanAcquireOnlyOneRepairPermit() {
+    void concurrentCallsCanAcquireOnlyOneRepairPermit() {
         var budget = new RunBudget(AgentLimits.defaults());
         assertThat(java.util.stream.IntStream.range(0, 20).parallel().filter(i -> budget.reserveRepair()).count()).isOne();
     }
@@ -25,17 +25,16 @@ class RunBudgetTest {
         assertThat(budget.reserveTools(1)).isFalse();
     }
     @Test
-    void childrenCannotSpendTheParentsFinalModelRound() {
+    void modelCallsCannotExceedTheSingleRunRoundBudget() {
         var budget = new RunBudget(new AgentLimits(3, 2, 1000, 1000));
-        budget.modelCall(false);
-        budget.modelCall(true);
-        assertThatThrownBy(() -> budget.modelCall(true)).isInstanceOf(BusinessException.class);
-        assertThatCode(() -> budget.modelCall(false)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> budget.modelCall(false)).isInstanceOf(BusinessException.class);
+        assertThatCode(budget::modelCall).doesNotThrowAnyException();
+        assertThatCode(budget::modelCall).doesNotThrowAnyException();
+        assertThatCode(budget::modelCall).doesNotThrowAnyException();
+        assertThatThrownBy(budget::modelCall).isInstanceOf(BusinessException.class);
     }
 
     @Test
-    void concurrentChildrenShareAnAtomicToolBudget() throws Exception {
+    void concurrentCallsShareAnAtomicToolBudget() throws Exception {
         var budget = new RunBudget(new AgentLimits(8, 10, 1000, 1000));
         var admitted = new AtomicInteger();
         var start = new CountDownLatch(1);

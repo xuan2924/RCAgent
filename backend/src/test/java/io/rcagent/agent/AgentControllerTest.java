@@ -30,7 +30,6 @@ class AgentControllerTest {
     @MockitoBean TaskService tasks;
     @MockitoBean AgentWorkspaceQueries queries;
     @MockitoBean AgentEventStreams streams;
-    @MockitoBean ChildExecutions children;
 
     @Test
     void requiresLoginAndCsrfForConfigurationChanges() throws Exception {

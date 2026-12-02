@@ -40,28 +40,28 @@ it('pairs interleaved concurrent tool calls by callId instead of adjacency', () 
   expect(steps[1]).toMatchObject({ id: '11', kind: 'tool', status: 'done', title: '指标查询', durationLabel: '200ms' })
 })
 
-it.each([['LOGS child1：query_logs', 'METRICS child2：query_metrics'], ['delegate_roles', 'LOGS child：query_logs']])('keeps ambiguous starts %s and %s separate', (a, b) => {
+it.each([['query_logs #1', 'query_metrics #2'], ['aggregate_log_patterns', 'query_logs #3']])('keeps ambiguous starts %s and %s separate', (a, b) => {
   const steps = aggregateTimelineSteps([['TOOL_STARTED', a], ['TOOL_STARTED', b], ['EVIDENCE_SAVED', 'aaaa: CLICKHOUSE_LOGS 有观测']].map(([type, text], i) => ({ id: String(i), runId: 'r', type: type!, summary: `${text} [call:call_0]`, createdAt: '2026-01-01T00:00:00Z' })))
   expect(steps).toHaveLength(3)
   expect(steps.every(step => !step.durationLabel && step.rawEvents.length === 1)).toBe(true)
   expect(steps.map(step => step.evidenceId)).toEqual([undefined, undefined, 'aaaa'])
 })
 
-it('pairs reused call_0 across roles by immutable invocation id', () => {
+it('pairs reused call_0 across concurrent calls by immutable invocation id', () => {
   const events = [['a','TOOL_STARTED','LOGS'],['b','TOOL_STARTED','METRICS'],['b','EVIDENCE_SAVED','bbbb: CLICKHOUSE_METRICS 有观测'],['a','EVIDENCE_SAVED','aaaa: CLICKHOUSE_LOGS 有观测']]
   const steps = aggregateTimelineSteps(events.map(([id,type,text], i) => ({ id: String(i), invocationId: id!, runId:'run', type:type!, summary: `${text} [call:call_0]`, createdAt:'2026-01-01T00:00:00Z' })))
   expect(steps.map(s => s.evidenceId)).toEqual(['aaaa','bbbb'])
 })
-it('maps new analysis tools and TOOL_APPROVAL_DENIED events accurately', () => {
+it('maps analysis tools and TOOL_GUARDRAIL_DENIED events accurately', () => {
   const steps = aggregateTimelineSteps([
     { id: '20', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限 [call:p1]', createdAt: '2026-01-01T00:00:01.000Z' },
     { id: '21', runId: 'r1', type: 'EVIDENCE_SAVED', summary: '11111111-1111-1111-1111-111111111111: CLICKHOUSE_LOG_PATTERNS 有观测 [call:p1]', createdAt: '2026-01-01T00:00:01.100Z' },
     { id: '22', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限 [call:b1]', createdAt: '2026-01-01T00:00:02.000Z' },
     { id: '23', runId: 'r1', type: 'EVIDENCE_SAVED', summary: '22222222-2222-2222-2222-222222222222: CLICKHOUSE_METRIC_BASELINE 有观测 [call:b1]', createdAt: '2026-01-01T00:00:02.150Z' },
-    { id: '24', runId: 'r1', type: 'TOOL_APPROVAL_DENIED', summary: 'query_logs: APPROVAL_REJECTED [call:r1]', createdAt: '2026-01-01T00:00:03.000Z' },
+    { id: '24', runId: 'r1', type: 'TOOL_GUARDRAIL_DENIED', summary: 'query_logs: TOOL_GUARDRAIL_DENIED [call:r1]', createdAt: '2026-01-01T00:00:03.000Z' },
   ])
 
   expect(steps[0]).toMatchObject({ title: '日志模式聚类', toolName: 'aggregate_log_patterns', status: 'done' })
   expect(steps[1]).toMatchObject({ title: '指标基线对比', toolName: 'compare_metric_baseline', status: 'done' })
-  expect(steps[2]).toMatchObject({ title: '审批拒绝或过期（未执行）', kind: 'error', status: 'error' })
+  expect(steps[2]).toMatchObject({ title: '只读护栏拒绝（未执行）', kind: 'error', status: 'error' })
 })

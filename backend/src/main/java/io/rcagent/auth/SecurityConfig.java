@@ -29,7 +29,7 @@ public class SecurityConfig {
     @Bean SecurityFilterChain security(HttpSecurity http, ObjectMapper json) throws Exception {
         return http.authorizeHttpRequests(a -> a.requestMatchers("/api/session/csrf", "/api/session/login", "/error").permitAll()
                         .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/api/telemetry/kafka-health").hasRole("ADMIN")
-                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/tasks/*/approvals/*/decision", "/api/tasks/*/remediations/**").hasRole("APPROVER")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/tasks/*/remediations/**").hasRole("APPROVER")
                         .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/configuration/**", "/api/knowledge/embedding").hasRole("ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/knowledge/embedding/**").hasRole("ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/service-aliases", "/api/domains").hasRole("ADMIN")

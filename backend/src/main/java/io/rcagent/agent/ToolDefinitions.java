@@ -5,7 +5,6 @@ import static io.rcagent.agent.ToolDefinitions.Handler.*;
 import static io.rcagent.agent.ToolPolicy.Decision.*;
 
 import dev.langchain4j.agent.tool.ToolSpecification;
-import dev.langchain4j.model.chat.request.json.JsonArraySchema;
 import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
 
 import io.rcagent.common.BusinessException;
@@ -22,8 +21,7 @@ final class ToolDefinitions {
         OBSERVATIONS,
         KNOWLEDGE,
         ATTACHMENTS,
-        READ_EVIDENCE,
-        DELEGATION
+        READ_EVIDENCE
     }
 
     enum EvidenceKind {
@@ -31,14 +29,12 @@ final class ToolDefinitions {
         DISCOVERY,
         REFERENCE,
         ATTACHMENT,
-        SUMMARY,
         NONE
     }
 
     record Definition(
             ToolSpecification specification,
             Handler handler,
-            boolean roleConfigurable,
             ToolPolicy.Decision defaultPolicy,
             EvidenceKind evidenceKind,
             String source,
@@ -55,7 +51,6 @@ final class ToolDefinitions {
                     tool(
                             "read_attachment",
                             ATTACHMENTS,
-                            false,
                             AUTO,
                             ATTACHMENT,
                             "TASK_ATTACHMENT",
@@ -71,7 +66,6 @@ final class ToolDefinitions {
                     tool(
                             "query_logs",
                             LOGS,
-                            true,
                             AUTO,
                             OBSERVATION,
                             "CLICKHOUSE_LOGS",
@@ -87,9 +81,9 @@ final class ToolDefinitions {
                                     .addIntegerProperty("offset")
                                     .additionalProperties(false)
                                     .build()),
-                    tool("aggregate_log_patterns", LOGS, true, AUTO, OBSERVATION,
+                    tool("aggregate_log_patterns", LOGS, AUTO, OBSERVATION,
                             "CLICKHOUSE_LOG_PATTERNS", true,
-                            "在任务窗口内聚合日志数字归一化模式，返回Top20及代表样例；建议指定severity为ERROR或WARN（全量或INFO级扫描需参数审批）。不是完整日志清单。",
+                            "在任务窗口内聚合日志数字归一化模式，返回Top20及代表样例；必须指定severity为WARN、ERROR或FATAL，其他级别会被只读护栏拒绝。不是完整日志清单。",
                             JsonObjectSchema.builder().addStringProperty("service")
                                     .addStringProperty("severity").addStringProperty("instance")
                                     .addStringProperty("traceId").addStringProperty("keyword")
@@ -98,7 +92,6 @@ final class ToolDefinitions {
                     tool(
                             "query_metrics",
                             OBSERVATIONS,
-                            true,
                             AUTO,
                             OBSERVATION,
                             "CLICKHOUSE_QUERY_METRICS",
@@ -118,18 +111,17 @@ final class ToolDefinitions {
                                     .required("name", "kind")
                                     .additionalProperties(false)
                                     .build()),
-                    tool("compare_metric_baseline", OBSERVATIONS, true, AUTO, OBSERVATION,
+                    tool("compare_metric_baseline", OBSERVATIONS, AUTO, OBSERVATION,
                             "CLICKHOUSE_METRIC_BASELINE", true,
-                            "比较当前窗口与紧邻前置等长窗口；GAUGE返回样本均值，COUNTER返回重置感知增量/秒速率（超过1小时窗口需审批）。无数据不是零。",
+                            "比较当前窗口与紧邻前置等长窗口；GAUGE返回样本均值，COUNTER返回重置感知增量/秒速率（超过1小时窗口会被只读护栏拒绝）。无数据不是零。",
                             metricAnalysisSchema()),
-                    tool("query_histogram_quantiles", OBSERVATIONS, true, AUTO, OBSERVATION,
+                    tool("query_histogram_quantiles", OBSERVATIONS, AUTO, OBSERVATION,
                             "CLICKHOUSE_HISTOGRAM_QUANTILES", true,
                             "基于.bucket累计桶窗口增量线性插值P50/P95/P99，仅非负桶；+Inf内分位数或不足样本返回null。kind须为COUNTER。",
                             metricAnalysisSchema()),
                     tool(
                             "list_metrics",
                             OBSERVATIONS,
-                            true,
                             AUTO,
                             DISCOVERY,
                             "CLICKHOUSE_LIST_METRICS",
@@ -142,7 +134,6 @@ final class ToolDefinitions {
                     tool(
                             "search_traces",
                             OBSERVATIONS,
-                            true,
                             AUTO,
                             OBSERVATION,
                             "CLICKHOUSE_SEARCH_TRACES",
@@ -155,7 +146,6 @@ final class ToolDefinitions {
                     tool(
                             "get_trace",
                             OBSERVATIONS,
-                            true,
                             AUTO,
                             OBSERVATION,
                             "CLICKHOUSE_GET_TRACE",
@@ -169,7 +159,6 @@ final class ToolDefinitions {
                     tool(
                             "query_topology",
                             OBSERVATIONS,
-                            true,
                             AUTO,
                             OBSERVATION,
                             "CLICKHOUSE_QUERY_TOPOLOGY",
@@ -179,7 +168,6 @@ final class ToolDefinitions {
                     tool(
                             "search_knowledge",
                             KNOWLEDGE,
-                            true,
                             AUTO,
                             REFERENCE,
                             "KNOWLEDGE",
@@ -194,7 +182,6 @@ final class ToolDefinitions {
                     tool(
                             "read_evidence",
                             READ_EVIDENCE,
-                            false,
                             AUTO,
                             NONE,
                             null,
@@ -202,35 +189,6 @@ final class ToolDefinitions {
                             "读取本运行的原始证据；省略evidenceId则刷新共享索引。不能读取其他任务或运行。",
                             JsonObjectSchema.builder()
                                     .addStringProperty("evidenceId")
-                                    .additionalProperties(false)
-                                    .build()),
-                    tool(
-                            "delegate_roles",
-                            DELEGATION,
-                            false,
-                            AUTO,
-                            SUMMARY,
-                            "ROLE_SUMMARIES",
-                            false,
-                            "按需委派1至3个预定义角色并行分析；每角色本运行至多一次，子角色不能再委派。返回部分成功/失败及原始证据引用。",
-                            JsonObjectSchema.builder()
-                                    .addProperty(
-                                            "requests",
-                                            JsonArraySchema.builder()
-                                                    .items(
-                                                            JsonObjectSchema.builder()
-                                                                    .addEnumProperty(
-                                                                            "role",
-                                                                            List.of(
-                                                                                    "LOGS",
-                                                                                    "METRICS",
-                                                                                    "TRACES"))
-                                                                    .addStringProperty("goal")
-                                                                    .required("role", "goal")
-                                                                    .additionalProperties(false)
-                                                                    .build())
-                                                    .build())
-                                    .required("requests")
                                     .additionalProperties(false)
                                     .build()));
 
@@ -252,7 +210,6 @@ final class ToolDefinitions {
     private static Definition tool(
             String name,
             Handler handler,
-            boolean roleConfigurable,
             ToolPolicy.Decision policy,
             EvidenceKind kind,
             String source,
@@ -266,7 +223,6 @@ final class ToolDefinitions {
                         .parameters(schema)
                         .build(),
                 handler,
-                roleConfigurable,
                 policy,
                 kind,
                 source,
@@ -291,19 +247,11 @@ final class ToolDefinitions {
         return DEFINITIONS.stream().map(Definition::name).collect(Collectors.toUnmodifiableSet());
     }
 
-    static Set<String> effectiveTools(ToolPolicy policy, boolean allowDelegation) {
+    static Set<String> effectiveTools(ToolPolicy policy) {
         return DEFINITIONS.stream().filter(tool -> switch (tool.handler()) {
                     case LOGS, OBSERVATIONS, READ_EVIDENCE, ATTACHMENTS -> true;
-                    case DELEGATION -> allowDelegation;
                     default -> false;
                 }).map(Definition::name).filter(name -> policy.decision(name) != DENY)
-                .collect(Collectors.toUnmodifiableSet());
-    }
-
-    static Set<String> roleConfigurableNames() {
-        return DEFINITIONS.stream()
-                .filter(Definition::roleConfigurable)
-                .map(Definition::name)
                 .collect(Collectors.toUnmodifiableSet());
     }
 

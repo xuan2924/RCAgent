@@ -2,13 +2,11 @@ package io.rcagent.task;
 
 /**
  * Diagnosis lifecycle only. Lease ownership, expiry and replay safety remain database guards. Tool
- * execution also requires per-call authorization; aggregate WAITING_APPROVAL does not freeze
- * sibling tools.
+ * execution also requires per-call authorization.
  */
 public enum TaskStatus {
     QUEUED,
     RUNNING,
-    WAITING_APPROVAL,
     NEEDS_ATTENTION,
     COMPLETED,
     FAILED,
@@ -29,13 +27,11 @@ public enum TaskStatus {
     }
 
     public boolean canReceiveAlertContext() {
-        return this == QUEUED
-                || this == RUNNING
-                || this == WAITING_APPROVAL;
+        return this == QUEUED || this == RUNNING;
     }
 
     public boolean canHoldLease() {
-        return this == RUNNING || this == WAITING_APPROVAL;
+        return this == RUNNING;
     }
 
     public boolean canCancel() {

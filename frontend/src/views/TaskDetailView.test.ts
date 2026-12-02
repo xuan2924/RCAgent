@@ -4,7 +4,6 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import TaskDetailView from './TaskDetailView.vue'
 import { tasks } from '../api/tasks'
-import { approvals } from '../api/approvals'
 import { agent, subscribeRun } from '../api/agent'
 import { attachments } from '../api/attachments'
 import { remediation, verification } from '../api/remediation'
@@ -13,14 +12,12 @@ vi.mock('../api/tasks', async importOriginal => ({
   ...await importOriginal<typeof import('../api/tasks')>(),
   tasks: { get: vi.fn(), cancel: vi.fn() },
 }))
-vi.mock('../api/approvals', () => ({ approvals: { list: vi.fn(), decide: vi.fn() } }))
 vi.mock('../api/agent', async importOriginal => ({
   ...await importOriginal<typeof import('../api/agent')>(),
   agent: {
     report: vi.fn(),
     events: vi.fn(),
     evidence: vi.fn(),
-    children: vi.fn(),
     recovery: vi.fn(),
   },
   subscribeRun: vi.fn(() => vi.fn()),
@@ -36,10 +33,8 @@ vi.mock('../api/remediation', () => ({
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(approvals.list).mockResolvedValue([])
   vi.mocked(agent.report).mockResolvedValue({ state: 'NOT_PUBLISHED', runId: null, report: null })
   vi.mocked(agent.events).mockResolvedValue([])
-  vi.mocked(agent.children).mockResolvedValue([])
   vi.mocked(agent.evidence).mockResolvedValue([])
   vi.mocked(agent.recovery).mockResolvedValue({
     attempts: 1, recoveries: 0, maxAttempts: 3, attemptTimeoutSeconds: 600,
@@ -118,29 +113,6 @@ it.each([['NEEDS_ATTENTION', '需人工处理'], ['FUTURE_STATE', '未知任务�
   wrapper.unmount()
 })
 
-it('pins approval panel to the top when status is WAITING_APPROVAL', async () => {
-  vi.mocked(tasks.get).mockResolvedValue({
-    id: 'task-1', status: 'WAITING_APPROVAL', service: 'orders',
-    symptom: 'timeout', start: '2026-01-01T00:00:00Z', end: '2026-01-01T01:00:00Z',
-    createdBy: 'admin', createdAt: 'now', failure: null,
-  })
-  vi.mocked(approvals.list).mockResolvedValue([{
-    id: 'appr-1', runId: 'run-1', tool: 'query_logs', parameters: '{"offset":2000}',
-    fingerprint: 'f'.repeat(64), state: 'PENDING', requestedAt: 'now',
-    expiresAt: '2026-01-01T00:05:00Z', decidedBy: null, decidedAt: null, consumedAt: null,
-  }])
-  const wrapper = await render()
-  await flushPromises()
-  const sections = wrapper.findAll('section')
-  const approvalIndex = sections.findIndex(s => s.attributes('aria-label') === '任务内审批')
-  const reportIndex = sections.findIndex(s => s.attributes('aria-label') === '诊断报告')
-  expect(approvalIndex).toBeGreaterThan(-1)
-  expect(approvalIndex).toBeLessThan(reportIndex)
-  expect(wrapper.text()).toContain('当前有待人工审批的操作')
-  expect(wrapper.text()).toContain('审批剩余有效期')
-  wrapper.unmount()
-})
-
 it('shows readable failure explanation and next steps on FAILED without polling repeatedly', async () => {
   vi.useFakeTimers()
   vi.mocked(tasks.get).mockResolvedValue({
@@ -201,17 +173,13 @@ it('stops polling every task query while the SSE stream is connected', async () 
   const before = {
     task: vi.mocked(tasks.get).mock.calls.length,
     report: vi.mocked(agent.report).mock.calls.length,
-    children: vi.mocked(agent.children).mock.calls.length,
     recovery: vi.mocked(agent.recovery).mock.calls.length,
-    approvals: vi.mocked(approvals.list).mock.calls.length,
   }
   await vi.advanceTimersByTimeAsync(10000)
   await flushPromises()
   expect(vi.mocked(tasks.get).mock.calls.length).toBe(before.task)
   expect(vi.mocked(agent.report).mock.calls.length).toBe(before.report)
-  expect(vi.mocked(agent.children).mock.calls.length).toBe(before.children)
   expect(vi.mocked(agent.recovery).mock.calls.length).toBe(before.recovery)
-  expect(vi.mocked(approvals.list).mock.calls.length).toBe(before.approvals)
   wrapper.unmount()
 })
 

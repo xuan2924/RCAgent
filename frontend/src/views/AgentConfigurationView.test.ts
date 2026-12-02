@@ -6,16 +6,7 @@ import { agent } from '../api/agent'
 
 vi.mock('../api/agent', () => ({ agent: { configuration: vi.fn(), configure: vi.fn() } }))
 const limits = { rounds: 8, toolCalls: 16, contextCharacters: 60000, responseCharacters: 16000 }
-const settings = {
-  model: 'deepseek-chat',
-  prompt: '谨慎诊断',
-  limits,
-  roles: {
-    LOGS: { prompt: '日志分析', tools: ['query_logs'], limits },
-    METRICS: { prompt: '指标分析', tools: ['query_metrics'], limits },
-    TRACES: { prompt: '链路分析', tools: ['get_trace'], limits },
-  },
-}
+const settings = { model: 'deepseek-chat', prompt: '谨慎诊断', limits }
 
 beforeEach(() => vi.resetAllMocks())
 
@@ -25,31 +16,22 @@ function render() {
   })
 }
 
-it('edits a copy via compact role cards and drawer, saves non-secret settings, and displays only credential availability', async () => {
+it('edits a single-agent copy, saves non-secret settings, and displays only credential availability', async () => {
   vi.mocked(agent.configuration).mockResolvedValue({ settings, keyConfigured: false })
   vi.mocked(agent.configure).mockResolvedValue({ settings, keyConfigured: false })
   const wrapper = render(); await flushPromises()
   expect(wrapper.text()).toContain('未配置')
   expect(wrapper.find('input[type=password]').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('预定义子角色')
   await wrapper.find('input').setValue('another-model')
   expect(settings.model).toBe('deepseek-chat')
 
-  const roleCards = wrapper.findAll('article[aria-label]')
-  expect(roleCards).toHaveLength(3)
-  expect(roleCards[0]!.text()).toContain('query_logs')
-  expect(roleCards[0]!.text()).toContain('最大 8 轮 · 16 次调用 · 60k 字符上下文')
-
-  await roleCards[0]!.find('button').trigger('click')
-  await flushPromises()
-  const logsDrawer = wrapper.find('fieldset')
-  await logsDrawer.find('textarea').setValue('仅分析日志观测')
-  await logsDrawer.find('input[type=checkbox]').setValue(false)
-  expect(settings.roles.LOGS.tools).toEqual(['query_logs'])
-
+  await wrapper.find('textarea').setValue('仅做只读诊断')
   await wrapper.find('form').trigger('submit'); await flushPromises()
   expect(agent.configure).toHaveBeenCalledWith(expect.objectContaining({
     model: 'another-model',
-    roles: expect.objectContaining({ LOGS: expect.objectContaining({ prompt: '仅分析日志观测', tools: [] }) }),
+    prompt: '仅做只读诊断',
+    limits,
   }))
   expect(wrapper.text()).toContain('配置已保存')
   wrapper.unmount()
@@ -62,4 +44,3 @@ it('shows configuration fetch failure with retry', async () => {
   expect(wrapper.text()).toContain('重试')
   wrapper.unmount()
 })
-

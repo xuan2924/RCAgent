@@ -282,9 +282,9 @@ class DiagnosticRuntimeTest {
         ToolAuthorization interrupted =
                 (task, run, call, active) -> {
                     throw new BusinessException(
-                            "APPROVAL_INTERRUPTED", "interrupted", HttpStatus.CONFLICT);
+                            "AGENT_INTERRUPTED", "interrupted", HttpStatus.CONFLICT);
                 };
-        for (String tool : List.of("query_logs", "read_evidence", "delegate_roles")) {
+        for (String tool : List.of("query_logs", "read_evidence")) {
             assertThatThrownBy(
                             () ->
                                     new DiagnosticRuntime(
@@ -298,7 +298,7 @@ class DiagnosticRuntimeTest {
                                                                                     "{}"))),
                                                     (scope, call, control) -> {
                                                         throw new AssertionError(
-                                                                "Unapproved operation must not"
+                                                                "Unauthorized operation must not"
                                                                     + " execute");
                                                     },
                                                     journal,
@@ -309,50 +309,77 @@ class DiagnosticRuntimeTest {
                                             .execute(task, run))
                     .isInstanceOf(BusinessException.class)
                     .extracting("code")
-                    .isEqualTo("APPROVAL_INTERRUPTED");
+                    .isEqualTo("AGENT_INTERRUPTED");
         }
         assertThat(journal.evidenceWrites).isZero();
         assertThat(journal.saved).isNull();
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings={"APPROVAL_REJECTED", "TOOL_CONFIRMATION_REQUIRED"})
-    void operatorApprovalRejectionFeedsBackUnexecutedResultSoAgentCanPivot(String reason) {
-        var store = org.mockito.Mockito.mock(ApprovalStore.class);
-        ToolAuthorization rejectFirst = "TOOL_CONFIRMATION_REQUIRED".equals(reason)
-                ? new ApprovalGate(ToolPolicy.defaults(), store, json) : (t, r, call, active) -> {
-                    if ("bad_risky".equals(call.id()))
-                        throw new BusinessException("APPROVAL_REJECTED", "rejected", HttpStatus.CONFLICT);
+    @org.junit.jupiter.params.provider.ValueSource(strings={"window", "offset", "severity"})
+    void readOnlyGuardrailRejectionExecutesNothingWritesNothingAndFeedsBackStructuredResult(
+            String rule) {
+        journal.windowEnd = Instant.parse("2026-01-01T02:00:00Z");
+        String tool = rule.equals("severity") ? "aggregate_log_patterns" : "query_logs";
+        String arguments =
+                switch (rule) {
+                    case "offset" -> "{\"offset\":2000}";
+                    case "severity" -> "{\"severity\":\"INFO\"}";
+                    default -> "{}";
                 };
+        var executed = new ArrayList<String>();
         var rounds = new java.util.concurrent.atomic.AtomicInteger();
         DiagnosticModel model =
                 (messages, limits) -> {
                     int n = rounds.getAndIncrement();
                     if (n == 0)
                         return new DiagnosticModel.Turn(
-                                null, List.of(new DiagnosticModel.Call("bad_risky", "query_logs", "{\"offset\":2000}")));
+                                null,
+                                List.of(new DiagnosticModel.Call("bad_risky", tool, arguments)));
                     if (n == 1) {
-                        assertThat(messages.getLast().content()).contains(reason, "\"executed\":false", "start/end");
+                        assertThat(messages.getLast().content())
+                                .contains(
+                                        "\"status\":\"TOOL_GUARDRAIL_DENIED\"",
+                                        "\"executed\":false",
+                                        "\"tool\":\"" + tool + "\"",
+                                        "一小时以内");
                         return new DiagnosticModel.Turn(
-                                null, List.of(new DiagnosticModel.Call("safe_alt", "query_logs", "{\"severity\":\"ERROR\"}")));
+                                null,
+                                List.of(
+                                        new DiagnosticModel.Call(
+                                                "safe_alt",
+                                                "query_logs",
+                                                "{\"end\":\"2026-01-01T01:00:00Z\"}")));
                     }
                     UUID id = journal.evidenceId;
                     return new DiagnosticModel.Turn(
                             "{\"verdict\":\"NO_ANOMALY_OBSERVED\",\"summary\":\"窗口正常\",\"affectedServices\":[\"orders\"],"
                                     + "\"causes\":[],\"observations\":[{\"description\":\"无报错\",\"evidenceIds\":[\"" + id + "\"]}],"
-                                    + "\"missingData\":[],\"uncertainties\":[\"高风险深翻页被拒绝\"],\"recommendations\":[]}",
+                                    + "\"missingData\":[],\"uncertainties\":[\"高风险查询被拒绝\"],\"recommendations\":[]}",
                             List.of());
                 };
         DiagnosticTools tools =
                 (scope, call, active) -> {
                     if ("bad_risky".equals(call.id()))
                         throw new AssertionError("Rejected tool must never execute");
-                    return new DiagnosticTools.Result("CLICKHOUSE_LOGS", "{\"rows\":[{\"msg\":\"ok\"}]}", true, Set.of("orders"));
+                    executed.add(call.id());
+                    return new DiagnosticTools.Result(
+                            "CLICKHOUSE_LOGS", "{\"rows\":[{\"msg\":\"ok\"}]}", true, Set.of("orders"));
                 };
-        new DiagnosticRuntime(model, tools, journal, json, AgentLimits.defaults(), "diagnose", rejectFirst)
+        new DiagnosticRuntime(
+                        model,
+                        tools,
+                        journal,
+                        json,
+                        AgentLimits.defaults(),
+                        "diagnose",
+                        new ReadOnlyGuardrail(ToolPolicy.defaults(), json))
                 .execute(task, run);
-        org.mockito.Mockito.verifyNoInteractions(store);
-        assertThat(journal.events).contains("TOOL_APPROVAL_DENIED", "REPORT_DRAFT");
+        assertThat(executed).containsExactly("safe_alt");
+        assertThat(journal.events).contains("TOOL_GUARDRAIL_DENIED", "REPORT_DRAFT");
+        assertThat(journal.events.stream().filter("TOOL_STARTED"::equals).count()).isEqualTo(1);
+        assertThat(journal.summaries.get("TOOL_GUARDRAIL_DENIED")).contains(tool);
+        assertThat(journal.evidenceWrites).isEqualTo(1);
         assertThat(journal.saved.verdict()).isEqualTo(DiagnosticReport.Verdict.NO_ANOMALY_OBSERVED);
     }
 
@@ -479,11 +506,7 @@ class DiagnosticRuntimeTest {
         var memory = new RunEvidence(task, run);
         var context =
                 new AnalysisContext(
-                        memory,
-                        new RunBudget(AgentLimits.defaults()),
-                        ToolDefinitions.rootNames(),
-                        false,
-                        "");
+                        memory, new RunBudget(AgentLimits.defaults()), ToolDefinitions.rootNames());
         var step = new java.util.concurrent.atomic.AtomicInteger();
         DiagnosticModel model =
                 (messages, limits) -> {
@@ -676,196 +699,6 @@ class DiagnosticRuntimeTest {
     }
 
     @Test
-    void pendingSiblingApprovalDoesNotFreezeAutoToolsOrAuthorizeDeniedTools() {
-        var pending = new java.util.concurrent.atomic.AtomicBoolean(true);
-        var shared = new RunEvidence(task, run);
-        var budget = new RunBudget(AgentLimits.defaults());
-        var policy =
-                new ToolPolicy(
-                        Map.of(
-                                "query_logs",
-                                ToolPolicy.Decision.AUTO,
-                                "query_metrics",
-                                ToolPolicy.Decision.CONFIRM,
-                                "query_topology",
-                                ToolPolicy.Decision.DENY),
-                        120);
-        ApprovalStore approvals =
-                new ApprovalStore() {
-                    public UUID request(
-                            UUID task,
-                            UUID run,
-                            String tool,
-                            String fingerprint,
-                            String parameters,
-                            int seconds) {
-                        assertThat(tool).isEqualTo("query_metrics");
-                        journal.status = "WAITING_APPROVAL";
-                        return UUID.randomUUID();
-                    }
-
-                    public State consume(UUID task, UUID run, UUID approval, String fingerprint) {
-                        return pending.get() ? State.PENDING : State.CONSUMED;
-                    }
-
-                    public View decide(
-                            UUID task,
-                            UUID approval,
-                            String fingerprint,
-                            boolean approve,
-                            String administrator) {
-                        throw new AssertionError();
-                    }
-
-                    public List<View> list(UUID task) {
-                        return List.of();
-                    }
-                };
-        var gate =
-                new ApprovalGate(
-                        policy,
-                        approvals,
-                        json,
-                        () -> {
-                            assertThat(journal.evidenceWrites)
-                                    .isZero(); // The CONFIRM operation has not run.
-                            var siblingGate =
-                                    new ApprovalGate(
-                                            policy,
-                                            approvals,
-                                            json,
-                                            () -> {
-                                                throw new AssertionError("AUTO must not wait");
-                                            });
-                            DiagnosticTools autoTool =
-                                    (scope, call, active) -> {
-                                        assertThat(scope.status()).isEqualTo("WAITING_APPROVAL");
-                                        assertThat(pending).isTrue();
-                                        return tools().execute(scope, call, active);
-                                    };
-                            new DiagnosticRuntime(
-                                            queryThenReport(query),
-                                            autoTool,
-                                            journal,
-                                            json,
-                                            AgentLimits.defaults(),
-                                            "diagnose",
-                                            siblingGate)
-                                    .execute(
-                                            task,
-                                            run,
-                                            new AnalysisContext(
-                                                    shared,
-                                                    budget,
-                                                    Set.of("query_logs"),
-                                                    true,
-                                                    "sibling logs"));
-                            assertThat(journal.evidenceWrites).isEqualTo(1);
-                            assertThat(journal.status).isEqualTo("WAITING_APPROVAL");
-                            assertThatThrownBy(
-                                            () ->
-                                                    new DiagnosticRuntime(
-                                                                    queryThenReport(
-                                                                            new DiagnosticModel
-                                                                                    .Call(
-                                                                                    "denied",
-                                                                                    "query_topology",
-                                                                                    "{}")),
-                                                                    (scope, call, active) -> {
-                                                                        throw new AssertionError(
-                                                                                "DENY must not"
-                                                                                    + " execute");
-                                                                    },
-                                                                    journal,
-                                                                    json,
-                                                                    AgentLimits.defaults(),
-                                                                    "diagnose",
-                                                                    siblingGate)
-                                                            .execute(
-                                                                    task,
-                                                                    run,
-                                                                    new AnalysisContext(
-                                                                            shared,
-                                                                            budget,
-                                                                            Set.of(
-                                                                                    "query_topology"),
-                                                                            true,
-                                                                            "denied sibling")))
-                                    .isInstanceOf(BusinessException.class)
-                                    .extracting("code")
-                                    .isEqualTo("AGENT_TOOL_DENIED");
-                            pending.set(false);
-                        });
-        var confirmation = new DiagnosticModel.Call("confirm", "query_metrics", "{}");
-        new DiagnosticRuntime(
-                        queryThenReport(confirmation),
-                        (scope, call, active) -> {
-                            assertThat(pending).isFalse();
-                            return new DiagnosticTools.Result(
-                                    "CLICKHOUSE_QUERY_METRICS",
-                                    "observations",
-                                    true,
-                                    Set.of("orders"));
-                        },
-                        journal,
-                        json,
-                        AgentLimits.defaults(),
-                        "diagnose",
-                        gate)
-                .execute(
-                        task,
-                        run,
-                        new AnalysisContext(
-                                shared, budget, Set.of("query_metrics"), true, "metrics approval"));
-        assertThat(journal.evidenceWrites).isEqualTo(2);
-        assertThat(shared.snapshot()).hasSize(2);
-    }
-
-    @Test
-    void waitingApprovalStillRequiresActiveLeaseForAutomaticTools() {
-        journal.status = "WAITING_APPROVAL";
-        DiagnosticModel model =
-                (messages, limits) -> {
-                    journal.cancelled = true;
-                    return new DiagnosticModel.Turn(null, List.of(query));
-                };
-        var approvals = org.mockito.Mockito.mock(ApprovalStore.class);
-        var gate = new ApprovalGate(ToolPolicy.defaults(), approvals, json);
-        assertThatThrownBy(
-                        () ->
-                                new DiagnosticRuntime(
-                                                model,
-                                                (scope, call, active) -> {
-                                                    throw new AssertionError(
-                                                            "Lost lease must prevent dispatch even"
-                                                                + " for AUTO");
-                                                },
-                                                journal,
-                                                json,
-                                                AgentLimits.defaults(),
-                                                "diagnose",
-                                                gate)
-                                        .execute(task, run))
-                .isInstanceOf(BusinessException.class)
-                .extracting("code")
-                .isEqualTo("LEASE_LOST");
-        assertThat(journal.evidenceWrites).isZero();
-    }
-
-    private DiagnosticModel queryThenReport(DiagnosticModel.Call call) {
-        return (messages, limits) -> {
-            if (!messages.getLast().role().equals("tool"))
-                return new DiagnosticModel.Turn(null, List.of(call));
-            try {
-                return new DiagnosticModel.Turn(
-                        json.writeValueAsString(report(journal.evidenceId)), List.of());
-            } catch (java.io.IOException e) {
-                throw new AssertionError(e);
-            }
-        };
-    }
-
-    @Test
     void readonlyFailureReturnsStructuredErrorWithoutEvidenceAndConsumesBudget() {
         var evidence = new RunEvidence(task, run);
         var budget = new RunBudget(new AgentLimits(8, 1, 60000, 16000));
@@ -906,9 +739,7 @@ class DiagnosticRuntimeTest {
                                                 new AnalysisContext(
                                                         evidence,
                                                         budget,
-                                                        ToolDefinitions.rootNames(),
-                                                        false,
-                                                        "")))
+                                                        ToolDefinitions.rootNames())))
                 .extracting("code")
                 .isEqualTo("AGENT_TOOL_BUDGET");
         assertThat(journal.evidenceWrites).isZero();
@@ -943,15 +774,17 @@ class DiagnosticRuntimeTest {
                         json,
                         AgentLimits.defaults(),
                         "diagnose",
-                        new ApprovalGate(new ToolPolicy(Map.of("query_logs", ToolPolicy.Decision.AUTO), 120),
-                                org.mockito.Mockito.mock(ApprovalStore.class), json))
+                        new ReadOnlyGuardrail(
+                                new ToolPolicy(
+                                        Map.of("query_logs", ToolPolicy.Decision.AUTO)),
+                                json))
                 .execute(task, run);
         assertThat(journal.saved).isNotNull();
         assertThat(journal.evidenceWrites).isEqualTo(1);
         assertThat(journal.events).contains("TOOL_ERROR", "REPORT_DRAFT");
         assertThat(journal.summaries.get("TOOL_ERROR")).contains("AGENT_TOOL_INVALID").doesNotContain("[call:");
         assertThat(journal.summaries.get("TOOL_STARTED")).doesNotContain("call1").contains("query_logs");
-        assertThat(journal.summaries.get("RUN_METRICS")).contains("\"scope\":\"PARENT\"", "delegationWaitMs");
+        assertThat(journal.summaries.get("RUN_METRICS")).contains("\"toolCalls\"").doesNotContain("delegationWaitMs", "\"scope\"");
     }
 
     @Test
@@ -961,8 +794,7 @@ class DiagnosticRuntimeTest {
                         "LEASE_LOST",
                         "AGENT_SCOPE_DENIED",
                         "AGENT_INTERRUPTED",
-                        "AGENT_TOOL_DENIED",
-                        "APPROVAL_REJECTED")) {
+                        "AGENT_TOOL_DENIED")) {
             DiagnosticTools denied =
                     (scope, call, active) -> {
                         throw new BusinessException(code, "denied", HttpStatus.SERVICE_UNAVAILABLE);
@@ -1060,9 +892,7 @@ class DiagnosticRuntimeTest {
                                                 new AnalysisContext(
                                                         evidence,
                                                         new RunBudget(AgentLimits.defaults()),
-                                                        ToolDefinitions.rootNames(),
-                                                        false,
-                                                        "")))
+                                                        ToolDefinitions.rootNames())))
                 .extracting("code")
                 .isEqualTo("AGENT_ROUND_BUDGET");
         assertThat(journal.evidenceWrites).isEqualTo(1);
@@ -1084,6 +914,7 @@ class DiagnosticRuntimeTest {
         UUID evidenceId;
         int evidenceWrites;
         boolean cancelled;
+        Instant windowEnd = Instant.parse("2026-01-01T00:01:00Z");
         String status = "RUNNING";
         DiagnosticReport saved;
         List<String> events = new ArrayList<>();
@@ -1097,7 +928,7 @@ class DiagnosticRuntimeTest {
                     "timeout",
                     "orders",
                     Instant.parse("2026-01-01T00:00:00Z"),
-                    Instant.parse("2026-01-01T00:01:00Z"),
+                    windowEnd,
                     status,
                     "admin",
                     Instant.EPOCH,

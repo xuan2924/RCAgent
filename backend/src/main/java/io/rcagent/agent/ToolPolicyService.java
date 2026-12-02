@@ -10,10 +10,10 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class ToolPolicyService {
-    private final ApprovalMapper mapper;
+    private final ToolPolicyMapper mapper;
     private final ObjectMapper json;
 
-    public ToolPolicyService(ApprovalMapper mapper, ObjectMapper json) {
+    public ToolPolicyService(ToolPolicyMapper mapper, ObjectMapper json) {
         this.mapper = mapper;
         this.json = json;
     }

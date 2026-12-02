@@ -37,8 +37,7 @@ class DiagnosticToolDispatcherTest {
                         adapter("logs"),
                         adapter("observations"),
                         adapter("knowledge"),
-                        adapter("attachments"),
-                        adapter("delegation"));
+                        adapter("attachments"));
         var destinations =
                 Map.of(
                         "query_logs",
@@ -54,9 +53,7 @@ class DiagnosticToolDispatcherTest {
                         "search_knowledge",
                         "knowledge",
                         "read_attachment",
-                        "attachments",
-                        "delegate_roles",
-                        "delegation");
+                        "attachments");
         destinations.forEach(
                 (tool, destination) ->
                         assertThat(
@@ -77,7 +74,7 @@ class DiagnosticToolDispatcherTest {
                     throw new AssertionError("Must not dispatch");
                 };
         var dispatcher =
-                new DiagnosticToolDispatcher(forbidden, forbidden, forbidden, forbidden, forbidden);
+                new DiagnosticToolDispatcher(forbidden, forbidden, forbidden, forbidden);
         for (String tool : List.of("future_tool", "read_evidence"))
             assertThatThrownBy(
                             () ->

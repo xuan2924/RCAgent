@@ -16,31 +16,22 @@ public class AgentController {
     private final TaskService tasks;
     private final AgentWorkspaceQueries queries;
     private final AgentEventStreams streams;
-    private final ChildExecutions children;
 
     public AgentController(
             AgentConfigurationService configuration,
             TaskService tasks,
             AgentWorkspaceQueries queries,
-            AgentEventStreams streams,
-            ChildExecutions children) {
+            AgentEventStreams streams) {
         this.configuration = configuration;
         this.tasks = tasks;
         this.queries = queries;
         this.streams = streams;
-        this.children = children;
     }
 
     @GetMapping("/tasks/{id}/invocations")
     public AgentWorkspaceQueries.Invocations invocations(@PathVariable UUID id, @RequestParam UUID run) {
         tasks.get(id);
         return queries.invocations(id, run);
-    }
-
-    @GetMapping("/tasks/{id}/children")
-    public List<ChildExecutions.View> children(@PathVariable UUID id) {
-        tasks.get(id);
-        return children.list(id);
     }
 
     @GetMapping("/configuration/agent")

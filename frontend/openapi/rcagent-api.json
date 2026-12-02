@@ -32,12 +32,6 @@
           },
           "prompt" : {
             "type" : "string"
-          },
-          "roles" : {
-            "additionalProperties" : {
-              "$ref" : "#/components/schemas/RoleSettings"
-            },
-            "type" : "object"
           }
         },
         "type" : "object"
@@ -738,24 +732,6 @@
           },
           "service" : {
             "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "RoleSettings" : {
-        "properties" : {
-          "limits" : {
-            "$ref" : "#/components/schemas/AgentLimits"
-          },
-          "prompt" : {
-            "type" : "string"
-          },
-          "tools" : {
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array",
-            "uniqueItems" : true
           }
         },
         "type" : "object"
@@ -2036,36 +2012,6 @@
           }
         },
         "tags" : [ "task-controller" ]
-      }
-    },
-    "/api/tasks/{id}/children" : {
-      "get" : {
-        "operationId" : "children",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "uuid",
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "items" : {
-                    "$ref" : "#/components/schemas/View"
-                  },
-                  "type" : "array"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "agent-controller" ]
       }
     },
     "/api/tasks/{id}/events" : {

@@ -31,12 +31,11 @@ class RuntimeCapabilitiesTest {
     }
 
     @Test
-    void everyRuntimeAndDelegationConstructorRequiresExplicitAuthorization() {
-        for (Class<?> type : new Class<?>[] {DiagnosticRuntime.class, RoleDelegations.class})
-            assertThat(type.getConstructors())
-                    .allSatisfy(
-                            constructor ->
-                                    assertThat(constructor.getParameterTypes())
-                                            .contains(ToolAuthorization.class));
+    void diagnosticRuntimeRequiresExplicitAuthorization() {
+        assertThat(DiagnosticRuntime.class.getConstructors())
+                .allSatisfy(
+                        constructor ->
+                                assertThat(constructor.getParameterTypes())
+                                        .contains(ToolAuthorization.class));
     }
 }

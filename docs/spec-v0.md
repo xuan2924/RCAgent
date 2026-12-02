@@ -8,12 +8,12 @@
 |---|---|---|
 | 后端 | Java 21 + Spring Boot 3.5 + MyBatis + Flyway | 模块化单体：业务 API、调度状态机、Agent 运行时、ClickHouse 查询适配 |
 | 模型协议 | LangChain4j（DeepSeek / OpenAI 兼容） | 仅承担模型与工具协议交互，不持有任务生命周期 |
-| 业务库 | PostgreSQL 17 + pgvector | 任务队列、准入护栏、不可变告警输入快照、运行证据/账本/报告、审批、知识与向量、恢复校验 |
+| 业务库 | PostgreSQL 17 + pgvector | 任务队列、准入护栏、不可变告警输入快照、运行证据/账本/报告、工具策略、知识与向量、恢复校验 |
 | 观测库 | ClickHouse（原生 HTTP `JSONEachRow`） | 不可变日志、指标样本与 Span 存储（30 天 TTL，`ReplacingMergeTree`，`logs` 跳表索引 + `metrics_1m` `GAUGE` 分钟物化视图） |
 | 消息队列 | Apache Kafka（KRaft 单节点） | 专注遥测数据面：解耦 OTLP 三信号入库（单 datapoint 校验与非法载荷隔离至 `.invalid` 死信主题） |
 | 短期协调与会话 | Redis | 会话存储、20s 目录与查询向量防击穿缓存（Fail-open）、事务提交后 SSE 唤醒 |
 | 采集与告警 | OTel Collector + Prometheus + Alertmanager | OTLP 尾部采样、错误率规则计算、告警分组与 Webhook 推送 |
-| 前端 | Vue 3 + TypeScript + Tailwind v4 + Reka UI + Vue Query + Pinia + ECharts | 观测查询、告警任务工作台、SSE 实时进度、审批与恢复时间线 |
+| 前端 | Vue 3 + TypeScript + Tailwind v4 + Reka UI + Vue Query + Pinia + ECharts | 观测查询、告警任务工作台、SSE 实时进度、运行时间线与恢复校验 |
 
 ## 2. 两条核心链路
 
@@ -38,10 +38,11 @@ OTLP ─▶ Collector(尾部采样) ─┬─▶ Kafka ─▶ 批量消费者 �
 2. **告警与任务调度**：
    - Alertmanager 负责分组去重，RCAgent 按完整标签归档并在同一接收事务内对新发生周期 `FIRING` 按每组最多 8 条切包，固化 `input_snapshot` / `input_digest`；建任务事务在冷却窗内把新告警以 `LINK_EXISTING` 追加到同组已有诊断任务（不改输入快照与优先级，也不延长冷却窗）；同周期仅改 `annotations`、`RESOLVED` 只归档不建单，告警与诊断完成分离。
    - 任务队列、准入与领取全部收敛至 PostgreSQL：手动 `(created_by, request_id)` 幂等查重先于配额，全局活跃租约 `<= 2`、未结手动 `<= 8`（`429`）/告警 `<= 56`（满额整批回滚 `503`），排队写入绝对 `queue_deadline_at`（超期转 `FAILED/QUEUE_TIMEOUT`，重试不刷新）；领取生成随机 `lease_token` 作为 `runId`，最终报告必须绑定 `completed_run` 才对外可见。
-3. **Agent 运行时、审批与任务附件**：
-   - 默认模式收敛为“单 Agent + 服务端只读白名单（观测/发现工具 + `read_evidence` + `read_attachment`）与策略交集 + 零等待快速拒批”（多角色委派与知识工具默认隐藏，交互式审批默认关闭，触发确认/超 1h 子窗/`offset > 1000` 立即返回 `executed: false` 供改写查询）；模型每次调用均在独立无租约围栏的 `agent_model_invocation` 账本登记与落账（审计不赋予业务写权），每次运行至少执行一次真实观测查询，`list_metrics` 归类为 `DISCOVERY`（`hasObservations=false`），跨服务扩域仅由本运行已保存的无歧义边授予（上限 20 个服务）。
+3. **Agent 运行时与任务附件**：
+   - 每次诊断由单个受控 ReAct Agent 在任务租约内执行；工具集合是服务端只读白名单（观测/发现工具 + `read_evidence` + `read_attachment`）与 `ToolPolicy` 的 `AUTO`/`DENY` 交集，不扩大白名单，`search_knowledge` 默认不暴露（由票 16 重新开放）。不存在多角色委派、子执行记录或运行中人工审批轮询。
+   - 无状态 `ReadOnlyGuardrail` 在每次工具执行前校验：策略 `DENY` 直接拒绝；单次观测查询窗超过 1h、`query_logs` 的 `offset > 1000`、`aggregate_log_patterns` 未明确指定 `WARN`/`ERROR`/`FATAL` 时返回结构化 `executed: false`、工具名与改写提示，不执行、不写库、不保存证据。工具执行仍须通过当前租约 `active.run()` 校验。
+   - 模型每次调用均在独立无租约围栏的 `agent_model_invocation` 账本登记与落账（审计不赋予业务写权），每次运行至少执行一次真实观测查询，`list_metrics` 归类为 `DISCOVERY`（`hasObservations=false`），跨服务扩域仅由本运行已保存的无歧义边授予（上限 20 个服务）。
    - 报告支持 `CANDIDATES`（候选根因）、`NO_ANOMALY_OBSERVED`（所查窗口内非空观测正常）与 `INSUFFICIENT_EVIDENCE`（证据不足）三类严格结论；上下文超限（默认 60k 字符）按最旧顺序把已入库旧工具正文折叠为 `contentOmitted` 引用（支持 `read_evidence` 有界回读）；工具批次超预算或只剩末轮时切 `REPORT_ONLY` 收口；最终 JSON 报告支持围栏剥离与预算内至多 1 次自愈纠错，`RUN_METRICS` 持久化真实 `TokenUsage` 与分阶段毫秒耗时。
-   - 高风险操作（单次实际查询窗超 1h、深翻页 `offset > 1000`、未过滤 `INFO`/`DEBUG` 模式扫描）由 `ApprovalGate` 拦截：默认非等待模式（`interactive-approval=false`）直接零执行、零写库返回结构化 `executed: false` 反馈引导缩窗或收窄条件；仅在显式开启交互审批时绑定 `(task, run, toolName, SHA-256(参数))` 一次性授权（不占数据库事务）。
    - 任务附件：用户在任务页上传只读文本附件（`text/*`、JSON、NDJSON，单个 ≤ 1 MiB，同任务文件名唯一）存于 PostgreSQL `task_attachment`；Agent 仅可通过只读工具 `read_attachment` 有界读取（单次 ≤ 8000 字符，返回 `nextOffset`），每次读取保存为本运行证据（来源 `TASK_ATTACHMENT`，不计作遥测观测）。系统不执行任何脚本，不挂载 `docker.sock`。
 4. **知识库与混合检索**：
    - 诊断报告不自动入库，需管理员显式确认保存；`embedding_request` 为唯一执行账本（全局最多一个 `RUNNING`），在短事务内校验版本后原子发布向量；仅修改检索阈值或开关时平滑迁移向量版本，不清空既有向量。

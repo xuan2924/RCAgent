@@ -31,7 +31,7 @@ class ProtocolReplayTest {
                 assertThat(outcome.report()).contains("CANDIDATES","{{evidence:0}}","{{evidence:1}}");
             } else {
                 assertThat(outcome.executed()).containsExactly("query_logs:safe");
-                assertThat(outcome.denials()).containsExactly("query_logs: TOOL_CONFIRMATION_REQUIRED");
+                assertThat(outcome.denials()).containsExactly("query_logs: TOOL_GUARDRAIL_DENIED");
                 assertThat(outcome.evidence()).hasSize(1).allMatch(e->!e.observed());
                 assertThat(outcome.ledger()).extracting(ProtocolReplay.Receipt::state).containsExactly("COMPLETED","USAGE_UNKNOWN","COMPLETED");
                 assertThat(outcome.report()).contains("INSUFFICIENT_EVIDENCE");
@@ -48,11 +48,11 @@ class ProtocolReplayTest {
     @Test void unconfiguredProductionFactoryCannotSelectAReplay() {
         var configuration=mock(AgentConfigurationService.class); when(configuration.settings()).thenReturn(AgentSettings.defaults());
         var policies=mock(ToolPolicyService.class); when(policies.settings()).thenReturn(ToolPolicy.defaults());
-        var ledger=mock(InvocationLedger.class); var approvals=mock(ApprovalStore.class); var attachments=mock(AttachmentDiagnosticTools.class);
-        var executor=new AgentRuntimeConfiguration().diagnosticExecutor(configuration,new ModelProperties("https://model.invalid",""),new AgentMode(false,false),
+        var ledger=mock(InvocationLedger.class); var attachments=mock(AttachmentDiagnosticTools.class);
+        var executor=new AgentRuntimeConfiguration().diagnosticExecutor(configuration,new ModelProperties("https://model.invalid",""),
                 mock(LogDiagnosticTools.class),mock(MultiSignalDiagnosticTools.class),mock(KnowledgeDiagnosticTools.class),mock(AgentJournal.class),ProtocolReplay.JSON,
-                mock(ChildExecutions.class),mock(RoleExecutorPool.class),policies,approvals,ledger,attachments);
+                policies,ledger,attachments);
         assertThatThrownBy(()->executor.execute(UUID.randomUUID(),UUID.randomUUID())).isInstanceOf(BusinessException.class).extracting("code").isEqualTo("DIAGNOSTICS_NOT_CONFIGURED");
-        verifyNoInteractions(approvals,ledger,attachments);
+        verifyNoInteractions(ledger,attachments);
     }
 }

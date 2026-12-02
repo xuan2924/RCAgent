@@ -44,7 +44,7 @@ export function useRunEventSynchronization(taskId: () => string, status: () => s
   watch([taskId, active, retry], ([id, running], _, cleanup) => {
     let disposed = false
     const reconcile = () => {
-      if (!disposed) invalidate(id, ['run-events', 'report', 'child-executions', 'run-evidence', 'approvals', 'task', 'tasks', 'recovery'])
+      if (!disposed) invalidate(id, ['run-events', 'report', 'run-evidence', 'task', 'tasks', 'recovery'])
     }
     if (!running) { state.value = 'closed'; connectedTasks.delete(id); reconcile(); return }
     if (typeof EventSource === 'undefined') return
@@ -57,8 +57,6 @@ export function useRunEventSynchronization(taskId: () => string, status: () => s
       client.setQueryData(key, mergeEvents(previous, [event]))
       if (event.type === 'EVIDENCE_SAVED') invalidate(id, ['run-evidence'])
       if (event.type === 'REPORT_DRAFT') invalidate(id, ['report'])
-      if (event.type.startsWith('CHILD_')) invalidate(id, ['child-executions'])
-      if (event.type.startsWith('APPROVAL_')) invalidate(id, ['approvals'])
       // Event summaries never determine task status or report publication.
       invalidate(id, ['task', 'tasks', 'recovery'])
     }, value => {

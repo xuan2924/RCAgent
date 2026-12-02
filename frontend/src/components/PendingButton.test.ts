@@ -24,7 +24,7 @@ it('keeps a pending operation disabled with a keyboard-focusable reason', async 
 it('retains accessible help and textual status independently of color', () => {
   const help = mount(HelpTip, { props: { text: '空数据不代表健康' } })
   expect(help.find('button').attributes('aria-label')).toBe('空数据不代表健康')
-  const badge = mount(StatusBadge, { props: { status: 'WAITING_APPROVAL' } })
-  expect(badge.text()).toBe('WAITING_APPROVAL')
+  const badge = mount(StatusBadge, { props: { status: 'RUNNING' } })
+  expect(badge.text()).toBe('RUNNING')
   help.unmount(); badge.unmount()
 })

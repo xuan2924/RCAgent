@@ -70,9 +70,6 @@ mybatis:
     local-cache-scope: statement
     default-statement-timeout: 5
 rcagent:
-  agent:
-    allow-delegation: false
-    interactive-approval: false
   remediation:
     mock-url: ${RCAGENT_MOCK_CONTROL_URL:}
     control-token: ${MOCK_CONTROL_TOKEN:}

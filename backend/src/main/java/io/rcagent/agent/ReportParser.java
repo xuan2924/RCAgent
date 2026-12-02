@@ -37,13 +37,12 @@ final class ReportParser {
             int repairs,
             int round,
             AgentLimits limits,
-            RunBudget budget,
-            boolean child) {
+            RunBudget budget) {
         return (failure.code().equals("AGENT_REPORT_INVALID")
                         || failure.code().startsWith("REPORT_"))
                 && repairs == 0
                 && round + 1 < limits.rounds()
-                && budget.remainingModels(child) > 0
+                && budget.remainingModels() > 0
                 && budget.reserveRepair();
     }
 

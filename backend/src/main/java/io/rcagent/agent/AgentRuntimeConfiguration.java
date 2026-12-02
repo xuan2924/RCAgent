@@ -17,61 +17,31 @@ public class AgentRuntimeConfiguration {
     DiagnosticExecutor diagnosticExecutor(
             AgentConfigurationService configuration,
             ModelProperties secrets,
-            AgentMode mode,
             LogDiagnosticTools logs,
             MultiSignalDiagnosticTools observations,
             KnowledgeDiagnosticTools knowledge,
             AgentJournal journal,
             ObjectMapper json,
-            ChildExecutions children,
-            RoleExecutorPool roles,
             ToolPolicyService policies,
-            ApprovalStore approvals,
             InvocationLedger ledger,
             io.rcagent.attachment.AttachmentDiagnosticTools attachments) {
         return (task, run) -> {
             journal.checkActive(task, run);
             var settings = configuration.settings();
             var policy = policies.settings();
-            var authorization = new ApprovalGate(policy, approvals, json, mode.interactiveApproval());
-            var allowedTools = ToolDefinitions.effectiveTools(policy, mode.allowDelegation());
+            var authorization = new ReadOnlyGuardrail(policy, json);
+            var allowedTools = ToolDefinitions.effectiveTools(policy);
             var model = new DeepSeekDiagnosticModel(secrets, settings, allowedTools);
-            String prompt=settings.systemPrompt(allowedTools);
-            ledger.manifest(task,run,json.valueToTree(java.util.Map.of("model",settings.model(),"maxTokens",4096,"temperature",0.1,"budget",settings.limits(),"tools",new java.util.TreeSet<>(allowedTools),"promptDigest",sha256(PromptAssembler.effectivePrompt(prompt)))).toString());
+            String prompt = settings.systemPrompt(allowedTools);
+            ledger.manifest(task, run, json.valueToTree(java.util.Map.of("model", settings.model(), "maxTokens", 4096, "temperature", 0.1, "budget", settings.limits(), "tools", new java.util.TreeSet<>(allowedTools), "promptDigest", sha256(PromptAssembler.effectivePrompt(prompt)))).toString());
             var context =
                     new AnalysisContext(
                             new RunEvidence(task, run),
                             new RunBudget(settings.limits()),
-                            allowedTools,
-                            false,
-                            "");
-            DiagnosticTools noDelegation =
-                    (scope, call, active) -> {
-                        throw new io.rcagent.common.BusinessException(
-                                "AGENT_TOOL_DENIED",
-                                "子角色不能委派",
-                                org.springframework.http.HttpStatus.FORBIDDEN);
-                    };
-            var scopedTools =
-                    new DiagnosticToolDispatcher(
-                            logs, observations, knowledge, attachments, noDelegation);
-            var delegation =
-                    new RoleDelegations(
-                            task,
-                            run,
-                            settings,
-                            context,
-                            scopedTools,
-                            journal,
-                            children,
-                            roles,
-                            (role, allowed) ->
-                                    new DeepSeekDiagnosticModel(secrets, settings, allowed),
-                            json,
-                            authorization);
+                            allowedTools);
             var tools =
                     new DiagnosticToolDispatcher(
-                            logs, observations, knowledge, attachments, delegation);
+                            logs, observations, knowledge, attachments);
             new DiagnosticRuntime(
                             model,
                             tools,

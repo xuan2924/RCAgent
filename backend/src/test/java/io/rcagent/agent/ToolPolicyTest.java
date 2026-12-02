@@ -8,7 +8,7 @@ import java.util.*;
 
 class ToolPolicyTest {
     @Test
-    void registeredToolDefaultsPreservePermissionsAndWorkspaceConfirmation() {
+    void registeredToolDefaultsAreAutomaticOrDeniedAndCannotExpandCapabilities() {
         var policy = ToolPolicy.defaults();
         assertThat(policy.tools().keySet())
                 .containsExactlyInAnyOrder(
@@ -23,8 +23,7 @@ class ToolPolicyTest {
                         "query_topology",
                         "search_knowledge",
                         "read_attachment",
-                        "read_evidence",
-                        "delegate_roles");
+                        "read_evidence");
         for (String tool :
                 List.of(
                         "query_logs",
@@ -34,43 +33,37 @@ class ToolPolicyTest {
                         "query_topology",
                         "search_knowledge",
                         "read_evidence",
-                        "read_attachment",
-                        "delegate_roles"))
+                        "read_attachment"))
             assertThat(policy.decision(tool)).isEqualTo(ToolPolicy.Decision.AUTO);
         assertThat(policy.decision("future_tool")).isEqualTo(ToolPolicy.Decision.DENY);
         assertThatThrownBy(
-                        () -> new ToolPolicy(Map.of("future_tool", ToolPolicy.Decision.AUTO), 120))
+                        () -> new ToolPolicy(Map.of("future_tool", ToolPolicy.Decision.AUTO)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    void
-            roleConfigurationIncludesExplicitSideEffectCapabilityButNeverDelegationOrLocalEvidenceAccess() {
-        var tools =
-                Set.of(
-                        "query_logs",
-                        "query_metrics",
-                        "search_traces",
-                        "get_trace",
-                        "query_topology",
-                        "search_knowledge");
-        assertThat(new RoleSettings("bounded role", tools, AgentLimits.defaults()).tools())
-                .isEqualTo(tools);
-        for (String tool : List.of("read_evidence", "delegate_roles", "future_tool"))
-            assertThatThrownBy(
-                            () ->
-                                    new RoleSettings(
-                                            "bounded role", Set.of(tool), AgentLimits.defaults()))
-                    .isInstanceOf(IllegalArgumentException.class);
-        assertThat(RoleSettings.defaults().get(DiagnosticRole.LOGS).tools())
-                .containsExactlyInAnyOrder("query_logs", "aggregate_log_patterns");
-        assertThat(RoleSettings.defaults().get(DiagnosticRole.METRICS).tools())
+    void effectiveToolsKeepHiddenKnowledgeAndApplyDenyPolicy() {
+        var policy = ToolPolicy.defaults();
+        assertThat(ToolDefinitions.effectiveTools(policy))
                 .containsExactlyInAnyOrder(
+                        "read_evidence",
+                        "read_attachment",
+                        "query_logs",
+                        "aggregate_log_patterns",
                         "list_metrics",
                         "query_metrics",
+                        "query_histogram_quantiles",
                         "compare_metric_baseline",
-                        "query_histogram_quantiles");
-        assertThat(RoleSettings.defaults().get(DiagnosticRole.TRACES).tools())
-                .containsExactlyInAnyOrder("search_traces", "get_trace", "query_topology");
+                        "search_traces",
+                        "get_trace",
+                        "query_topology")
+                .doesNotContain("search_knowledge");
+        assertThat(
+                        ToolDefinitions.effectiveTools(
+                                new ToolPolicy(
+                                        Map.of(
+                                                "read_attachment", ToolPolicy.Decision.DENY,
+                                                "query_logs", ToolPolicy.Decision.DENY))))
+                .doesNotContain("read_attachment", "query_logs");
     }
 }

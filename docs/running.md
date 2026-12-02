@@ -30,7 +30,7 @@ PostgreSQL 迁移要求 RCAgent 独占目标 schema。请为原型分配独立�
    - 查看 `/logs`、`/metrics`、`/traces`、`/evidence`，确认 `mock-orders` / `mock-gateway` 正常流量已进入 ClickHouse，服务与指标目录能正常发现、瀑布图与拓扑可点击展开。
 2. **手动发起真实 DeepSeek AI 诊断**：
    - 在 `/tasks` 选择 `mock-orders` 与最近一段 UTC 时间窗口发起任务，进入详情页观察 SSE 实时推送的工具调用、证据芯片点击定位及结构化报告。
-   - 可前往 `/configuration` 把某工具策略设为 `CONFIRM`，再发起任务体验“挂起等待审批 → 确认参数后继续执行”。
+   - 可前往 `/configuration` 把某工具策略设为 `DENY`，再发起任务验证 Agent 收到拒绝后改写查询。工具策略只有“自动允许/拒绝”，没有运行中人工审批。超过一小时的时间窗、`offset > 1000` 的日志分页以及未按 `WARN`/`ERROR`/`FATAL` 聚合的日志模式会由只读护栏直接返回 `executed:false`，不执行也不写库。
 3. **Mock 故障注入 → 告警关联 → 模拟修复完整闭环**：
    - 先查当前 Mock 状态（携带 `MOCK_CONTROL_TOKEN` 访问 `http://127.0.0.1:8091`），再下发 `POOL_TIMEOUT` 阶段切换指令。
    - 等待 Prometheus 规则触发、Alertmanager 推入 `/alerts`，观察系统自动归档告警并创建/合并诊断任务。

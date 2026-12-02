@@ -79,7 +79,7 @@ class SafeCheckpointTest {
     }
 
     @Test
-    void missingCheckpointRestartsAnalysisWithoutPendingCallsOrApprovals() {
+    void missingCheckpointRestartsAnalysisWithoutPendingCalls() {
         var journal = journal();
         when(recoveryMapper.resumeFrom(task)).thenReturn(Optional.empty());
         assertThat(journal.resume(task, run)).isEmpty();

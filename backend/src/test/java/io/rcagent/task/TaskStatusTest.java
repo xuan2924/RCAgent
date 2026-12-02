@@ -16,13 +16,13 @@ class TaskStatusTest {
     }
 
     @Test
-    void approvalWaitingRetainsLeaseButCannotResumeQueryEvidence() {
-        assertThat(TaskStatus.WAITING_APPROVAL.canHoldLease()).isTrue();
-        assertThat(TaskStatus.WAITING_APPROVAL.canCancel()).isTrue();
-        assertThat(TaskStatus.WAITING_APPROVAL.canResumeQueryEvidence(true, 1, 3)).isFalse();
+    void runningRetainsLeaseAndCanResumeReplaySafeEvidenceOnly() {
+        assertThat(TaskStatus.RUNNING.canHoldLease()).isTrue();
+        assertThat(TaskStatus.RUNNING.canCancel()).isTrue();
         assertThat(TaskStatus.RUNNING.canResumeQueryEvidence(true, 1, 3)).isTrue();
         assertThat(TaskStatus.RUNNING.canResumeQueryEvidence(false, 1, 3)).isFalse();
         assertThat(TaskStatus.RUNNING.canResumeQueryEvidence(true, 3, 3)).isFalse();
+        assertThat(TaskStatus.fromWire("WAITING_APPROVAL")).isEqualTo(TaskStatus.UNKNOWN);
     }
 
     @Test

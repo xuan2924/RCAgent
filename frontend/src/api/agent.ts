@@ -1,14 +1,7 @@
 import { api, json } from './client'
 import type { components } from './generated/schema'
 export interface AgentLimits { rounds: number; toolCalls: number; contextCharacters: number; responseCharacters: number }
-export type DiagnosticRole = 'LOGS' | 'METRICS' | 'TRACES'
-export interface RoleSettings { prompt: string; tools: string[]; limits: AgentLimits }
-export interface AgentSettings { model: string; prompt: string; limits: AgentLimits; roles: Record<DiagnosticRole, RoleSettings> }
-export interface ChildExecution {
-  id: string; runId: string; role: DiagnosticRole; goal: string
-  status: 'RUNNING' | 'COMPLETED' | 'FAILED' | 'INTERRUPTED'
-  report: Report | null; failure: string | null; createdAt: string; completedAt: string | null
-}
+export interface AgentSettings { model: string; prompt: string; limits: AgentLimits }
 export interface AgentConfiguration { settings: AgentSettings; keyConfigured: boolean }
 export type RunEvent = components['schemas']['Event']
 export interface EvidenceScope { service?: string; queryStart?: string; queryEnd?: string; baselineStart?: string; baselineEnd?: string; instance?: string; labelKey?: string; labelValue?: string; sourceTruncated?: boolean; viewTruncated?: boolean; collectedRunId?: string; adoptedFromRunId?: string }
@@ -30,7 +23,6 @@ export interface Recovery {
 }
 export const agent = {
   recovery: (id: string) => api<Recovery>(`/tasks/${encodeURIComponent(id)}/recovery`),
-  children: (id: string) => api<ChildExecution[]>(`/tasks/${encodeURIComponent(id)}/children`),
   configuration: () => api<AgentConfiguration>('/configuration/agent'),
   configure: (settings: AgentSettings) => api<AgentConfiguration>('/configuration/agent', { ...json(settings), method: 'PUT' }),
   report: (id: string) => api<{ state: 'PUBLISHED' | 'NOT_PUBLISHED'; runId: string | null; report: Report | null }>(`/tasks/${encodeURIComponent(id)}/report`),

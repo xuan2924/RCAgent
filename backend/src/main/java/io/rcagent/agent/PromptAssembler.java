@@ -40,11 +40,8 @@ final class PromptAssembler {
                                         task.start().toString(),
                                         "end",
                                         task.end().toString()))));
-        if (!context.child()) {
-            alertMessage(alerts).ifPresent(messages::add);
-            recoveredMessage(context.evidence()).ifPresent(messages::add);
-        }
-        if (context.child()) messages.add(delegatedGoalMessage(context));
+        alertMessage(alerts).ifPresent(messages::add);
+        recoveredMessage(context.evidence()).ifPresent(messages::add);
         return messages;
     }
 
@@ -91,16 +88,7 @@ final class PromptAssembler {
                                 Map.of(
                                         "recoveredEvidenceIndex", evidenceIndex(evidence),
                                         "notice",
-                                        "已采用同一任务的安全查询证据；用read_evidence读取内容。观测窗口不变、覆盖未知。未恢复旧对话、审批或未完成调用，不得假定副作用已完成。"))));
-    }
-
-    private DiagnosticModel.Message delegatedGoalMessage(AnalysisContext context) {
-        return DiagnosticModel.Message.text(
-                "user",
-                encode(
-                        Map.of(
-                                "delegatedGoal", ObservationRedaction.redact(context.goal()),
-                                "sharedEvidenceIndex", evidenceIndex(context.evidence()))));
+                                        "已采用同一任务的安全查询证据；用read_evidence读取内容。观测窗口不变、覆盖未知。未恢复旧对话或未完成调用，不得假定副作用已完成。"))));
     }
 
     static List<Map<String, Object>> evidenceIndex(RunEvidence evidence) {

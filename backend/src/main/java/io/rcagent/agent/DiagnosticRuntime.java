@@ -48,9 +48,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 new AnalysisContext(
                         new RunEvidence(taskId, runId),
                         new RunBudget(limits),
-                        ToolDefinitions.rootNames(),
-                        false,
-                        ""));
+                        ToolDefinitions.rootNames()));
     }
 
     public void execute(UUID taskId, UUID runId, AnalysisContext context) {
@@ -63,7 +61,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
             throw e;
         } finally {
             try {
-                journal.event(taskId, runId, "RUN_METRICS", encode(metrics.summary(context.child())));
+                journal.event(taskId, runId, "RUN_METRICS", encode(metrics.summary()));
             } catch (RuntimeException e) {
                 if (primary != null) primary.addSuppressed(e);
                 else org.slf4j.LoggerFactory.getLogger(DiagnosticRuntime.class).warn("Run metrics unavailable ({})", e.getClass().getSimpleName());
@@ -74,14 +72,12 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
     private record ModelOutput(String content, List<DiagnosticModel.Call> calls) {}
 
     private static final class Metrics {
-        long modelNs, toolNs, delegationNs;
+        long modelNs, toolNs;
         int calls, folds, repairs;
         final Map<String, Long> tokens = new LinkedHashMap<>();
         void add(String key, Integer count) { if (count != null) tokens.merge(key, count.longValue(), Long::sum); }
-        Map<String, Object> summary(boolean child) {
+        Map<String, Object> summary() {
             var result = new LinkedHashMap<String, Object>(tokens);
-            result.put("scope", child ? "CHILD" : "PARENT");
-            result.put("delegationWaitMs", delegationNs / 1_000_000);
             result.put("modelMs", modelNs / 1_000_000); result.put("toolMs", toolNs / 1_000_000);
             result.put("toolCalls", (long) calls); result.put("contextCompactions", (long) folds);
             result.put("reportRepairs", (long) repairs);
@@ -101,9 +97,8 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
         context.evidence().initializeService(task.service());
         var messages = new ArrayList<DiagnosticModel.Message>();
         var savedReplies = new LinkedHashMap<Integer, String>();
-        List<AgentJournal.AlertContext> alerts =
-                context.child() ? List.of() : journal.alertContext(taskId);
-        if (!context.child()) journal.resume(taskId, runId).forEach(context.evidence()::restored);
+        List<AgentJournal.AlertContext> alerts = journal.alertContext(taskId);
+        journal.resume(taskId, runId).forEach(context.evidence()::restored);
         messages.addAll(prompts.initialMessages(task, context, alerts));
         Set<String> callIds = new HashSet<>();
         int calls = 0;
@@ -112,12 +107,12 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
         for (int round = 0; round < limits.rounds(); round++) {
             metrics.folds += contextBudget.check(messages, savedReplies);
             active.run();
-            int remaining = context.budget().modelCall(context.child());
+            int remaining = context.budget().modelCall();
             if (!reportOnly && limits.rounds() > 1 && context.evidence().hasCurrentRunObservationQuery() && (round + 1 == limits.rounds() || remaining == 0)) {
                 reportOnly = true;
                 journal.event(taskId, runId, "REPORT_ONLY", "最后模型轮次仅生成报告");
             }
-            journal.event(taskId, runId, "MODEL_ROUND", context.child() ? "子角色模型调用" : "主角色模型调用");
+            journal.event(taskId, runId, "MODEL_ROUND", "模型调用");
             DiagnosticModel.Turn turn;
             UUID invocation=UUID.randomUUID();
             journal.modelStart(invocation,taskId,runId,"ROOT",null,round+1,reportOnly?"REPORT_ONLY":"CHAT");
@@ -145,7 +140,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 try {
                     report = reports.parse(turn.content(), context.evidence());
                 } catch (BusinessException e) {
-                    if (!reports.repairAllowed(e, metrics.repairs, round, limits, context.budget(), context.child())) throw e;
+                    if (!reports.repairAllowed(e, metrics.repairs, round, limits, context.budget())) throw e;
                     metrics.repairs++;
                     if (!reportOnly) journal.event(taskId, runId, "REPORT_ONLY", "纠正报告，仅生成报告");
                     journal.event(taskId, runId, "REPORT_REPAIR_REQUESTED", e.code());
@@ -184,7 +179,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 active.run();
                 if (reportOnly) {
                     // The model already emitted this call in the same batch. Close its protocol ID
-                    // without dispatching it, asking for approval, or manufacturing evidence.
+                    // without dispatching it or manufacturing evidence.
                     messages.add(new DiagnosticModel.Message("tool", call.id(), call.name(),
                             encode(Map.of("status", "SKIPPED_REPORT_ONLY", "executed", false)), List.of()));
                     continue;
@@ -220,9 +215,9 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                     : call.name()+"：执行受控工具"), toolInvocation);
                     result = executeQuery(task, call, active, context.evidence());
                 } catch (BusinessException e) {
-                    if (!authorized && Set.of("TOOL_CONFIRMATION_REQUIRED", "APPROVAL_REJECTED", "APPROVAL_EXPIRED").contains(e.code())) {
+                    if (!authorized && ReadOnlyGuardrail.DENIED.equals(e.code())) {
                         active.run();
-                        journal.event(taskId, runId, "TOOL_APPROVAL_DENIED", call.name() + ": " + e.code(),toolInvocation);
+                        journal.event(taskId, runId, "TOOL_GUARDRAIL_DENIED", call.name() + ": " + e.code(),toolInvocation);
                         messages.add(
                                 new DiagnosticModel.Message(
                                         "tool",
@@ -248,7 +243,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                 default -> false;
                             }
                             && context.evidence().hasCurrentRunObservationQuery()
-                            && round + 1 < limits.rounds() && context.budget().remainingModels(context.child()) > 0) {
+                            && round + 1 < limits.rounds() && context.budget().remainingModels() > 0) {
                         active.run();
                         journal.event(taskId, runId, "TOOL_ERROR", call.name() + ": AGENT_SCOPE_DENIED", toolInvocation);
                         messages.add(new DiagnosticModel.Message("tool", call.id(), call.name(),
@@ -258,7 +253,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                         journal.event(taskId, runId, "REPORT_ONLY", "查询范围受限，停止取证并基于已有观测生成报告");
                         continue;
                     }
-                    if ((!authorized && !(e instanceof ApprovalGate.InvalidAutoParameters)) || !recoverable(call.name(), e)) throw e;
+                    if ((!authorized && !"AGENT_TOOL_INVALID".equals(e.code())) || !recoverable(call.name(), e)) throw e;
                     active.run();
                     journal.event(taskId, runId, "TOOL_ERROR", call.name() + ": " + e.code(),toolInvocation);
                     messages.add(
@@ -296,9 +291,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                                 List.of()));
                 calls++;
                 } finally {
-                    long duration = System.nanoTime() - toolStart;
-                    if ("delegate_roles".equals(call.name())) metrics.delegationNs += duration;
-                    else metrics.toolNs += duration;
+                    metrics.toolNs += System.nanoTime() - toolStart;
                 }
             }
         }
@@ -356,8 +349,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                         "read_evidence")
                 .contains(tool)) return false;
         if (Set.of("LEASE_LOST", "AGENT_INTERRUPTED", "AGENT_TOOL_DENIED", "AGENT_SCOPE_DENIED")
-                        .contains(failure.code())
-                || failure.code().startsWith("APPROVAL_")) return false;
+                .contains(failure.code())) return false;
         return failure.code().equals("AGENT_TOOL_INVALID")
                 || failure.code().equals("REPORT_REFERENCE_INVALID")
                 || failure.code().equals("METRIC_ANALYSIS_TRUNCATED")

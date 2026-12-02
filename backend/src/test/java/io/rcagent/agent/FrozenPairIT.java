@@ -75,7 +75,7 @@ class FrozenPairIT {
         var task=pair.path("world").path("task");String id=pair.path("id").asText();int rep=pair.path("rep").asInt();
         var j=new Journal(task.path("service").asText(),task.path("symptom").asText(),Instant.parse(task.path("start").asText()),Instant.parse(task.path("end").asText()));
         var model=new DeepSeekDiagnosticModel(new ModelProperties("https://api.deepseek.com",key),SETTINGS,TOOLS);
-        var gate=new ApprovalGate(ToolPolicy.defaults(),mock(ApprovalStore.class),JSON);var ctx=new AnalysisContext(new RunEvidence(j.task.id(),j.run),new RunBudget(LIMITS),TOOLS,false,"");
+        var gate=new ReadOnlyGuardrail(ToolPolicy.defaults(),JSON);var ctx=new AnalysisContext(new RunEvidence(j.task.id(),j.run),new RunBudget(LIMITS),TOOLS);
         var prefix="io.rcagent.agent."+(arm.equals("baseline")?"StudyOld":"");
         var settings=Class.forName(prefix+"AgentSettings").getConstructor(String.class,String.class,AgentLimits.class).newInstance(SETTINGS.model(),SETTINGS.prompt(),LIMITS);
         String prompt=(String)settings.getClass().getMethod("systemPrompt",Set.class).invoke(settings,TOOLS);

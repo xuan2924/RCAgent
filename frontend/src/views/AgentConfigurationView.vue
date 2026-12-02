@@ -2,24 +2,17 @@
 import { ref, watch, toRaw } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { TabsRoot, TabsList, TabsTrigger, TabsContent, TooltipProvider, TooltipRoot, TooltipTrigger, TooltipPortal, TooltipContent, TooltipArrow } from 'reka-ui'
-import { Bot, ShieldCheck, Cpu, SlidersHorizontal, CheckCircle2, AlertTriangle } from 'lucide-vue-next'
-import { agent, type AgentSettings, type DiagnosticRole } from '../api/agent'
+import { Bot, ShieldCheck, Cpu, CheckCircle2, AlertTriangle } from 'lucide-vue-next'
+import { agent, type AgentSettings } from '../api/agent'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 import ToolPolicyForm from '../components/ToolPolicyForm.vue'
 import EmbeddingPanel from '../components/EmbeddingPanel.vue'
 import HelpTip from '../components/HelpTip.vue'
-import StatusBadge from '../components/StatusBadge.vue'
-import SlideDrawer from '../components/SlideDrawer.vue'
-import { fieldLabel, fieldInput, fieldTextarea, checkboxLabel, checkboxInput, noticeBox } from '../components/ui/recipes'
+import { fieldLabel, fieldInput, fieldTextarea, noticeBox } from '../components/ui/recipes'
 
 const client = useQueryClient(), form = ref<AgentSettings>(), saved = ref(false)
 const activeTab = ref('orchestration')
-const editingRole = ref<DiagnosticRole | null>(null)
-const drawerOpen = ref(false)
-
-const roleLabels: Record<DiagnosticRole, string> = { LOGS: '日志角色', METRICS: '指标角色', TRACES: '链路角色' }
-const queryTools = ['query_logs', 'aggregate_log_patterns', 'query_metrics', 'compare_metric_baseline', 'query_histogram_quantiles', 'list_metrics', 'search_traces', 'get_trace', 'query_topology', 'search_knowledge']
 
 const query = useQuery({ queryKey: ['agent-configuration'], queryFn: agent.configuration })
 watch(query.data, value => { if (value && !form.value) form.value = structuredClone(toRaw(value.settings)) }, { immediate: true })
@@ -29,19 +22,6 @@ const save = useMutation({
   onSuccess: result => { client.setQueryData(['agent-configuration'], result); saved.value = true },
 })
 
-function openRoleEditor(name: DiagnosticRole) {
-  editingRole.value = name
-  drawerOpen.value = true
-}
-
-function onDrawerToggle(open: boolean) {
-  drawerOpen.value = open
-  if (!open) editingRole.value = null
-}
-
-function formatK(chars: number): string {
-  return chars >= 1000 ? `${Math.round((chars / 1000) * 10) / 10}k` : String(chars)
-}
 </script>
 <template>
   <div class="flex-1 flex flex-col min-w-0">
@@ -61,7 +41,7 @@ function formatK(chars: number): string {
               value="security"
               class="h-full inline-flex items-center gap-1.5 text-xs font-medium border-0 border-b-2 border-transparent bg-transparent text-secondary cursor-pointer transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-primary"
             >
-              <ShieldCheck :size="14" aria-hidden="true" />安全与审批
+              <ShieldCheck :size="14" aria-hidden="true" />安全与工具策略
             </TabsTrigger>
             <TabsTrigger
               value="embedding"
@@ -141,39 +121,6 @@ function formatK(chars: number): string {
                 </div>
               </div>
 
-              <!-- Section 3: Sub-Roles -->
-              <div class="p-4 space-y-3">
-                <div class="flex items-center gap-2">
-                  <h2 class="m-0 text-sm font-semibold text-foreground">预定义子角色</h2>
-                  <HelpTip text="主 Agent 按需委派；委派深度 1、全局并发 2，子角色共享总预算。" />
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <article v-for="(role, name) in form.roles" :key="name" class="bg-muted/50 border border-border rounded-md p-3 flex flex-col gap-2" :aria-label="roleLabels[name]">
-                    <div class="flex items-center justify-between gap-2">
-                      <div class="flex items-center gap-2">
-                        <strong class="text-xs text-foreground">{{ roleLabels[name] }}</strong>
-                        <StatusBadge :status="role.tools.length ? 'READY' : 'QUEUED'" :dot="false">
-                          {{ role.tools.length ? '启用' : '停用' }}
-                        </StatusBadge>
-                      </div>
-                      <Button variant="outline" type="button" class="h-7 px-2 text-xs" @click="openRoleEditor(name)">
-                        <SlidersHorizontal :size="12" aria-hidden="true" />编辑
-                      </Button>
-                    </div>
-                    <p class="m-0 text-xs text-secondary line-clamp-2" :title="role.prompt">{{ role.prompt }}</p>
-                    <div class="flex flex-wrap gap-1">
-                      <span v-for="tool in role.tools" :key="tool" class="font-mono text-[11px] text-code bg-surface border border-border-subtle px-1.5 py-0.5 rounded">
-                        {{ tool }}
-                      </span>
-                      <span v-if="!role.tools.length" class="text-[11px] text-tertiary">无查询工具</span>
-                    </div>
-                    <div class="mt-auto pt-2 border-t border-border-subtle text-[11px] font-mono text-tertiary tabular-nums">
-                      最大 {{ role.limits.rounds }} 轮 · {{ role.limits.toolCalls }} 次调用 · {{ formatK(role.limits.contextCharacters) }} 字符上下文
-                    </div>
-                  </article>
-                </div>
-              </div>
-
               <div class="px-4 py-3 bg-muted/40 flex items-center justify-between gap-3 flex-wrap">
                 <div class="flex-1 min-w-0">
                   <p v-if="save.error.value" :class="noticeBox({ tone: 'danger' })" class="m-0" role="alert">{{ save.error.value.message }}</p>
@@ -183,35 +130,6 @@ function formatK(chars: number): string {
               </div>
             </form>
 
-            <SlideDrawer
-              :open="drawerOpen && editingRole !== null"
-              :title="editingRole ? `编辑${roleLabels[editingRole]}` : '编辑角色'"
-              description="权限在父任务允许范围内生效，清空工具即停用角色"
-              @update:open="onDrawerToggle"
-            >
-              <fieldset v-if="editingRole && form?.roles[editingRole]" class="border-0 p-0 m-0 flex flex-col gap-3">
-                <legend class="sr-only">{{ roleLabels[editingRole] }}</legend>
-                <label :class="fieldLabel">
-                  角色提示词
-                  <textarea :class="fieldTextarea" v-model="form.roles[editingRole].prompt" required maxlength="4000" rows="4" />
-                </label>
-                <div>
-                  <span class="text-xs font-medium text-secondary block mb-1.5">授权查询工具</span>
-                  <div class="flex flex-wrap gap-1.5">
-                    <label v-for="tool in queryTools" :key="tool" :class="[checkboxLabel, 'font-mono']">
-                      <input :class="checkboxInput" v-model="form.roles[editingRole].tools" type="checkbox" :value="tool" />
-                      {{ tool }}
-                    </label>
-                  </div>
-                </div>
-                <div class="grid grid-cols-2 gap-3">
-                  <label :class="fieldLabel">最多轮次<input :class="[fieldInput, 'font-mono tabular-nums']" v-model.number="form.roles[editingRole].limits.rounds" type="number" min="1" max="32" required /></label>
-                  <label :class="fieldLabel">最多调用<input :class="[fieldInput, 'font-mono tabular-nums']" v-model.number="form.roles[editingRole].limits.toolCalls" type="number" min="1" max="64" required /></label>
-                  <label :class="fieldLabel">上下文字符<input :class="[fieldInput, 'font-mono tabular-nums']" v-model.number="form.roles[editingRole].limits.contextCharacters" type="number" min="1000" max="200000" required /></label>
-                  <label :class="fieldLabel">响应字符<input :class="[fieldInput, 'font-mono tabular-nums']" v-model.number="form.roles[editingRole].limits.responseCharacters" type="number" min="1000" max="32000" required /></label>
-                </div>
-              </fieldset>
-            </SlideDrawer>
           </TabsContent>
 
           <TabsContent value="security">

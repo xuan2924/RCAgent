@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { canCancelTask, canDecideTaskApproval, isTaskActive, statusLabel, tasks } from '../api/tasks'
-import { approvals } from '../api/approvals'
+import { canCancelTask, isTaskActive, statusLabel, tasks } from '../api/tasks'
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
@@ -8,7 +7,6 @@ import { ArrowLeft } from 'lucide-vue-next'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 import AgentRunPanel from '../components/AgentRunPanel.vue'
-import ApprovalPanel from '../components/ApprovalPanel.vue'
 import RemediationPanel from '../components/RemediationPanel.vue'
 import AttachmentPanel from '../components/AttachmentPanel.vue'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -17,13 +15,13 @@ import { noticeBox } from '../components/ui/recipes'
 import { formatCompactWindow, shortId } from '../utils/format'
 import { streamConnected } from '../run-event-synchronization'
 
-type CockpitTab = 'timeline' | 'report' | 'subagents' | 'approvals' | 'attachments' | 'remediation'
+type CockpitTab = 'timeline' | 'report' | 'attachments' | 'remediation'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
 const client = useQueryClient()
 const activeTab = ref<CockpitTab>('timeline')
-const runCounts = ref({ steps: 0, children: 0, hasReport: false })
+const runCounts = ref({ steps: 0, hasReport: false })
 
 // Options are a computed so a stream state change re-applies them; a flag read inside the refetchInterval callback is never tracked.
 const query = useQuery(computed(() => {
@@ -40,21 +38,6 @@ const query = useQuery(computed(() => {
 
 const taskStatus = computed(() => query.data.value?.status ?? '')
 
-const approvalsQuery = useQuery(computed(() => ({
-  queryKey: ['approvals', id.value],
-  queryFn: () => approvals.list(id.value),
-  enabled: !!query.data.value,
-  refetchInterval: canDecideTaskApproval(taskStatus.value) && !streamConnected(id.value) ? 2000 : false,
-})))
-
-const pendingApprovalCount = computed(() =>
-  approvalsQuery.data.value?.filter(item => item.state === 'PENDING').length ?? 0,
-)
-
-const hasPendingApproval = computed(() =>
-  taskStatus.value === 'WAITING_APPROVAL' || pendingApprovalCount.value > 0,
-)
-
 const failureGuide = computed(() =>
   describeTaskFailure(taskStatus.value, query.data.value?.failure),
 )
@@ -67,8 +50,8 @@ const cancel = useMutation({
   },
 })
 
-const runSubTab = computed<'timeline' | 'report' | 'subagents'>({
-  get: () => (activeTab.value === 'report' || activeTab.value === 'subagents' ? activeTab.value : 'timeline'),
+const runSubTab = computed<'timeline' | 'report'>({
+  get: () => (activeTab.value === 'report' ? activeTab.value : 'timeline'),
   set: val => { activeTab.value = val },
 })
 </script>
@@ -132,17 +115,6 @@ const runSubTab = computed<'timeline' | 'report' | 'subagents'>({
 
       <p v-if="cancel.error.value" role="alert" :class="noticeBox({ tone: 'danger' })" class="mx-4 mt-3">{{ cancel.error.value.message }}</p>
 
-      <div v-if="hasPendingApproval" class="px-4 pt-3 space-y-2 shrink-0" role="status">
-        <p :class="noticeBox({ tone: 'warning' })" class="m-0">
-          当前有待人工审批的操作，请核对下方工具参数、指纹与剩余有效期后尽快决策。
-        </p>
-        <ApprovalPanel
-          :key="`approval-top-${query.data.value.id}`"
-          :task-id="query.data.value.id"
-          :status="query.data.value.status"
-        />
-      </div>
-
       <!-- Secondary Cockpit Tab Bar -->
       <div class="h-10 px-4 bg-surface border-b border-border flex items-center justify-between gap-4 overflow-x-auto shrink-0">
         <nav class="flex items-center gap-5 h-full shrink-0" aria-label="驾驶舱视图">
@@ -172,25 +144,6 @@ const runSubTab = computed<'timeline' | 'report' | 'subagents'>({
           <button
             type="button"
             class="h-full flex items-center gap-1.5 text-xs font-medium border-0 border-b-2 bg-transparent cursor-pointer whitespace-nowrap transition-colors"
-            :class="activeTab === 'subagents' ? 'border-primary text-primary' : 'border-transparent text-secondary hover:text-foreground'"
-            @click="activeTab = 'subagents'"
-          >
-            <span>子智能体</span>
-            <span class="px-1.5 rounded text-[11px] font-mono bg-muted-surface text-secondary">{{ runCounts.children }}</span>
-          </button>
-          <button
-            v-if="!hasPendingApproval"
-            type="button"
-            class="h-full flex items-center gap-1.5 text-xs font-medium border-0 border-b-2 bg-transparent cursor-pointer whitespace-nowrap transition-colors"
-            :class="activeTab === 'approvals' ? 'border-primary text-primary' : 'border-transparent text-secondary hover:text-foreground'"
-            @click="activeTab = 'approvals'"
-          >
-            <span>审批</span>
-            <span class="px-1.5 rounded text-[11px] font-mono bg-muted-surface text-secondary">{{ approvalsQuery.data.value?.length ?? 0 }}</span>
-          </button>
-          <button
-            type="button"
-            class="h-full flex items-center gap-1.5 text-xs font-medium border-0 border-b-2 bg-transparent cursor-pointer whitespace-nowrap transition-colors"
             :class="activeTab === 'attachments' ? 'border-primary text-primary' : 'border-transparent text-secondary hover:text-foreground'"
             @click="activeTab = 'attachments'"
           >
@@ -211,7 +164,7 @@ const runSubTab = computed<'timeline' | 'report' | 'subagents'>({
       <!-- Tab Content Area -->
       <div class="flex-1 flex flex-col min-h-0">
         <AgentRunPanel
-          v-show="activeTab === 'timeline' || activeTab === 'report' || activeTab === 'subagents'"
+          v-show="activeTab === 'timeline' || activeTab === 'report'"
           :key="query.data.value.id"
           v-model:active-tab="runSubTab"
           hide-tabs
@@ -224,16 +177,6 @@ const runSubTab = computed<'timeline' | 'report' | 'subagents'>({
           :failure-hint="failureGuide?.hint ?? null"
           @counts="runCounts = $event"
         />
-
-        <div v-if="!hasPendingApproval" v-show="activeTab === 'approvals'" class="flex-1 overflow-y-auto p-4 lg:p-5">
-          <div class="max-w-5xl mx-auto">
-            <ApprovalPanel
-              :key="`approval-${query.data.value.id}`"
-              :task-id="query.data.value.id"
-              :status="query.data.value.status"
-            />
-          </div>
-        </div>
 
         <div v-show="activeTab === 'attachments'" class="flex-1 overflow-y-auto p-4 lg:p-5">
           <div class="max-w-5xl mx-auto">

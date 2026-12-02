@@ -132,7 +132,6 @@ const SOURCE_LABELS: Record<string, string> = {
   KNOWLEDGE_HYBRID: '知识库匹配',
   KNOWLEDGE_KEYWORD: '知识库匹配',
   TASK_ATTACHMENT: '任务附件',
-  ROLE_SUMMARIES: '子角色摘要',
 }
 
 export function humanSourceLabel(source: string): string {

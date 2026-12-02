@@ -16,15 +16,12 @@ class RecoveryTransitionsTest {
         UUID lease = UUID.randomUUID(), source, adopted;
 
         int recover(int maximum) {
-            if (!expired || !Set.of("RUNNING", "WAITING_APPROVAL").contains(status)) return 0;
+            if (!expired || !status.equals("RUNNING")) return 0;
             UUID oldLease = lease;
             boolean canResume = safe && status.equals("RUNNING") && attempts < maximum;
             if (!safe) {
                 status = "NEEDS_ATTENTION";
                 failure = "SIDE_EFFECT_UNCERTAIN";
-            } else if (status.equals("WAITING_APPROVAL")) {
-                status = "FAILED";
-                failure = "APPROVAL_INTERRUPTED";
             } else if (attempts >= maximum) {
                 status = "FAILED";
                 failure = "RETRY_EXHAUSTED";
@@ -87,8 +84,8 @@ class RecoveryTransitionsTest {
     }
 
     @Test
-    void cancelledApprovalWaitingAndUncertainSideEffectNeverRequeue() {
-        for (String status : List.of("CANCELLED", "WAITING_APPROVAL", "RUNNING")) {
+    void cancelledAndUncertainSideEffectNeverRequeue() {
+        for (String status : List.of("CANCELLED", "RUNNING")) {
             var state = new State();
             state.status = status;
             if (status.equals("RUNNING")) state.safe = false;
@@ -98,12 +95,7 @@ class RecoveryTransitionsTest {
             assertThat(state.notifications).isZero();
             assertThat(state.source).isNull();
             assertThat(state.status)
-                    .isEqualTo(
-                            status.equals("CANCELLED")
-                                    ? "CANCELLED"
-                                    : status.equals("WAITING_APPROVAL")
-                                            ? "FAILED"
-                                            : "NEEDS_ATTENTION");
+                    .isEqualTo(status.equals("CANCELLED") ? "CANCELLED" : "NEEDS_ATTENTION");
         }
     }
 

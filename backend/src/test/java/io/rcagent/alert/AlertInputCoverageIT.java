@@ -47,15 +47,15 @@ class AlertInputCoverageIT {
             var change=intake.accept(batch(List.of(alert(0,"firing","changed")))).items().getFirst();
             assertThat(change.taskId()).isNull(); assertThat(change.action()).isEqualTo(AlertTaskPolicy.Action.ANNOTATIONS_ONLY);
             int index=10;
-            for (String state:List.of("RUNNING","WAITING_APPROVAL","COMPLETED")) {
+            for (String state:List.of("RUNNING","COMPLETED")) {
                 db.update("UPDATE diagnosis_task SET status=? WHERE id=?",state,one);
                 var next=intake.accept(batch(List.of(alert(index++,"firing","new")))); assertThat(next.createdTasks()).isOne();
                 assertThat(alerts.taskContext(next.items().getFirst().taskId())).hasSize(1);
             }
             assertThat(intake.accept(batch(List.of(alert(0,"resolved","ended")))).items().getFirst().taskId()).isNull();
             assertThat(alerts.taskContext(one)).hasSize(8).allMatch(c -> c.statusAtIntake().equals("FIRING") && c.summary().equals("initial"));
-            assertThat(db.queryForObject("SELECT count(*) FROM task_alert_context",Integer.class)).isEqualTo(12);
-            assertThat(db.queryForObject("SELECT count(*) FROM diagnosis_task WHERE input_digest=encode(sha256(convert_to(input_snapshot,'UTF8')),'hex')",Integer.class)).isEqualTo(5);
+            assertThat(db.queryForObject("SELECT count(*) FROM task_alert_context",Integer.class)).isEqualTo(11);
+            assertThat(db.queryForObject("SELECT count(*) FROM diagnosis_task WHERE input_digest=encode(sha256(convert_to(input_snapshot,'UTF8')),'hex')",Integer.class)).isEqualTo(4);
         }
     }
 }

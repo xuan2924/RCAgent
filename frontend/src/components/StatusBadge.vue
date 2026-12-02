@@ -18,7 +18,7 @@ const tone = computed(() => {
   switch (props.status.toUpperCase()) {
     case 'FIRING': case 'FAILED': case 'ERROR': case 'FATAL': case 'CRITICAL': return 'danger'
     case 'RESOLVED': case 'COMPLETED': case 'OK': case 'READY': return 'success'
-    case 'WAITING_APPROVAL': case 'NEEDS_ATTENTION': case 'WARN': case 'WARNING': case 'STALE': return 'warning'
+    case 'NEEDS_ATTENTION': case 'WARN': case 'WARNING': case 'STALE': return 'warning'
     case 'RUNNING': case 'INDEXING': case 'INFO': return 'info'
     case 'QUEUED': case 'CANCELLED': case 'NO_PENDING': return 'neutral'
     default: return 'default'

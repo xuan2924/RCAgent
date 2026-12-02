@@ -76,8 +76,7 @@ class DeepSeekDiagnosticModelTest {
                         "get_trace",
                         "query_topology",
                         "search_knowledge",
-                        "read_evidence",
-                        "delegate_roles");
+                        "read_evidence");
     }
 
     @Test

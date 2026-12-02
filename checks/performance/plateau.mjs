@@ -21,7 +21,7 @@ export async function plateau(env){
   const dx=async(s,...args)=>(await exec('docker',['exec',names[s],...args],{timeout:25000})).stdout.trim()
   const pg=q=>dx('postgres','psql','-XAt','-v','ON_ERROR_STOP=1','-U','rcagent','-d','rcagent','-c',q)
   const ch=q=>dx('clickhouse','sh','-c','exec clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --database rcagent --query "$1"','sh',q)
-  const where=`service='${cfg.service}'`,active=`${where} AND status IN ('QUEUED','RUNNING','WAITING_APPROVAL')`
+  const where=`service='${cfg.service}'`,active=`${where} AND status IN ('QUEUED','RUNNING')`
   if(Number(await pg(`SELECT count(*) FROM diagnosis_task WHERE ${where}`))||Number(await ch(`SELECT count() FROM logs WHERE ${where}`)))throw Error('Tier already used')
   const api=await session({url:cfg.url},{EVAL_ADMIN_PASSWORD:env.PERF_ADMIN_PASSWORD,EVAL_ADMIN_USERNAME:env.PERF_ADMIN_USERNAME});const stats=statistics(),queueSamples=[]
   let running=true

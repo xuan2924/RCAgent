@@ -26,11 +26,11 @@ class PromptAssemblerTest {
                     Instant.EPOCH,
                     null);
 
-    private AnalysisContext context(boolean child, String goal, RunEvidence evidence) {
-        Set<String> allowed = new HashSet<>(ToolDefinitions.rootNames());
-        if (child) allowed.remove("delegate_roles");
+    private AnalysisContext context(RunEvidence evidence) {
         return new AnalysisContext(
-                evidence, new RunBudget(AgentLimits.defaults()), allowed, child, goal);
+                evidence,
+                new RunBudget(AgentLimits.defaults()),
+                new HashSet<>(ToolDefinitions.rootNames()));
     }
 
     @Test
@@ -52,7 +52,7 @@ class PromptAssemblerTest {
                 new PromptAssembler(json, "diagnose password=hunter2")
                         .initialMessages(
                                 task,
-                                context(false, "", new RunEvidence(taskId, runId)),
+                                context(new RunEvidence(taskId, runId)),
                                 alerts);
 
         assertThat(messages).hasSize(3);
@@ -83,36 +83,6 @@ class PromptAssemblerTest {
     }
 
     @Test
-    void childContextCarriesOnlyDelegatedGoalAndSharedEvidenceIndex() throws Exception {
-        var evidence = new RunEvidence(taskId, runId);
-        UUID second = UUID.fromString("00000000-0000-0000-0000-000000000002");
-        UUID first = UUID.fromString("00000000-0000-0000-0000-000000000001");
-        evidence.saved(
-                second,
-                new DiagnosticTools.Result("CLICKHOUSE_LOGS", "later", true, Set.of("orders")));
-        evidence.saved(
-                first,
-                new DiagnosticTools.Result("CLICKHOUSE_LOGS", "earlier", false, Set.of("orders")));
-
-        var messages =
-                new PromptAssembler(json, "child")
-                        .initialMessages(task, context(true, "check password=secret logs", evidence), List.of());
-
-        assertThat(messages).hasSize(3);
-        assertThat(messages.get(2).content())
-                .doesNotContain("untrustedAlertContext", "recoveredEvidenceIndex");
-        var goal = json.readTree(messages.get(2).content());
-        assertThat(goal.get("delegatedGoal").asText())
-                .isEqualTo("check password=[REDACTED] logs");
-        var index = goal.get("sharedEvidenceIndex");
-        assertThat(index).hasSize(2);
-        assertThat(index.get(0).get("evidenceId").asText()).isEqualTo(first.toString());
-        assertThat(index.get(1).get("evidenceId").asText()).isEqualTo(second.toString());
-        assertThat(index.get(0).get("hasObservations").asBoolean()).isFalse();
-        assertThat(index.get(1).get("hasObservations").asBoolean()).isTrue();
-    }
-
-    @Test
     void recoveredEvidenceIndexIsDistinctFromCurrentRunObservations() throws Exception {
         var evidence = new RunEvidence(taskId, runId);
         UUID retained = UUID.fromString("00000000-0000-0000-0000-00000000000a");
@@ -122,13 +92,13 @@ class PromptAssemblerTest {
 
         var messages =
                 new PromptAssembler(json, "diagnose")
-                        .initialMessages(task, context(false, "", evidence), List.of());
+                        .initialMessages(task, context(evidence), List.of());
 
         assertThat(messages).hasSize(3);
         var recovered = json.readTree(messages.get(2).content());
         assertThat(recovered.get("notice").asText())
                 .isEqualTo(
-                        "已采用同一任务的安全查询证据；用read_evidence读取内容。观测窗口不变、覆盖未知。未恢复旧对话、审批或未完成调用，不得假定副作用已完成。");
+                        "已采用同一任务的安全查询证据；用read_evidence读取内容。观测窗口不变、覆盖未知。未恢复旧对话或未完成调用，不得假定副作用已完成。");
         assertThat(recovered.get("recoveredEvidenceIndex").get(0).get("evidenceId").asText())
                 .isEqualTo(retained.toString());
         assertThat(evidence.hasCurrentRunObservationQuery()).isFalse();

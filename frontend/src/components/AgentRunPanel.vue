@@ -40,7 +40,7 @@ import {
   traceLinkChip,
 } from './ui/recipes'
 
-type RunTab = 'timeline' | 'report' | 'subagents'
+type RunTab = 'timeline' | 'report'
 
 const props = withDefaults(
   defineProps<{
@@ -64,7 +64,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:activeTab': [tab: RunTab]
-  'counts': [payload: { steps: number; children: number; hasReport: boolean }]
+  'counts': [payload: { steps: number; hasReport: boolean }]
 }>()
 
 const internalTab = ref<RunTab>('timeline')
@@ -87,12 +87,6 @@ const { events, state, reconnect } = useRunEventSynchronization(() => props.task
 // Computed options: a flag read inside a refetchInterval callback is never tracked by vue-query.
 const poll = computed(() => (isTaskActive(props.status) && !streamConnected(props.taskId) ? 3000 : false))
 
-const children = useQuery(computed(() => ({
-  queryKey: ['child-executions', props.taskId],
-  queryFn: () => agent.children(props.taskId),
-  refetchInterval: poll.value,
-})))
-
 const report = useQuery(computed(() => ({
   queryKey: ['report', props.taskId],
   queryFn: () => agent.report(props.taskId),
@@ -109,9 +103,9 @@ const steps = computed<TimelineStep[]>(() => aggregateTimelineSteps(events.data.
 const timelineItems = computed(() => groupTimelineItems(steps.value))
 
 watch(
-  [() => steps.value.length, () => children.data.value?.length ?? 0, () => !!report.data.value?.report],
-  ([stepCount, childCount, hasReport]) => {
-    emit('counts', { steps: stepCount, children: childCount, hasReport })
+  [() => steps.value.length, () => !!report.data.value?.report],
+  ([stepCount, hasReport]) => {
+    emit('counts', { steps: stepCount, hasReport })
   },
   { immediate: true },
 )
@@ -131,7 +125,6 @@ watch(
   next => {
     if (!isTaskActive(next)) {
       void report.refetch()
-      void children.refetch()
     }
   },
 )
@@ -207,13 +200,6 @@ function traceLocation(traceId: string) {
   return { path: '/traces', query }
 }
 
-const childStates = {
-  RUNNING: '分析中',
-  COMPLETED: '已完成',
-  FAILED: '分析失败',
-  INTERRUPTED: '已中断',
-}
-
 const streamLabels = {
   connecting: '事件流连接中',
   connected: '事件流已连接',
@@ -245,15 +231,6 @@ const streamLabels = {
           <span class="px-1.5 py-0 rounded text-[11px] font-mono bg-muted-surface text-secondary">
             {{ report.data.value?.report ? '已发布' : '待生成' }}
           </span>
-        </button>
-        <button
-          type="button"
-          class="h-full flex items-center gap-1.5 text-xs font-medium border-0 border-b-2 bg-transparent cursor-pointer transition-colors"
-          :class="currentTab === 'subagents' ? 'border-primary text-primary' : 'border-transparent text-secondary hover:text-foreground'"
-          @click="currentTab = 'subagents'"
-        >
-          <span>子智能体</span>
-          <span class="px-1.5 py-0 rounded text-[11px] font-mono bg-muted-surface text-secondary">{{ children.data.value?.length ?? 0 }}</span>
         </button>
       </nav>
       <StatusBadge tone="neutral" :dot="false">{{ streamLabels[state] }}</StatusBadge>
@@ -618,65 +595,5 @@ const streamLabels = {
       </div>
     </section>
 
-    <!-- Tab 3: Sub-agents -->
-    <section
-      v-show="currentTab === 'subagents'"
-      class="flex-1 overflow-y-auto p-4 lg:p-5"
-      aria-label="子角色分析"
-    >
-      <div class="max-w-5xl mx-auto bg-surface border border-border rounded-lg p-5 space-y-3">
-        <div class="flex items-center justify-between gap-2 pb-2 border-b border-border-subtle">
-          <h2 :class="sectionTitle">子智能体协同记录</h2>
-          <span class="text-xs text-tertiary">共享父运行只读证据账本</span>
-        </div>
-        <p :class="bodyText" v-if="children.isPending.value" role="status">正在读取子角色记录…</p>
-        <div v-else-if="children.error.value" :class="noticeBox({ tone: 'danger' })" role="alert">
-          <span>{{ children.error.value.message }}</span>
-          <Button variant="outline" @click="children.refetch()">重试</Button>
-        </div>
-        <div v-else-if="!children.data.value?.length" :class="emptyState">
-          <FileSearch :size="24" aria-hidden="true" />
-          <p class="m-0 text-xs">暂无子角色委派记录</p>
-        </div>
-        <div v-else class="space-y-2.5">
-          <details v-for="child in children.data.value" :key="child.id" open :class="[itemCard(), detailsBox]">
-            <summary :class="[summaryTrigger, 'flex items-center justify-between gap-2 flex-wrap text-xs']">
-              <span class="font-semibold text-foreground">{{ child.role }}</span>
-              <StatusBadge :status="child.status" :label="childStates[child.status]" />
-            </summary>
-            <div class="mt-2 space-y-2">
-              <p :class="bodyText">{{ child.goal }}</p>
-              <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-tertiary">
-                <span>child #{{ shortId(child.id) }} · run #{{ shortId(child.runId) }} · {{ formatCompactTime(child.createdAt) }}</span>
-                <Button variant="outline" class="h-7 text-xs" @click="openRunEvidence(child.runId)">查看共享证据</Button>
-              </div>
-              <p v-if="child.failure" :class="noticeBox({ tone: 'danger' })">失败原因：{{ child.failure }}</p>
-              <template v-if="child.report">
-                <div class="p-3 bg-muted border border-border-subtle rounded-md space-y-2">
-                  <div class="text-xs font-semibold text-foreground">子分析摘要</div>
-                  <p :class="bodyText">{{ child.report.summary }}</p>
-                  <ul v-if="child.report.causes.length" class="list-none p-0 m-0 flex flex-col gap-1.5">
-                    <li v-for="(cause, i) in child.report.causes" :key="i">
-                      <p :class="bodyText">{{ cause.description }}</p>
-                      <EvidenceChips :evidence-ids="cause.evidenceIds" :run-id="child.runId" :sources="evidenceSourceMap" label="依据：" @select="jumpToEvidence" />
-                    </li>
-                  </ul>
-                  <ul v-if="child.report.observations.length" class="list-none p-0 m-0 flex flex-col gap-1.5">
-                    <li v-for="(observation, i) in child.report.observations" :key="i">
-                      <p :class="bodyText">{{ observation.description }}</p>
-                      <EvidenceChips :evidence-ids="observation.evidenceIds" :run-id="child.runId" :sources="evidenceSourceMap" label="依据：" @select="jumpToEvidence" />
-                    </li>
-                  </ul>
-                  <ul v-if="child.report.missingData.length || child.report.uncertainties.length" class="text-xs text-secondary pl-4 m-0">
-                    <li v-for="(item, i) in [...child.report.missingData, ...child.report.uncertainties]" :key="i">{{ item }}</li>
-                  </ul>
-                  <RecommendationList :items="child.report.recommendations" />
-                </div>
-              </template>
-            </div>
-          </details>
-        </div>
-      </div>
-    </section>
   </div>
 </template>

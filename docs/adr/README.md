@@ -1,6 +1,6 @@
 # 架构决策记录（ADR）索引
 
-共 22 份设计决策记录，按主题分组方便结合源码与面试追问查阅。
+共 23 份设计决策记录，按主题分组方便结合源码与面试追问查阅。
 
 ## 任务调度与数据架构
 - [0001：以 PostgreSQL 租约令牌隔离失效 Worker](0001-task-lease-fencing.md) — 为什么不用 Redis 锁或 Kafka offset 作为唯一执行权。
@@ -21,8 +21,8 @@
 - [0021：入库水位与写入背压](0021-ingestion-watermark-and-backpressure.md) — 取代 0011：按分区入库水位、`INGESTION_LAGGING` 标记与 ClickHouse 写入背压。
 - [0012：证据按租约运行隔离，报告发布服从任务完成](0012-run-owned-evidence-and-report-publication.md) — 运行证据隔离与草稿/发布分离。**注**：票 05 修订了其中与工作区相关的部分，Docker 沙箱已移除，改为 PG 只读文本附件工具 `read_attachment`（详见文末“修订”）。
 - [0013：多信号工具复用观测查询，报告引用携带观测身份](0013-multisignal-evidence-scope.md) — 受证据约束的跨服务扩域。
-- [0014：子角色独立上下文，共享父运行证据与总预算](0014-bounded-role-delegation.md) — 权限交集、并发与预算上限。
-- [0015：审批绑定运行与参数，一次性消费](0015-lease-bound-single-use-approvals.md) — SHA-256 参数指纹绑定与等待期间不占事务。
+- [0014：子角色独立上下文，共享父运行证据与总预算](0014-bounded-role-delegation.md) — **已被 0023 取代**：多角色委派已删除。
+- [0015：审批绑定运行与参数，一次性消费](0015-lease-bound-single-use-approvals.md) — **票 12 注记**：运行中审批已删除；指纹与一次性消费迁至模拟动作确认流（见 0018/票 17）。
 - [0019：安全恢复采用查询证据，不恢复待执行调用](0019-adopt-query-evidence-not-tool-continuations.md) — 租约中断后只复用已完成只读查询。
 
 ## 知识库、向量与模拟恢复
@@ -33,3 +33,4 @@
 
 ## 工程治理
 - [0022：仓库门栏与架构规则](0022-repo-guardrails-and-architecture-rules.md) — guard/verify/merge-ticket 的职责、密钥规则范围与直接强制的架构规则。
+- [0023：单 Agent 与无状态只读护栏](0023-single-agent-read-only-guardrail.md) — 取代 0014：删除多角色委派与运行中审批，超窗/深翻页/无级别模式扫描零执行零写库。

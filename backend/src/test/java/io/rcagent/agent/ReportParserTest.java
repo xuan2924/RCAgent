@@ -82,9 +82,9 @@ class ReportParserTest {
                 new BusinessException(
                         "AGENT_REPORT_INVALID", "invalid", HttpStatus.UNPROCESSABLE_ENTITY);
 
-        assertThat(parser.repairAllowed(invalid, 0, 0, limits, budget, false)).isTrue();
-        assertThat(parser.repairAllowed(invalid, 0, 1, limits, budget, false)).isFalse();
-        assertThat(parser.repairAllowed(invalid, 1, 1, limits, budget, false)).isFalse();
+        assertThat(parser.repairAllowed(invalid, 0, 0, limits, budget)).isTrue();
+        assertThat(parser.repairAllowed(invalid, 0, 1, limits, budget)).isFalse();
+        assertThat(parser.repairAllowed(invalid, 1, 1, limits, budget)).isFalse();
     }
 
     @Test
@@ -98,17 +98,17 @@ class ReportParserTest {
                 new BusinessException(
                         "AGENT_NO_QUERY", "no query", HttpStatus.UNPROCESSABLE_ENTITY);
 
-        assertThat(parser.repairAllowed(unrelated, 0, 0, limits, untouched, false)).isFalse();
+        assertThat(parser.repairAllowed(unrelated, 0, 0, limits, untouched)).isFalse();
         assertThat(
                         parser.repairAllowed(
-                                invalid, 0, 1, limits, new RunBudget(limits), false))
+                                invalid, 0, 1, limits, new RunBudget(limits)))
                 .isFalse();
         var exhausted = new RunBudget(limits);
-        exhausted.modelCall(false);
-        exhausted.modelCall(false);
-        assertThat(parser.repairAllowed(invalid, 0, 0, limits, exhausted, false)).isFalse();
+        exhausted.modelCall();
+        exhausted.modelCall();
+        assertThat(parser.repairAllowed(invalid, 0, 0, limits, exhausted)).isFalse();
         // The unrelated failure did not consume the single repair reservation.
-        assertThat(parser.repairAllowed(invalid, 0, 0, limits, untouched, false)).isTrue();
+        assertThat(parser.repairAllowed(invalid, 0, 0, limits, untouched)).isTrue();
     }
 
     @Test
@@ -117,7 +117,7 @@ class ReportParserTest {
         var invalid =
                 new BusinessException(
                         "REPORT_INGESTION_LAGGING", "lagging", HttpStatus.UNPROCESSABLE_ENTITY);
-        assertThat(parser.repairAllowed(invalid, 0, 0, limits, new RunBudget(limits), false))
+        assertThat(parser.repairAllowed(invalid, 0, 0, limits, new RunBudget(limits)))
                 .isTrue();
     }
 }

@@ -9,19 +9,17 @@ import java.util.Objects;
 
 /** Fixed internal dispatch only; authorization and budgets remain owned by DiagnosticRuntime. */
 public final class DiagnosticToolDispatcher implements DiagnosticTools {
-    private final DiagnosticTools logs, observations, knowledge, attachments, delegation;
+    private final DiagnosticTools logs, observations, knowledge, attachments;
 
     public DiagnosticToolDispatcher(
             DiagnosticTools logs,
             DiagnosticTools observations,
             DiagnosticTools knowledge,
-            DiagnosticTools attachments,
-            DiagnosticTools delegation) {
+            DiagnosticTools attachments) {
         this.logs = Objects.requireNonNull(logs);
         this.observations = Objects.requireNonNull(observations);
         this.knowledge = Objects.requireNonNull(knowledge);
         this.attachments = Objects.requireNonNull(attachments);
-        this.delegation = Objects.requireNonNull(delegation);
     }
 
     public Result execute(TaskView task, DiagnosticModel.Call call, Runnable active) {
@@ -31,7 +29,6 @@ public final class DiagnosticToolDispatcher implements DiagnosticTools {
                     case OBSERVATIONS -> observations;
                     case KNOWLEDGE -> knowledge;
                     case ATTACHMENTS -> attachments;
-                    case DELEGATION -> delegation;
                     case READ_EVIDENCE ->
                             throw new BusinessException(
                                     "AGENT_TOOL_DENIED", "证据读取仅由当前运行处理", HttpStatus.FORBIDDEN);

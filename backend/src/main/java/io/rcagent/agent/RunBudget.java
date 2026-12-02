@@ -6,7 +6,7 @@ import org.springframework.http.HttpStatus;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** One budget per parent lease attempt, shared by all role contexts. */
+/** One budget per lease attempt. */
 public final class RunBudget {
     private final AtomicInteger models = new AtomicInteger(), tools = new AtomicInteger();
     private final AgentLimits limits;
@@ -18,11 +18,11 @@ public final class RunBudget {
     private final java.util.concurrent.atomic.AtomicBoolean repairUsed = new java.util.concurrent.atomic.AtomicBoolean();
     boolean reserveRepair() { return repairUsed.compareAndSet(false, true); }
 
-    public int modelCall(boolean child) {
-        return claim(models, limits.rounds() - (child ? 1 : 0), "AGENT_ROUND_BUDGET");
+    public int modelCall() {
+        return claim(models, limits.rounds(), "AGENT_ROUND_BUDGET");
     }
 
-    int remainingModels(boolean child) { return limits.rounds() - (child ? 1 : 0) - models.get(); }
+    int remainingModels() { return limits.rounds() - models.get(); }
 
     boolean reserveTools(int count) {
         if (count < 1) throw new IllegalArgumentException("Empty batch");

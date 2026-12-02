@@ -6,7 +6,7 @@ import AgentRunPanel from './AgentRunPanel.vue'
 import { agent, subscribeRun } from '../api/agent'
 
 vi.mock('../api/agent', () => ({
-  agent: { report: vi.fn(), events: vi.fn(), evidence: vi.fn(), children: vi.fn(), recovery: vi.fn() },
+  agent: { report: vi.fn(), events: vi.fn(), evidence: vi.fn(), recovery: vi.fn() },
   subscribeRun: vi.fn(),
 }))
 
@@ -23,7 +23,6 @@ beforeEach(() => {
     status: 'RUNNING',
     reason: null,
   })
-  vi.mocked(agent.children).mockResolvedValue([])
   vi.mocked(agent.events).mockResolvedValue([])
   vi.mocked(agent.report).mockResolvedValue({ state: 'NOT_PUBLISHED', runId: null, report: null })
   vi.mocked(agent.evidence).mockResolvedValue([])
@@ -109,57 +108,6 @@ it('defaults to timeline tab on COMPLETED and switches back to timeline with foc
   expect(targetDetails.attributes('open')).toBeDefined()
   expect(targetDetails.text()).toContain('HikariPool timeout')
   wrapper.unmount()
-})
-
-it('renders partial child outcomes without publishing them as the task report', async () => {
-  vi.mocked(agent.children).mockResolvedValue([
-    { id: 'child1', runId: 'run2', role: 'LOGS', goal: '<script>untrusted</script>', status: 'FAILED', report: null, failure: 'AGENT_TOOL_DENIED', createdAt: 'now', completedAt: null },
-    {
-      id: 'child2',
-      runId: 'run2',
-      role: 'METRICS',
-      goal: '指标分析',
-      status: 'COMPLETED',
-      failure: null,
-      createdAt: 'now',
-      completedAt: 'later',
-      report: {
-        verdict: 'INSUFFICIENT_EVIDENCE',
-        summary: '子分析缺少样本',
-        affectedServices: [],
-        causes: [],
-        observations: [],
-        missingData: ['样本不足'],
-        uncertainties: [],
-        recommendations: [],
-      },
-    },
-  ])
-  const wrapper = render()
-  await flushPromises()
-  expect(wrapper.text()).toContain('AGENT_TOOL_DENIED')
-  expect(wrapper.text()).toContain('子分析缺少样本')
-  expect(wrapper.text()).toContain('尚无已发布报告')
-  expect(wrapper.find('script').exists()).toBe(false)
-  await wrapper.findAll('button').find(button => button.text() === '查看共享证据')!.trigger('click')
-  await flushPromises()
-  expect(agent.evidence).toHaveBeenCalledWith('task1', 'run2')
-  wrapper.unmount()
-})
-
-it('reconciles child state on streamed lifecycle events and exposes fetch errors', async () => {
-  vi.stubGlobal('EventSource', class {})
-  let receive!: Parameters<typeof subscribeRun>[1]
-  vi.mocked(subscribeRun).mockImplementation((_id, handler) => { receive = handler; return vi.fn() })
-  const wrapper = render('RUNNING')
-  await flushPromises()
-  expect(wrapper.text()).toContain('暂无子角色委派记录')
-  vi.mocked(agent.children).mockRejectedValue(new Error('子记录不可读取'))
-  receive({ id: '10', runId: 'run2', type: 'CHILD_FAILED', summary: '失败', createdAt: 'now' })
-  await flushPromises()
-  expect(wrapper.text()).toContain('子记录不可读取')
-  wrapper.unmount()
-  vi.unstubAllGlobals()
 })
 
 it('releases the live subscription on unmount without interpreting a disconnect as completion', async () => {

@@ -3,7 +3,7 @@ import type { RunEvent } from '../api/agent'
 export interface TimelineStep {
   id: string
   runId: string
-  kind: 'lifecycle' | 'tool' | 'child' | 'error' | 'report'
+  kind: 'lifecycle' | 'tool' | 'error' | 'report'
   status: 'done' | 'empty' | 'running' | 'error'
   title: string
   toolName?: string
@@ -47,7 +47,6 @@ const SOURCE_TO_TOOL: Record<string, { title: string; toolName: string }> = {
   KNOWLEDGE_HYBRID: { title: '知识库匹配', toolName: 'search_knowledge' },
   KNOWLEDGE_KEYWORD: { title: '知识库匹配', toolName: 'search_knowledge' },
   TASK_ATTACHMENT: { title: '任务附件读取', toolName: 'read_attachment' },
-  ROLE_SUMMARIES: { title: '子角色摘要', toolName: 'delegate_roles' },
 }
 
 function extractCallId(summary: string): { callId?: string; cleanSummary: string } {
@@ -114,7 +113,7 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
   for (const event of events) {
     const key = correlation(event)
     if (!key) continue
-    const counts = event.type === 'TOOL_STARTED' ? starts : ['EVIDENCE_SAVED', 'TOOL_ERROR', 'TOOL_APPROVAL_DENIED'].includes(event.type) ? outcomes : null
+    const counts = event.type === 'TOOL_STARTED' ? starts : ['EVIDENCE_SAVED', 'TOOL_ERROR', 'TOOL_GUARDRAIL_DENIED'].includes(event.type) ? outcomes : null
     if (counts) counts.set(key, (counts.get(key) ?? 0) + 1)
   }
 
@@ -131,7 +130,7 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
           if (consumed.has(j)) continue
           const candidate = events[j]!
           if (candidate.runId !== cur.runId) continue
-          if (candidate.type !== 'EVIDENCE_SAVED' && candidate.type !== 'TOOL_ERROR' && candidate.type !== 'TOOL_APPROVAL_DENIED') continue
+          if (candidate.type !== 'EVIDENCE_SAVED' && candidate.type !== 'TOOL_ERROR' && candidate.type !== 'TOOL_GUARDRAIL_DENIED') continue
           if (correlation(candidate) === key) {
             matchIdx = j
             break
@@ -143,7 +142,7 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
           next &&
           !consumed.has(i + 1) &&
           next.runId === cur.runId &&
-          (next.type === 'EVIDENCE_SAVED' || next.type === 'TOOL_ERROR' || next.type === 'TOOL_APPROVAL_DENIED') &&
+          (next.type === 'EVIDENCE_SAVED' || next.type === 'TOOL_ERROR' || next.type === 'TOOL_GUARDRAIL_DENIED') &&
           !correlation(next)
         ) {
           matchIdx = i + 1
@@ -183,7 +182,7 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
             runId: cur.runId,
             kind: 'error',
             status: 'error',
-            title: next.type === 'TOOL_APPROVAL_DENIED' ? '审批拒绝或过期（未执行）' : '工具调用异常',
+            title: next.type === 'TOOL_GUARDRAIL_DENIED' ? '只读护栏拒绝（未执行）' : '工具调用异常',
             summary: nextClean,
             startedAt: cur.createdAt,
             completedAt: next.createdAt,
@@ -232,13 +231,12 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
       continue
     }
 
-    const isError = cur.type.includes('FAIL') || cur.type.includes('ERROR') || cur.type === 'TOOL_APPROVAL_DENIED'
-    const isChild = cur.type.startsWith('CHILD_')
+    const isError = cur.type.includes('FAIL') || cur.type.includes('ERROR') || cur.type === 'TOOL_GUARDRAIL_DENIED'
     const isReport = cur.type.includes('REPORT')
     steps.push({
       id: cur.id,
       runId: cur.runId,
-      kind: isError ? 'error' : isChild ? 'child' : isReport ? 'report' : 'lifecycle',
+      kind: isError ? 'error' : isReport ? 'report' : 'lifecycle',
       status: isError ? 'error' : 'done',
       title: stepTitleForEvent(cur.type),
       summary: cleanLifecycleSummary(cur.summary),
@@ -298,13 +296,8 @@ function stepTitleForEvent(type: string): string {
     case 'REPORT_DRAFT': return '生成诊断报告'
     case 'SHARED_EVIDENCE_READ': return '读取共享证据'
     case 'CHECKPOINT_ADOPTED': return '恢复安全检查点'
-    case 'CHILD_STARTED': return '委派子角色'
-    case 'CHILD_COMPLETED': return '子角色完成'
-    case 'CHILD_FAILED': return '子角色失败'
-    case 'CHILD_REPORT_READY': return '子分析就绪'
-    case 'CHILD_EVIDENCE': return '子角色证据'
     case 'TOOL_ERROR': return '工具调用异常'
-    case 'TOOL_APPROVAL_DENIED': return '审批拒绝或过期（未执行）'
+    case 'TOOL_GUARDRAIL_DENIED': return '只读护栏拒绝（未执行）'
     default: return type
   }
 }

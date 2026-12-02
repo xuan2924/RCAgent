@@ -48,7 +48,7 @@ final class ProtocolReplay {
             var round=rounds.next();
             if(round.afterDenied()!=null) {
                 var reply=messages.getLast(); assertThat(reply.callId()).isEqualTo(round.afterDenied());
-                var body=parse(reply.content()); assertThat(body.path("status").asText()).isEqualTo("TOOL_CONFIRMATION_REQUIRED");
+                var body=parse(reply.content()); assertThat(body.path("status").asText()).isEqualTo("TOOL_GUARDRAIL_DENIED");
                 assertThat(body.get("executed")).isEqualTo(JSON.getNodeFactory().booleanNode(false));
             }
             String text=round.report()==null?null:round.report().toString();
@@ -63,16 +63,15 @@ final class ProtocolReplay {
             executed.add(call.name()+":"+call.id());
             return new DiagnosticTools.Result(output.source(),output.content().toString(),output.hasObservations(),output.hasObservations()?Set.of(scope.service()):Set.of(),Set.of(),output.scope());
         };
-        var policy=ToolPolicy.defaults(); var allowed=ToolDefinitions.effectiveTools(policy,false);
+        var policy=ToolPolicy.defaults(); var allowed=ToolDefinitions.effectiveTools(policy);
         var limits=new AgentLimits(trace.rounds().size(),8,60000,16000); var budget=new RunBudget(limits);
-        var approvals=mock(ApprovalStore.class);
-        new DiagnosticRuntime(model,tools,journal,JSON,limits,AgentSettings.defaults().systemPrompt(allowed),new ApprovalGate(policy,approvals,JSON))
-                .execute(task,run,new AnalysisContext(new RunEvidence(task,run),budget,allowed,false,""));
-        verifyNoInteractions(approvals); assertThat(rounds.hasNext()).isFalse(); assertThat(pending).isEmpty();
+        new DiagnosticRuntime(model,tools,journal,JSON,limits,AgentSettings.defaults().systemPrompt(allowed),new ReadOnlyGuardrail(policy,JSON))
+                .execute(task,run,new AnalysisContext(new RunEvidence(task,run),budget,allowed));
+        assertThat(rounds.hasNext()).isFalse(); assertThat(pending).isEmpty();
         assertThat(journal.started).isEmpty();
         // Probe the remaining slots only after the runtime has returned; no synthetic call was executed.
         int unused=0; while(budget.reserveTools(1)) unused++;
-        return new Outcome(executed,journal.denials,limits.rounds()-budget.remainingModels(false),limits.toolCalls()-unused,journal.saved,journal.receipts,journal.report);
+        return new Outcome(executed,journal.denials,limits.rounds()-budget.remainingModels(),limits.toolCalls()-unused,journal.saved,journal.receipts,journal.report);
     }
     private static String marker(int i) { return "{{evidence:"+i+"}}"; }
     private static JsonNode parse(String text) { try { return JSON.readTree(text); } catch(IOException e) { throw new AssertionError(e); } }
@@ -87,7 +86,7 @@ final class ProtocolReplay {
         final Map<UUID,Receipt> started=new HashMap<>(); final List<Receipt> receipts=new ArrayList<>(); String report;
         Journal(TaskView task,UUID run) { this.task=task; this.run=run; }
         public TaskView checkActive(UUID t,UUID r) { assertThat(t).isEqualTo(task.id()); assertThat(r).isEqualTo(run); return task; }
-        public void event(UUID t,UUID r,String type,String summary) { checkActive(t,r); if(type.equals("TOOL_APPROVAL_DENIED")) denials.add(summary); }
+        public void event(UUID t,UUID r,String type,String summary) { checkActive(t,r); if(type.equals("TOOL_GUARDRAIL_DENIED")) denials.add(summary); }
         public UUID evidence(UUID t,UUID r,DiagnosticTools.Result result,boolean checkpoint) { return evidence(t,r,result); }
         public UUID evidence(UUID t,UUID r,DiagnosticTools.Result result) {
             checkActive(t,r); UUID id=UUID.randomUUID(); ids.add(id);

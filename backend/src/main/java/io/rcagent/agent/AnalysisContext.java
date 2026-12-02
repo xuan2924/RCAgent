@@ -2,21 +2,11 @@ package io.rcagent.agent;
 
 import java.util.Set;
 
-/** Per-role permissions/context; evidence and overall budget belong to the parent attempt. */
-public record AnalysisContext(
-        RunEvidence evidence,
-        RunBudget budget,
-        Set<String> allowedTools,
-        boolean child,
-        String goal) {
+/** Per-run permissions and context; evidence and budget belong to the current lease attempt. */
+public record AnalysisContext(RunEvidence evidence, RunBudget budget, Set<String> allowedTools) {
     public AnalysisContext {
         allowedTools = Set.copyOf(allowedTools);
-        if (evidence == null
-                || budget == null
-                || goal == null
-                || goal.length() > 2000
-                || !ToolDefinitions.rootNames().containsAll(allowedTools)
-                || child && allowedTools.contains("delegate_roles"))
+        if (evidence == null || budget == null || !ToolDefinitions.rootNames().containsAll(allowedTools))
             throw new IllegalArgumentException("Invalid analysis context");
     }
 }

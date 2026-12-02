@@ -2,18 +2,16 @@ package io.rcagent.agent;
 
 import java.util.*;
 
-public record ToolPolicy(Map<String, Decision> tools, int approvalSeconds) {
+/** Per-run tool policy: automatic read-only execution or denial. No waiting state exists. */
+public record ToolPolicy(Map<String, Decision> tools) {
     public enum Decision {
         AUTO,
-        CONFIRM,
         DENY
     }
 
     public ToolPolicy {
-        if (tools == null
-                || !ToolDefinitions.rootNames().containsAll(tools.keySet())
-                || approvalSeconds < 5
-                || approvalSeconds > 600) throw new IllegalArgumentException("Invalid tool policy");
+        if (tools == null || !ToolDefinitions.rootNames().containsAll(tools.keySet()))
+            throw new IllegalArgumentException("Invalid tool policy");
         var normalized = new TreeMap<String, Decision>();
         ToolDefinitions.rootNames().forEach(name -> normalized.put(name, Decision.DENY));
         normalized.putAll(tools);
@@ -27,6 +25,6 @@ public record ToolPolicy(Map<String, Decision> tools, int approvalSeconds) {
     public static ToolPolicy defaults() {
         Map<String, Decision> tools = new TreeMap<>();
         ToolDefinitions.definitions().forEach(tool -> tools.put(tool.name(), tool.defaultPolicy()));
-        return new ToolPolicy(tools, 120);
+        return new ToolPolicy(tools);
     }
 }
