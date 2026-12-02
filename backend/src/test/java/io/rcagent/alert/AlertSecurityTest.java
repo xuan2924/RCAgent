@@ -37,6 +37,11 @@ class AlertSecurityTest {
         ResponseEntity<Void> receive() {
             return ResponseEntity.noContent().build();
         }
+
+        @PostMapping("/api/alerts/webhook/{source}")
+        ResponseEntity<Void> receiveFrom(@PathVariable String source) {
+            return ResponseEntity.noContent().build();
+        }
     }
 
     @Test
@@ -90,6 +95,40 @@ class AlertSecurityTest {
                                 .header(
                                         "Authorization",
                                         "Bearer test-alert-webhook-token-at-least-32-characters"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void perSourcePathAcceptsAlertCredentialsWithoutSessionCsrf() throws Exception {
+        mvc.perform(
+                        post("/api/alerts/webhook/alertmanager")
+                                .header("Authorization", "Bearer test-alert-webhook-token-at-least-32-characters")
+                                .contentType("application/json")
+                                .content("{}"))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void perSourcePathRejectsAdministratorSessionAndIngestionCredential() throws Exception {
+        mvc.perform(
+                        post("/api/alerts/webhook/alertmanager")
+                                .with(user("admin").roles("ADMIN"))
+                                .contentType("application/json")
+                                .content("{}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(
+                        post("/api/alerts/webhook/alertmanager")
+                                .header("Authorization", "Bearer test-ingestion-token-at-least-32-characters")
+                                .contentType("application/json")
+                                .content("{}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void perSourcePathWebhookCredentialDoesNotAuthorizeGet() throws Exception {
+        mvc.perform(
+                        get("/api/alerts/webhook/alertmanager")
+                                .header("Authorization", "Bearer test-alert-webhook-token-at-least-32-characters"))
                 .andExpect(status().isUnauthorized());
     }
 
