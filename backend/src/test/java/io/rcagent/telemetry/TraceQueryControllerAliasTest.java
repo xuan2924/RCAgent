@@ -36,6 +36,7 @@ class TraceQueryControllerAliasTest {
     @MockitoBean ServiceAliasService aliases;
 
     @Test void traceSearchUsesTheCanonicalService() throws Exception {
+        when(queries.search(any())).thenReturn(new TraceQueries.SearchResult(java.util.List.of(), false, "OK", START, END, "CLICKHOUSE"));
         when(aliases.resolve("order-svc-prom", null))
                 .thenReturn(new ServiceAliasService.Resolution("order-svc-prom", "orders", "shop", true));
 
@@ -47,6 +48,22 @@ class TraceQueryControllerAliasTest {
         var captured = ArgumentCaptor.forClass(TraceSearch.class);
         verify(queries).search(captured.capture());
         org.assertj.core.api.Assertions.assertThat(captured.getValue().service()).isEqualTo("orders");
+    }
+
+    @Test void traceResponseCarriesTheOriginalInputAndTheResolution() throws Exception {
+        when(aliases.resolve("order-svc-prom", null))
+                .thenReturn(new ServiceAliasService.Resolution("order-svc-prom", "orders", "shop", true));
+        when(queries.search(any())).thenReturn(new TraceQueries.SearchResult(java.util.List.of(), false, "OK", START, END, "CLICKHOUSE"));
+
+        mvc.perform(get("/api/traces").param("service", "order-svc-prom")
+                        .param("start", START.toString()).param("end", END.toString())
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("OK"))
+                .andExpect(jsonPath("$.traceCoverage").exists())
+                .andExpect(jsonPath("$.resolution.input").value("order-svc-prom"))
+                .andExpect(jsonPath("$.resolution.service").value("orders"))
+                .andExpect(jsonPath("$.resolution.aliased").value(true));
     }
 
     @Test void aliasFromAnotherDomainIsRejectedBeforeQueryingStorage() throws Exception {
