@@ -36,6 +36,7 @@ class LogQueryControllerAliasTest {
     @MockitoBean ServiceAliasService aliases;
 
     @Test void logQueryUsesTheCanonicalService() throws Exception {
+        when(queries.query(any())).thenReturn(new LogQueries.Page(java.util.List.of(), false, null, "OK"));
         when(aliases.resolve("order-svc-prom", null))
                 .thenReturn(new ServiceAliasService.Resolution("order-svc-prom", "orders", "shop", true));
 
@@ -47,6 +48,21 @@ class LogQueryControllerAliasTest {
         var captured = ArgumentCaptor.forClass(LogQuery.class);
         verify(queries).query(captured.capture());
         org.assertj.core.api.Assertions.assertThat(captured.getValue().service()).isEqualTo("orders");
+    }
+
+    @Test void logResponseCarriesTheOriginalInputAndTheResolution() throws Exception {
+        when(aliases.resolve("order-svc-prom", null))
+                .thenReturn(new ServiceAliasService.Resolution("order-svc-prom", "orders", "shop", true));
+        when(queries.query(any())).thenReturn(new LogQueries.Page(java.util.List.of(), false, null, "OK"));
+
+        mvc.perform(get("/api/logs").param("service", "order-svc-prom")
+                        .param("start", START.toString()).param("end", END.toString())
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("OK"))
+                .andExpect(jsonPath("$.resolution.input").value("order-svc-prom"))
+                .andExpect(jsonPath("$.resolution.service").value("orders"))
+                .andExpect(jsonPath("$.resolution.aliased").value(true));
     }
 
     @Test void aliasFromAnotherDomainIsRejectedBeforeQueryingStorage() throws Exception {

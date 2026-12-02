@@ -10,11 +10,11 @@ public class LogQueryController {
     private final LogQueries queries;
     private final ServiceAliasService aliases;
     public LogQueryController(LogQueries queries, ServiceAliasService aliases) { this.queries=queries; this.aliases=aliases; }
-    @GetMapping public LogQueries.Page query(@RequestParam String service, @RequestParam(required=false) String domain,
+    @GetMapping public LogsResolvedView query(@RequestParam String service, @RequestParam(required=false) String domain,
             @RequestParam(required=false) String instance,
             @RequestParam Instant start, @RequestParam Instant end, @RequestParam(required=false) String keyword,
             @RequestParam(required=false) String traceId, @RequestParam(required=false) String severity, @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
         var resolution = aliases.resolve(service.strip(), domain == null || domain.isBlank() ? null : domain.strip());
-        return queries.query(new LogQuery(resolution.service(),instance,start,end,keyword,traceId,limit,offset,severity));
+        return LogsResolvedView.of(queries.query(new LogQuery(resolution.service(),instance,start,end,keyword,traceId,limit,offset,severity)), resolution);
     }
 }
