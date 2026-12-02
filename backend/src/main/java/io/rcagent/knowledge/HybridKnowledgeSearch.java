@@ -15,30 +15,30 @@ public final class HybridKnowledgeSearch implements KnowledgeSearch {
     private final KnowledgeMapper knowledge;
     private final EmbeddingMapper mapper;
     private final EmbeddingProvider provider;
-    private final EmbeddingService indexing;
+    private final EmbeddingConfigurationService configuration;
     private io.rcagent.telemetry.VolatileReadCache cache;
 
     @org.springframework.beans.factory.annotation.Autowired
     public HybridKnowledgeSearch(KnowledgeMapper knowledge, EmbeddingMapper mapper, EmbeddingProvider provider,
-            EmbeddingService indexing, io.rcagent.telemetry.VolatileReadCache cache) {
-        this(knowledge,mapper,provider,indexing);
+            EmbeddingConfigurationService configuration, io.rcagent.telemetry.VolatileReadCache cache) {
+        this(knowledge,mapper,provider,configuration);
         this.cache=cache;
     }
 
-    public HybridKnowledgeSearch(KnowledgeMapper knowledge, EmbeddingMapper mapper, EmbeddingProvider provider, EmbeddingService indexing) {
+    public HybridKnowledgeSearch(KnowledgeMapper knowledge, EmbeddingMapper mapper, EmbeddingProvider provider, EmbeddingConfigurationService configuration) {
         this.knowledge = knowledge;
         this.mapper = mapper;
         this.provider = provider;
-        this.indexing = indexing;
+        this.configuration = configuration;
     }
 
     @Override
     public Result search(String query, int limit) {
         String normalized = KnowledgeService.query(query, false);
         if (limit < 1 || limit > 5) throw KnowledgeService.invalid();
-        if (Thread.currentThread().isInterrupted()) throw EmbeddingService.error("EMBEDDING_INTERRUPTED");
+        if (Thread.currentThread().isInterrupted()) throw EmbeddingErrors.error("EMBEDDING_INTERRUPTED");
         var settings = mapper.settings();
-        var counts = indexing.counts(settings.version());
+        var counts = configuration.counts(settings.version());
         String coverage = counts.pending() == 0 ? "READY" : "PARTIAL";
         var lexical = knowledge.lexicalCandidates(KnowledgeService.terms(normalized));
         List<EmbeddingMapper.Scored> vectors = List.of();
@@ -53,13 +53,13 @@ public final class HybridKnowledgeSearch implements KnowledgeSearch {
             String vector = null;
             // Only provider availability errors degrade. Database, cancellation and fencing errors propagate.
             try {
-                java.util.function.Supplier<String> load=() -> EmbeddingService.vector(provider.embedQuery(settings, normalized), settings.dimensions());
+                java.util.function.Supplier<String> load=() -> EmbeddingIndexService.vector(provider.embedQuery(settings, normalized), settings.dimensions());
                 vector = cache==null ? load.get() : cache.read("query-vector:"+settings.version()+":"+settings.providerIdentity()+":"+settings.dimensions()+":"+normalized,load);
             } catch (BusinessException failure) {
                 if (!FALLBACK_ERRORS.contains(failure.code())) throw failure;
                 degraded = failure.code();
             }
-            if (Thread.currentThread().isInterrupted()) throw EmbeddingService.error("EMBEDDING_INTERRUPTED");
+            if (Thread.currentThread().isInterrupted()) throw EmbeddingErrors.error("EMBEDDING_INTERRUPTED");
             if (vector != null) {
                 vectors = mapper.nearest(settings.version(), settings.dimensions(), vector, settings.minimumScore(), 20);
             }

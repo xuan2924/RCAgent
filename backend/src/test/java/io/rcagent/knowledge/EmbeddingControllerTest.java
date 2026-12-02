@@ -17,42 +17,44 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 @Import(SecurityConfig.class)
 class EmbeddingControllerTest {
     @Autowired MockMvc mvc;
-    @MockitoBean EmbeddingService service;
+    @MockitoBean EmbeddingConfigurationService configuration;
+    @MockitoBean EmbeddingIndexService indexing;
     @Test void indexingRequiresSessionCsrfAndUsesAuthenticatedActor() throws Exception {
         mvc.perform(get("/api/knowledge/embedding")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/knowledge/embedding/index-next").with(user("admin").roles("ADMIN"))
             .contentType("application/json").content("{\"version\":1,\"confirmed\":true}")).andExpect(status().isForbidden());
-        verifyNoInteractions(service);
+        verifyNoInteractions(configuration, indexing);
         mvc.perform(post("/api/knowledge/embedding/index-next").with(user("real-admin").roles("ADMIN")).with(csrf())
             .contentType("application/json").content("{\"version\":1,\"confirmed\":true,\"requestId\":\"00000000-0000-0000-0000-000000000001\",\"actor\":\"spoofed\"}")).andExpect(status().isOk());
-        verify(service).indexNext(1,true,"real-admin",java.util.UUID.fromString("00000000-0000-0000-0000-000000000001"));
+        verify(indexing).indexNext(1,true,"real-admin",java.util.UUID.fromString("00000000-0000-0000-0000-000000000001"));
     }
     @Test void lookupNeverAdmitsAnIndexingCommand() throws Exception {
         var id = java.util.UUID.randomUUID();
         String url = "/api/knowledge/embedding/requests/" + id;
-        when(service.request(id)).thenReturn(new EmbeddingService.IndexResult("FAILED", id))
+        when(indexing.request(id)).thenReturn(new EmbeddingIndexService.IndexResult("FAILED", id))
                 .thenThrow(new io.rcagent.common.BusinessException("EMBEDDING_REQUEST_NOT_FOUND", "索引请求不存在", org.springframework.http.HttpStatus.NOT_FOUND));
         mvc.perform(get(url).with(user("admin").roles("ADMIN"))).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("FAILED"));
         mvc.perform(get(url).with(user("admin").roles("ADMIN"))).andExpect(status().isNotFound());
-        verify(service, times(2)).request(id);
-        verifyNoMoreInteractions(service);
+        verify(indexing, times(2)).request(id);
+        verifyNoMoreInteractions(indexing);
+        verifyNoInteractions(configuration);
     }
 
     @Test void generationRequiresStableRequestIdentity() throws Exception {
         mvc.perform(post("/api/knowledge/embedding/index-next").with(user("admin").roles("ADMIN")).with(csrf())
             .contentType("application/json").content("{\"version\":1,\"confirmed\":true}"))
             .andExpect(status().isBadRequest());
-        verifyNoInteractions(service);
+        verifyNoInteractions(configuration, indexing);
     }
     @Test void successfulRetryReturnsNoContentRatherThanEmptyJson() throws Exception {
         mvc.perform(post("/api/knowledge/embedding/retry-failed").with(user("admin").roles("ADMIN")).with(csrf())
             .contentType("application/json").content("{\"version\":1,\"confirmed\":true}"))
             .andExpect(status().isNoContent()).andExpect(content().string(""));
-        verify(service).retryFailed(1,true,"admin");
+        verify(configuration).retryFailed(1,true,"admin");
     }
     @Test void statusPublishesAvailabilityNotCredentials() throws Exception {
         var settings=new EmbeddingSettings(1,false,"embedding",2,0.2,"hash");
-        when(service.status()).thenReturn(new EmbeddingService.Status(settings,false,false,new EmbeddingService.Counts(0,0,0,0),"IDLE"));
+        when(configuration.status()).thenReturn(new EmbeddingConfigurationService.Status(settings,false,false,new EmbeddingConfigurationService.Counts(0,0,0,0),"IDLE"));
         mvc.perform(get("/api/knowledge/embedding").with(user("admin").roles("ADMIN")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.keyConfigured").value(false)).andExpect(jsonPath("$.executionState").value("IDLE"))
             .andExpect(jsonPath("$.apiKey").doesNotExist()).andExpect(jsonPath("$.settings.apiKey").doesNotExist());
