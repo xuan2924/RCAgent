@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,6 +15,14 @@ import java.util.UUID;
 @Service
 public class AttachmentService {
     public record Slice(String content, int offset, int totalChars, Integer nextOffset) {}
+
+    public record Item(
+            UUID id,
+            String filename,
+            String mediaType,
+            int byteLength,
+            String uploadedBy,
+            Instant uploadedAt) {}
 
     private final AttachmentMapper mapper;
 
@@ -54,8 +63,18 @@ public class AttachmentService {
                         || mediaType.equals("application/x-ndjson"));
     }
 
-    public List<AttachmentMapper.Row> list(UUID task) {
-        return mapper.list(task);
+    public List<Item> list(UUID task) {
+        return mapper.list(task).stream()
+                .map(
+                        row ->
+                                new Item(
+                                        row.id(),
+                                        row.filename(),
+                                        row.mediaType(),
+                                        row.byteLength(),
+                                        row.uploadedBy(),
+                                        row.uploadedAt()))
+                .toList();
     }
 
     public Slice read(UUID task, String filename, int offset, int limit) {

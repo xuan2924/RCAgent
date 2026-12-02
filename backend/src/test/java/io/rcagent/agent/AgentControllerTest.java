@@ -25,11 +25,10 @@ import java.util.*;
         })
 @Import(SecurityConfig.class)
 class AgentControllerTest {
-    @org.springframework.test.context.bean.override.mockito.MockitoBean InvocationLedger ledger;
     @Autowired MockMvc mvc;
     @MockitoBean AgentConfigurationService configuration;
     @MockitoBean TaskService tasks;
-    @MockitoBean AgentMapper mapper;
+    @MockitoBean AgentQueryService queries;
     @MockitoBean AgentEventStreams streams;
     @MockitoBean ChildExecutions children;
 
@@ -66,7 +65,7 @@ class AgentControllerTest {
     @Test
     void unpublishedReportIsNotACompletedDiagnosisAndBadCursorIsRejected() throws Exception {
         UUID id = UUID.randomUUID();
-        when(mapper.finalReport(id)).thenReturn(Optional.empty());
+        when(queries.report(id)).thenReturn(new AgentQueryService.ReportView("NOT_PUBLISHED", null, null));
         mvc.perform(get("/api/tasks/" + id + "/report").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("NOT_PUBLISHED"))

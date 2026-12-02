@@ -32,4 +32,4 @@
 - [0020：向量生成按显式请求身份协调](0020-explicit-embedding-request-coordination.md) — **注**：V0 收官已废除其中的 Redis 锁、本地信号量与 `knowledge_vector` 租约列，收敛为 `embedding_request` 单账本（详见文档顶部“V0 收官修订”）。
 
 ## 工程治理
-- [0022：仓库门栏与架构规则基线](0022-repo-guardrails-and-frozen-architecture-baseline.md) — guard/verify/merge-ticket 的职责、密钥规则范围与冻结违反的还账约束。
+- [0022：仓库门栏与架构规则](0022-repo-guardrails-and-architecture-rules.md) — guard/verify/merge-ticket 的职责、密钥规则范围与直接强制的架构规则。

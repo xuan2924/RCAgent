@@ -51,7 +51,8 @@ class VerificationControllerTest {
                                         "MISSING_OR_AMBIGUOUS_SERIES",
                                         payload,
                                         Instant.EPOCH)));
-        var controller = new VerificationController(mapper, tasks, worker, json);
+        var service = new VerificationService(mapper, json);
+        var controller = new VerificationController(service, tasks, worker);
         var view = controller.recheck(task, action).getFirst();
         assertThat(view.criterionResults()).containsExactly(criterion);
         assertThat(view.observations()).isEqualTo(payload);

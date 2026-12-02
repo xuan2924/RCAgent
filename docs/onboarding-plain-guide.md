@@ -61,7 +61,7 @@
 | **单账本协调（`embedding_request`）** | 全系统只认 PG 里这一张表当排号总账（部分唯一索引保证全局最多 1 个 `RUNNING`），不再搞“Redis 锁 + 本地信号量 + 租约”三套账打架；外部调用超时显式标 `UNCERTAIN`。 | `EmbeddingService` + `V17/V18` |
 | **RRF 混合检索（`k=60`）** | 关键词得分（比如 0~10）和向量相似度（0~1）不是一个量纲，硬相加极难调参；干脆各排各的名次，按 `1/(60+第几名)` 相加。没有向量 Key 时无缝退化成纯关键词检索。 | `HybridKnowledgeSearch` |
 | **`AFTER_COMMIT` + Redis 唤醒 + 游标补读** | Redis Pub/Sub 就像“门外敲一下门”，本身只传个 `taskId`（丢了也无所谓），真相全在 PG 的 `agent_event` 表里；前端或 SSE 收到敲门声后拿上次的序号去 PG 拉增量，外加每 10 秒自己翻一次保底。 | `TaskEventNotifications` + `AgentEventStreams` |
-| **易失缓存 Fail-open vs 限流 Fail-closed** | **查目录缓存（`VolatileReadCache`）**：Redis 挂了直接回 ClickHouse 查，照样工作（Fail-open）；**入口限流（`RedisIngestionLimits` / `DiagnosticRateLimit`）**：Redis 挂了宁可报 `503` 拒收也不放行，防被打爆（Fail-closed）。 | `VolatileReadCache` vs `RedisIngestionLimits` |
+| **易失缓存 Fail-open vs 入口边界 Fail-closed** | **查目录缓存（`VolatileReadCache`）**：Redis 挂了直接回 ClickHouse 查，照样工作（Fail-open）；**入口边界（`BearerBodyBoundary`）**：并发预算满了直接 `429` 让调用方退避，不放行（Fail-closed）。 | `VolatileReadCache` vs `BearerBodyBoundary` |
 
 ---
 

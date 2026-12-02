@@ -20,7 +20,6 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import com.tngtech.archunit.library.freeze.FreezingArchRule;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,9 +37,8 @@ import java.util.TreeSet;
 import java.util.concurrent.Executors;
 
 /**
- * Enforces the module-boundary rules of backend/AGENTS.md. Layering and row exposure are frozen
- * against the committed store under src/test/resources/archunit_store: existing violations are
- * tolerated until fixed, any new one fails the build.
+ * Enforces the module-boundary rules of backend/AGENTS.md. Layering and row exposure are checked
+ * directly with no frozen baseline: any violation fails the build.
  */
 @AnalyzeClasses(packages = "io.rcagent", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
@@ -84,23 +82,21 @@ class ArchitectureTest {
 
     @ArchTest
     static final ArchRule controllers_do_not_depend_on_infrastructure_adapters =
-            FreezingArchRule.freeze(
-                    noClasses()
-                            .that()
-                            .areAnnotatedWith(RestController.class)
-                            .should()
-                            .dependOnClassesThat(INFRASTRUCTURE));
+            noClasses()
+                    .that()
+                    .areAnnotatedWith(RestController.class)
+                    .should()
+                    .dependOnClassesThat(INFRASTRUCTURE);
 
     @ArchTest
     static final ArchRule controllers_do_not_expose_persistence_rows =
-            FreezingArchRule.freeze(
-                    methods()
-                            .that()
-                            .arePublic()
-                            .and()
-                            .areDeclaredInClassesThat()
-                            .areAnnotatedWith(RestController.class)
-                            .should(notExposePersistenceRows()));
+            methods()
+                    .that()
+                    .arePublic()
+                    .and()
+                    .areDeclaredInClassesThat()
+                    .areAnnotatedWith(RestController.class)
+                    .should(notExposePersistenceRows());
 
     @ArchTest
     static final ArchRule no_executors_thread_pool_factories =

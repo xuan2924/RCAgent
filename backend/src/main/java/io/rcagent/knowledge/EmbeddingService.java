@@ -11,7 +11,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class EmbeddingService {
     public record Update(long version, boolean enabled, String model, int dimensions, double minimumScore, boolean confirmed) {}
-    public record Status(EmbeddingSettings settings, boolean keyConfigured, boolean providerMatches, EmbeddingMapper.Counts counts, String executionState) {}
+    public record Counts(long pending, long indexing, long ready, long failed) {
+        public long total() { return pending + indexing + ready + failed; }
+    }
+    public record Status(EmbeddingSettings settings, boolean keyConfigured, boolean providerMatches, Counts counts, String executionState) {}
     public record IndexResult(String state, UUID entryId) {}
     private final EmbeddingMapper mapper;
     private final KnowledgeMapper knowledge;
@@ -34,11 +37,11 @@ public class EmbeddingService {
             counts(settings.version()), execution);
     }
 
-    EmbeddingMapper.Counts counts(long version) {
+    Counts counts(long version) {
         var published = publishedVersions(version);
         var entries = knowledge.versions();
         long ready = entries.stream().filter(e -> Objects.equals(published.get(e.id()), e.version())).count();
-        return new EmbeddingMapper.Counts(entries.size() - ready, 0, ready, 0);
+        return new Counts(entries.size() - ready, 0, ready, 0);
     }
 
     private Map<UUID, Long> publishedVersions(long version) {

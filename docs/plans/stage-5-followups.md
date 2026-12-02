@@ -62,13 +62,6 @@
 
 ---
 
-## 5. 门栏冻结的架构违反（7 处，待还账）
+## 5. 架构规则已是直接强制（无冻结基线）
 
-`backend/src/test/resources/archunit_store/` 冻结了两条 ArchUnit 规则下的 7 处现存违反。门栏允许它们暂时存在，但不允许重新冻结；每修一处，下一次 `ArchitectureTest` 运行会把它从 store 中移除，随改动一起提交。
-
-| 规则 | 违反 |
-|---|---|
-| Controller 不得依赖基础设施适配器 | `AgentController`、`VerificationController`、`RecoveryController`、`AttachmentController` 直接注入或持有 Mapper/账本适配器 |
-| Controller 不得返回或接收 Mapper 行类型 | `AgentController.invocations`、`EmbeddingController.configure`、`EmbeddingController.status` |
-
-修复方向：为每个 Controller 抽取窄端口与 DTO，保持短事务与原子 SQL 不拆分；改完运行 `mvn -f backend/pom.xml test -Dtest=ArchitectureTest` 确认基线收缩，再跑 `scripts/guard.sh --all` 与 `scripts/verify.sh`。禁止用 `freeze.refreeze` 或新增 store 条目“消除”违反。
+`ArchitectureTest` 的两条 Controller 边界规则不再冻结：Controller 不得依赖基础设施适配器，不得返回或接收 Mapper 行类型。本轮已把 4 个 Controller 的 Mapper 行访问下沉到应用服务（`AgentQueryService`、`RecoveryService`、`VerificationService`、`AttachmentService`），Controller 只返回 DTO；`archunit_store/` 与冻结配置已删除。后续新增违反直接失败，禁止重新引入冻结基线。

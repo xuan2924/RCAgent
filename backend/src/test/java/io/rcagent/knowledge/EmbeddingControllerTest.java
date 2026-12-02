@@ -52,7 +52,7 @@ class EmbeddingControllerTest {
     }
     @Test void statusPublishesAvailabilityNotCredentials() throws Exception {
         var settings=new EmbeddingSettings(1,false,"embedding",2,0.2,"hash");
-        when(service.status()).thenReturn(new EmbeddingService.Status(settings,false,false,new EmbeddingMapper.Counts(0,0,0,0),"IDLE"));
+        when(service.status()).thenReturn(new EmbeddingService.Status(settings,false,false,new EmbeddingService.Counts(0,0,0,0),"IDLE"));
         mvc.perform(get("/api/knowledge/embedding").with(user("admin").roles("ADMIN")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.keyConfigured").value(false)).andExpect(jsonPath("$.executionState").value("IDLE"))
             .andExpect(jsonPath("$.apiKey").doesNotExist()).andExpect(jsonPath("$.settings.apiKey").doesNotExist());

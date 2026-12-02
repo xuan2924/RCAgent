@@ -77,7 +77,7 @@ class AttachmentControllerTest {
 
     @Test void listReturnsMetadataWithoutContent() throws Exception {
         when(attachments.list(task)).thenReturn(List.of(
-                new AttachmentMapper.Row(UUID.randomUUID(), "app.log", "text/plain", 5, "admin", Instant.EPOCH)));
+                new AttachmentService.Item(UUID.randomUUID(), "app.log", "text/plain", 5, "admin", Instant.EPOCH)));
         mvc.perform(get("/api/tasks/" + task + "/attachments").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].filename").value("app.log"))

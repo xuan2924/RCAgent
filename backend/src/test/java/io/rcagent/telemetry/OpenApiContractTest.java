@@ -37,10 +37,9 @@ class OpenApiContractTest {
     @MockitoBean io.rcagent.attachment.AttachmentService attachmentService;
     @MockitoBean io.rcagent.task.TaskService taskService;
     @MockitoBean io.rcagent.agent.AgentConfigurationService agentConfiguration;
-    @MockitoBean io.rcagent.agent.AgentMapper agentMapper;
+    @MockitoBean io.rcagent.agent.AgentQueryService agentQueries;
     @MockitoBean io.rcagent.agent.AgentEventStreams agentStreams;
     @MockitoBean io.rcagent.agent.ChildExecutions agentChildren;
-    @MockitoBean io.rcagent.agent.InvocationLedger agentLedger;
     @MockitoBean io.rcagent.alias.DomainService domainService;
     @MockitoBean LogQueries logQueries;
     @MockitoBean MetricQueries metricQueries;

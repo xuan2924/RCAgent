@@ -38,14 +38,14 @@ public class AttachmentController {
         tasks.get(task);
         return attachments.list(task).stream()
                 .map(
-                        row ->
+                        item ->
                                 new AttachmentView(
-                                        row.id(),
-                                        row.filename(),
-                                        row.mediaType(),
-                                        row.byteLength(),
-                                        row.uploadedBy(),
-                                        row.uploadedAt()))
+                                        item.id(),
+                                        item.filename(),
+                                        item.mediaType(),
+                                        item.byteLength(),
+                                        item.uploadedBy(),
+                                        item.uploadedAt()))
                 .toList();
     }
 
