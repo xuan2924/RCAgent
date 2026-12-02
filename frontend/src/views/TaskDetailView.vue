@@ -7,7 +7,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { ArrowLeft } from 'lucide-vue-next'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
-import DataReadinessPanel from '../components/DataReadinessPanel.vue'
 import AgentRunPanel from '../components/AgentRunPanel.vue'
 import ApprovalPanel from '../components/ApprovalPanel.vue'
 import RemediationPanel from '../components/RemediationPanel.vue'
@@ -17,7 +16,7 @@ import { describeTaskFailure } from '../utils/error-catalog'
 import { noticeBox } from '../components/ui/recipes'
 import { formatCompactWindow, shortId } from '../utils/format'
 
-type CockpitTab = 'timeline' | 'report' | 'subagents' | 'approvals' | 'attachments' | 'readiness' | 'remediation'
+type CockpitTab = 'timeline' | 'report' | 'subagents' | 'approvals' | 'attachments' | 'remediation'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
@@ -193,14 +192,6 @@ const runSubTab = computed<'timeline' | 'report' | 'subagents'>({
             <span>附件</span>
           </button>
           <button
-            type="button"
-            class="h-full flex items-center gap-1.5 text-xs font-medium border-0 border-b-2 bg-transparent cursor-pointer whitespace-nowrap transition-colors"
-            :class="activeTab === 'readiness' ? 'border-primary text-primary' : 'border-transparent text-secondary hover:text-foreground'"
-            @click="activeTab = 'readiness'"
-          >
-            <span>观测预检</span>
-          </button>
-          <button
             v-if="query.data.value.status === 'COMPLETED'"
             type="button"
             class="h-full flex items-center gap-1.5 text-xs font-medium border-0 border-b-2 bg-transparent cursor-pointer whitespace-nowrap transition-colors"
@@ -227,7 +218,6 @@ const runSubTab = computed<'timeline' | 'report' | 'subagents'>({
           :failure-detail="failureGuide?.code ?? null"
           :failure-hint="failureGuide?.hint ?? null"
           @counts="runCounts = $event"
-          @open-readiness="activeTab = 'readiness'"
         />
 
         <div v-if="!hasPendingApproval" v-show="activeTab === 'approvals'" class="flex-1 overflow-y-auto p-4 lg:p-5">
@@ -244,16 +234,6 @@ const runSubTab = computed<'timeline' | 'report' | 'subagents'>({
           <div class="max-w-5xl mx-auto">
             <AttachmentPanel
               :key="`attachments-${query.data.value.id}`"
-              :task-id="query.data.value.id"
-            />
-          </div>
-        </div>
-
-        <div v-show="activeTab === 'readiness'" class="flex-1 overflow-y-auto p-4 lg:p-5">
-          <div class="max-w-5xl mx-auto">
-            <DataReadinessPanel
-              v-if="!query.isPending.value"
-              :key="`readiness-${query.data.value.id}`"
               :task-id="query.data.value.id"
             />
           </div>

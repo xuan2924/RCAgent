@@ -100,13 +100,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 if ((labelKey != null) != (labelValue != null)) throw invalid();
                 if (labelKey != null && !labelKey.matches("[a-zA-Z0-9._:-]{1,128}")) throw invalid();
                 lagging =
-                        await(
-                                task.service(),
-                                start,
-                                end,
-                                DataReadiness.Signal.METRICS,
-                                new DataReadiness.MetricSelection(name, kind),
-                                active);
+                        !watermark.covers(IngestionWatermark.Signal.METRICS, end);
                 active.run();
                 MetricAggregation aggregation;
                 try { aggregation=MetricAggregation.valueOf(args.path("aggregation").asText("RAW")); }
@@ -150,13 +144,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 String keyword = args.has("keyword") ? required(args, "keyword") : null;
                 if (keyword != null && keyword.length() > 200) throw invalid();
                 lagging =
-                        await(
-                                task.service(),
-                                start,
-                                end,
-                                DataReadiness.Signal.TRACES,
-                                null,
-                                active);
+                        !watermark.covers(IngestionWatermark.Signal.TRACES, end);
                 active.run();
                 var result =
                         traces.search(
@@ -172,13 +160,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 String traceId = required(args, "traceId");
                 if (!TraceId.valid(traceId)) throw invalid();
                 lagging =
-                        await(
-                                task.service(),
-                                start,
-                                end,
-                                DataReadiness.Signal.TRACES,
-                                null,
-                                active);
+                        !watermark.covers(IngestionWatermark.Signal.TRACES, end);
                 active.run();
                 var result = traces.trace(new TraceWindow(traceId, start, end));
                 // Cross-service spans are allowed only when this observed trace is anchored in the
@@ -206,13 +188,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
             case "query_topology" -> {
                 fields(args, Set.of("start", "end"));
                 lagging =
-                        await(
-                                task.service(),
-                                start,
-                                end,
-                                DataReadiness.Signal.TRACES,
-                                null,
-                                active);
+                        !watermark.covers(IngestionWatermark.Signal.TRACES, end);
                 active.run();
                 var result = topology.query(task.service(), null, start, end, active);
                 observed = result;
@@ -299,16 +275,6 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
         }
     }
 
-    /** True when the ingestion watermark has not yet reached the end of the queried window. */
-    private boolean await(
-            String service,
-            Instant start,
-            Instant end,
-            DataReadiness.Signal signal,
-            DataReadiness.MetricSelection metric,
-            Runnable active) {
-        return !watermark.covers(IngestionWatermark.Signal.valueOf(signal.name()), end);
-    }
 
     private static void fields(JsonNode args, Set<String> allowed) {
         args.fieldNames()

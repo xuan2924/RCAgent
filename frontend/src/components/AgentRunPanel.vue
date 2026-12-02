@@ -65,7 +65,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:activeTab': [tab: RunTab]
   'counts': [payload: { steps: number; children: number; hasReport: boolean }]
-  'open-readiness': []
 }>()
 
 const internalTab = ref<RunTab>('timeline')
@@ -298,15 +297,6 @@ const streamLabels = {
               </code>
             </div>
             <p v-if="failureHint" class="m-0 text-secondary leading-relaxed">{{ failureHint }}</p>
-            <div>
-              <button
-                type="button"
-                class="text-xs font-medium text-primary hover:underline bg-transparent border-0 p-0 cursor-pointer"
-                @click="emit('open-readiness')"
-              >
-                前往「观测预检」核对遥测入库 →
-              </button>
-            </div>
           </div>
 
           <p class="text-xs text-secondary" v-if="events.isPending.value" role="status">正在读取运行记录…</p>

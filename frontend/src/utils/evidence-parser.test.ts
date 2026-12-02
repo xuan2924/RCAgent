@@ -44,7 +44,7 @@ it('parses CLICKHOUSE_LOGS evidence and unwraps OTel JSON messages', () => {
     content: JSON.stringify({
       service: 'mock-gateway',
       keyword: '504',
-      readiness: 'OBSERVATIONS_AVAILABLE',
+      ingestion: 'CAUGHT_UP',
       queryState: 'READY',
       truncated: false,
       rows: [
@@ -94,7 +94,7 @@ it('prefers full-window metric summaries over truncated 30-point excerpts', () =
     createdAt: '2026-01-01T00:00:00Z',
     content: JSON.stringify({
       service: 'mock-orders',
-      readiness: 'READY',
+      ingestion: 'CAUGHT_UP',
       agentViewTruncated: true,
       observations: {
         truncated: true,
