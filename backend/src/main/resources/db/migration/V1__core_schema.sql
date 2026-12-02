@@ -29,6 +29,7 @@ CREATE TABLE diagnosis_task (
     input_snapshot text,
     source_type varchar(16) NOT NULL DEFAULT 'MANUAL',
     queue_deadline_at timestamptz,
+    config_version bigint,
     CONSTRAINT valid_window CHECK (window_end > window_start AND window_end <= window_start + interval '24 hours'),
     CONSTRAINT task_status CHECK (status IN ('QUEUED','RUNNING','CANCELLED','FAILED','COMPLETED','WAITING_APPROVAL','NEEDS_ATTENTION')),
     CONSTRAINT task_source_type CHECK (source_type IN ('MANUAL','ALERT'))

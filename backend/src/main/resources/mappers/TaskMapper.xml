@@ -64,7 +64,8 @@
   </select>
   <select id="claimNext" resultType="java.util.UUID" affectData="true" flushCache="true">
     UPDATE diagnosis_task SET status='RUNNING',lease_token=#{token},
-      lease_until=clock_timestamp() + (#{leaseSeconds} * interval '1 second'),started_at=clock_timestamp(),attempts=attempts+1,failure=NULL
+      lease_until=clock_timestamp() + (#{leaseSeconds} * interval '1 second'),started_at=clock_timestamp(),attempts=attempts+1,failure=NULL,
+      config_version=(SELECT max(version) FROM runtime_config)
     WHERE id=(SELECT id FROM diagnosis_task WHERE status='QUEUED' AND attempts &lt; #{maxAttempts}
               AND queue_deadline_at&gt;clock_timestamp() ORDER BY created_at,id LIMIT 1 FOR UPDATE)
       AND status='QUEUED' AND queue_deadline_at&gt;clock_timestamp() RETURNING id
@@ -80,7 +81,8 @@
       SELECT id FROM diagnosis_task WHERE status='QUEUED' AND attempts &lt; #{maxAttempts}
         AND queue_deadline_at&gt;clock_timestamp() ORDER BY created_at,id LIMIT #{limit} FOR UPDATE SKIP LOCKED)
     UPDATE diagnosis_task t SET status='RUNNING',lease_token=gen_random_uuid(),
-      lease_until=clock_timestamp() + (#{leaseSeconds} * interval '1 second'),started_at=clock_timestamp(),attempts=attempts+1,failure=NULL
+      lease_until=clock_timestamp() + (#{leaseSeconds} * interval '1 second'),started_at=clock_timestamp(),attempts=attempts+1,failure=NULL,
+      config_version=(SELECT max(version) FROM runtime_config)
     FROM picked WHERE t.id=picked.id AND t.status='QUEUED'
     RETURNING t.id,t.lease_token
   </select>

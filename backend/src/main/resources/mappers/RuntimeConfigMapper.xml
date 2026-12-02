@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.task.RuntimeConfigMapper">
+  <resultMap id="row" type="io.rcagent.task.RuntimeConfigRow">
+    <constructor>
+      <idArg column="version" javaType="_long"/>
+      <arg column="content" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+  <select id="insertNext" resultType="long" flushCache="true">
+    INSERT INTO runtime_config(version,content,created_by)
+    SELECT COALESCE(max(version),0)+1, #{content}::jsonb, #{createdBy} FROM runtime_config
+    RETURNING version
+  </select>
+  <select id="current" resultMap="row">
+    SELECT version,content::text AS content FROM runtime_config ORDER BY version DESC LIMIT 1
+  </select>
+  <select id="forTask" resultMap="row">
+    SELECT c.version,c.content::text AS content FROM runtime_config c
+    JOIN diagnosis_task t ON t.config_version=c.version WHERE t.id=#{taskId}
+  </select>
+</mapper>
