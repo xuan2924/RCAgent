@@ -50,7 +50,7 @@ class FrozenPairIT {
                     int n=0; var insert=new ArrayList<String>(); var cols=new java.util.LinkedHashSet<String>();
                     for(var p:pairs) for(var row:p.path("world").path(table)){insert.add(JSON.writeValueAsString(row));row.fieldNames().forEachRemaining(cols::add);n++;}
                     if(n>0)http.insertRows(table,String.join(",",cols),insert);
-                    assertThat(http.query("SELECT count() FROM "+table+" FINAL",Map.of()).trim()).isEqualTo(Integer.toString(n));
+                    assertThat(http.query("SELECT count() FROM "+table+" FINAL FORMAT TabSeparatedRaw",Map.of()).trim()).isEqualTo(Integer.toString(n));
                 }
                 var v=vf.getValidator();var l=new LogQueries(new ClickHouseLogs(http,JSON),v);var m=new MetricQueries(new ClickHouseMetrics(http,JSON),v);
                 var ss=new ClickHouseSpans(http,JSON,v);var t=new TraceQueries(ss,v);var top=new ServiceTopology(t,ss);

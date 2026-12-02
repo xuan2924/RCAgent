@@ -127,7 +127,7 @@ class OtlpPartialIsolationIT {
         return result;
     }
 
-    String scalar(String sql) { return http.query(sql, Map.of()).trim(); }
+    String scalar(String sql) { return http.query(sql + " FORMAT TabSeparatedRaw", Map.of()).trim(); }
 
     @Test void validLogsSpansAndMetricsLandWhileEachInvalidItemIsQuarantinedWithItsReason() throws Exception {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS).minusSeconds(30);

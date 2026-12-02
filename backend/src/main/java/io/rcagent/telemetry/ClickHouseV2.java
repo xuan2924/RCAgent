@@ -30,6 +30,8 @@ public class ClickHouseV2 implements ClickHouseTransport {
     ClickHouseV2(Client client, StorageAdmission admission) { this.client = client; this.admission = admission; }
 
     @Override public String query(String statement, Map<String,String> parameters) {
+        // client-v2 answers a format-less statement in a binary default with a header line; never let that pass as data.
+        if (!statement.matches("(?is).*\\bFORMAT\\s+\\w+\\s*;?\\s*$")) throw new IllegalArgumentException("ClickHouse query must end with an explicit FORMAT clause");
         var settings = new QuerySettings().serverSetting("max_execution_time", "5").serverSetting("max_result_bytes", "4194304")
                 .serverSetting("result_overflow_mode", "throw");
         try (var permit = admission.acquire(StorageAdmission.Access.READ);

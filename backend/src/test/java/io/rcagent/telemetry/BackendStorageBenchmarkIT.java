@@ -38,7 +38,7 @@ class BackendStorageBenchmarkIT {
     }
     <T>T measured(String arm,int round,Supplier<T> op){tagged.name=arm+"_"+round;int old=tagged.calls;long t=System.nanoTime();T v=op.get();long ns=System.nanoTime()-t;
         if(round>=0)wall.add(Map.of("arm",arm,"round",round,"elapsedUs",ns/1000,"httpCalls",tagged.calls-old));return v;}
-    String scalar(String sql){return http.query(sql,Map.of()).trim();}
+    String scalar(String sql){return http.query(sql.contains(" FORMAT ")?sql:sql+" FORMAT TabSeparatedRaw",Map.of()).trim();}
     @Test void realStorage() throws Exception {
         Files.createDirectories(out());String pw=UUID.randomUUID().toString();
         try(var ch=new GenericContainer<>(IMAGE).withEnv("CLICKHOUSE_PASSWORD",pw).withExposedPorts(8123)
@@ -140,7 +140,7 @@ class BackendStorageBenchmarkIT {
             assertThat(a).hasSize(201).containsExactlyElementsOf(b);assertThat(a).allMatch(v->v.message().contains("reservation deadline"));
         }
         for(var store:List.of(index,control)){
-            tagged.name="explain";store.query(q);layouts.put(prefix+(store==index?"indexPlan":"controlPlan"),http.query("EXPLAIN indexes=1 "+tagged.sql.replace(" FORMAT JSONEachRow",""),tagged.args));
+            tagged.name="explain";store.query(q);layouts.put(prefix+(store==index?"indexPlan":"controlPlan"),http.query("EXPLAIN indexes=1 "+tagged.sql.replace(" FORMAT JSONEachRow","")+" FORMAT TabSeparatedRaw",tagged.args));
         }
         }
         tagged.allowFinalIndexes=false;save("log-layout.json",layouts);
