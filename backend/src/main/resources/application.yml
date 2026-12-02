@@ -11,6 +11,12 @@ server:
     include-message: never
     include-stacktrace: never
 spring:
+  servlet:
+    multipart:
+      # Above the 1 MiB attachment limit so AttachmentService returns ATTACHMENT_TOO_LARGE itself;
+      # larger bodies are mapped to the same code by ApiErrors.
+      max-file-size: 2MB
+      max-request-size: 3MB
   data:
     redis:
       host: ${REDIS_HOST:localhost}
