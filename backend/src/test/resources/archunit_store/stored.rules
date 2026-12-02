@@ -1,0 +1,4 @@
+#
+#Wed Dec 02 14:42:52 CST 2026
+methods\ that\ are\ public\ and\ are\ declared\ in\ classes\ that\ are\ annotated\ with\ @RestController\ should\ not\ return\ or\ take\ as\ @RequestBody\ a\ @Mapper\ row\ type,\ including\ through\ record\ fields=59e7dec8-dff8-4bd0-adf1-1340ec4580a1
+no\ classes\ that\ are\ annotated\ with\ @RestController\ should\ depend\ on\ classes\ that\ infrastructure\ adapters\ (MyBatis\ mappers\ and\ rows,\ MyBatis/ClickHouse\ stores,\ Kafka,\ Redis,\ JDBC,\ model\ and\ mock-control\ clients)=e5b6fae5-8333-4b01-8c22-f97f234d9d2a
