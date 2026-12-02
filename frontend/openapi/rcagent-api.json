@@ -69,6 +69,118 @@
         "required" : [ "byteLength", "filename", "id", "mediaType", "uploadedAt", "uploadedBy" ],
         "type" : "object"
       },
+      "CorrelationContextLog" : {
+        "properties" : {
+          "entry" : {
+            "$ref" : "#/components/schemas/LogView"
+          },
+          "relation" : {
+            "enum" : [ "UNLINKED", "INVALID_TRACE_ID", "TRACE_ID", "OTHER_TRACE", "HAS_TRACE_ID" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "entry", "relation" ],
+        "type" : "object"
+      },
+      "CorrelationLinkedLogs" : {
+        "properties" : {
+          "method" : {
+            "enum" : [ "TRACE_ID" ],
+            "type" : "string"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/CorrelationLogPage",
+            "description" : "仅在提供 traceId 时出现；未请求时省略"
+          },
+          "state" : {
+            "enum" : [ "NOT_REQUESTED", "NO_DATA", "READY" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "method", "state" ],
+        "type" : "object"
+      },
+      "CorrelationLogPage" : {
+        "properties" : {
+          "hasMore" : {
+            "type" : "boolean"
+          },
+          "nextOffset" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LogView"
+            },
+            "type" : "array"
+          },
+          "state" : {
+            "enum" : [ "NO_DATA", "READY" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "hasMore", "nextOffset", "rows", "state" ],
+        "type" : "object"
+      },
+      "CorrelationMetrics" : {
+        "properties" : {
+          "method" : {
+            "enum" : [ "SERVICE_INSTANCE_TIME" ],
+            "type" : "string"
+          },
+          "result" : {
+            "$ref" : "#/components/schemas/MetricResult",
+            "description" : "仅在提供 metricName 时出现；未请求时省略"
+          },
+          "state" : {
+            "enum" : [ "NOT_REQUESTED", "NO_DATA", "READY" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "method", "state" ],
+        "type" : "object"
+      },
+      "CorrelationResult" : {
+        "properties" : {
+          "consistency" : {
+            "enum" : [ "INDEPENDENT_QUERIES" ],
+            "type" : "string"
+          },
+          "contextTruncated" : {
+            "type" : "boolean"
+          },
+          "end" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "linkedLogs" : {
+            "$ref" : "#/components/schemas/CorrelationLinkedLogs"
+          },
+          "metrics" : {
+            "$ref" : "#/components/schemas/CorrelationMetrics"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "start" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "timeContext" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CorrelationContextLog"
+            },
+            "type" : "array"
+          },
+          "timeContextState" : {
+            "enum" : [ "NO_DATA", "READY" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "consistency", "contextTruncated", "end", "linkedLogs", "metrics", "source", "start", "timeContext", "timeContextState" ],
+        "type" : "object"
+      },
       "CreateRequest" : {
         "properties" : {
           "id" : {
@@ -303,7 +415,7 @@
             "type" : "string"
           },
           "spanId" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "structured" : {
             "description" : "message 是否为可解析的 JSON 结构",
@@ -314,10 +426,10 @@
             "type" : "string"
           },
           "traceId" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "attributes", "body", "eventId", "instance", "message", "protocol", "service", "severity", "structured", "timestamp" ],
+        "required" : [ "attributes", "body", "eventId", "instance", "message", "protocol", "service", "severity", "spanId", "structured", "timestamp", "traceId" ],
         "type" : "object"
       },
       "LogsResolvedView" : {
@@ -327,7 +439,7 @@
           },
           "nextOffset" : {
             "format" : "int32",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           },
           "resolution" : {
             "$ref" : "#/components/schemas/Resolution"
@@ -339,10 +451,11 @@
             "type" : "array"
           },
           "state" : {
+            "enum" : [ "NO_DATA", "READY" ],
             "type" : "string"
           }
         },
-        "required" : [ "hasMore", "resolution", "rows", "state" ],
+        "required" : [ "hasMore", "nextOffset", "resolution", "rows", "state" ],
         "type" : "object"
       },
       "MetricDescriptor" : {
@@ -394,6 +507,78 @@
             "type" : "string"
           }
         },
+        "required" : [ "instance", "kind", "labels", "name", "service", "unit" ],
+        "type" : "object"
+      },
+      "MetricPoint" : {
+        "properties" : {
+          "partial" : {
+            "type" : "boolean"
+          },
+          "sampleCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "timestamp" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "value" : {
+            "format" : "double",
+            "type" : "number"
+          }
+        },
+        "required" : [ "partial", "sampleCount", "timestamp", "value" ],
+        "type" : "object"
+      },
+      "MetricResult" : {
+        "properties" : {
+          "aggregation" : {
+            "enum" : [ "RAW", "AVG", "MIN", "MAX", "LAST" ],
+            "type" : "string"
+          },
+          "bucketSeconds" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "end" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "series" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MetricSeries"
+            },
+            "type" : "array"
+          },
+          "start" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "state" : {
+            "enum" : [ "NO_DATA", "READY" ],
+            "type" : "string"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "aggregation", "bucketSeconds", "end", "series", "start", "state", "truncated" ],
+        "type" : "object"
+      },
+      "MetricSeries" : {
+        "properties" : {
+          "identity" : {
+            "$ref" : "#/components/schemas/MetricIdentity"
+          },
+          "points" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MetricPoint"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "identity", "points" ],
         "type" : "object"
       },
       "MetricsQueryResolvedView" : {
@@ -415,7 +600,7 @@
           },
           "series" : {
             "items" : {
-              "$ref" : "#/components/schemas/Series"
+              "$ref" : "#/components/schemas/MetricSeries"
             },
             "type" : "array"
           },
@@ -424,6 +609,7 @@
             "type" : "string"
           },
           "state" : {
+            "enum" : [ "NO_DATA", "READY" ],
             "type" : "string"
           },
           "truncated" : {
@@ -459,38 +645,6 @@
         "required" : [ "end", "metrics", "resolution", "start", "truncated" ],
         "type" : "object"
       },
-      "Node" : {
-        "properties" : {
-          "conflictingVariants" : {
-            "items" : {
-              "$ref" : "#/components/schemas/TraceSpan"
-            },
-            "type" : "array"
-          },
-          "depth" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "durationMillis" : {
-            "format" : "double",
-            "type" : "number"
-          },
-          "offsetMillis" : {
-            "format" : "double",
-            "type" : "number"
-          },
-          "span" : {
-            "$ref" : "#/components/schemas/TraceSpan"
-          },
-          "warnings" : {
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
-          }
-        },
-        "type" : "object"
-      },
       "Observation" : {
         "properties" : {
           "description" : {
@@ -502,26 +656,6 @@
               "type" : "string"
             },
             "type" : "array"
-          }
-        },
-        "type" : "object"
-      },
-      "Point" : {
-        "properties" : {
-          "partial" : {
-            "type" : "boolean"
-          },
-          "sampleCount" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "timestamp" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "value" : {
-            "format" : "double",
-            "type" : "number"
           }
         },
         "type" : "object"
@@ -687,20 +821,6 @@
         },
         "type" : "object"
       },
-      "Series" : {
-        "properties" : {
-          "identity" : {
-            "$ref" : "#/components/schemas/MetricIdentity"
-          },
-          "points" : {
-            "items" : {
-              "$ref" : "#/components/schemas/Point"
-            },
-            "type" : "array"
-          }
-        },
-        "type" : "object"
-      },
       "ServiceAlias" : {
         "properties" : {
           "alias" : {
@@ -742,6 +862,138 @@
           }
         },
         "required" : [ "alias", "canonicalService", "domainId", "sourceSystem" ],
+        "type" : "object"
+      },
+      "ServiceEdge" : {
+        "properties" : {
+          "errorRelations" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "examples" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceEdgeExample"
+            },
+            "type" : "array"
+          },
+          "examplesTruncated" : {
+            "type" : "boolean"
+          },
+          "observedRelations" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "target" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "errorRelations", "examples", "examplesTruncated", "observedRelations", "source", "target" ],
+        "type" : "object"
+      },
+      "ServiceEdgeExample" : {
+        "properties" : {
+          "parentSpanId" : {
+            "type" : "string"
+          },
+          "spanId" : {
+            "type" : "string"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "parentSpanId", "spanId", "traceId" ],
+        "type" : "object"
+      },
+      "ServiceNode" : {
+        "properties" : {
+          "conflictingSpans" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "errorSpans" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "instances" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "observedSpans" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "service" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "conflictingSpans", "errorSpans", "instances", "observedSpans", "service" ],
+        "type" : "object"
+      },
+      "ServiceTopology" : {
+        "properties" : {
+          "candidateTraceIds" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "completeness" : {
+            "enum" : [ "UNKNOWN", "INCOMPLETE" ],
+            "type" : "string"
+          },
+          "edges" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceEdge"
+            },
+            "type" : "array"
+          },
+          "end" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "issues" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TopologyIssue"
+            },
+            "type" : "array"
+          },
+          "nodes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceNode"
+            },
+            "type" : "array"
+          },
+          "restrictions" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "start" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "state" : {
+            "enum" : [ "NO_DATA", "READY" ],
+            "type" : "string"
+          },
+          "traceCoverage" : {
+            "$ref" : "#/components/schemas/TraceCoverage"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "candidateTraceIds", "completeness", "edges", "end", "issues", "nodes", "restrictions", "source", "start", "state", "traceCoverage", "truncated" ],
         "type" : "object"
       },
       "ServicesResult" : {
@@ -900,15 +1152,38 @@
         },
         "type" : "object"
       },
+      "TopologyIssue" : {
+        "properties" : {
+          "missingParentIds" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "traceId" : {
+            "type" : "string"
+          },
+          "warnings" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "missingParentIds", "traceId", "warnings" ],
+        "type" : "object"
+      },
       "TraceCoverage" : {
         "properties" : {
           "historicalPolicy" : {
+            "enum" : [ "UNKNOWN" ],
             "type" : "string"
           },
           "notice" : {
             "type" : "string"
           },
           "populationCoverage" : {
+            "enum" : [ "UNKNOWN" ],
             "type" : "string"
           },
           "requestTotalsAvailable" : {
@@ -918,6 +1193,7 @@
             "type" : "boolean"
           }
         },
+        "required" : [ "historicalPolicy", "notice", "populationCoverage", "requestTotalsAvailable", "samplingPossible" ],
         "type" : "object"
       },
       "TraceMatch" : {
@@ -942,6 +1218,40 @@
             "type" : "string"
           }
         },
+        "required" : [ "firstSeen", "lastSeen", "matchedErrorCount", "matchedSpanCount", "traceId" ],
+        "type" : "object"
+      },
+      "TraceNode" : {
+        "properties" : {
+          "conflictingVariants" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TraceSpan"
+            },
+            "type" : "array"
+          },
+          "depth" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "durationMillis" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "offsetMillis" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "span" : {
+            "$ref" : "#/components/schemas/TraceSpan"
+          },
+          "warnings" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "conflictingVariants", "depth", "durationMillis", "offsetMillis", "span", "warnings" ],
         "type" : "object"
       },
       "TraceSpan" : {
@@ -972,7 +1282,7 @@
           },
           "parentSpanId" : {
             "pattern" : "(?!0{16}$)[0-9a-f]{16}",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "service" : {
             "minLength" : 1,
@@ -1007,6 +1317,7 @@
       "TraceView" : {
         "properties" : {
           "completeness" : {
+            "enum" : [ "UNKNOWN", "INCOMPLETE" ],
             "type" : "string"
           },
           "end" : {
@@ -1021,7 +1332,7 @@
           },
           "nodes" : {
             "items" : {
-              "$ref" : "#/components/schemas/Node"
+              "$ref" : "#/components/schemas/TraceNode"
             },
             "type" : "array"
           },
@@ -1033,6 +1344,7 @@
             "type" : "string"
           },
           "state" : {
+            "enum" : [ "NO_DATA", "READY" ],
             "type" : "string"
           },
           "traceCoverage" : {
@@ -1051,6 +1363,7 @@
             "type" : "array"
           }
         },
+        "required" : [ "completeness", "end", "missingParentIds", "nodes", "source", "start", "state", "traceCoverage", "traceId", "truncated", "warnings" ],
         "type" : "object"
       },
       "TracesSearchResolvedView" : {
@@ -1070,6 +1383,7 @@
             "type" : "string"
           },
           "state" : {
+            "enum" : [ "NO_DATA", "READY" ],
             "type" : "string"
           },
           "traceCoverage" : {
@@ -1085,7 +1399,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "end", "resolution", "source", "start", "state", "traces", "truncated" ],
+        "required" : [ "end", "resolution", "source", "start", "state", "traceCoverage", "traces", "truncated" ],
         "type" : "object"
       },
       "UpdateRequest" : {
@@ -1160,6 +1474,78 @@
           }
         },
         "tags" : [ "agent-controller" ]
+      }
+    },
+    "/api/correlation" : {
+      "get" : {
+        "operationId" : "query_3",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "service",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "instance",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "traceId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "start",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "end",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "metricName",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "metricKind",
+          "required" : false,
+          "schema" : {
+            "default" : "GAUGE",
+            "enum" : [ "GAUGE", "COUNTER" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CorrelationResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "correlation-controller" ]
       }
     },
     "/api/domains" : {
@@ -1250,7 +1636,7 @@
     },
     "/api/logs" : {
       "get" : {
-        "operationId" : "query_1",
+        "operationId" : "query_2",
         "parameters" : [ {
           "in" : "query",
           "name" : "service",
@@ -1345,7 +1731,7 @@
     },
     "/api/metrics" : {
       "get" : {
-        "operationId" : "query",
+        "operationId" : "query_1",
         "parameters" : [ {
           "in" : "query",
           "name" : "service",
@@ -2011,6 +2397,55 @@
           }
         },
         "tags" : [ "observation-discovery-controller" ]
+      }
+    },
+    "/api/topology" : {
+      "get" : {
+        "operationId" : "query",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "service",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "instance",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "start",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "end",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceTopology"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "topology-controller" ]
       }
     },
     "/api/traces" : {

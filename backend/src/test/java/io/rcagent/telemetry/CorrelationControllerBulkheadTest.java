@@ -26,7 +26,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -42,7 +41,7 @@ class CorrelationControllerBulkheadTest {
     private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
     private static final Instant END = Instant.parse("2026-01-01T00:10:00Z");
 
-    @TestConfiguration(proxyBeanMethods = false)
+    /** Plain class (not @TestConfiguration) so application-wide component scans never pick it up; @Import still reads its @Bean. */
     static class SingleCallBulkheads {
         @Bean ReadBulkheads readBulkheads() { return new ReadBulkheads(1, 1, Duration.ofMillis(50)); }
     }
@@ -77,6 +76,24 @@ class CorrelationControllerBulkheadTest {
         verify(correlation).query(any());
         release.countDown();
         held.get(2, TimeUnit.SECONDS);
+    }
+
+    @Test void correlationRowsAreParsedLogViewsAndUnrequestedSectionsAreOmitted() throws Exception {
+        var entry = new LogEntry(java.util.UUID.randomUUID(), START, "orders", "one", "ERROR",
+                "{\"body\":\"pool exhausted\",\"attributes\":{\"db\":\"main\"}}", null, null);
+        when(correlation.query(any())).thenReturn(new SignalCorrelation.Result(
+                new SignalCorrelation.LogAssociation("TRACE_ID", "NOT_REQUESTED", null),
+                List.of(new SignalCorrelation.ContextLog(entry, "UNLINKED")), "READY", false,
+                new SignalCorrelation.MetricAssociation("SERVICE_INSTANCE_TIME", "NOT_REQUESTED", null),
+                START, END, "CLICKHOUSE", "INDEPENDENT_QUERIES"));
+        mvc.perform(request()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.timeContext[0].entry.body").value("pool exhausted"))
+                .andExpect(jsonPath("$.timeContext[0].entry.structured").value(true))
+                .andExpect(jsonPath("$.timeContext[0].entry.attributes[0].key").value("db"))
+                .andExpect(jsonPath("$.timeContext[0].entry.traceId").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.timeContext[0].relation").value("UNLINKED"))
+                .andExpect(jsonPath("$.linkedLogs.page").doesNotExist())
+                .andExpect(jsonPath("$.metrics.result").doesNotExist());
     }
 
     private Future<String> hold(boolean ui) throws InterruptedException {

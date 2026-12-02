@@ -17,8 +17,8 @@ public record LogView(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "message 是否为可解析的 JSON 结构") boolean structured,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Field> attributes,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Field> protocol,
-        String traceId,
-        String spanId) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String traceId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String spanId) {
     public record Field(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String key,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String value,

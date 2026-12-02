@@ -17,6 +17,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/correlation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["query_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/domains": {
         parameters: {
             query?: never;
@@ -56,7 +72,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["query_1"];
+        get: operations["query_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -72,7 +88,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["query"];
+        get: operations["query_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -289,6 +305,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/topology": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["query"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/traces": {
         parameters: {
             query?: never;
@@ -353,6 +385,50 @@ export interface components {
             /** Format: date-time */
             uploadedAt: string;
             uploadedBy: string;
+        };
+        CorrelationContextLog: {
+            entry: components["schemas"]["LogView"];
+            /** @enum {string} */
+            relation: "UNLINKED" | "INVALID_TRACE_ID" | "TRACE_ID" | "OTHER_TRACE" | "HAS_TRACE_ID";
+        };
+        CorrelationLinkedLogs: {
+            /** @enum {string} */
+            method: "TRACE_ID";
+            /** @description 仅在提供 traceId 时出现；未请求时省略 */
+            page?: components["schemas"]["CorrelationLogPage"];
+            /** @enum {string} */
+            state: "NOT_REQUESTED" | "NO_DATA" | "READY";
+        };
+        CorrelationLogPage: {
+            hasMore: boolean;
+            /** Format: int32 */
+            nextOffset: number | null;
+            rows: components["schemas"]["LogView"][];
+            /** @enum {string} */
+            state: "NO_DATA" | "READY";
+        };
+        CorrelationMetrics: {
+            /** @enum {string} */
+            method: "SERVICE_INSTANCE_TIME";
+            /** @description 仅在提供 metricName 时出现；未请求时省略 */
+            result?: components["schemas"]["MetricResult"];
+            /** @enum {string} */
+            state: "NOT_REQUESTED" | "NO_DATA" | "READY";
+        };
+        CorrelationResult: {
+            /** @enum {string} */
+            consistency: "INDEPENDENT_QUERIES";
+            contextTruncated: boolean;
+            /** Format: date-time */
+            end: string;
+            linkedLogs: components["schemas"]["CorrelationLinkedLogs"];
+            metrics: components["schemas"]["CorrelationMetrics"];
+            source: string;
+            /** Format: date-time */
+            start: string;
+            timeContext: components["schemas"]["CorrelationContextLog"][];
+            /** @enum {string} */
+            timeContextState: "NO_DATA" | "READY";
         };
         CreateRequest: {
             id: string;
@@ -430,20 +506,21 @@ export interface components {
             protocol: components["schemas"]["Field"][];
             service: string;
             severity: string;
-            spanId?: string;
+            spanId: string | null;
             /** @description message 是否为可解析的 JSON 结构 */
             structured: boolean;
             /** Format: date-time */
             timestamp: string;
-            traceId?: string;
+            traceId: string | null;
         };
         LogsResolvedView: {
             hasMore: boolean;
             /** Format: int32 */
-            nextOffset?: number;
+            nextOffset: number | null;
             resolution: components["schemas"]["Resolution"];
             rows: components["schemas"]["LogView"][];
-            state: string;
+            /** @enum {string} */
+            state: "NO_DATA" | "READY";
         };
         MetricDescriptor: {
             /** @enum {string} */
@@ -454,15 +531,42 @@ export interface components {
             unit?: string;
         };
         MetricIdentity: {
-            instance?: string;
+            instance: string;
             /** @enum {string} */
-            kind?: "GAUGE" | "COUNTER";
-            labels?: {
+            kind: "GAUGE" | "COUNTER";
+            labels: {
                 [key: string]: string;
             };
-            name?: string;
-            service?: string;
-            unit?: string;
+            name: string;
+            service: string;
+            unit: string;
+        };
+        MetricPoint: {
+            partial: boolean;
+            /** Format: int64 */
+            sampleCount: number;
+            /** Format: date-time */
+            timestamp: string;
+            /** Format: double */
+            value: number;
+        };
+        MetricResult: {
+            /** @enum {string} */
+            aggregation: "RAW" | "AVG" | "MIN" | "MAX" | "LAST";
+            /** Format: int32 */
+            bucketSeconds: number;
+            /** Format: date-time */
+            end: string;
+            series: components["schemas"]["MetricSeries"][];
+            /** Format: date-time */
+            start: string;
+            /** @enum {string} */
+            state: "NO_DATA" | "READY";
+            truncated: boolean;
+        };
+        MetricSeries: {
+            identity: components["schemas"]["MetricIdentity"];
+            points: components["schemas"]["MetricPoint"][];
         };
         MetricsQueryResolvedView: {
             /** @enum {string} */
@@ -472,10 +576,11 @@ export interface components {
             /** Format: date-time */
             end: string;
             resolution: components["schemas"]["Resolution"];
-            series: components["schemas"]["Series"][];
+            series: components["schemas"]["MetricSeries"][];
             /** Format: date-time */
             start: string;
-            state: string;
+            /** @enum {string} */
+            state: "NO_DATA" | "READY";
             truncated: boolean;
         };
         MetricsResolvedView: {
@@ -487,29 +592,9 @@ export interface components {
             start: string;
             truncated: boolean;
         };
-        Node: {
-            conflictingVariants?: components["schemas"]["TraceSpan"][];
-            /** Format: int32 */
-            depth?: number;
-            /** Format: double */
-            durationMillis?: number;
-            /** Format: double */
-            offsetMillis?: number;
-            span?: components["schemas"]["TraceSpan"];
-            warnings?: string[];
-        };
         Observation: {
             description?: string;
             evidenceIds?: string[];
-        };
-        Point: {
-            partial?: boolean;
-            /** Format: int64 */
-            sampleCount?: number;
-            /** Format: date-time */
-            timestamp?: string;
-            /** Format: double */
-            value?: number;
         };
         Recommendation: {
             action?: string;
@@ -569,10 +654,6 @@ export interface components {
             /** Format: int32 */
             totalTokens?: number;
         };
-        Series: {
-            identity?: components["schemas"]["MetricIdentity"];
-            points?: components["schemas"]["Point"][];
-        };
         ServiceAlias: {
             alias?: string;
             canonicalService?: string;
@@ -584,6 +665,49 @@ export interface components {
             canonicalService: string;
             domainId: string;
             sourceSystem: string;
+        };
+        ServiceEdge: {
+            /** Format: int32 */
+            errorRelations: number;
+            examples: components["schemas"]["ServiceEdgeExample"][];
+            examplesTruncated: boolean;
+            /** Format: int32 */
+            observedRelations: number;
+            source: string;
+            target: string;
+        };
+        ServiceEdgeExample: {
+            parentSpanId: string;
+            spanId: string;
+            traceId: string;
+        };
+        ServiceNode: {
+            /** Format: int32 */
+            conflictingSpans: number;
+            /** Format: int32 */
+            errorSpans: number;
+            instances: string[];
+            /** Format: int32 */
+            observedSpans: number;
+            service: string;
+        };
+        ServiceTopology: {
+            candidateTraceIds: string[];
+            /** @enum {string} */
+            completeness: "UNKNOWN" | "INCOMPLETE";
+            edges: components["schemas"]["ServiceEdge"][];
+            /** Format: date-time */
+            end: string;
+            issues: components["schemas"]["TopologyIssue"][];
+            nodes: components["schemas"]["ServiceNode"][];
+            restrictions: string[];
+            source: string;
+            /** Format: date-time */
+            start: string;
+            /** @enum {string} */
+            state: "NO_DATA" | "READY";
+            traceCoverage: components["schemas"]["TraceCoverage"];
+            truncated: boolean;
         };
         ServicesResult: {
             /** Format: date-time */
@@ -642,23 +766,41 @@ export interface components {
             status?: string;
             symptom?: string;
         };
+        TopologyIssue: {
+            missingParentIds: string[];
+            traceId: string;
+            warnings: string[];
+        };
         TraceCoverage: {
-            historicalPolicy?: string;
-            notice?: string;
-            populationCoverage?: string;
-            requestTotalsAvailable?: boolean;
-            samplingPossible?: boolean;
+            /** @enum {string} */
+            historicalPolicy: "UNKNOWN";
+            notice: string;
+            /** @enum {string} */
+            populationCoverage: "UNKNOWN";
+            requestTotalsAvailable: boolean;
+            samplingPossible: boolean;
         };
         TraceMatch: {
             /** Format: date-time */
-            firstSeen?: string;
+            firstSeen: string;
             /** Format: date-time */
-            lastSeen?: string;
+            lastSeen: string;
             /** Format: int64 */
-            matchedErrorCount?: number;
+            matchedErrorCount: number;
             /** Format: int64 */
-            matchedSpanCount?: number;
-            traceId?: string;
+            matchedSpanCount: number;
+            traceId: string;
+        };
+        TraceNode: {
+            conflictingVariants: components["schemas"]["TraceSpan"][];
+            /** Format: int32 */
+            depth: number;
+            /** Format: double */
+            durationMillis: number;
+            /** Format: double */
+            offsetMillis: number;
+            span: components["schemas"]["TraceSpan"];
+            warnings: string[];
         };
         TraceSpan: {
             attributes: {
@@ -670,7 +812,7 @@ export interface components {
             /** @enum {string} */
             kind: "INTERNAL" | "SERVER" | "CLIENT" | "PRODUCER" | "CONSUMER";
             name: string;
-            parentSpanId?: string;
+            parentSpanId?: string | null;
             service: string;
             spanId: string;
             /** Format: date-time */
@@ -681,19 +823,21 @@ export interface components {
             traceId: string;
         };
         TraceView: {
-            completeness?: string;
+            /** @enum {string} */
+            completeness: "UNKNOWN" | "INCOMPLETE";
             /** Format: date-time */
-            end?: string;
-            missingParentIds?: string[];
-            nodes?: components["schemas"]["Node"][];
-            source?: string;
+            end: string;
+            missingParentIds: string[];
+            nodes: components["schemas"]["TraceNode"][];
+            source: string;
             /** Format: date-time */
-            start?: string;
-            state?: string;
-            traceCoverage?: components["schemas"]["TraceCoverage"];
-            traceId?: string;
-            truncated?: boolean;
-            warnings?: string[];
+            start: string;
+            /** @enum {string} */
+            state: "NO_DATA" | "READY";
+            traceCoverage: components["schemas"]["TraceCoverage"];
+            traceId: string;
+            truncated: boolean;
+            warnings: string[];
         };
         TracesSearchResolvedView: {
             /** Format: date-time */
@@ -702,8 +846,9 @@ export interface components {
             source: string;
             /** Format: date-time */
             start: string;
-            state: string;
-            traceCoverage?: components["schemas"]["TraceCoverage"];
+            /** @enum {string} */
+            state: "NO_DATA" | "READY";
+            traceCoverage: components["schemas"]["TraceCoverage"];
             traces: components["schemas"]["TraceMatch"][];
             truncated: boolean;
         };
@@ -763,6 +908,34 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["View"];
+                };
+            };
+        };
+    };
+    query_3: {
+        parameters: {
+            query: {
+                service: string;
+                instance?: string;
+                traceId?: string;
+                start: string;
+                end: string;
+                metricName?: string;
+                metricKind?: "GAUGE" | "COUNTER";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CorrelationResult"];
                 };
             };
         };
@@ -853,7 +1026,7 @@ export interface operations {
             };
         };
     };
-    query_1: {
+    query_2: {
         parameters: {
             query: {
                 service: string;
@@ -884,7 +1057,7 @@ export interface operations {
             };
         };
     };
-    query: {
+    query_1: {
         parameters: {
             query: {
                 service: string;
@@ -1327,6 +1500,31 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ServicesResult"];
+                };
+            };
+        };
+    };
+    query: {
+        parameters: {
+            query: {
+                service: string;
+                instance?: string;
+                start: string;
+                end: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ServiceTopology"];
                 };
             };
         };
