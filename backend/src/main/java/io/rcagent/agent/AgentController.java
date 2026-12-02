@@ -119,7 +119,7 @@ public class AgentController {
     public List<Event> events(@PathVariable UUID id, @RequestParam(defaultValue = "0") long after) {
         tasks.get(id);
         validateCursor(after);
-        return mapper.events(id, after).stream().map(AgentController::event).toList();
+        return mapper.eventsById(id, after).stream().map(AgentController::event).toList();
     }
 
     @GetMapping(value = "/tasks/{id}/stream", produces = "text/event-stream")

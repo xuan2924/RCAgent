@@ -44,9 +44,7 @@ public interface AgentMapper {
     /** Legacy id-ordered page (REST history). Not a safe push cursor: ids can commit out of order. */
     List<Event> eventsById(@Param("task") UUID task, @Param("after") long after);
 
-    default List<Event> events(UUID task, long after) {
-        return eventsById(task, after);
-    }
+    Optional<Long> xidOf(@Param("task") UUID task, @Param("id") long id);
 
     /** (xid, id) cursor page, limited to xid below the snapshot xmin so the returned prefix can no longer change. */
     List<Event> events(@Param("task") UUID task, @Param("xid") long xid, @Param("id") long id);

@@ -22,6 +22,9 @@
   <select id="eventsById" resultType="io.rcagent.agent.AgentMapper$Event">
     SELECT id,run_id,type,summary,created_at,invocation_id,0::bigint AS xid FROM agent_event WHERE task_id=#{task} AND id&gt;#{after} ORDER BY id LIMIT 100
   </select>
+  <select id="xidOf" resultType="java.lang.Long">
+    SELECT xid::text::bigint FROM agent_event WHERE task_id=#{task} AND id=#{id}
+  </select>
   <select id="events" resultType="io.rcagent.agent.AgentMapper$Event">
     SELECT id,run_id,type,summary,created_at,invocation_id,xid::text::bigint AS xid FROM agent_event
     WHERE task_id=#{task}

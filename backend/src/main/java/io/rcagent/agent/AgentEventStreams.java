@@ -82,6 +82,8 @@ public class AgentEventStreams {
         final SseEmitter emitter = new SseEmitter(60000L);
         final UUID task;
         long cursor;
+        long xid;
+        boolean resolved;
         final AtomicBoolean closed = new AtomicBoolean();
         final AtomicReference<ScheduledFuture<?>> future = new AtomicReference<>();
 
@@ -120,7 +122,12 @@ public class AgentEventStreams {
                     synchronized (this) {
                         dirty = false;
                     }
-                    var events = mapper.events(task, cursor);
+                    if (!resolved) {
+                        // Resume from a client-held event id: recover its xid once, outside any transaction.
+                        xid = cursor == 0 ? 0 : mapper.xidOf(task, cursor).orElse(0L);
+                        resolved = true;
+                    }
+                    var events = mapper.events(task, xid, cursor);
                     for (var event : events) {
                         if (closed.get()) return;
                         emitter.send(
@@ -128,6 +135,7 @@ public class AgentEventStreams {
                                         .id(Long.toString(event.id()))
                                         .name("run-event")
                                         .data(AgentController.event(event)));
+                        xid = event.xid();
                         cursor = event.id();
                     }
                     synchronized (this) {
