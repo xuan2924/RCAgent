@@ -38,24 +38,33 @@ public class AlertIngestion {
     public AlertPlan.Receipt accept(AlertWebhook webhook) {
         var receivedAt = clock.instant();
         var batch = normalizer.normalize(webhook);
+        AlertPlan plan;
         try {
-            return Objects.requireNonNull(
+            // Transaction 1: archive only. Never depends on task quota.
+            plan = Objects.requireNonNull(
                     transactions.execute(
                             transaction -> {
                                 var snapshot = store.lockSnapshot(batch);
-                                var plan = planner.plan(batch, snapshot, receivedAt);
-                                store.persist(plan);
-                                return plan.receipt();
+                                var planned = planner.plan(batch, snapshot, receivedAt);
+                                store.archive(planned.archivePart());
+                                return planned;
                             }));
         } catch (DataAccessException | TransactionException uncertain) {
-            LOG.warn(
-                    "Alert archive uncertain for {} events ({})",
-                    batch.notices().size(),
-                    uncertain.getClass().getSimpleName());
-            throw new BusinessException(
-                    "ALERT_ARCHIVE_UNAVAILABLE",
-                    "告警归档结果尚不能确认，请以相同内容重试",
-                    HttpStatus.SERVICE_UNAVAILABLE);
+            LOG.warn("Alert archive uncertain for {} events ({})", batch.notices().size(), uncertain.getClass().getSimpleName());
+            throw new BusinessException("ALERT_ARCHIVE_UNAVAILABLE", "告警归档结果尚不能确认，请以相同内容重试", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+        if (plan.tasks().isEmpty()) return plan.receipt();
+        try {
+            // Transaction 2: tasks and links. A refusal leaves the committed archive untouched.
+            transactions.executeWithoutResult(transaction -> store.createTasks(plan.taskPart()));
+            return plan.receipt();
+        } catch (BusinessException refused) {
+            if (!"ALERT_QUEUE_FULL".equals(refused.code())) throw refused;
+            LOG.warn("Alert tasks not created, quota full: {} tasks", plan.tasks().size());
+            return plan.withQueueFull();
+        } catch (DataAccessException | TransactionException uncertain) {
+            LOG.warn("Alert task creation uncertain ({}), archive is committed", uncertain.getClass().getSimpleName());
+            return plan.withQueueFull();
         }
     }
 }

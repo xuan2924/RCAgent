@@ -45,7 +45,6 @@ class MyBatisAlertStoreTest {
         var batch = batch();
         var notice = batch.notices().getFirst();
         UUID taskId = UUID.randomUUID();
-        when(mapper.lockGuard()).thenReturn(true);
         when(mapper.archives(any()))
                 .thenReturn(
                         List.of(
@@ -77,18 +76,9 @@ class MyBatisAlertStoreTest {
         assertThat(snapshot.alerts().getFirst().taskId()).isEqualTo(taskId);
         var order = inOrder(mapper, tasks);
         order.verify(mapper).lockTimeout();
-        order.verify(mapper).lockGuard();
         order.verify(mapper).archives(any());
         order.verify(mapper).groups(any());
         order.verify(mapper).knownEvents(any());
-        verifyNoInteractions(tasks);
-    }
-
-    @Test
-    void missingGuardCannotSilentlyDisableConcurrencyProtection() {
-        assertThatThrownBy(() -> store.lockSnapshot(batch()))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        verify(mapper, never()).archives(any());
         verifyNoInteractions(tasks);
     }
 
@@ -104,7 +94,7 @@ class MyBatisAlertStoreTest {
                                 new AlertPlan.Snapshot(List.of(), List.of(), Set.of()),
                                 now);
         when(mapper.upsertGroups(any())).thenReturn(0);
-        assertThatThrownBy(() -> store.persist(plan))
+        assertThatThrownBy(() -> store.createTasks(plan))
                 .isInstanceOf(DataIntegrityViolationException.class);
         var order = inOrder(tasks, mapper);
         order.verify(tasks).insertMany(plan.tasks());

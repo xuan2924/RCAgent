@@ -12,8 +12,6 @@ public interface AlertMapper {
 
     String lockTimeout();
 
-    Boolean lockGuard();
-
     List<AlertRows.Archive> archives(@Param("ids") Set<String> ids);
 
     List<AlertRows.Group> groups(@Param("ids") Set<String> ids);

@@ -131,7 +131,19 @@ class AlertIngestionTest {
                             assertThat(failure.code()).isEqualTo("ALERT_ARCHIVE_UNAVAILABLE");
                             assertThat(failure.getMessage()).doesNotContain("sensitive raw detail");
                         });
-        verify(store, never()).persist(any());
+        verify(store, never()).archive(any());
+    }
+
+    @Test
+    void fullTaskQuotaStillArchivesAndRecordsWhyNoTaskWasCreated() {
+        var store = new MemoryStore();
+        store.quotaFull = true;
+        var receipt = service(store, new SerializedTransactions()).accept(notification(false));
+        assertThat(receipt.createdTasks()).isZero();
+        assertThat(receipt.items().getFirst().action()).isEqualTo(AlertTaskPolicy.Action.QUEUE_FULL);
+        assertThat(store.alerts).hasSize(1);
+        assertThat(store.events).hasSize(1);
+        assertThat(store.tasks).isEmpty();
     }
 
     private static final class SerializedTransactions implements TransactionOperations {
@@ -146,6 +158,7 @@ class AlertIngestionTest {
         final Map<String, AlertRows.Group> groups = new HashMap<>();
         final Set<String> events = new HashSet<>(), contexts = new HashSet<>();
         final Map<UUID, TaskView> tasks = new HashMap<>();
+        boolean quotaFull;
 
         public AlertPlan.Snapshot lockSnapshot(AlertNormalizer.Batch batch) {
             return new AlertPlan.Snapshot(
@@ -154,10 +167,16 @@ class AlertIngestionTest {
                     events);
         }
 
-        public void persist(AlertPlan plan) {
+        public void archive(AlertPlan plan) {
             plan.alerts().forEach(alert -> alerts.put(alert.id(), alert));
             plan.groups().forEach(group -> groups.put(group.id(), group));
             plan.events().forEach(event -> events.add(event.id()));
+        }
+
+        public void createTasks(AlertPlan plan) {
+            if (quotaFull) throw new BusinessException("ALERT_QUEUE_FULL", "full", org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
+            plan.alerts().forEach(alert -> alerts.put(alert.id(), alert));
+            plan.groups().forEach(group -> groups.put(group.id(), group));
             plan.contexts()
                     .forEach(context -> contexts.add(context.taskId() + ":" + context.eventId()));
             plan.tasks().forEach(input -> tasks.put(input.task().id(), input.task()));

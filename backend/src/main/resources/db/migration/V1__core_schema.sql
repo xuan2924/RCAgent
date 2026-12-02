@@ -82,10 +82,6 @@ CREATE TABLE service_alias (
 CREATE INDEX service_alias_canonical ON service_alias(domain_id, canonical_service);
 
 -- ===== Alerts =====
--- [legacy: 10] global ingestion lock
-CREATE TABLE alert_ingestion_guard (singleton boolean PRIMARY KEY CHECK (singleton));
-INSERT INTO alert_ingestion_guard(singleton) VALUES (true);
-
 CREATE TABLE alert_group (
     id varchar(64) PRIMARY KEY CHECK (id ~ '^[0-9a-f]{64}$'),
     source varchar(64) NOT NULL,

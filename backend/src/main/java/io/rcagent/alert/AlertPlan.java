@@ -19,6 +19,34 @@ public record AlertPlan(
         tasks = List.copyOf(tasks);
     }
 
+    /** Rows safe to commit before any task exists: no task links, no contexts. Existing links are kept by COALESCE upserts. */
+    public AlertPlan archivePart() {
+        return new AlertPlan(
+                alerts.stream()
+                        .map(a -> new AlertRows.Archive(a.id(), a.source(), a.service(), a.name(), a.labels(), a.status(),
+                                a.startsAt(), a.endsAt(), null, a.createdAt(), a.lastReceivedAt()))
+                        .toList(),
+                groups.stream()
+                        .map(g -> new AlertRows.Group(g.id(), g.source(), g.service(), g.labels(), null, null))
+                        .toList(),
+                events, List.of(), List.of(), receipt);
+    }
+
+    /** Rows written by the second transaction. */
+    public AlertPlan taskPart() {
+        return new AlertPlan(alerts, groups, List.of(), contexts, tasks, receipt);
+    }
+
+    /** Receipt for a plan whose task transaction was refused for quota: archived, no task. */
+    public Receipt withQueueFull() {
+        var mapped = receipt.items().stream()
+                .map(i -> i.action() == AlertTaskPolicy.Action.CREATE || i.taskId() != null
+                        ? new Item(i.eventId(), i.alertId(), i.groupId(), AlertTaskPolicy.Action.QUEUE_FULL, i.disposition(), null)
+                        : i)
+                .toList();
+        return new Receipt(receipt.confirmation(), receipt.received(), receipt.duplicateEvents(), 0, mapped);
+    }
+
     public record Snapshot(
             List<AlertRows.Archive> alerts,
             List<AlertRows.Group> groups,

@@ -29,9 +29,6 @@
   <select id="lockTimeout" resultType="java.lang.String" flushCache="true" useCache="false">
     SELECT set_config('lock_timeout','2s',true)
   </select>
-  <select id="lockGuard" resultType="java.lang.Boolean" flushCache="true" useCache="false">
-    SELECT singleton FROM alert_ingestion_guard WHERE singleton=true FOR UPDATE
-  </select>
   <select id="taskContext" resultType="io.rcagent.alert.AlertMapper$Context">
     SELECT e->>'eventId' AS event_id,e->>'alertId' AS alert_id,e->>'source' AS source,e->>'startsAt' AS starts_at,
            e->>'receivedAt' AS received_at,e->>'name' AS name,e->>'statusAtIntake' AS status_at_intake,
@@ -58,7 +55,8 @@
     <foreach collection="rows" item="row" separator=",">
       (#{row.id},#{row.source},#{row.service,jdbcType=VARCHAR},#{row.labels},#{row.taskId,jdbcType=OTHER},#{row.lastTaskCreatedAt,jdbcType=TIMESTAMP})
     </foreach>
-    ON CONFLICT(id) DO UPDATE SET task_id=EXCLUDED.task_id,last_task_created_at=EXCLUDED.last_task_created_at
+    ON CONFLICT(id) DO UPDATE SET task_id=COALESCE(EXCLUDED.task_id,alert_group.task_id),
+      last_task_created_at=COALESCE(EXCLUDED.last_task_created_at,alert_group.last_task_created_at)
   </insert>
   <insert id="upsertAlerts">
     INSERT INTO alert_record(id,source,service,name,labels,status,starts_at_nanos,ends_at_nanos,task_id,created_at,last_received_at) VALUES
@@ -67,7 +65,7 @@
        #{row.startsAt,jdbcType=BIGINT,typeHandler=io.rcagent.alert.AlertInstantTypeHandler},#{row.endsAt,jdbcType=BIGINT,typeHandler=io.rcagent.alert.AlertInstantTypeHandler},#{row.taskId,jdbcType=OTHER},#{row.createdAt},#{row.lastReceivedAt})
     </foreach>
     ON CONFLICT(id) DO UPDATE SET status=EXCLUDED.status,starts_at_nanos=EXCLUDED.starts_at_nanos,ends_at_nanos=EXCLUDED.ends_at_nanos,
-      task_id=EXCLUDED.task_id,last_received_at=GREATEST(alert_record.last_received_at,EXCLUDED.last_received_at)
+      task_id=COALESCE(EXCLUDED.task_id,alert_record.task_id),last_received_at=GREATEST(alert_record.last_received_at,EXCLUDED.last_received_at)
   </insert>
   <insert id="upsertEvents">
     INSERT INTO alert_event(id,alert_id,group_id,status,starts_at_nanos,ends_at_nanos,annotations,group_key,receiver,

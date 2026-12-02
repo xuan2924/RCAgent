@@ -51,11 +51,7 @@ class AlertMapperTest {
     void guardAndTaskLocksAreExplicitAndBoundedByTheExistingContract() throws Exception {
         try (var session = session()) {
             var config = session.getConfiguration();
-            assertThat(
-                            config.getMappedStatement("io.rcagent.alert.AlertMapper.lockGuard")
-                                    .getBoundSql(null)
-                                    .getSql())
-                    .contains("FOR UPDATE");
+            assertThat(config.hasStatement("io.rcagent.alert.AlertMapper.lockGuard")).isFalse();
             assertThat(
                             config.getMappedStatement("io.rcagent.alert.AlertMapper.lockTimeout")
                                     .getBoundSql(null)
@@ -67,6 +63,23 @@ class AlertMapperTest {
                                     .getSql())
                     .contains("ORDER BY id FOR UPDATE")
                     .doesNotContain("${");
+        }
+    }
+
+    @Test
+    void archiveUpsertsNeverEraseAnExistingTaskLink() throws Exception {
+        try (var session = session()) {
+            var config = session.getConfiguration();
+            var start = Instant.parse("2026-01-01T00:00:00Z");
+            var alert = new AlertRows.Archive(id, "primary", "orders", "n", "{}", "FIRING", start, null, null, start, start);
+            var group = new AlertRows.Group(id, "primary", "orders", "{}", null, null);
+            String alertSql = config.getMappedStatement("io.rcagent.alert.AlertMapper.upsertAlerts")
+                    .getBoundSql(Map.of("rows", List.of(alert))).getSql();
+            String groupSql = config.getMappedStatement("io.rcagent.alert.AlertMapper.upsertGroups")
+                    .getBoundSql(Map.of("rows", List.of(group))).getSql();
+            assertThat(alertSql).contains("COALESCE(EXCLUDED.task_id,alert_record.task_id)");
+            assertThat(groupSql).contains("COALESCE(EXCLUDED.task_id,alert_group.task_id)")
+                    .contains("COALESCE(EXCLUDED.last_task_created_at,alert_group.last_task_created_at)");
         }
     }
 

@@ -22,36 +22,37 @@ public class MyBatisAlertStore implements AlertStore {
 
     public AlertPlan.Snapshot lockSnapshot(AlertNormalizer.Batch batch) {
         mapper.lockTimeout();
-        if (!Boolean.TRUE.equals(mapper.lockGuard()))
-            throw new DataIntegrityViolationException("Alert guard row is missing");
-        var alertIds =
-                batch.notices().stream()
-                        .map(AlertNormalizer.Notice::alertId)
-                        .collect(Collectors.toSet());
-        var groupIds =
-                batch.notices().stream()
-                        .map(notice -> notice.scope().id())
-                        .collect(Collectors.toSet());
-        var eventIds =
-                batch.notices().stream()
-                        .map(AlertNormalizer.Notice::key)
-                        .collect(Collectors.toSet());
-        var alerts = mapper.archives(alertIds);
-        var groups = mapper.groups(groupIds);
-        var known = mapper.knownEvents(eventIds);
-        return new AlertPlan.Snapshot(alerts, groups, known);
+        var alertIds = batch.notices().stream().map(AlertNormalizer.Notice::alertId).collect(Collectors.toCollection(TreeSet::new));
+        var groupIds = batch.notices().stream().map(n -> n.scope().id()).collect(Collectors.toCollection(TreeSet::new));
+        var eventIds = batch.notices().stream().map(AlertNormalizer.Notice::key).collect(Collectors.toCollection(TreeSet::new));
+        return new AlertPlan.Snapshot(mapper.archives(alertIds), mapper.groups(groupIds), mapper.knownEvents(eventIds));
     }
 
-    public void persist(AlertPlan plan) {
+    /** Rows are upserted in primary-key order so concurrent batches take row locks in one global order. */
+    public void archive(AlertPlan plan) {
+        var groups = new ArrayList<>(plan.groups());
+        groups.sort(Comparator.comparing(AlertRows.Group::id));
+        var alerts = new ArrayList<>(plan.alerts());
+        alerts.sort(Comparator.comparing(AlertRows.Archive::id));
+        var events = new ArrayList<>(plan.events());
+        events.sort(Comparator.comparing(AlertRows.Event::id));
+        if (!groups.isEmpty()) check(mapper.upsertGroups(groups), groups.size());
+        if (!alerts.isEmpty()) check(mapper.upsertAlerts(alerts), alerts.size());
+        if (!events.isEmpty()) check(mapper.upsertEvents(events), events.size());
+    }
+
+    public void createTasks(AlertPlan plan) {
         tasks.insertMany(plan.tasks());
-        if (!plan.groups().isEmpty()) check(mapper.upsertGroups(plan.groups()), plan.groups().size());
-        if (!plan.alerts().isEmpty()) check(mapper.upsertAlerts(plan.alerts()), plan.alerts().size());
-        check(mapper.upsertEvents(plan.events()), plan.events().size());
+        var groups = new ArrayList<>(plan.groups());
+        groups.sort(Comparator.comparing(AlertRows.Group::id));
+        var alerts = new ArrayList<>(plan.alerts());
+        alerts.sort(Comparator.comparing(AlertRows.Archive::id));
+        if (!groups.isEmpty()) check(mapper.upsertGroups(groups), groups.size());
+        if (!alerts.isEmpty()) check(mapper.upsertAlerts(alerts), alerts.size());
         if (!plan.contexts().isEmpty()) check(mapper.appendContexts(plan.contexts()), plan.contexts().size());
     }
 
     private static void check(int actual, int expected) {
-        if (actual != expected)
-            throw new DataIntegrityViolationException("Alert batch row count mismatch");
+        if (actual != expected) throw new DataIntegrityViolationException("Alert batch row count mismatch");
     }
 }

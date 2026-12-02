@@ -1,8 +1,13 @@
 package io.rcagent.alert;
 
-/** Both operations must run in the same surrounding transaction. */
+/** Archive and task creation run in two separate transactions; archiving never depends on task quota. */
 public interface AlertStore {
+    /** Must run inside the archive transaction. */
     AlertPlan.Snapshot lockSnapshot(AlertNormalizer.Batch batch);
 
-    void persist(AlertPlan plan);
+    /** Archive transaction: alerts, groups and events only. */
+    void archive(AlertPlan plan);
+
+    /** Task transaction: tasks, links and contexts. May fail with ALERT_QUEUE_FULL without affecting the archive. */
+    void createTasks(AlertPlan plan);
 }
