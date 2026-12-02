@@ -94,6 +94,15 @@ class TaskWorkerGlobalCapIT {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+            // I2: a run may be published COMPLETED only after its own report exists. This fake
+            // executor models a successful diagnosis by persisting that report before returning.
+            db.update(
+                    "INSERT INTO agent_report(run_id,task_id,content) VALUES (?,?,?)",
+                    run,
+                    id,
+                    "{\"verdict\":\"INSUFFICIENT_EVIDENCE\",\"summary\":\"fixture\",\"affectedServices\":[],"
+                            + "\"causes\":[],\"observations\":[],\"missingData\":[\"fixture\"],"
+                            + "\"uncertainties\":[],\"recommendations\":[]}");
         };
         one = node(executor);
         two = node(executor);
