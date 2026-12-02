@@ -5,7 +5,8 @@
 复制 `.env.example` 为 `.env`（已被 `.gitignore` 忽略），填入独立随机凭证：
 - **必需**：`DATABASE_PASSWORD`、`CLICKHOUSE_PASSWORD`、`REDIS_PASSWORD`、`VIEWER_PASSWORD_HASH`、`OPERATOR_PASSWORD_HASH`、`APPROVER_PASSWORD_HASH`、`ADMIN_PASSWORD_HASH`（四级角色账号各自的 BCrypt 散列，用单引号包围保留 `$`；`AUTH_PROVIDER=local` 为已实现，`oidc` 仅为配置占位，启用会在启动时明确失败）、`INGESTION_TOKEN`（32+ 字符）、`ALERT_WEBHOOK_TOKEN`。
 - **在线 AI 诊断**：`RCAGENT_MODEL_API_KEY`（DeepSeek 或兼容端点 Key；留空时系统明确报错 `DIAGNOSTICS_NOT_CONFIGURED`，不伪造结论）。
-- **Mock 模拟闭环**：`MOCK_CONTROL_TOKEN` 与 `RCAGENT_MOCK_CONTROL_URL=http://mock-source:8091/`。
+- **Mock 模拟闭环**：`MOCK_CONTROL_TOKEN`（mock-source 控制凭证）。启用 mock profile 时设 `RCAGENT_ACTION_DISPATCH_URL=http://mock-source:8091/api/mock/actions`；`ACTION_DISPATCH_TOKEN` 留空时回退使用 `MOCK_CONTROL_TOKEN`，生产应改为独立凭证。
+- **处突审批期限**：`REMEDIATION_APPROVAL_TTL_SECONDS`（默认 900 秒）；审批过期后不能下发。
 - **可选向量检索**：`RCAGENT_EMBEDDING_BASE_URL`、`RCAGENT_EMBEDDING_API_KEY`（留空则纯关键词检索仍正常可用）。
 - **本机 HTTP 访问**：设 `COOKIE_SECURE=false`；生产反代 TLS 场景设 `COOKIE_SECURE=true`。
 
@@ -31,10 +32,11 @@ PostgreSQL 迁移要求 RCAgent 独占目标 schema。请为原型分配独立�
 2. **手动发起真实 DeepSeek AI 诊断**：
    - 在 `/tasks` 选择 `mock-orders` 与最近一段 UTC 时间窗口发起任务，进入详情页观察 SSE 实时推送的工具调用、证据芯片点击定位及结构化报告。
    - 可前往 `/configuration` 把某工具策略设为 `DENY`，再发起任务验证 Agent 收到拒绝后改写查询。工具策略只有“自动允许/拒绝”，没有运行中人工审批。超过一小时的时间窗、`offset > 1000` 的日志分页以及未按 `WARN`/`ERROR`/`FATAL` 聚合的日志模式会由只读护栏直接返回 `executed:false`，不执行也不写库。
-3. **Mock 故障注入 → 告警关联 → 模拟修复完整闭环**：
+3. **Mock 故障注入 → 告警关联 → 双人审批动作下发闭环**：
    - 先查当前 Mock 状态（携带 `MOCK_CONTROL_TOKEN` 访问 `http://127.0.0.1:8091`），再下发 `POOL_TIMEOUT` 阶段切换指令。
    - 等待 Prometheus 规则触发、Alertmanager 推入 `/alerts`，观察系统自动归档告警并创建/合并诊断任务。
-   - 任务 `COMPLETED` 后，在详情页确认执行 `RESTORE_MOCK_OUTPUT`，等待观察窗口（约 85 秒：5s 稳定 + 60s 观测 + 20s 宽限）结束，查看 `CriterionResult` 逐项对比表及最终 `SIMULATED_RECOVERED` 判定。
+   - 任务 `COMPLETED` 后，用 `OPERATOR` 账号在详情页“处突审批”选择预定义动作并确认发起申请；再用另一位 `APPROVER` 账号核对 SHA-256 指纹后审批。审批通过会由 `ActionDispatcher` 调用配置的 mock-source action webhook。
+   - 在页面查看 `DISPATCHED` / `FAILED` / `UNCERTAIN` 与外部回执。回执只表示动作被接收，不代表故障已恢复；`UNCERTAIN` 不会被自动重放。未配置下发端点时页面会明确提示且不能发起申请。
 4. **知识库与向量检索（可选）**：
    - 在已完结报告中把结论导入 `/knowledge`，测试关键词检索；若配置了 Embedding 端点，再手动触发向量索引观察单账本状态流转与 RRF 混合检索。
 
@@ -48,6 +50,8 @@ PostgreSQL 迁移要求 RCAgent 独占目标 schema。请为原型分配独立�
 - **常见排查**：
   - 登录后 401/403：核对本机 HTTP 时 `COOKIE_SECURE=false` 且浏览器通过 `127.0.0.1:8080` 同源访问。
   - 诊断提示 `DIAGNOSTICS_NOT_CONFIGURED`：确认启动环境中已注入 `RCAGENT_MODEL_API_KEY`。
+  - 处突申请提示 `ACTION_DISPATCH_NOT_CONFIGURED`：设置 `RCAGENT_ACTION_DISPATCH_URL` 与 `ACTION_DISPATCH_TOKEN`（本地 mock profile 指向 `http://mock-source:8091/api/mock/actions`）。
+  - 审批提示 `FOUR_EYES_VIOLATION`：审批人不能是申请人，请换另一个 `APPROVER` 账号。
   - ClickHouse Init SQL（`deploy/clickhouse/`）只在空卷首次运行，不提供增量升级脚本；表结构变化后按下文“本地清卷重建”处理。
 
 ## 5. 本地清卷重建（库表基线切换后必做一次）

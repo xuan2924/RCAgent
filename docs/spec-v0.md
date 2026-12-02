@@ -8,12 +8,12 @@
 |---|---|---|
 | 后端 | Java 21 + Spring Boot 3.5 + MyBatis + Flyway | 模块化单体：业务 API、调度状态机、Agent 运行时、ClickHouse 查询适配 |
 | 模型协议 | LangChain4j（DeepSeek / OpenAI 兼容） | 仅承担模型与工具协议交互，不持有任务生命周期 |
-| 业务库 | PostgreSQL 17 + pgvector | 任务队列、准入护栏、不可变告警输入快照、运行证据/账本/报告、工具策略、知识与向量、恢复校验 |
+| 业务库 | PostgreSQL 17 + pgvector | 任务队列、准入护栏、不可变告警输入快照、运行证据/账本/报告、工具策略、知识与向量、处突审批 |
 | 观测库 | ClickHouse（原生 HTTP `JSONEachRow`） | 不可变日志、指标样本与 Span 存储（30 天 TTL，`ReplacingMergeTree`，`logs` 跳表索引 + `metrics_1m` `GAUGE` 分钟物化视图） |
 | 消息队列 | Apache Kafka（KRaft 单节点） | 专注遥测数据面：解耦 OTLP 三信号入库（单 datapoint 校验与非法载荷隔离至 `.invalid` 死信主题） |
 | 短期协调与会话 | Redis | 会话存储、20s 目录与查询向量防击穿缓存（Fail-open）、事务提交后 SSE 唤醒 |
 | 采集与告警 | OTel Collector + Prometheus + Alertmanager | OTLP 尾部采样、错误率规则计算、告警分组与 Webhook 推送 |
-| 前端 | Vue 3 + TypeScript + Tailwind v4 + Reka UI + Vue Query + Pinia + ECharts | 观测查询、告警任务工作台、SSE 实时进度、运行时间线与恢复校验 |
+| 前端 | Vue 3 + TypeScript + Tailwind v4 + Reka UI + Vue Query + Pinia + ECharts | 观测查询、告警任务工作台、SSE 实时进度、运行时间线与处突审批台 |
 
 ## 2. 两条核心链路
 
@@ -26,7 +26,8 @@ OTLP ─▶ Collector(尾部采样) ─┬─▶ Kafka ─▶ 批量消费者 �
 手动幂等受理 / 告警分批快照 ─▶ PG (任务队列 + 准入护栏) ─▶ TaskWorker (LISTEN/NOTIFY + 槽位预占 + 租约 runId)
   ─▶ DiagnosticRuntime (默认单 Agent 只读 ReAct + 零等待风险拒批 + 调用账本)
   ─▶ PG (证据范围 + 草稿 + 条件发布报告) ─(AFTER_COMMIT)─▶ Redis Pub/Sub ─▶ SSE
-  ─▶ 人工确认预定义模拟预案（分故障动作 / 兜底复位）─▶ Mock 控制面 ─▶ 独立观察窗口重查指标
+  ─▶ OPERATOR 发起处突申请 ─▶ APPROVER 双人审批（指纹绑定 / CAS 一次性消费）
+  ─▶ ActionDispatcher Webhook（本地 mock-source / 生产 ITSM）
 ```
 
 ## 3. 核心能力与硬性约束
@@ -47,6 +48,7 @@ OTLP ─▶ Collector(尾部采样) ─┬─▶ Kafka ─▶ 批量消费者 �
 4. **知识库与混合检索**：
    - 诊断报告不自动入库，需管理员显式确认保存；`embedding_request` 为唯一执行账本（全局最多一个 `RUNNING`），在短事务内校验版本后原子发布向量；仅修改检索阈值或开关时平滑迁移向量版本，不清空既有向量。
    - 检索采用“多词相关性 + pgvector 余弦相似度”内存 RRF 融合；Embedding 未配置或 2.5s 超时自动降级为纯关键词检索。
-5. **模拟修复与恢复校验**：
+5. **处突审批与动作下发**：
    - 预设故障/对照基准覆盖 5 类场景：`POOL_TIMEOUT`、`DOWNSTREAM_SLOW_CASCADE`、`ERROR_SPIKE_BAD_DEPLOY`、`CPU_THROTTLE_PRESSURE` 与 `HEALTHY_NOISE_TRAFFIC`；慢故障类场景输出同症表层日志，需结合调用链与指标下钻鉴别根因。
-   - 管理员可对已发布报告确认预定义模拟预案（`EXPAND_DB_POOL`、`ISOLATE_SLOW_DOWNSTREAM`、`ROLLBACK_BAD_DEPLOY`、`RELIEVE_CPU_THROTTLE` 或兜底 `RESTORE_MOCK_OUTPUT`）；控制面回执 `APPLIED` 仅代表动作执行并递增 `revision`，若所选预案与真实根因不匹配则故障继续存在，由独立观察窗口校验器重查 ClickHouse 真实指标输出逐项判定（`SIMULATED_RECOVERED` / `NOT_RECOVERED` / `INSUFFICIENT_DATA`），并在重查与过期时原子清空历史判据残留。
+   - 对已发布报告，`OPERATOR` 发起预定义动作申请（`EXPAND_DB_POOL`、`ISOLATE_SLOW_DOWNSTREAM`、`ROLLBACK_BAD_DEPLOY`、`RELIEVE_CPU_THROTTLE` 或兜底 `RESTORE_MOCK_OUTPUT`），`APPROVER` 核对动作参数的 SHA-256 指纹后审批，审批人不能是申请人。审批是零线程持久化状态机，`APPROVED → CONSUMED` 条件更新保证同一审批只消费一次；`deadline_at` 过期后不能审批或下发（I7）。
+   - 审批通过后 `ActionDispatcher` Webhook SPI 在事务外调用一次外部动作接收方：本地指向 `mock-source`，生产可替换为 ITSM。只有携带同一 `requestId` 且状态 `APPLIED` 的回执才记为 `DISPATCHED`；明确拒绝记为 `FAILED`；超时、5xx、回执缺失或不匹配记为 `UNCERTAIN`，不自动重放并保留为可查询终态。回执只代表动作被接收，不代表故障已恢复；核心代码不包含 Mock 服务名。
