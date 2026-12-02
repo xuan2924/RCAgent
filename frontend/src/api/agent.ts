@@ -37,6 +37,9 @@ export const agent = {
   events: (id: string, after = '0', signal?: AbortSignal) => api<RunEvent[]>(`/tasks/${encodeURIComponent(id)}/events?after=${encodeURIComponent(after)}`, { signal }),
 }
 export type StreamState = 'connecting' | 'connected' | 'reconnecting' | 'failed' | 'closed'
+const openSubscriptions = new Set<() => void>()
+/** Session expiry: close every open run subscription directly instead of waiting for views to unmount. */
+export function closeAllRunSubscriptions() { for (const close of [...openSubscriptions]) close() }
 /** Transport only: native EventSource owns Last-Event-ID; the query synchronizer merges replay. */
 export function subscribeRun(id: string, receive: (event: RunEvent) => void, state: (state: StreamState) => void,
   reconcile: () => void, after = '0', create = (url: string) => new EventSource(url)) {
@@ -60,5 +63,7 @@ export function subscribeRun(id: string, receive: (event: RunEvent) => void, sta
       receive(event)
     } catch { state('reconnecting'); reconcile() }
   })
-  return () => { if (!closed) { closed = true; source.close(); state('closed') } }
+  const dispose = () => { if (!closed) { closed = true; openSubscriptions.delete(dispose); source.close(); state('closed') } }
+  openSubscriptions.add(dispose)
+  return dispose
 }
