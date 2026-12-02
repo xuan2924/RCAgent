@@ -37,7 +37,7 @@ public class AgentRuntimeConfiguration {
             var allowedTools = ToolDefinitions.effectiveTools(policy, mode.allowDelegation());
             var model = new DeepSeekDiagnosticModel(secrets, settings, allowedTools);
             String prompt=settings.systemPrompt(allowedTools);
-            ledger.manifest(task,run,json.valueToTree(java.util.Map.of("model",settings.model(),"maxTokens",4096,"temperature",0.1,"budget",settings.limits(),"tools",new java.util.TreeSet<>(allowedTools),"promptDigest",sha256(DiagnosticRuntime.effectivePrompt(prompt)))).toString());
+            ledger.manifest(task,run,json.valueToTree(java.util.Map.of("model",settings.model(),"maxTokens",4096,"temperature",0.1,"budget",settings.limits(),"tools",new java.util.TreeSet<>(allowedTools),"promptDigest",sha256(PromptAssembler.effectivePrompt(prompt)))).toString());
             var context =
                     new AnalysisContext(
                             new RunEvidence(task, run),
