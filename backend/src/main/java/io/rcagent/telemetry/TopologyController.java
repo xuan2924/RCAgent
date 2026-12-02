@@ -7,7 +7,8 @@ import java.time.Instant;
 @RequestMapping("/api/topology")
 public class TopologyController {
     private final ServiceTopology topology;
-    public TopologyController(ServiceTopology topology) { this.topology=topology; }
+    private final ReadBulkheads bulkheads;
+    public TopologyController(ServiceTopology topology, ReadBulkheads bulkheads) { this.topology=topology; this.bulkheads=bulkheads; }
     @GetMapping public ServiceTopology.Result query(@RequestParam String service,@RequestParam(required=false) String instance,
-            @RequestParam Instant start,@RequestParam Instant end) { return topology.query(service,instance,start,end); }
+            @RequestParam Instant start,@RequestParam Instant end) { return bulkheads.ui(() -> topology.query(service,instance,start,end)); }
 }

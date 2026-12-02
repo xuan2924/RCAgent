@@ -26,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         io.rcagent.task.TaskController.class, LogQueryController.class, MetricQueryController.class, TraceQueryController.class}, properties = {
         "rcagent.auth.accounts[0].username=admin", "rcagent.auth.accounts[0].role=ADMIN",
         "rcagent.auth.accounts[0].password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, ReadBulkheads.class})
 @ImportAutoConfiguration({SpringDocConfiguration.class, SpringDocConfigProperties.class, SpringDocWebMvcConfiguration.class})
 class OpenApiContractTest {
     @Autowired MockMvc mvc;

@@ -23,8 +23,21 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
     private final IngestionWatermark watermark;
     private final ObjectMapper json;
     private ObservationDiscovery discovery;
+    private ReadBulkheads bulkheads = new ReadBulkheads();
 
     @org.springframework.beans.factory.annotation.Autowired
+    public MultiSignalDiagnosticTools(
+            MetricQueries metrics,
+            TraceQueries traces,
+            ServiceTopology topology,
+            IngestionWatermark watermark,
+            ObjectMapper json,
+            ObservationDiscovery discovery,
+            ReadBulkheads bulkheads) {
+        this(metrics, traces, topology, watermark, json, discovery);
+        this.bulkheads = bulkheads;
+    }
+
     public MultiSignalDiagnosticTools(
             MetricQueries metrics,
             TraceQueries traces,
@@ -80,7 +93,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 // Discovery is metadata only: never counts as an observed anomaly fact supporting a root cause.
                 lagging = false;
                 active.run();
-                var result = discovery.metrics(task.service(), start, end);
+                var result = bulkheads.agent(() -> discovery.metrics(task.service(), start, end));
                 observed = result;
                 hasObservations = false;
                 path = "/evidence";
@@ -120,15 +133,15 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                                         labelKey,
                                         labelValue);
                 if ("compare_metric_baseline".equals(call.name())) {
-                    var result=metrics.compareBaseline(selection);
+                    var result=bulkheads.agent(() -> metrics.compareBaseline(selection));
                     observed=result;
                     hasObservations=!((List<?>) result.current()).isEmpty();
                 } else if ("query_histogram_quantiles".equals(call.name())) {
-                    var result=metrics.histogramQuantiles(selection);
+                    var result=bulkheads.agent(() -> metrics.histogramQuantiles(selection));
                     observed=result;
                     hasObservations=!result.isEmpty();
                 } else {
-                    var result=metrics.query(selection);
+                    var result=bulkheads.agent(() -> metrics.query(selection));
                     observed=result;
                     hasObservations=!result.series().isEmpty();
                 }
@@ -146,9 +159,8 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 lagging =
                         !watermark.covers(IngestionWatermark.Signal.TRACES, end);
                 active.run();
-                var result =
-                        traces.search(
-                                new TraceSearch(task.service(), null, start, end, keyword, 15));
+                var search = new TraceSearch(task.service(), null, start, end, keyword, 15);
+                var result = bulkheads.agent(() -> traces.search(search));
                 observed = result;
                 hasObservations = !result.traces().isEmpty();
                 if (hasObservations) services.add(task.service());
@@ -162,7 +174,8 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 lagging =
                         !watermark.covers(IngestionWatermark.Signal.TRACES, end);
                 active.run();
-                var result = traces.trace(new TraceWindow(traceId, start, end));
+                var traceWindow = new TraceWindow(traceId, start, end);
+                var result = bulkheads.agent(() -> traces.trace(traceWindow));
                 // Cross-service spans are allowed only when this observed trace is anchored in the
                 // task service.
                 if (!result.nodes().isEmpty()
@@ -190,7 +203,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 lagging =
                         !watermark.covers(IngestionWatermark.Signal.TRACES, end);
                 active.run();
-                var result = topology.query(task.service(), null, start, end, active);
+                var result = bulkheads.agent(() -> topology.query(task.service(), null, start, end, active));
                 observed = result;
                 hasObservations = !result.nodes().isEmpty();
                 path = "/evidence";
