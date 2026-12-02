@@ -166,6 +166,37 @@ class AlertIngestionTest {
         assertThat(store.events).hasSize(1);
     }
 
+    /**
+     * Boundary of "one task per storm": same service, one delivery, at most 8 fresh firings (packet size of
+     * AlertPlanner). A ninth would open a second task, and cross-batch merging was removed on purpose.
+     */
+    @Test
+    void aStormOfEightFiringAlertsInOneServiceCreatesOneTaskAndRepeatsAddNone() {
+        var store = new MemoryStore();
+        var ingestion = service(store, new SerializedTransactions());
+        var alerts = new ArrayList<AlertWebhook.Alert>();
+        for (int i = 0; i < 8; i++) {
+            alerts.add(new AlertWebhook.Alert("firing", Map.of("alertname", "storm-" + i, "service_name", "orders"),
+                    Map.of("summary", "burst"), now.minusSeconds(60), null, "fp-" + i));
+        }
+        var storm = new AlertWebhook("4", "group", "firing", "rcagent", Map.of("service_name", "orders"), 0L, alerts);
+
+        var first = ingestion.accept(storm);
+        assertThat(first.createdTasks()).isEqualTo(1);
+        assertThat(store.tasks).hasSize(1);
+        assertThat(store.contexts).hasSize(8);
+        assertThat(first.items()).extracting(AlertPlan.Item::taskId).containsOnly(store.tasks.keySet().iterator().next());
+
+        for (int retry = 0; retry < 5; retry++) {
+            var again = ingestion.accept(storm);
+            assertThat(again.createdTasks()).isZero();
+            assertThat(again.items()).allMatch(item -> item.taskId() == null && item.action() == AlertTaskPolicy.Action.DUPLICATE);
+        }
+        assertThat(store.tasks).hasSize(1);
+        assertThat(store.contexts).hasSize(8);
+        assertThat(store.events).hasSize(8);
+    }
+
     private static final class SerializedTransactions implements TransactionOperations {
         @Override
         public synchronized <T> T execute(TransactionCallback<T> callback) {
