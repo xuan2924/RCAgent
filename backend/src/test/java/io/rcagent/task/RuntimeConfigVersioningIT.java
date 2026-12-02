@@ -61,7 +61,7 @@ class RuntimeConfigVersioningIT {
         var v1 = configs.publish(new RuntimeParameters(60, 600, 3), "admin");
         tasks.insertManual(new TaskView(UUID.randomUUID(), "s", "orders", Instant.EPOCH, Instant.EPOCH.plusSeconds(60),
                 "QUEUED", "admin", Instant.now(), null), "k1", "d1");
-        var run = engine.claimNext().orElseThrow();
+        var run = engine.claimBatch(1).stream().findFirst().orElseThrow();
         var v2 = configs.publish(new RuntimeParameters(90, 300, 2), "admin");
 
         assertThat(v2.version()).isGreaterThan(v1.version());

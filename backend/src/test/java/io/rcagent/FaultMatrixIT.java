@@ -93,7 +93,7 @@ class FaultMatrixIT {
     void record(String state,UUID task,UUID token,long value){steps.add(observed(state,task,token,value));}
     int count(String table){return db.queryForObject("SELECT count(*) FROM "+table,Integer.class);}
     TaskView create(String key){return commit(()->service.create(new TaskRequest("matrix","matrix",Instant.EPOCH,Instant.EPOCH.plusSeconds(60),key),"tester"));}
-    RunIdentity claim(){var r=commit(()->worker.claimNext().orElseThrow());record("CLAIMED",r.taskId(),r.runId(),1);return r;}
+    RunIdentity claim(){var r=commit(()->worker.claimBatch(1).stream().findFirst().orElseThrow());record("CLAIMED",r.taskId(),r.runId(),1);return r;}
     void expire(RunIdentity r){assertThat(db.update("UPDATE diagnosis_task SET lease_until=clock_timestamp()-interval '1 second' WHERE id=? AND lease_token=?",r.taskId(),r.runId())).isOne();record("LEASE_EXPIRED",r.taskId(),r.runId(),1);}
     boolean finish(RunIdentity r){return commit(()->worker.finish(r.taskId(),r.runId(),"COMPLETED",null));}
     void draft(RunIdentity r){tx.executeWithoutResult(t->journal.report(r.taskId(),r.runId(),draft));}

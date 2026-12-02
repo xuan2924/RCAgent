@@ -27,11 +27,6 @@ public interface TaskMapper {
 
     Optional<String> status(@Param("id") UUID id);
 
-    Optional<UUID> claimNext(
-            @Param("token") UUID token,
-            @Param("leaseSeconds") int leaseSeconds,
-            @Param("maxAttempts") int maxAttempts);
-
     List<RunIdentity> claimBatch(
             @Param("limit") int limit,
             @Param("leaseSeconds") int leaseSeconds,

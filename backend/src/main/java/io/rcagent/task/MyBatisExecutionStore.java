@@ -18,20 +18,13 @@ public class MyBatisExecutionStore implements ExecutionStore {
         this.config = config;
     }
 
-    @Transactional
-    public Optional<RunIdentity> claimNext() {
-        mapper.expireQueued();
-        if (mapper.activeRuns()>=config.maxActiveRuns()) return Optional.empty();
-        UUID token=UUID.randomUUID();
-        return mapper.claimNext(token,config.leaseSeconds(),config.maxAttempts()).map(id -> new RunIdentity(id,token));
-    }
-
     /** Claims up to {@code limit} queued tasks with SKIP LOCKED; concurrent workers never receive the same row. */
     @Transactional
     public List<RunIdentity> claimBatch(int limit) {
         if (limit < 1) return List.of();
         // Advisory lock first; the count below is a new statement, so it sees rows the previous holder committed.
         mapper.lockClaim();
+        mapper.expireQueued();
         int free = Math.max(0, config.maxActiveRuns() - mapper.activeRuns());
         if (free == 0) return List.of();
         return mapper.claimBatch(Math.min(limit, free), config.leaseSeconds(), config.maxAttempts());

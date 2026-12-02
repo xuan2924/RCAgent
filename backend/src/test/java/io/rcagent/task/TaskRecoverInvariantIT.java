@@ -57,7 +57,7 @@ class TaskRecoverInvariantIT {
         var task = new TaskView(UUID.randomUUID(), "symptom", "orders", Instant.EPOCH, Instant.EPOCH.plusSeconds(60),
                 "QUEUED", "admin", Instant.now(), null);
         tasks.insertManual(task, UUID.randomUUID().toString(), "digest");
-        var run = engine.claimNext().orElseThrow();
+        var run = engine.claimBatch(1).stream().findFirst().orElseThrow();
         db.update("UPDATE diagnosis_task SET replay_safe=false WHERE id=?", run.taskId());
         return run;
     }
