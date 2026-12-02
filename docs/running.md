@@ -80,5 +80,5 @@ PostgreSQL 迁移已合并为单一基线 `V1__core_schema.sql`，ClickHouse DDL
 
 - **直接提交到集成分支**（文档、清理类改动）不受 `merge-ticket.sh` 保护：提交前必须运行 `bash scripts/verify.sh`，并如实写明实际跑了哪些检查。
 - **钩子**：执行一次 `git config core.hooksPath .githooks` 启用——`pre-commit` 跑 `guard.sh --staged`，`commit-msg` 校验 `<type>: <中文描述>` 标题格式。钩子是本地约定，不随克隆自动生效。
-- **依赖**：bash（Git Bash 或 Linux）、GNU awk（gawk，脚本启动时检查）、Docker（集成测试）、JDK 21、Maven、Node。`guard.sh` 的 secret 规则对"名字=值"启发式要求值同时含字母与数字，并跳过 `docs/evidence/**` 的冻结运行记录；私钥头、AKIA、`sk-` 等凭据形状仍扫描全部文件。ArchitectureTest 的两条 Controller 边界规则直接强制，无冻结基线；新增违反必须修复，不得重新引入冻结。
+- **依赖**：bash（Git Bash 或 Linux）、GNU awk（gawk，脚本启动时检查）、Docker（集成测试）、JDK 21、Maven、Node。`guard.sh` 的 secret 规则对"名字=值"启发式要求值同时含字母与数字；私钥头、AKIA、`sk-` 等凭据形状扫描全部文件。ArchitectureTest 的两条 Controller 边界规则直接强制，无冻结基线；新增违反必须修复，不得重新引入冻结。
 - **CI**：`.github/workflows/gate.yml` 在 push/PR 时对含门栏脚本的分支运行 `guard.sh --all` 与 `verify.sh`；集成分支推送后才会真正生效。
