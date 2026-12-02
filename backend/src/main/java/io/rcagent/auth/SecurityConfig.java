@@ -18,12 +18,25 @@ import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 @EnableConfigurationProperties(AuthProperties.class)
 public class SecurityConfig {
     @Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(12); }
+    @Bean static org.springframework.security.access.hierarchicalroles.RoleHierarchy roleHierarchy() {
+        return org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl.fromHierarchy(
+                "ROLE_ADMIN > ROLE_APPROVER\nROLE_APPROVER > ROLE_OPERATOR\nROLE_OPERATOR > ROLE_VIEWER");
+    }
     @Bean UserDetailsService users(AuthProperties config) {
         return new InMemoryUserDetailsManager(User.withUsername(config.username()).password(config.passwordHash()).roles("ADMIN").build());
     }
     @Bean SecurityFilterChain security(HttpSecurity http, ObjectMapper json) throws Exception {
         return http.authorizeHttpRequests(a -> a.requestMatchers("/api/session/csrf", "/api/session/login", "/error").permitAll()
-                        .anyRequest().hasRole("ADMIN"))
+                        .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/api/telemetry/kafka-health").hasRole("ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/tasks/*/approvals/*/decision", "/api/tasks/*/remediations/**").hasRole("APPROVER")
+                        .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/configuration/**", "/api/knowledge/embedding").hasRole("ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/knowledge/embedding/**").hasRole("ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/**").hasRole("VIEWER")
+                        .requestMatchers(org.springframework.http.HttpMethod.HEAD, "/api/**").hasRole("VIEWER")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/**").hasRole("OPERATOR")
+                        .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/**").hasRole("OPERATOR")
+                        .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/**").hasRole("OPERATOR")
+                        .anyRequest().denyAll())
                 .csrf(c -> c.csrfTokenRepository(new HttpSessionCsrfTokenRepository()))
                 .formLogin(f -> f.loginProcessingUrl("/api/session/login")
                         .successHandler((req,res,auth) -> res.setStatus(204))
