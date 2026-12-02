@@ -9,20 +9,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class DeploymentContractTest(unittest.TestCase):
-    def render(self, workspace=False, gid=None):
+    def render(self):
         env = os.environ.copy()
         # Do not let inherited real secrets override the placeholder-only env file.
         for line in (ROOT / '.env.example').read_text(encoding='utf-8').splitlines():
             if line and not line.startswith('#') and '=' in line:
                 env.pop(line.split('=', 1)[0], None)
-        env.pop('WORKSPACE_DOCKER_GID', None)
         env.pop('COMPOSE_FILE', None)
         env.pop('COMPOSE_PROFILES', None)
-        if gid is not None:
-            env['WORKSPACE_DOCKER_GID'] = gid
         command = ['docker', 'compose', '--env-file', '.env.example', '-f', 'compose.yml']
-        if workspace:
-            command += ['-f', 'compose.workspace.yml', '--profile', 'workspace-build']
         command += ['--profile', 'observability', '--profile', 'mock', 'config', '--format', 'json']
         return subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
 
@@ -54,28 +49,22 @@ class DeploymentContractTest(unittest.TestCase):
         self.assertEqual(backend['environment']['REDIS_HOST'], 'redis')
         self.assertNotIn('INGESTION_LIMIT_REQUESTS', backend['environment'])
 
-    def test_core_never_requires_socket_group(self):
+    def test_backend_never_mounts_docker_socket_or_joins_socket_group(self):
         result = self.render()
         self.assertEqual(result.returncode, 0, 'Compose parsing failed; raw config suppressed')
         backend = json.loads(result.stdout)['services']['backend']
         self.assertNotIn('group_add', backend)
         self.assertFalse(any(v.get('target') == '/var/run/docker.sock' for v in backend.get('volumes', [])))
 
-    def test_workspace_requires_explicit_gid(self):
-        self.assertNotEqual(self.render(workspace=True).returncode, 0)
-
-    def test_only_trusted_backend_gets_socket_group(self):
-        result = self.render(workspace=True, gid='4242')  # Synthetic group, not a live host permission claim.
+    def test_no_service_mounts_docker_socket(self):
+        result = self.render()
         self.assertEqual(result.returncode, 0, 'Compose parsing failed; raw config suppressed')
         services = json.loads(result.stdout)['services']
-        self.assertEqual(services['backend']['group_add'], ['4242'])
         for name, service in services.items():
-            if name != 'backend':
-                self.assertNotIn('group_add', service)
-                self.assertFalse(any(v.get('target') == '/var/run/docker.sock' for v in service.get('volumes', [])))
+            self.assertNotIn('group_add', service, name)
+            self.assertFalse(any('docker.sock' in str(v.get('target', '')) + str(v.get('source', '')) for v in service.get('volumes', [])), name)
+        self.assertNotIn('workspace-image', services)
         self.assertIn('USER 10001:10001', (ROOT / 'backend/Dockerfile').read_text(encoding='utf-8'))
-        self.assertEqual(services['workspace-image']['profiles'], ['workspace-build'])
-        self.assertNotIn('workspace-proxy-image', services)
 
 
 if __name__ == '__main__':

@@ -257,48 +257,6 @@ CREATE TABLE task_attachment (
     UNIQUE(task_id, filename)
 );
 
--- [legacy: 05] offline Docker workspace
-CREATE TABLE workspace_operation (
-    id uuid PRIMARY KEY,
-    task_id uuid NOT NULL,
-    run_id uuid NOT NULL,
-    kind varchar(16) NOT NULL CHECK (kind IN ('READ','WRITE','LIST','SHELL')),
-    path varchar(240) NOT NULL,
-    request text NOT NULL,
-    state varchar(24) NOT NULL DEFAULT 'PREPARED' CHECK (state IN ('PREPARED','EXECUTING','COMPLETED','UNCERTAIN')),
-    container_name varchar(100),
-    container_id varchar(128),
-    cleanup_state varchar(24) NOT NULL DEFAULT 'NOT_ALLOCATED' CHECK (cleanup_state IN ('NOT_ALLOCATED','PENDING','CLEANED')),
-    result text,
-    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-    completed_at timestamptz,
-    cleanup_attempted_at timestamptz,
-    creation_started boolean NOT NULL DEFAULT false
-);
-CREATE UNIQUE INDEX workspace_one_inflight ON workspace_operation(task_id) WHERE state IN ('PREPARED','EXECUTING','UNCERTAIN');
-CREATE INDEX workspace_operation_run ON workspace_operation(task_id, run_id, created_at);
-CREATE TABLE workspace_session (
-    run_id uuid PRIMARY KEY,
-    task_id uuid NOT NULL,
-    state varchar(24) NOT NULL DEFAULT 'ALLOCATING' CHECK (state IN ('ALLOCATING','READY','CLEANUP_PENDING','CLEANED')),
-    anchor_name varchar(100) NOT NULL,
-    anchor_id varchar(128),
-    materials_volume varchar(150) NOT NULL,
-    artifacts_volume varchar(150) NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-    expires_at timestamptz NOT NULL DEFAULT clock_timestamp()+interval '620 seconds',
-    cleanup_attempted_at timestamptz
-);
-CREATE INDEX workspace_session_cleanup ON workspace_session(state, expires_at);
-CREATE TABLE workspace_material (
-    task_id uuid NOT NULL,
-    path varchar(240) NOT NULL,
-    content_base64 text NOT NULL,
-    byte_length integer NOT NULL CHECK (byte_length BETWEEN 0 AND 65536),
-    actor varchar(200) NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-    PRIMARY KEY(task_id, path)
-);
 
 -- ===== Knowledge =====
 CREATE TABLE knowledge_entry (

@@ -6,7 +6,7 @@ import TaskDetailView from './TaskDetailView.vue'
 import { tasks } from '../api/tasks'
 import { approvals } from '../api/approvals'
 import { agent } from '../api/agent'
-import { workspace } from '../api/workspace'
+import { attachments } from '../api/attachments'
 import { remediation, verification } from '../api/remediation'
 
 vi.mock('../api/tasks', async importOriginal => ({
@@ -25,9 +25,9 @@ vi.mock('../api/agent', async importOriginal => ({
   },
   subscribeRun: vi.fn(() => vi.fn()),
 }))
-vi.mock('../api/workspace', async importOriginal => ({
-  ...await importOriginal<typeof import('../api/workspace')>(),
-  workspace: { get: vi.fn(), import: vi.fn(), cleanup: vi.fn() },
+vi.mock('../api/attachments', async importOriginal => ({
+  ...await importOriginal<typeof import('../api/attachments')>(),
+  attachments: { list: vi.fn(), upload: vi.fn() },
 }))
 vi.mock('../api/remediation', () => ({
   remediation: { catalog: vi.fn(), list: vi.fn(), restore: vi.fn() },
@@ -45,11 +45,7 @@ beforeEach(() => {
     attempts: 1, recoveries: 0, maxAttempts: 3, attemptTimeoutSeconds: 600,
     sourceRun: null, adoptedCheckpoint: null, replaySafe: true, status: 'COMPLETED', reason: null,
   })
-  vi.mocked(workspace.get).mockResolvedValue({
-    enabled: false, available: false, disabledReason: 'WORKSPACE_DISABLED',
-    hasMaterials: false, hasOperations: false, materialsFrozen: false,
-    materials: [], operations: [], sessions: [],
-  })
+  vi.mocked(attachments.list).mockResolvedValue([])
   vi.mocked(remediation.catalog).mockResolvedValue({
     configured: false, eligible: false, runId: null, action: 'RESTORE_MOCK_OUTPUT',
     target: 'mock-orders', source: null, note: 'mock',
@@ -128,7 +124,7 @@ it('pins approval panel to the top when status is WAITING_APPROVAL', async () =>
     createdBy: 'admin', createdAt: 'now', failure: null,
   })
   vi.mocked(approvals.list).mockResolvedValue([{
-    id: 'appr-1', runId: 'run-1', tool: 'workspace', parameters: '{"kind":"SHELL"}',
+    id: 'appr-1', runId: 'run-1', tool: 'query_logs', parameters: '{"offset":2000}',
     fingerprint: 'f'.repeat(64), state: 'PENDING', requestedAt: 'now',
     expiresAt: '2026-01-01T00:05:00Z', decidedBy: null, decidedAt: null, consumedAt: null,
   }])

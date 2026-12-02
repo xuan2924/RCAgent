@@ -1,6 +1,33 @@
 {
   "components" : {
     "schemas" : {
+      "AttachmentView" : {
+        "properties" : {
+          "byteLength" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "filename" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "mediaType" : {
+            "type" : "string"
+          },
+          "uploadedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "uploadedBy" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "byteLength", "filename", "id", "mediaType", "uploadedAt", "uploadedBy" ],
+        "type" : "object"
+      },
       "MetricDescriptor" : {
         "properties" : {
           "kind" : {
@@ -78,6 +105,70 @@
   },
   "openapi" : "3.1.0",
   "paths" : {
+    "/api/tasks/{task}/attachments" : {
+      "get" : {
+        "operationId" : "list",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AttachmentView"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "attachment-controller" ]
+      },
+      "post" : {
+        "operationId" : "upload",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "attachment-controller" ]
+      }
+    },
     "/api/telemetry/metrics" : {
       "get" : {
         "operationId" : "metrics",

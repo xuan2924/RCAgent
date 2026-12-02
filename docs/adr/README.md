@@ -18,7 +18,7 @@
 ## 告警、Agent 运行时与安全边界
 - [0010：告警归档与诊断关联使用独立业务身份和短事务](0010-alert-identity-and-task-linking.md) — 冷却期合并与告警/任务状态分离。
 - [0011：数据就绪采用有界可见性检查](0011-observation-availability-not-completeness.md) — 应对 ClickHouse 与告警通道的异步延迟。
-- [0012：证据按租约运行隔离，报告发布服从任务完成](0012-run-owned-evidence-and-report-publication.md) — 运行证据隔离与草稿/发布分离。
+- [0012：证据按租约运行隔离，报告发布服从任务完成](0012-run-owned-evidence-and-report-publication.md) — 运行证据隔离与草稿/发布分离。**注**：票 05 修订了其中与工作区相关的部分，Docker 沙箱已移除，改为 PG 只读文本附件工具 `read_attachment`（详见文末“修订”）。
 - [0013：多信号工具复用观测查询，报告引用携带观测身份](0013-multisignal-evidence-scope.md) — 受证据约束的跨服务扩域。
 - [0014：子角色独立上下文，共享父运行证据与总预算](0014-bounded-role-delegation.md) — 权限交集、并发与预算上限。
 - [0015：审批绑定运行与参数，一次性消费](0015-lease-bound-single-use-approvals.md) — SHA-256 参数指纹绑定与等待期间不占事务。

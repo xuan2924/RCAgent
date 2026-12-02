@@ -13,7 +13,6 @@
 | 消息队列 | Apache Kafka（KRaft 单节点） | 专注遥测数据面：解耦 HTTP/OTLP 三信号入库（单 datapoint 校验与非法载荷隔离至 `.invalid` 死信主题） |
 | 短期协调 | Redis | 仅易失性短期协调与防护：HTTP 采集令牌桶、20s 目录与查询向量防击穿缓存（Fail-open）、事务提交后 SSE 唤醒 |
 | 采集与告警 | OTel Collector + Prometheus + Alertmanager | OTLP 尾部采样、错误率规则计算、告警分组与 Webhook 推送 |
-| 隔离沙箱 | Docker 容器（可选 `compose.workspace.yml`） | 严格离线（`network=none`）分析导入材料与生成脚本 |
 | 前端 | Vue 3 + TypeScript + Tailwind v4 + Reka UI + Vue Query + Pinia + ECharts | 观测查询、告警任务工作台、SSE 实时进度、审批与恢复时间线 |
 
 ## 2. 两条核心链路
@@ -39,11 +38,11 @@ HTTP JSON / OTLP ─▶ Collector(尾部采样) ─┬─▶ Kafka ─▶ 批量
 2. **告警与任务调度**：
    - Alertmanager 负责分组去重，RCAgent 按完整标签归档并在同一接收事务内对新发生周期 `FIRING` 按每组最多 8 条切包，固化 `input_snapshot` / `input_digest`（不再跨批关联或修改已有任务）；同周期仅改 `annotations` 与 `RESOLVED` 只归档不建单，告警与诊断完成分离。
    - 任务队列、准入与领取全部收敛至 PostgreSQL：手动 `(created_by, request_id)` 幂等查重先于配额，全局活跃租约 `<= 2`、未结手动 `<= 8`（`429`）/告警 `<= 56`（满额整批回滚 `503`），排队写入绝对 `queue_deadline_at`（超期转 `FAILED/QUEUE_TIMEOUT`，重试不刷新）；领取生成随机 `lease_token` 作为 `runId`，最终报告必须绑定 `completed_run` 才对外可见。
-3. **Agent 运行时、审批与沙箱**：
+3. **Agent 运行时、审批与任务附件**：
    - 默认模式收敛为“单 Agent + 服务端只读白名单（9 个观测/发现工具 + `read_evidence`）与策略交集 + 零等待快速拒批”（多角色委派与知识工具默认隐藏，交互式审批默认关闭，触发确认/超 1h 子窗/`offset > 1000` 立即返回 `executed: false` 供改写查询）；模型每次调用均在独立无租约围栏的 `agent_model_invocation` 账本登记与落账（审计不赋予业务写权），每次运行至少执行一次真实观测查询，`list_metrics` 归类为 `DISCOVERY`（`hasObservations=false`），跨服务扩域仅由本运行已保存的无歧义边授予（上限 20 个服务）。
    - 报告支持 `CANDIDATES`（候选根因）、`NO_ANOMALY_OBSERVED`（所查窗口内非空观测正常）与 `INSUFFICIENT_EVIDENCE`（证据不足）三类严格结论；上下文超限（默认 60k 字符）按最旧顺序把已入库旧工具正文折叠为 `contentOmitted` 引用（支持 `read_evidence` 有界回读）；工具批次超预算或只剩末轮时切 `REPORT_ONLY` 收口；最终 JSON 报告支持围栏剥离与预算内至多 1 次自愈纠错，`RUN_METRICS` 持久化真实 `TokenUsage` 与分阶段毫秒耗时。
-   - 高风险操作（单次实际查询窗超 1h、深翻页 `offset > 1000`、未过滤 `INFO`/`DEBUG` 模式扫描、`WRITE`/`SHELL`）由 `ApprovalGate` 拦截：默认非等待模式（`interactive-approval=false`）直接零执行、零写库返回结构化 `executed: false` 反馈引导缩窗或收窄条件；仅在显式开启交互审批时绑定 `(task, run, toolName, SHA-256(参数))` 一次性授权（不占数据库事务）；任务取消时若存在未决副作用（`replay_safe=false`）进入 `NEEDS_ATTENTION`（`SIDE_EFFECT_UNCERTAIN`）。
-   - 工作区默认关闭；开启后恒为 `network=none` 离线容器，仅挂载本运行临时卷（`READ`/`LIST` 自动放行，`WRITE`/`SHELL` 需审批），不接入宿主机或生产环境。
+   - 高风险操作（单次实际查询窗超 1h、深翻页 `offset > 1000`、未过滤 `INFO`/`DEBUG` 模式扫描）由 `ApprovalGate` 拦截：默认非等待模式（`interactive-approval=false`）直接零执行、零写库返回结构化 `executed: false` 反馈引导缩窗或收窄条件；仅在显式开启交互审批时绑定 `(task, run, toolName, SHA-256(参数))` 一次性授权（不占数据库事务）；任务取消时若存在未决副作用（`replay_safe=false`）进入 `NEEDS_ATTENTION`（`SIDE_EFFECT_UNCERTAIN`）。
+   - 任务附件：用户在任务页上传只读文本附件（`text/*`、JSON、NDJSON，单个 ≤ 1 MiB，同任务文件名唯一）存于 PostgreSQL `task_attachment`；Agent 仅可通过只读工具 `read_attachment` 有界读取（单次 ≤ 8000 字符，返回 `nextOffset`），每次读取保存为本运行证据（来源 `TASK_ATTACHMENT`，不计作遥测观测）。系统不执行任何脚本，不挂载 `docker.sock`。
 4. **知识库与混合检索**：
    - 诊断报告不自动入库，需管理员显式确认保存；`embedding_request` 为唯一执行账本（全局最多一个 `RUNNING`），在短事务内校验版本后原子发布向量；仅修改检索阈值或开关时平滑迁移向量版本，不清空既有向量。
    - 检索采用“多词相关性 + pgvector 余弦相似度”内存 RRF 融合；Embedding 未配置或 2.5s 超时自动降级为纯关键词检索。

@@ -35,14 +35,3 @@ it('shows fetch and save errors', async () => {
   const wrapper = render(); await flushPromises(); await wrapper.find('form').trigger('submit'); await flushPromises()
   expect(wrapper.text()).toContain('保存失败'); wrapper.unmount()
 })
-it('keeps workspace policy at explicit confirmation rather than allowing automatic execution', async () => {
-  vi.mocked(approvals.policy).mockResolvedValue({ tools: { workspace: 'CONFIRM' }, approvalSeconds: 120 })
-  vi.mocked(approvals.configure).mockResolvedValue({ tools: { workspace: 'CONFIRM' }, approvalSeconds: 120 })
-  const wrapper = render(); await flushPromises()
-  const auto = wrapper.findAll('button[role="radio"]').find(button => button.text() === '自动允许')!
-  expect(auto.attributes('disabled')).toBeDefined()
-  await auto.trigger('click')
-  await wrapper.find('form').trigger('submit'); await flushPromises()
-  expect(approvals.configure).toHaveBeenCalledWith({ tools: { workspace: 'CONFIRM' }, approvalSeconds: 120 })
-  wrapper.unmount()
-})

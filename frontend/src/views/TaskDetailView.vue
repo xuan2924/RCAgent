@@ -11,13 +11,13 @@ import DataReadinessPanel from '../components/DataReadinessPanel.vue'
 import AgentRunPanel from '../components/AgentRunPanel.vue'
 import ApprovalPanel from '../components/ApprovalPanel.vue'
 import RemediationPanel from '../components/RemediationPanel.vue'
-import WorkspacePanel from '../components/WorkspacePanel.vue'
+import AttachmentPanel from '../components/AttachmentPanel.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { describeTaskFailure } from '../utils/error-catalog'
 import { noticeBox } from '../components/ui/recipes'
 import { formatCompactWindow, shortId } from '../utils/format'
 
-type CockpitTab = 'timeline' | 'report' | 'subagents' | 'approvals' | 'workspace' | 'readiness' | 'remediation'
+type CockpitTab = 'timeline' | 'report' | 'subagents' | 'approvals' | 'attachments' | 'readiness' | 'remediation'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
@@ -187,10 +187,10 @@ const runSubTab = computed<'timeline' | 'report' | 'subagents'>({
           <button
             type="button"
             class="h-full flex items-center gap-1.5 text-xs font-medium border-0 border-b-2 bg-transparent cursor-pointer whitespace-nowrap transition-colors"
-            :class="activeTab === 'workspace' ? 'border-primary text-primary' : 'border-transparent text-secondary hover:text-foreground'"
-            @click="activeTab = 'workspace'"
+            :class="activeTab === 'attachments' ? 'border-primary text-primary' : 'border-transparent text-secondary hover:text-foreground'"
+            @click="activeTab = 'attachments'"
           >
-            <span>工作区</span>
+            <span>附件</span>
           </button>
           <button
             type="button"
@@ -240,12 +240,11 @@ const runSubTab = computed<'timeline' | 'report' | 'subagents'>({
           </div>
         </div>
 
-        <div v-show="activeTab === 'workspace'" class="flex-1 overflow-y-auto p-4 lg:p-5">
+        <div v-show="activeTab === 'attachments'" class="flex-1 overflow-y-auto p-4 lg:p-5">
           <div class="max-w-5xl mx-auto">
-            <WorkspacePanel
-              :key="`workspace-${query.data.value.id}`"
+            <AttachmentPanel
+              :key="`attachments-${query.data.value.id}`"
               :task-id="query.data.value.id"
-              :status="query.data.value.status"
             />
           </div>
         </div>

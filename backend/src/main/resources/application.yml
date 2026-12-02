@@ -11,6 +11,12 @@ server:
     include-message: never
     include-stacktrace: never
 spring:
+  servlet:
+    multipart:
+      # Above the 1 MiB attachment limit so AttachmentService returns ATTACHMENT_TOO_LARGE itself;
+      # larger bodies are mapped to the same code by ApiErrors.
+      max-file-size: 2MB
+      max-request-size: 3MB
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -77,10 +83,6 @@ rcagent:
   model:
     api-key: ${RCAGENT_MODEL_API_KEY:}
     base-url: ${RCAGENT_MODEL_BASE_URL:https://api.deepseek.com}
-  workspace:
-    enabled: ${WORKSPACE_ENABLED:false}
-    daemon: ${WORKSPACE_DAEMON:unix:///var/run/docker.sock}
-    image: ${WORKSPACE_IMAGE:rcagent-workspace:v0}
   verification:
     observation-seconds: ${VERIFICATION_OBSERVATION_SECONDS:60}
     ingestion-grace-seconds: ${VERIFICATION_INGESTION_GRACE_SECONDS:20}

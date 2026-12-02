@@ -37,7 +37,7 @@ class DiagnosticToolDispatcherTest {
                         adapter("logs"),
                         adapter("observations"),
                         adapter("knowledge"),
-                        adapter("workspace"),
+                        adapter("attachments"),
                         adapter("delegation"));
         var destinations =
                 Map.of(
@@ -53,8 +53,8 @@ class DiagnosticToolDispatcherTest {
                         "observations",
                         "search_knowledge",
                         "knowledge",
-                        "workspace",
-                        "workspace",
+                        "read_attachment",
+                        "attachments",
                         "delegate_roles",
                         "delegation");
         destinations.forEach(

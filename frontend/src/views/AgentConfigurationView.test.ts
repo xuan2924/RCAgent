@@ -63,15 +63,3 @@ it('shows configuration fetch failure with retry', async () => {
   wrapper.unmount()
 })
 
-it('submits the workspace tool identity from a role checkbox, never a styling token', async () => {
-  vi.mocked(agent.configuration).mockResolvedValue({ settings, keyConfigured: false })
-  vi.mocked(agent.configure).mockResolvedValue({ settings, keyConfigured: false })
-  const wrapper = render(); await flushPromises()
-  await wrapper.find('article[aria-label="日志角色"] button').trigger('click'); await flushPromises()
-  const workspaceLabel = wrapper.findAll('fieldset label').find(label => label.text().trim() === 'workspace')
-  expect(workspaceLabel).toBeDefined()
-  await workspaceLabel!.find('input[type=checkbox]').setValue(true)
-  await wrapper.find('form').trigger('submit'); await flushPromises()
-  expect(agent.configure).toHaveBeenCalledWith(expect.objectContaining({ roles: expect.objectContaining({ LOGS: expect.objectContaining({ tools: ['query_logs', 'workspace'] }) }) }))
-  wrapper.unmount()
-})

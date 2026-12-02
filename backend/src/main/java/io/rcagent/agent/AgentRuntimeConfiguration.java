@@ -28,12 +28,12 @@ public class AgentRuntimeConfiguration {
             ToolPolicyService policies,
             ApprovalStore approvals,
             InvocationLedger ledger,
-            io.rcagent.workspace.WorkspaceService workspace) {
+            io.rcagent.attachment.AttachmentDiagnosticTools attachments) {
         return (task, run) -> {
             journal.checkActive(task, run);
             var settings = configuration.settings();
             var policy = policies.settings();
-            var authorization = new ApprovalGate(policy, approvals, json, workspace, mode.interactiveApproval());
+            var authorization = new ApprovalGate(policy, approvals, json, mode.interactiveApproval());
             var allowedTools = ToolDefinitions.effectiveTools(policy, mode.allowDelegation());
             var model = new DeepSeekDiagnosticModel(secrets, settings, allowedTools);
             String prompt=settings.systemPrompt(allowedTools);
@@ -45,7 +45,6 @@ public class AgentRuntimeConfiguration {
                             allowedTools,
                             false,
                             "");
-            var workspaceTool = workspace.tool(task, run);
             DiagnosticTools noDelegation =
                     (scope, call, active) -> {
                         throw new io.rcagent.common.BusinessException(
@@ -55,7 +54,7 @@ public class AgentRuntimeConfiguration {
                     };
             var scopedTools =
                     new DiagnosticToolDispatcher(
-                            logs, observations, knowledge, workspaceTool, noDelegation);
+                            logs, observations, knowledge, attachments, noDelegation);
             var delegation =
                     new RoleDelegations(
                             task,
@@ -72,20 +71,16 @@ public class AgentRuntimeConfiguration {
                             authorization);
             var tools =
                     new DiagnosticToolDispatcher(
-                            logs, observations, knowledge, workspaceTool, delegation);
-            try {
-                new DiagnosticRuntime(
-                                model,
-                                tools,
-                                journal,
-                                json,
-                                settings.limits(),
-                                prompt,
-                                authorization)
-                        .execute(task, run, context);
-            } finally {
-                workspace.cleanup(task, run);
-            }
+                            logs, observations, knowledge, attachments, delegation);
+            new DiagnosticRuntime(
+                            model,
+                            tools,
+                            journal,
+                            json,
+                            settings.limits(),
+                            prompt,
+                            authorization)
+                    .execute(task, run, context);
         };
     }
 }

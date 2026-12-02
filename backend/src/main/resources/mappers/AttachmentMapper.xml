@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.attachment.AttachmentMapper">
+  <insert id="insert">
+    INSERT INTO task_attachment(id,task_id,filename,media_type,byte_length,content,uploaded_by)
+    VALUES(#{id},#{task},#{filename},#{mediaType},#{byteLength},#{content},#{uploadedBy})
+  </insert>
+  <select id="list" resultType="io.rcagent.attachment.AttachmentMapper$Row">
+    SELECT id,filename,media_type AS mediaType,byte_length AS byteLength,uploaded_by AS uploadedBy,uploaded_at AS uploadedAt
+    FROM task_attachment WHERE task_id=#{task} ORDER BY filename LIMIT 100
+  </select>
+  <select id="content" resultType="string">
+    SELECT content FROM task_attachment WHERE task_id=#{task} AND filename=#{filename}
+  </select>
+</mapper>

@@ -1,7 +1,7 @@
 package io.rcagent.agent;
 
+import io.rcagent.attachment.AttachmentDiagnosticTools;
 import io.rcagent.common.BusinessException;
-import io.rcagent.workspace.WorkspaceService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -48,11 +48,11 @@ class ProtocolReplayTest {
     @Test void unconfiguredProductionFactoryCannotSelectAReplay() {
         var configuration=mock(AgentConfigurationService.class); when(configuration.settings()).thenReturn(AgentSettings.defaults());
         var policies=mock(ToolPolicyService.class); when(policies.settings()).thenReturn(ToolPolicy.defaults());
-        var ledger=mock(InvocationLedger.class); var approvals=mock(ApprovalStore.class); var workspace=mock(WorkspaceService.class);
+        var ledger=mock(InvocationLedger.class); var approvals=mock(ApprovalStore.class); var attachments=mock(AttachmentDiagnosticTools.class);
         var executor=new AgentRuntimeConfiguration().diagnosticExecutor(configuration,new ModelProperties("https://model.invalid",""),new AgentMode(false,false),
                 mock(LogDiagnosticTools.class),mock(MultiSignalDiagnosticTools.class),mock(KnowledgeDiagnosticTools.class),mock(AgentJournal.class),ProtocolReplay.JSON,
-                mock(ChildExecutions.class),mock(RoleExecutorPool.class),policies,approvals,ledger,workspace);
+                mock(ChildExecutions.class),mock(RoleExecutorPool.class),policies,approvals,ledger,attachments);
         assertThatThrownBy(()->executor.execute(UUID.randomUUID(),UUID.randomUUID())).isInstanceOf(BusinessException.class).extracting("code").isEqualTo("DIAGNOSTICS_NOT_CONFIGURED");
-        verifyNoInteractions(approvals,ledger,workspace);
+        verifyNoInteractions(approvals,ledger,attachments);
     }
 }
