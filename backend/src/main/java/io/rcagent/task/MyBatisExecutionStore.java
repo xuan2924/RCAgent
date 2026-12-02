@@ -27,6 +27,13 @@ public class MyBatisExecutionStore implements ExecutionStore {
         return mapper.claimNext(token,config.leaseSeconds(),config.maxAttempts()).map(id -> new RunIdentity(id,token));
     }
 
+    /** Claims up to {@code limit} queued tasks with SKIP LOCKED; concurrent workers never receive the same row. */
+    @Transactional
+    public List<RunIdentity> claimBatch(int limit) {
+        if (limit < 1) return List.of();
+        return mapper.claimBatch(limit, config.leaseSeconds(), config.maxAttempts());
+    }
+
     public boolean heartbeat(UUID id, UUID token) {
         return mapper.heartbeat(id, token, config.leaseSeconds(), config.timeoutSeconds()) == 1;
     }

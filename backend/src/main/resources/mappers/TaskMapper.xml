@@ -69,6 +69,21 @@
               AND queue_deadline_at&gt;clock_timestamp() ORDER BY created_at,id LIMIT 1 FOR UPDATE)
       AND status='QUEUED' AND queue_deadline_at&gt;clock_timestamp() RETURNING id
   </select>
+  <resultMap id="runIdentity" type="io.rcagent.task.RunIdentity">
+    <constructor>
+      <idArg column="id" javaType="java.util.UUID"/>
+      <arg column="lease_token" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+  <select id="claimBatch" resultMap="runIdentity" affectData="true" flushCache="true">
+    WITH picked AS (
+      SELECT id FROM diagnosis_task WHERE status='QUEUED' AND attempts &lt; #{maxAttempts}
+        AND queue_deadline_at&gt;clock_timestamp() ORDER BY created_at,id LIMIT #{limit} FOR UPDATE SKIP LOCKED)
+    UPDATE diagnosis_task t SET status='RUNNING',lease_token=gen_random_uuid(),
+      lease_until=clock_timestamp() + (#{leaseSeconds} * interval '1 second'),started_at=clock_timestamp(),attempts=attempts+1,failure=NULL
+    FROM picked WHERE t.id=picked.id AND t.status='QUEUED'
+    RETURNING t.id,t.lease_token
+  </select>
   <update id="heartbeat">
     UPDATE diagnosis_task SET lease_until=clock_timestamp() + (#{leaseSeconds} * interval '1 second')
     WHERE id=#{id} AND lease_token=#{token} AND status IN ('RUNNING','WAITING_APPROVAL') AND lease_until&gt;clock_timestamp()

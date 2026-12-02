@@ -31,6 +31,11 @@ public interface TaskMapper {
             @Param("leaseSeconds") int leaseSeconds,
             @Param("maxAttempts") int maxAttempts);
 
+    List<RunIdentity> claimBatch(
+            @Param("limit") int limit,
+            @Param("leaseSeconds") int leaseSeconds,
+            @Param("maxAttempts") int maxAttempts);
+
     int heartbeat(
             @Param("id") UUID id,
             @Param("token") UUID token,
