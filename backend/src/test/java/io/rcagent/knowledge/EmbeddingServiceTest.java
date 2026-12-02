@@ -15,7 +15,8 @@ class EmbeddingServiceTest {
     final KnowledgeMapper knowledge = mock(KnowledgeMapper.class);
     final EmbeddingProvider provider = mock(EmbeddingProvider.class);
     final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
-    final EmbeddingService service = new EmbeddingService(mapper, knowledge, provider, transactions);
+    final EmbeddingConfigurationService configuration = new EmbeddingConfigurationService(mapper, knowledge, provider);
+    final EmbeddingIndexService indexing = new EmbeddingIndexService(mapper, knowledge, provider, configuration, transactions);
     final EmbeddingSettings settings = new EmbeddingSettings(1, true, "test", 2, 0.2, "provider");
     final UUID entry = UUID.randomUUID();
     final UUID requestId = UUID.randomUUID();
@@ -50,12 +51,12 @@ class EmbeddingServiceTest {
 
     @Test void publishesAndTerminatesAtomicallyThenReplaysWithoutAnotherPaidCall() {
         when(provider.embed(any(), any())).thenAnswer(call -> {
-            assertThat(service.indexNext(1, true, "admin", requestId).state()).isEqualTo("RUNNING");
+            assertThat(indexing.indexNext(1, true, "admin", requestId).state()).isEqualTo("RUNNING");
             return new float[]{1, 0};
         });
-        assertThat(service.indexNext(1, true, "admin", requestId).state()).isEqualTo("READY");
-        assertThat(service.indexNext(1, true, "admin", requestId).state()).isEqualTo("READY");
-        var restarted = new EmbeddingService(mapper, knowledge, provider, transactions);
+        assertThat(indexing.indexNext(1, true, "admin", requestId).state()).isEqualTo("READY");
+        assertThat(indexing.indexNext(1, true, "admin", requestId).state()).isEqualTo("READY");
+        var restarted = new EmbeddingIndexService(mapper, knowledge, provider, configuration, transactions);
         assertThat(restarted.indexNext(1, true, "admin", requestId).state()).isEqualTo("READY");
         verify(provider, times(1)).embed(any(), any());
         var order = inOrder(mapper, knowledge, transactions);
@@ -68,9 +69,9 @@ class EmbeddingServiceTest {
     }
 
     @Test void requestLookupIsReadOnlyIncludingWhenMissing() {
-        assertThatThrownBy(() -> service.request(requestId)).extracting("code").isEqualTo("EMBEDDING_REQUEST_NOT_FOUND");
+        assertThatThrownBy(() -> indexing.request(requestId)).extracting("code").isEqualTo("EMBEDDING_REQUEST_NOT_FOUND");
         saved.set(new EmbeddingMapper.Request(requestId, 1, "FAILED", entry, 3L, false));
-        assertThat(service.request(requestId)).isEqualTo(new EmbeddingService.IndexResult("FAILED", entry));
+        assertThat(indexing.request(requestId)).isEqualTo(new EmbeddingIndexService.IndexResult("FAILED", entry));
         verify(mapper, times(2)).request(requestId);
         verifyNoMoreInteractions(mapper);
         verifyNoInteractions(provider, transactions);
@@ -78,7 +79,7 @@ class EmbeddingServiceTest {
 
     @Test void zeroRowFinalizationRollsBackVectorPublication() {
         doReturn(0).when(mapper).finishRequest(requestId, "READY", null);
-        assertThatThrownBy(() -> service.indexNext(1, true, "admin", requestId)).extracting("code").isEqualTo("EMBEDDING_RETRY_REQUIRED");
+        assertThatThrownBy(() -> indexing.indexNext(1, true, "admin", requestId)).extracting("code").isEqualTo("EMBEDDING_RETRY_REQUIRED");
         verify(mapper).publish(any(), any());
         verify(transactions).rollback(any());
         verify(transactions, times(1)).commit(any());
@@ -91,7 +92,7 @@ class EmbeddingServiceTest {
                 saved.set(new EmbeddingMapper.Request(requestId, 1, state, entry, 3L, true));
                 return new float[]{1, 0};
             }).when(provider).embed(any(), any());
-            assertThat(service.indexNext(1, true, "admin", requestId).state()).isEqualTo("UNCERTAIN");
+            assertThat(indexing.indexNext(1, true, "admin", requestId).state()).isEqualTo("UNCERTAIN");
         }
         verify(mapper, never()).publish(any(), any());
     }
@@ -101,32 +102,32 @@ class EmbeddingServiceTest {
             when(knowledge.lockEntry(entry)).thenReturn(Optional.of(row(4)));
             return new float[]{1, 0};
         });
-        assertThat(service.indexNext(1, true, "admin", requestId).state()).isEqualTo("STALE");
+        assertThat(indexing.indexNext(1, true, "admin", requestId).state()).isEqualTo("STALE");
         saved.set(null);
         when(knowledge.lockEntry(entry)).thenReturn(Optional.of(row(3)));
         doAnswer(call -> {
             when(knowledge.lockEntry(entry)).thenReturn(Optional.empty());
             return new float[]{1, 0};
         }).when(provider).embed(any(), any());
-        assertThat(service.indexNext(1, true, "admin", requestId).state()).isEqualTo("STALE");
+        assertThat(indexing.indexNext(1, true, "admin", requestId).state()).isEqualTo("STALE");
         saved.set(null);
         when(knowledge.lockEntry(entry)).thenReturn(Optional.of(row(3)));
         doAnswer(call -> {
             when(mapper.settings()).thenReturn(new EmbeddingSettings(2, true, "next", 2, 0.2, "provider"));
             return new float[]{1, 0};
         }).when(provider).embed(any(), any());
-        assertThat(service.indexNext(1, true, "admin", requestId).state()).isEqualTo("STALE");
+        assertThat(indexing.indexNext(1, true, "admin", requestId).state()).isEqualTo("STALE");
         verify(mapper, never()).publish(any(), any());
     }
 
     @Test void activeRequestBlocksAllNewRequestsEvenWhenExpiredUntilExplicitRecovery() {
         for (boolean expired : List.of(false, true)) {
             when(mapper.activeRequest()).thenReturn(Optional.of(new EmbeddingMapper.Request(UUID.randomUUID(), 1, "RUNNING", entry, 3L, expired)));
-            assertThatThrownBy(() -> service.indexNext(1, true, "admin", requestId)).extracting("code")
+            assertThatThrownBy(() -> indexing.indexNext(1, true, "admin", requestId)).extracting("code")
                 .isEqualTo(expired ? "EMBEDDING_RETRY_REQUIRED" : "EMBEDDING_BUSY");
-            if (!expired) assertThatThrownBy(() -> service.retryFailed(1, true, "admin")).extracting("code").isEqualTo("EMBEDDING_BUSY");
+            if (!expired) assertThatThrownBy(() -> configuration.retryFailed(1, true, "admin")).extracting("code").isEqualTo("EMBEDDING_BUSY");
         }
-        service.retryFailed(1, true, "admin");
+        configuration.retryFailed(1, true, "admin");
         verify(mapper).recoverRequests();
         verify(mapper).releaseFailed(1);
         verify(provider, never()).embed(any(), any());
@@ -134,36 +135,36 @@ class EmbeddingServiceTest {
 
     @Test void failureIsDurableSanitizedAndDoesNotPublish() {
         when(provider.embed(any(), any())).thenThrow(new IllegalStateException("provider-secret"));
-        assertThatThrownBy(() -> service.indexNext(1, true, "admin", requestId)).hasMessageNotContaining("provider-secret").hasNoCause();
+        assertThatThrownBy(() -> indexing.indexNext(1, true, "admin", requestId)).hasMessageNotContaining("provider-secret").hasNoCause();
         assertThat(saved.get().state()).isEqualTo("FAILED");
-        assertThat(service.indexNext(1, true, "admin", requestId).state()).isEqualTo("FAILED");
+        assertThat(indexing.indexNext(1, true, "admin", requestId).state()).isEqualTo("FAILED");
         verify(mapper, never()).publish(any(), any());
     }
 
     @Test void noPendingIsDurableAndDoesNotCallProvider() {
         when(knowledge.nextPending(1)).thenReturn(Optional.empty());
-        assertThat(service.indexNext(1, true, "admin", requestId).state()).isEqualTo("NO_PENDING");
-        assertThat(service.indexNext(1, true, "admin", requestId).state()).isEqualTo("NO_PENDING");
+        assertThat(indexing.indexNext(1, true, "admin", requestId).state()).isEqualTo("NO_PENDING");
+        assertThat(indexing.indexNext(1, true, "admin", requestId).state()).isEqualTo("NO_PENDING");
         verify(provider, never()).embed(any(), any());
     }
 
     @Test void candidateDeletedDuringAdmissionIsStaleRatherThanAnEmptyLibrary() {
         when(knowledge.lockEntry(entry)).thenReturn(Optional.empty());
-        assertThat(service.indexNext(1, true, "admin", requestId).state()).isEqualTo("STALE");
+        assertThat(indexing.indexNext(1, true, "admin", requestId).state()).isEqualTo("STALE");
         assertThat(saved.get().entryId()).isEqualTo(entry);
         verify(provider, never()).embed(any(), any());
     }
 
     @Test void configurationRequiresConsentAndInvalidatesOnlyWhenVectorSpaceChanges() {
-        assertThatThrownBy(() -> service.configure(new EmbeddingService.Update(1, true, "new", 2, 0.2, false), "admin"));
+        assertThatThrownBy(() -> configuration.configure(new EmbeddingConfigurationService.Update(1, true, "new", 2, 0.2, false), "admin"));
         verify(mapper, never()).configure(any(), any());
         when(mapper.configure(any(), eq("admin"))).thenReturn(1);
         // Changing only threshold / enabled preserves existing vectors under the new configuration version.
-        service.configure(new EmbeddingService.Update(1, true, "test", 2, 0.45, true), "admin");
+        configuration.configure(new EmbeddingConfigurationService.Update(1, true, "test", 2, 0.45, true), "admin");
         verify(mapper).carryForwardVectors(1, 2);
         verify(mapper, never()).invalidateAll(anyLong());
         // Changing model / dimensions / provider invalidates published vectors.
-        service.configure(new EmbeddingService.Update(1, true, "new", 2, 0.2, true), "admin");
+        configuration.configure(new EmbeddingConfigurationService.Update(1, true, "new", 2, 0.2, true), "admin");
         verify(mapper).invalidateAll(2);
     }
 
@@ -173,7 +174,7 @@ class EmbeddingServiceTest {
             return new float[]{1, 0};
         });
         try {
-            assertThatThrownBy(() -> service.indexNext(1, true, "admin", requestId)).extracting("code").isEqualTo("EMBEDDING_INTERRUPTED");
+            assertThatThrownBy(() -> indexing.indexNext(1, true, "admin", requestId)).extracting("code").isEqualTo("EMBEDDING_INTERRUPTED");
             assertThat(saved.get().state()).isEqualTo("UNCERTAIN");
         } finally {
             Thread.interrupted();
@@ -183,9 +184,9 @@ class EmbeddingServiceTest {
 
     @Test void invalidVectorsAreRejectedAndExtremeMagnitudesNormalize() {
         for (float[] invalid : List.of(new float[]{1}, new float[]{Float.NaN, 1}, new float[]{Float.POSITIVE_INFINITY, 1}, new float[]{0, 0})) {
-            assertThatThrownBy(() -> EmbeddingService.vector(invalid, 2));
+            assertThatThrownBy(() -> EmbeddingIndexService.vector(invalid, 2));
         }
-        assertThat(EmbeddingService.vector(new float[]{Float.MAX_VALUE, 0}, 2)).isEqualTo("[1.0,0.0]");
-        assertThat(EmbeddingService.vector(new float[]{Float.MIN_VALUE, 0}, 2)).isEqualTo("[1.0,0.0]");
+        assertThat(EmbeddingIndexService.vector(new float[]{Float.MAX_VALUE, 0}, 2)).isEqualTo("[1.0,0.0]");
+        assertThat(EmbeddingIndexService.vector(new float[]{Float.MIN_VALUE, 0}, 2)).isEqualTo("[1.0,0.0]");
     }
 }
