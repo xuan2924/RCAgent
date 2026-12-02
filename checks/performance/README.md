@@ -50,7 +50,7 @@ Compose子进程清除继承的数据库、管理员、接入、告警及Mock凭
 - ingestConcurrency：1–64，queryConcurrency：1–32。超过服务并发预算可能得到429，属于记录结果，不应删除。
 - 目标仅允许 localhost/127.0.0.1 的18080及以上端口；禁止URL内凭证。真实远端环境性能不在此脚本授权范围。
 - 自动结果：`checks/performance/results/performance-<run>.json`，权限0600、拒绝覆盖。配置/结果不含凭证、响应正文或Cookie。人工报告从 `result-template.md` 复制填写；已忽略原始结果目录以避免误提交。
-- 输出区分 scheduled、skipped、attempted、succeeded、failed、uncertain、acceptedRows 和空查询。HTTP状态计数不含网络错误；uncertain是接入失败子集，不可再相加当作请求总数。
+- 输出区分 scheduled、skipped、attempted、succeeded、failed 和空查询。HTTP状态计数不含网络错误，不可与请求总数相加。
 - 延迟记录P50/P95/P99直方图桶上界（1、5、10、25、50、100、250、500、1000、2000、5000、10000、30000ms及更长）。吞吐分母使用实际运行及尾部请求排空时间，不伪称完整目标速率。
 
 ## 无服务检查
