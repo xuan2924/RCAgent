@@ -46,6 +46,7 @@ class TaskIdempotencyIT {
             var ds = context.getBean(DataSource.class);
             Flyway.configure().dataSource(ds).load().migrate();
             var db = new JdbcTemplate(ds);
+            db.execute("TRUNCATE diagnosis_task CASCADE");
             var startGate = new CyclicBarrier(100);
             var service = new TaskService(context.getBean(MyBatisTaskStore.class),mock(ExecutionStore.class),new io.rcagent.alias.ServiceAliasService(mock(io.rcagent.alias.AliasStore.class)));
             var start = Instant.parse("2026-01-01T00:00:00Z");
@@ -62,6 +63,27 @@ class TaskIdempotencyIT {
                     .isInstanceOfSatisfying(BusinessException.class,e -> assertThat(e.status().value()).isEqualTo(409));
             service.create(new TaskRequest("timeout","orders",start,first.end(),"second"),"admin");
             assertCounts(db,2);
+        }
+    }
+    @Test void sameRequestIdWithDifferentOrMissingDomainIsAnIdempotencyConflict() throws Exception {
+        try (var context = new AnnotationConfigApplicationContext(Config.class)) {
+            var ds = context.getBean(DataSource.class);
+            Flyway.configure().dataSource(ds).load().migrate();
+            var db = new JdbcTemplate(ds);
+            db.execute("TRUNCATE diagnosis_task CASCADE");
+            var service = new TaskService(context.getBean(MyBatisTaskStore.class),mock(ExecutionStore.class),new io.rcagent.alias.ServiceAliasService(mock(io.rcagent.alias.AliasStore.class)));
+            var start = Instant.parse("2026-01-01T00:00:00Z");
+            var end = start.plusSeconds(60);
+            var first = service.create(new TaskRequest("timeout","orders",start,end,"domain-req","payments"),"admin");
+            assertThat(service.create(new TaskRequest("timeout","orders",start,end,"domain-req","payments"),"admin").id()).isEqualTo(first.id());
+            for (String other : new String[] {"ops", null}) {
+                assertThatThrownBy(() -> service.create(new TaskRequest("timeout","orders",start,end,"domain-req",other),"admin"))
+                        .isInstanceOfSatisfying(BusinessException.class,e -> {
+                            assertThat(e.code()).isEqualTo("TASK_IDEMPOTENCY_CONFLICT");
+                            assertThat(e.status().value()).isEqualTo(409);
+                        });
+            }
+            assertCounts(db,1);
         }
     }
     private static void assertCounts(JdbcTemplate db,int expected) {
