@@ -1,13 +1,7 @@
 import { api } from './client'
+import type { components } from './generated/schema'
 
-export interface TaskAttachment {
-  id: string
-  filename: string
-  mediaType: string
-  byteLength: number
-  uploadedBy: string
-  uploadedAt: string
-}
+export type TaskAttachment = components['schemas']['AttachmentView']
 
 export const MAX_ATTACHMENT_BYTES = 1048576
 

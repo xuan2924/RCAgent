@@ -2,6 +2,8 @@ package io.rcagent.attachment;
 
 import io.rcagent.task.TaskService;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -16,12 +18,12 @@ import java.util.UUID;
 @RequestMapping("/api/tasks/{task}/attachments")
 public class AttachmentController {
     public record AttachmentView(
-            UUID id,
-            String filename,
-            String mediaType,
-            int byteLength,
-            String uploadedBy,
-            Instant uploadedAt) {}
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String filename,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String mediaType,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int byteLength,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String uploadedBy,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant uploadedAt) {}
 
     private final AttachmentService attachments;
     private final TaskService tasks;
