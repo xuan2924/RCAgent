@@ -3,7 +3,7 @@
 ## 1. 环境准备（`.env`）
 
 复制 `.env.example` 为 `.env`（已被 `.gitignore` 忽略），填入独立随机凭证：
-- **必需**：`DATABASE_PASSWORD`、`CLICKHOUSE_PASSWORD`、`REDIS_PASSWORD`、`ADMIN_PASSWORD_HASH`（BCrypt 散列，用单引号包围保留 `$`）、`INGESTION_TOKEN`（32+ 字符）、`ALERT_WEBHOOK_TOKEN`。
+- **必需**：`DATABASE_PASSWORD`、`CLICKHOUSE_PASSWORD`、`REDIS_PASSWORD`、`VIEWER_PASSWORD_HASH`、`OPERATOR_PASSWORD_HASH`、`APPROVER_PASSWORD_HASH`、`ADMIN_PASSWORD_HASH`（四级角色账号各自的 BCrypt 散列，用单引号包围保留 `$`；`AUTH_PROVIDER=local` 为已实现，`oidc` 仅为配置占位，启用会在启动时明确失败）、`INGESTION_TOKEN`（32+ 字符）、`ALERT_WEBHOOK_TOKEN`。
 - **在线 AI 诊断**：`RCAGENT_MODEL_API_KEY`（DeepSeek 或兼容端点 Key；留空时系统明确报错 `DIAGNOSTICS_NOT_CONFIGURED`，不伪造结论）。
 - **Mock 模拟闭环**：`MOCK_CONTROL_TOKEN` 与 `RCAGENT_MOCK_CONTROL_URL=http://mock-source:8091/`。
 - **可选向量检索**：`RCAGENT_EMBEDDING_BASE_URL`、`RCAGENT_EMBEDDING_API_KEY`（留空则纯关键词检索仍正常可用）。

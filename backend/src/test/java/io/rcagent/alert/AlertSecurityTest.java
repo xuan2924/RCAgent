@@ -22,8 +22,8 @@ import org.springframework.web.bind.annotation.*;
             "rcagent.alerts.previous-token=test-previous-alert-token-at-least-32-characters",
             "rcagent.ingestion.token=test-ingestion-token-at-least-32-characters",
             "rcagent.ingestion.previous-token=",
-            "rcagent.auth.username=admin",
-            "rcagent.auth.password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
+            "rcagent.auth.accounts[0].username=admin", "rcagent.auth.accounts[0].role=ADMIN",
+            "rcagent.auth.accounts[0].password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
         })
 @Import({SecurityConfig.class, AlertSecurity.class, AlertSecurityTest.Probe.class})
 @org.springframework.test.context.ActiveProfiles("alert-security-probe")

@@ -44,7 +44,7 @@ class FlywayMigrationIT {
             assertThat(strings(db, "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"))
                 .contains("domain", "service_alias", "task_attachment", "runtime_config", "report_feedback",
                     "remediation_request", "recovery_verification", "outbound_event")
-                .doesNotContain("task_outbox", "workspace_network");
+                .doesNotContain("task_outbox", "workspace_network", "spring_session", "spring_session_attributes");
             assertThat(strings(db, "SELECT format_type(atttypid,atttypmod) FROM pg_attribute "
                 + "WHERE attrelid='agent_event'::regclass AND attname='xid'")).containsExactly("xid8");
             assertThat(strings(db, "SELECT format_type(atttypid,atttypmod) FROM pg_attribute "

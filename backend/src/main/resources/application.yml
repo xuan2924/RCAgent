@@ -52,8 +52,9 @@ spring:
     listener:
       ack-mode: record
   session:
-    jdbc:
-      initialize-schema: never
+    redis:
+      namespace: rcagent:session
+      repository-type: default
   flyway:
     enabled: true
 mybatis:
@@ -118,5 +119,17 @@ rcagent:
     manual-max-open: 8
     alert-max-open: 56
   auth:
-    username: ${ADMIN_USERNAME:admin}
-    password-hash: ${ADMIN_PASSWORD_HASH}
+    provider: ${AUTH_PROVIDER:local}
+    accounts:
+      - username: ${VIEWER_USERNAME:viewer}
+        password-hash: ${VIEWER_PASSWORD_HASH}
+        role: VIEWER
+      - username: ${OPERATOR_USERNAME:operator}
+        password-hash: ${OPERATOR_PASSWORD_HASH}
+        role: OPERATOR
+      - username: ${APPROVER_USERNAME:approver}
+        password-hash: ${APPROVER_PASSWORD_HASH}
+        role: APPROVER
+      - username: ${ADMIN_USERNAME:admin}
+        password-hash: ${ADMIN_PASSWORD_HASH}
+        role: ADMIN

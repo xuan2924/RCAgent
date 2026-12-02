@@ -3,9 +3,14 @@ import { createPinia } from 'pinia'
 import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query'
 import { router } from './router'
 import App from './App.vue'
+import { installSessionExpiry } from './session-expiry'
+import { useSession } from './stores/session'
 import './style.css'
 const app = createApp(App)
-app.use(createPinia())
-app.use(VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 5000 } } }) })
+const pinia = createPinia()
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 5000 } } })
+app.use(pinia)
+app.use(VueQueryPlugin, { queryClient })
 app.use(router)
+installSessionExpiry({ client: queryClient, router, session: useSession(pinia) })
 app.mount('#app')
