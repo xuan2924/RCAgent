@@ -69,7 +69,7 @@ class PgTaskEngineIT {
         db.update("UPDATE diagnosis_task SET lease_until=clock_timestamp(),queue_deadline_at=clock_timestamp() WHERE id=?",id); engine.recover();
         assertThat(tasks.get(id).failure()).isEqualTo("QUEUE_TIMEOUT"); assertThat(engine.claimBatch(1).stream().findFirst()).isEmpty();
     }
-    @Test void manualReserveKeepsReplayAvailableAndAlertOverflowLeavesNoArchive() {
+    @Test void manualReserveKeepsReplayAvailableAndAlertOverflowStillArchives() {
         var first=manual("0"); for(int i=1;i<8;i++) manual(Integer.toString(i));
         assertThatThrownBy(() -> manual("overflow")).isInstanceOfSatisfying(BusinessException.class,e -> {assertThat(e.status().value()).isEqualTo(429); assertThat(e.code()).isEqualTo("MANUAL_QUEUE_FULL");});
         assertThat(manual("0").id()).isEqualTo(first.id());
@@ -77,8 +77,12 @@ class PgTaskEngineIT {
         var mapper=ctx.getBean(SqlSessionTemplate.class).getMapper(AlertMapper.class);
         var intake=new AlertIngestion(new AlertNormalizer(new ObjectMapper(),"primary"),new AlertPlanner(new AlertTaskPolicy(),Duration.ofMinutes(5),UUID::randomUUID),new MyBatisAlertStore(mapper,ctx.getBean(MyBatisTaskStore.class)),new TransactionTemplate(ctx.getBean(DataSourceTransactionManager.class)),Clock.systemUTC());
         var webhook=new AlertWebhook("4","g","firing","test",Map.of(),0L,List.of(new AlertWebhook.Alert("firing",Map.of("service_name","orders"),Map.of(),Instant.now(),null,null)));
-        assertThatThrownBy(() -> intake.accept(webhook)).isInstanceOfSatisfying(BusinessException.class,e -> { assertThat(e.code()).isEqualTo("ALERT_QUEUE_FULL"); assertThat(e.status().value()).isEqualTo(503); });
-        for(String table:List.of("alert_record","alert_event","alert_group","task_alert_context")) assertThat(count("SELECT count(*) FROM "+table)).isZero();
+        var receipt=intake.accept(webhook);
+        assertThat(receipt.createdTasks()).isZero();
+        assertThat(receipt.items()).singleElement().satisfies(i -> { assertThat(i.action()).isEqualTo(AlertTaskPolicy.Action.QUEUE_FULL); assertThat(i.taskId()).isNull(); });
+        for(String table:List.of("alert_record","alert_event","alert_group")) assertThat(count("SELECT count(*) FROM "+table)).isOne();
+        assertThat(count("SELECT count(*) FROM task_alert_context")).isZero();
+        assertThat(count("SELECT count(*) FROM alert_record WHERE task_id IS NOT NULL")).isZero();
         assertThat(count("SELECT count(*) FROM diagnosis_task")).isEqualTo(64);
     }
 }
