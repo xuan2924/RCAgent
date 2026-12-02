@@ -87,6 +87,18 @@ class AlertPlannerTest {
     }
 
     @Test
+    void highPriorityAlertTaskGetsAMoreUrgentRankThanNormalOnes() {
+        var input = normalizer.normalize(new AlertWebhook("4", "g", "firing", "receiver", Map.of(), 0L, List.of(
+                new AlertWebhook.Alert("firing", Map.of("alertname", "slow", "service_name", "payments"), Map.of(), now, null, null),
+                new AlertWebhook.Alert("firing", Map.of("alertname", "down", "service_name", "orders"), Map.of("priority", "P1"), now, null, null))));
+        var plan = planner.plan(input, empty(), now);
+        assertThat(plan.tasks()).hasSize(2);
+        var byService = new java.util.HashMap<String, Integer>();
+        plan.tasks().forEach(t -> byService.put(t.task().service(), t.priority()));
+        assertThat(byService.get("orders")).isLessThan(byService.get("payments"));
+    }
+
+    @Test
     void aRetryUpdatesOnlyDeliveryAndNeverReturnsThePriorTaskId() {
         var input = batch(false);
         var first = planner.plan(input, empty(), now);

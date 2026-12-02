@@ -15,6 +15,16 @@ public final class AlertPlanner {
             throw new IllegalArgumentException("Alert diagnosis window must be 1 minute–24 hours");
         this.policy=policy; this.window=window; this.ids=ids;
     }
+    /** Most urgent rank among a packet's events: P0/P1 -> 1/2, P2 or unknown -> 3, P3 -> 4. */
+    static int rank(List<TaskInputSnapshot.Event> events) {
+        int best = 3;
+        for (var e : events) {
+            int r = switch (e.annotations().path("priority").asText("").toUpperCase(Locale.ROOT)) {
+                case "P0" -> 1; case "P1" -> 2; case "P3" -> 4; default -> 3; };
+            best = Math.min(best, r);
+        }
+        return best;
+    }
     public AlertPlan plan(AlertNormalizer.Batch batch, AlertPlan.Snapshot snapshot, Instant receivedAt) {
         var archives = new LinkedHashMap<String,AlertRows.Archive>();
         var groups = new LinkedHashMap<String,AlertRows.Group>();
@@ -71,7 +81,7 @@ public final class AlertPlanner {
                 archives.put(a.id(),new AlertRows.Archive(a.id(),a.source(),a.service(),a.name(),a.labels(),a.status(),a.startsAt(),a.endsAt(),task.id(),a.createdAt(),a.lastReceivedAt()));
             }
             groups.put(s.id(),new AlertRows.Group(s.id(),s.source(),s.service(),s.labels(),task.id(),receivedAt));
-            tasks.add(TaskInputSnapshot.capture(task,sources));
+            tasks.add(TaskInputSnapshot.capture(task,sources,rank(sources)));
         }
         var receiptItems=new ArrayList<>(items.values());
         for (String key:batch.repeats()) {

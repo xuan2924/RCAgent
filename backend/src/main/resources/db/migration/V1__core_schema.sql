@@ -30,6 +30,7 @@ CREATE TABLE diagnosis_task (
     source_type varchar(16) NOT NULL DEFAULT 'MANUAL',
     queue_deadline_at timestamptz,
     config_version bigint,
+    priority smallint NOT NULL DEFAULT 3 CHECK (priority BETWEEN 1 AND 5),
     CONSTRAINT valid_window CHECK (window_end > window_start AND window_end <= window_start + interval '24 hours'),
     CONSTRAINT task_status CHECK (status IN ('QUEUED','RUNNING','CANCELLED','FAILED','COMPLETED','WAITING_APPROVAL','NEEDS_ATTENTION')),
     CONSTRAINT task_source_type CHECK (source_type IN ('MANUAL','ALERT'))
@@ -37,7 +38,7 @@ CREATE TABLE diagnosis_task (
 CREATE INDEX diagnosis_task_created ON diagnosis_task(created_at DESC, id DESC);
 CREATE INDEX diagnosis_task_recovery ON diagnosis_task(lease_until) WHERE status IN ('RUNNING','WAITING_APPROVAL');
 CREATE UNIQUE INDEX diagnosis_task_manual_request_uq ON diagnosis_task(created_by, request_id) WHERE request_id IS NOT NULL;
-CREATE INDEX diagnosis_task_queued ON diagnosis_task(created_at ASC, id ASC) WHERE status='QUEUED';
+CREATE INDEX diagnosis_task_queued ON diagnosis_task(priority ASC, created_at ASC, id ASC) WHERE status='QUEUED';
 CREATE INDEX diagnosis_task_active_source ON diagnosis_task(source_type) WHERE status IN ('QUEUED','RUNNING','WAITING_APPROVAL');
 
 -- Wake idle workers as soon as a task becomes claimable (new row, or requeued by recovery).

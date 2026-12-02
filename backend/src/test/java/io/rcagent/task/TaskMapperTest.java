@@ -98,7 +98,8 @@ class TaskMapperTest {
             assertThat(session.getMapper(TaskMapper.class).insertMany(inputs,600)).isEqualTo(2);
             verify(statement).setString(9,inputs.getFirst().snapshot());
             verify(statement).setString(10,inputs.getFirst().digest());
-            verify(statement).setObject(12, second, Types.OTHER);
+            verify(statement).setInt(11, 3);
+            verify(statement).setObject(13, second, Types.OTHER);
             var sql = org.mockito.ArgumentCaptor.forClass(String.class);
             verify(connection).prepareStatement(sql.capture());
             assertThat(sql.getAllValues())

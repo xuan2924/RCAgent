@@ -30,9 +30,9 @@
     VALUES (#{input.task.id},#{input.task.symptom},#{input.task.service},#{input.task.start},#{input.task.end},#{input.task.status},#{input.task.createdBy},#{input.task.createdAt},#{requestId},#{digest},#{input.snapshot},#{input.digest},'MANUAL',clock_timestamp()+#{queueSeconds}*interval '1 second')
   </insert>
   <insert id="insertMany">
-    INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at,input_snapshot,input_digest,source_type,queue_deadline_at) VALUES
+    INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,status,created_by,created_at,input_snapshot,input_digest,source_type,priority,queue_deadline_at) VALUES
     <foreach collection="tasks" item="input" separator=",">
-      (#{input.task.id},#{input.task.symptom},#{input.task.service},#{input.task.start},#{input.task.end},#{input.task.status},#{input.task.createdBy},#{input.task.createdAt},#{input.snapshot},#{input.digest},'ALERT',clock_timestamp()+#{queueSeconds}*interval '1 second')
+      (#{input.task.id},#{input.task.symptom},#{input.task.service},#{input.task.start},#{input.task.end},#{input.task.status},#{input.task.createdBy},#{input.task.createdAt},#{input.snapshot},#{input.digest},'ALERT',#{input.priority},clock_timestamp()+#{queueSeconds}*interval '1 second')
     </foreach>
   </insert>
   <select id="lockAdmission" resultType="boolean" useCache="false" flushCache="true">
@@ -81,7 +81,7 @@
       FROM runtime_config ORDER BY version DESC LIMIT 1),
     picked AS (
       SELECT d.id FROM diagnosis_task d,cur WHERE d.status='QUEUED' AND d.attempts &lt; cur.max_attempts
-        AND d.queue_deadline_at&gt;clock_timestamp() ORDER BY d.created_at,d.id LIMIT #{limit} FOR UPDATE OF d SKIP LOCKED)
+        AND d.queue_deadline_at&gt;clock_timestamp() ORDER BY d.priority,d.created_at,d.id LIMIT #{limit} FOR UPDATE OF d SKIP LOCKED)
     UPDATE diagnosis_task t SET status='RUNNING',lease_token=gen_random_uuid(),
       lease_until=clock_timestamp() + (cur.lease * interval '1 second'),started_at=clock_timestamp(),attempts=t.attempts+1,failure=NULL,
       config_version=cur.version
