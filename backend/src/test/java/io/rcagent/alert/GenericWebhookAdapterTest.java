@@ -21,7 +21,8 @@ class GenericWebhookAdapterTest {
         assertThat(alert.status()).isEqualTo("firing");
         assertThat(alert.labels()).containsEntry("service_name", "订单服务")
                 .containsEntry("alertname", "连接池耗尽")
+                .doesNotContainKey("priority");
+        assertThat(alert.annotations()).containsEntry("summary", "等待连接")
                 .containsEntry("priority", "P1");
-        assertThat(alert.annotations()).containsEntry("summary", "等待连接");
     }
 }

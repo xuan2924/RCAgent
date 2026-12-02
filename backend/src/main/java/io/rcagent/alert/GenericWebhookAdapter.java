@@ -26,9 +26,9 @@ public class GenericWebhookAdapter implements AlertSourceAdapter {
         var labels = new LinkedHashMap<String, String>();
         labels.put("service_name", text(body, "ciName"));
         labels.put("alertname", text(body, "title"));
-        String priority = optional(body, "priority");
-        if (priority != null) labels.put("priority", priority);
         var annotations = new LinkedHashMap<String, String>();
+        String priority = optional(body, "priority");
+        if (priority != null) annotations.put("priority", priority);
         String description = optional(body, "description");
         if (description != null) annotations.put("summary", description);
         Instant starts = time(text(body, "startsAt"));
