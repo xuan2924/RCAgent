@@ -71,8 +71,11 @@ mybatis:
     default-statement-timeout: 5
 rcagent:
   remediation:
-    mock-url: ${RCAGENT_MOCK_CONTROL_URL:}
+    # Local mock profile points at mock-source's action webhook; production replaces it with ITSM.
+    dispatch-url: ${RCAGENT_ACTION_DISPATCH_URL:}
+    dispatch-token: ${ACTION_DISPATCH_TOKEN:}
     control-token: ${MOCK_CONTROL_TOKEN:}
+    approval-ttl-seconds: ${REMEDIATION_APPROVAL_TTL_SECONDS:900}
   embedding:
     base-url: ${RCAGENT_EMBEDDING_BASE_URL:}
     api-key: ${RCAGENT_EMBEDDING_API_KEY:}
@@ -94,14 +97,6 @@ rcagent:
     max-cost-usd-per-run: ${RCAGENT_MODEL_MAX_COST_USD_PER_RUN:1.00}
     input-cost-usd-per-million: ${RCAGENT_MODEL_INPUT_COST_USD_PER_MILLION:0.27}
     output-cost-usd-per-million: ${RCAGENT_MODEL_OUTPUT_COST_USD_PER_MILLION:1.10}
-  verification:
-    observation-seconds: ${VERIFICATION_OBSERVATION_SECONDS:60}
-    ingestion-grace-seconds: ${VERIFICATION_INGESTION_GRACE_SECONDS:20}
-    settle-seconds: ${VERIFICATION_SETTLE_SECONDS:5}
-    min-samples: ${VERIFICATION_MIN_SAMPLES:5}
-    max-error-ratio: ${VERIFICATION_MAX_ERROR_RATIO:0.05}
-    max-pending: ${VERIFICATION_MAX_PENDING:1}
-    max-pool-utilization: ${VERIFICATION_MAX_POOL_UTILIZATION:0.8}
   alerts:
     token: ${ALERT_WEBHOOK_TOKEN:}
     previous-token: ${ALERT_WEBHOOK_PREVIOUS_TOKEN:}

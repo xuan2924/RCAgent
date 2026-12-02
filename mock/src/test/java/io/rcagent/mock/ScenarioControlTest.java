@@ -66,6 +66,31 @@ class ScenarioControlTest {
         assertThat(rightReceipt.appliedState().revision()).isEqualTo(3);
         assertThat(rightReceipt.appliedState().phase()).isEqualTo(ScenarioControl.Phase.NORMAL);
     }
+    @Test void actionWebhookAppliesAtCurrentRevisionAndReplaysByIdempotencyKey() {
+        control.change(command(0,ScenarioControl.Phase.POOL_TIMEOUT));
+        var requestId=UUID.randomUUID();
+        var command=new ScenarioControl.ActionCommand(requestId,ScenarioControl.RemediationAction.EXPAND_DB_POOL,"a".repeat(64),"mock-orders",java.util.Map.of("service","mock-orders"));
+        var applied=control.applyAction(command);
+        assertThat(applied.requestId()).isEqualTo(requestId);
+        assertThat(applied.status()).isEqualTo("APPLIED");
+        assertThat(applied.phase()).isEqualTo(ScenarioControl.Phase.NORMAL);
+        assertThat(applied.revision()).isEqualTo(2);
+        assertThat(applied.changed()).isTrue();
+        assertThat(applied.replayed()).isFalse();
+        var replay=control.applyAction(command);
+        assertThat(replay.replayed()).isTrue();
+        assertThat(replay.revision()).isEqualTo(2);
+        assertThat(control.snapshot().revision()).isEqualTo(2);
+    }
+    @Test void actionWebhookRejectsIdReuseAndAnAlreadyNormalSource() {
+        control.change(command(0,ScenarioControl.Phase.POOL_TIMEOUT));
+        var requestId=UUID.randomUUID();
+        control.applyAction(new ScenarioControl.ActionCommand(requestId,ScenarioControl.RemediationAction.EXPAND_DB_POOL,"a".repeat(64),"mock-orders",java.util.Map.of()));
+        assertThatThrownBy(() -> control.applyAction(new ScenarioControl.ActionCommand(requestId,ScenarioControl.RemediationAction.RESTORE_MOCK_OUTPUT,"a".repeat(64),"mock-orders",java.util.Map.of())))
+                .isInstanceOfSatisfying(ScenarioControl.Conflict.class, conflict -> assertThat(conflict.code()).isEqualTo("ACTION_ID_REUSED"));
+        assertThatThrownBy(() -> control.applyAction(new ScenarioControl.ActionCommand(UUID.randomUUID(),ScenarioControl.RemediationAction.EXPAND_DB_POOL,"a".repeat(64),"mock-orders",java.util.Map.of())))
+                .isInstanceOfSatisfying(ScenarioControl.Conflict.class, conflict -> assertThat(conflict.code()).isEqualTo("ALREADY_NORMAL"));
+    }
     private ScenarioControl.Change command(long revision,ScenarioControl.Phase phase) {
         return new ScenarioControl.Change(UUID.randomUUID(),epoch,revision,phase);
     }

@@ -22,16 +22,15 @@
 - [0012：证据按租约运行隔离，报告发布服从任务完成](0012-run-owned-evidence-and-report-publication.md) — 运行证据隔离与草稿/发布分离。**注**：票 05 修订了其中与工作区相关的部分，Docker 沙箱已移除，改为 PG 只读文本附件工具 `read_attachment`（详见文末“修订”）。
 - [0013：多信号工具复用观测查询，报告引用携带观测身份](0013-multisignal-evidence-scope.md) — 受证据约束的跨服务扩域。
 - [0014：子角色独立上下文，共享父运行证据与总预算](0014-bounded-role-delegation.md) — **已被 0023 取代**：多角色委派已删除。
-- [0015：审批绑定运行与参数，一次性消费](0015-lease-bound-single-use-approvals.md) — **票 12 注记**：运行中审批已删除；指纹与一次性消费迁至模拟动作确认流（见 0018/票 17）。
+- [0015：审批绑定运行与参数，一次性消费](0015-lease-bound-single-use-approvals.md) — **票 12 注记**：运行中审批已删除；指纹与一次性消费迁至处突审批流（见 0018/票 17）。
 - [0019：安全恢复采用查询证据，不恢复待执行调用](0019-adopt-query-evidence-not-tool-continuations.md) — **已被 0024 取代**：重试改为全新运行，不再采用旧查询证据。
 - [0024：预取、并发工具、原生报告提交与单语句围栏](0024-prefetch-fanout-submit-report-and-atomic-fencing.md) — 取代 0019：Phase 1 并行预取、同轮并发工具、`submit_report`、租约条件写与报告完成不变量。
 
-## 知识库、向量与模拟恢复
+## 知识库、向量与处突动作
 - [0016：知识显式变更，报告来源与版本可追溯](0016-confirmed-knowledge-provenance.md) — 报告需经人工确认才能沉淀为知识。
 - [0017：向量空间按配置版本失效](0017-versioned-embedding-space.md) — **已被 0025 取代**：固定 1536 维空间、后台自动重建。
-- [0018：模拟动作先保存确认意图，不确定结果不重放](0018-durable-simulated-action-intent.md) — 区分“控制回执”与“独立观测恢复结论”。
+- [0018：处突动作双人审批、指纹绑定与不确定不重放](0018-durable-simulated-action-intent.md) — 零线程审批状态机、CAS 一次性消费与 ActionDispatcher Webhook；回执不等于恢复。
 - [0020：向量生成按显式请求身份协调](0020-explicit-embedding-request-coordination.md) — **已被 0025 取代**：删除手动请求账本，改为后台批量索引。
-
 - [0025：后台批量向量化与历史参考检索](0025-background-knowledge-index-and-hybrid-search.md) — 取代 0017/0020：每批 64 条自动索引、固定 1536 维 HNSW + pg_trgm 混合检索、Caffeine 热点查询缓存与可观测降级；`search_knowledge` 仅作历史参考。
 
 ## 工程治理

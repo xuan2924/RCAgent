@@ -20,4 +20,7 @@
 - **模型主备回退（Model Failover）**：主模型连接错误、超时、408/429/5xx 重试耗尽或熔断打开时切换到配置的备用模型；`agent_model_invocation.model` 记录每次调用实际应答的模型。语义 4xx 不重试也不触发回退。
 - **模型硬预算（Model Hard Caps）**：每次运行的 Token 与估算费用上限。达到上限后不再发起新的模型调用，只允许触发上限的那一轮已提交的合法报告落库，否则以可查询的 `AGENT_TOKEN_BUDGET`/`AGENT_COST_BUDGET` 结束；缺失 usage 按有界上下文与响应估算，绝不按零成本计。
 - **模拟阶段（Mock Phase）**：`mock-source` 当前用于合成观测的配置状态，包括正常基线 `NORMAL` 与五类预设场景：`POOL_TIMEOUT`、`DOWNSTREAM_SLOW_CASCADE`、`ERROR_SPIKE_BAD_DEPLOY`、`CPU_THROTTLE_PRESSURE`、`HEALTHY_NOISE_TRAFFIC`。
-- **模拟恢复校验（Recovery Observation）**：管理员确认预定义模拟预案（`EXPAND_DB_POOL`、`ISOLATE_SLOW_DOWNSTREAM`、`ROLLBACK_BAD_DEPLOY`、`RELIEVE_CPU_THROTTLE` 或兜底 `RESTORE_MOCK_OUTPUT`）并收到控制面回执后，校验器在独立观察窗口内重查后续真实指标，综合请求量、错误率与连接池压力给出 `SIMULATED_RECOVERED`、`NOT_RECOVERED` 或 `INSUFFICIENT_DATA` 结论。
+- **处突审批（Remediation Approval）**：针对已发布报告的一次预定义动作申请。`OPERATOR` 发起，另一位 `APPROVER` 审批，审批人不能是申请人；等待期间只保留数据库状态，不占用线程、事务或连接。
+- **动作指纹（Action Fingerprint）**：对动作代码与规范化参数计算的 SHA-256。审批绑定该指纹，审批后修改参数会失配并被拒绝。
+- **一次性消费（One-shot Consume）**：`APPROVED → CONSUMED` 的条件更新，同一审批被并发消费时只有一个请求成功，保证一次审批最多下发一次。
+- **动作下发（Action Dispatch）**：审批通过后 `ActionDispatcher` Webhook 向外部动作接收方发起的一次调用；只有回执确认才记 `DISPATCHED`，结果不确定记 `UNCERTAIN` 且不自动重放。

@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Only structured observations, UUID fingerprints and numeric measurements may leave the harness. */
 final class FaultMatrixReport {
-    enum Window { LOST_RESPONSE, ALERT_PUBLISH, CHECKPOINT_RECLAIM, STALE_WORKER, HIDDEN_DRAFT, CANCEL_COMPLETE, LATE_USAGE, LOST_WAKE, OFFSET_REPLAY, WRONG_ACTION, MISSING_SAMPLES }
+    enum Window { LOST_RESPONSE, ALERT_PUBLISH, CHECKPOINT_RECLAIM, STALE_WORKER, HIDDEN_DRAFT, CANCEL_COMPLETE, LATE_USAGE, LOST_WAKE, OFFSET_REPLAY }
     record Step(String state,String task,String token,long measurement) {}
     record Trial(Window window,int iteration,List<Step> steps) {}
     final List<Trial> trials=new ArrayList<>();
@@ -22,7 +22,7 @@ final class FaultMatrixReport {
     Path finish(Path parent,String head,boolean dirty,long seed,Map<String,String> images) throws Exception {
         if(!head.matches("[a-f0-9]{40,64}")) throw new IllegalArgumentException("Missing commit identity");
         for(var window:Window.values()) {
-            int n=window.ordinal()<9?10:1;
+            int n=10;
             for(int i=0;i<n;i++){int j=i;if(trials.stream().filter(t->t.window()==window && t.iteration()==j && !t.steps().isEmpty()).count()!=1) throw new IllegalStateException("Incomplete matrix: "+window);}
         }
         Files.createDirectories(parent); Path out=Files.createDirectory(parent.resolve("run-"+UUID.randomUUID()));

@@ -51,7 +51,7 @@ class FaultMatrixIT {
             }
             ds.setJdbcUrl(pg.getJdbcUrl()); ds.setUsername(pg.getUsername()); ds.setPassword(pg.getPassword()); setup(ds);
             try(var transport=new MatrixClickHouse(ch);var kafka=new MatrixReplayBroker(broker.getBootstrapServers(),transport.http,json)) {
-                var windows=new ArrayList<>(List.of(Window.values()).subList(0,9)); var order=new Random(seed);
+                var windows=new ArrayList<>(List.of(Window.values())); var order=new Random(seed);
                 for(int i=0;i<10;i++) {
                     Collections.shuffle(windows,order);
                     for(Window w:windows) {
@@ -67,9 +67,6 @@ class FaultMatrixIT {
                         report.trials.add(new Trial(w,i,List.copyOf(steps)));
                     }
                 }
-                var verdicts=MatrixRecovery.run(transport.http,json);
-                report.trials.add(new Trial(Window.WRONG_ACTION,0,List.of(observed("APPLIED",null,null,1),observed(verdicts.getFirst(),null,null,1))));
-                report.trials.add(new Trial(Window.MISSING_SAMPLES,0,List.of(observed(verdicts.getLast(),null,null,0))));
             }
         }
         var out=report.finish(Path.of(System.getProperty("rcagent.faultMatrix.out","target/fault-matrix-evidence")),head,dirty,seed,Map.of("pg",PG,"clickhouse",CH,"kafka",KAFKA,"redis",REDIS));
