@@ -6,12 +6,11 @@ import org.springframework.stereotype.Service;
 import jakarta.validation.Validator;
 import java.util.List;
 
+/** Span validation shared by the OTLP consumer; there is no HTTP publication path any more. */
 @Service
 public class SpanIngestion {
-    private final SpanPublisher publisher;
     private final Validator validator;
-    public SpanIngestion(SpanPublisher publisher,Validator validator) { this.publisher=publisher; this.validator=validator; }
-    public IngestionReceipt accept(List<TraceSpan> spans) { validate(spans); publisher.publish(spans); return new IngestionReceipt(spans.size(),"KAFKA_ACCEPTED"); }
+    public SpanIngestion(Validator validator) { this.validator=validator; }
     public void validate(List<TraceSpan> spans) {
         if (spans==null || spans.isEmpty() || spans.size()>500) throw invalid();
         for (var span:spans)

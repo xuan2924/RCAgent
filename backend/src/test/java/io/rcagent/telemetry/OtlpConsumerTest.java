@@ -29,7 +29,7 @@ class OtlpConsumerTest {
     private final MetricStore metrics=mock(MetricStore.class);
     private final SpanStore spans=mock(SpanStore.class);
     private final OtlpConsumer consumer=new OtlpConsumer(new KafkaBatches(kafka,json),new OtlpDecoder(json),new OtlpProperties("otlp.logs","otlp.metrics","otlp.spans"),
-            new LogIngestion(entries -> {},validators.getValidator()),new MetricIngestion(entries -> {},validators.getValidator()),new SpanIngestion(entries -> {},validators.getValidator()),logs,metrics,spans);
+            new LogIngestion(validators.getValidator()),new MetricIngestion(validators.getValidator()),new SpanIngestion(validators.getValidator()),logs,metrics,spans);
     @AfterEach void close() { validators.close(); }
     private Resource.Builder resource() {
         return Resource.newBuilder().addAttributes(KeyValue.newBuilder().setKey("service.name").setValue(AnyValue.newBuilder().setStringValue("orders")))
