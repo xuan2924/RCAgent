@@ -31,6 +31,19 @@ class OtlpConsumerTest {
     private final OtlpConsumer consumer=new OtlpConsumer(new KafkaBatches(kafka,json),new OtlpDecoder(json),new OtlpProperties("otlp.logs","otlp.metrics","otlp.spans"),
             new LogIngestion(validators.getValidator()),new MetricIngestion(validators.getValidator()),new SpanIngestion(validators.getValidator()),logs,metrics,spans);
     @AfterEach void close() { validators.close(); }
+    @Test void watermarkAdvancesOnlyAfterStorageAcknowledgesTheBatch() {
+        var watermark=new IngestionWatermark();
+        var gated=new OtlpConsumer(new KafkaBatches(kafka,json),new OtlpDecoder(json),new OtlpProperties("otlp.logs","otlp.metrics","otlp.spans"),
+                new LogIngestion(validators.getValidator()),new MetricIngestion(validators.getValidator()),new SpanIngestion(validators.getValidator()),logs,metrics,spans,watermark);
+        var records=List.of(new ConsumerRecord<String,byte[]>("otlp.logs",0,1,null,log()));
+        var observed=java.time.Instant.parse("2026-01-01T00:00:00.123Z");
+        doThrow(new BusinessException("LOG_WRITE_FAILED","down",org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE)).when(logs).append(any());
+        assertThatThrownBy(() -> gated.logs(records)).isInstanceOf(BusinessException.class);
+        assertThat(watermark.covers(IngestionWatermark.Signal.LOGS,observed)).isFalse();
+        doNothing().when(logs).append(any());
+        gated.logs(records);
+        assertThat(watermark.covers(IngestionWatermark.Signal.LOGS,observed)).isTrue();
+    }
     private Resource.Builder resource() {
         return Resource.newBuilder().addAttributes(KeyValue.newBuilder().setKey("service.name").setValue(AnyValue.newBuilder().setStringValue("orders")))
                 .addAttributes(KeyValue.newBuilder().setKey("service.instance.id").setValue(AnyValue.newBuilder().setStringValue("one")));
@@ -38,6 +51,38 @@ class OtlpConsumerTest {
     private byte[] log() {
         return ExportLogsServiceRequest.newBuilder().addResourceLogs(ResourceLogs.newBuilder().setResource(resource()).addScopeLogs(ScopeLogs.newBuilder()
                 .addLogRecords(LogRecord.newBuilder().setTimeUnixNano(1767225600123456789L).setSeverityNumberValue(17).setBody(AnyValue.newBuilder().setStringValue("timeout"))))).build().toByteArray();
+    }
+    private byte[] logAt(long nanos) {
+        return ExportLogsServiceRequest.newBuilder().addResourceLogs(ResourceLogs.newBuilder().setResource(resource()).addScopeLogs(ScopeLogs.newBuilder()
+                .addLogRecords(LogRecord.newBuilder().setTimeUnixNano(nanos).setSeverityNumberValue(17).setBody(AnyValue.newBuilder().setStringValue("timeout"))))).build().toByteArray();
+    }
+    @Test void aFasterPartitionCannotMakeALaggingPartitionLookCaughtUp() {
+        var watermark=new IngestionWatermark();
+        var gated=new OtlpConsumer(new KafkaBatches(kafka,json),new OtlpDecoder(json),new OtlpProperties("otlp.logs","otlp.metrics","otlp.spans"),
+                new LogIngestion(validators.getValidator()),new MetricIngestion(validators.getValidator()),new SpanIngestion(validators.getValidator()),logs,metrics,spans,watermark);
+        long base=1767225600000000000L;
+        var records=List.of(new ConsumerRecord<String,byte[]>("otlp.logs",0,1,null,logAt(base+60_000_000_000L)),
+                new ConsumerRecord<String,byte[]>("otlp.logs",1,1,null,logAt(base)));
+        gated.logs(records);
+        var start=java.time.Instant.ofEpochSecond(1767225600L);
+        assertThat(watermark.covers(IngestionWatermark.Signal.LOGS,start.plusSeconds(30))).isFalse();
+        assertThat(watermark.covers(IngestionWatermark.Signal.LOGS,start)).isTrue();
+    }
+    @Test void slowStoragePausesTheListenersButStillStoresTheBatchAndProbeResumes() {
+        var calls=new ArrayList<String>();
+        var clock=new java.util.concurrent.atomic.AtomicLong();
+        var gate=new WriteBackpressure(new WriteBackpressure.Pausable() {
+            public void pause() { calls.add("pause"); }
+            public void resume() { calls.add("resume"); }
+        },java.time.Duration.ofSeconds(2),clock::get,() -> true);
+        var gated=new OtlpConsumer(new KafkaBatches(kafka,json),new OtlpDecoder(json),new OtlpProperties("otlp.logs","otlp.metrics","otlp.spans"),
+                new LogIngestion(validators.getValidator()),new MetricIngestion(validators.getValidator()),new SpanIngestion(validators.getValidator()),logs,metrics,spans,new IngestionWatermark(),gate);
+        doAnswer(call -> { clock.addAndGet(java.time.Duration.ofSeconds(3).toNanos()); return null; }).when(logs).append(any());
+        gated.logs(List.of(new ConsumerRecord<String,byte[]>("otlp.logs",0,1,null,log())));
+        verify(logs).append(argThat(entries -> entries.size()==1));
+        assertThat(calls).containsExactly("pause");
+        gate.probe();
+        assertThat(calls).containsExactly("pause","resume");
     }
     @Test void confirmsBinaryQuarantineBeforeStoringAnyValidRecords() throws Exception {
         byte[] invalid={(byte)0xff};

@@ -28,17 +28,17 @@ class BackendStorageBenchmarkIT {
     static Path out(){return Path.of(Objects.requireNonNull(System.getenv("RCA_STORAGE_DIR")));}
     static void save(String name,Object value)throws Exception{Files.writeString(out().resolve(name),JSON.writerWithDefaultPrettyPrinter().writeValueAsString(value)+"\n",StandardOpenOption.CREATE_NEW);}
     final List<Map<String,Object>> wall=new ArrayList<>(),writes=new ArrayList<>();
-    ClickHouseHttp http; Tagged tagged; ClickHouseMetrics metrics;
+    ClickHouseV2 http; Tagged tagged; ClickHouseMetrics metrics;
     class Tagged implements ClickHouseTransport {
         String name="setup",sql; Map<String,String> args;int calls;boolean allowFinalIndexes;
         public String query(String s,Map<String,String> p){calls++;args=p;
             String settings=" SETTINGS log_comment='bs:"+name+"'"+(allowFinalIndexes?",use_skip_indexes_if_final=1":"");
             sql=s.replace(" FORMAT JSONEachRow",settings+" FORMAT JSONEachRow");return http.query(sql,p);}
-        public String insert(String s){return http.insert(s);}
+        public void insertRows(String t,String c,List<String> r){http.insertRows(t,c,r);}
     }
     <T>T measured(String arm,int round,Supplier<T> op){tagged.name=arm+"_"+round;int old=tagged.calls;long t=System.nanoTime();T v=op.get();long ns=System.nanoTime()-t;
         if(round>=0)wall.add(Map.of("arm",arm,"round",round,"elapsedUs",ns/1000,"httpCalls",tagged.calls-old));return v;}
-    String scalar(String sql){return http.query(sql,Map.of()).trim();}
+    String scalar(String sql){return http.query(sql.contains(" FORMAT ")?sql:sql+" FORMAT TabSeparatedRaw",Map.of()).trim();}
     @Test void realStorage() throws Exception {
         Files.createDirectories(out());String pw=UUID.randomUUID().toString();
         try(var ch=new GenericContainer<>(IMAGE).withEnv("CLICKHOUSE_PASSWORD",pw).withExposedPorts(8123)
@@ -48,16 +48,16 @@ class BackendStorageBenchmarkIT {
             for(String ddl:List.of("001_logs.sql","002_metrics.sql","004_v1_indexes_and_rollups.sql")){
                 ch.copyFileToContainer(MountableFile.forHostPath(Path.of("../deploy/clickhouse",ddl).toAbsolutePath()),"/tmp/ddl.sql");
                 var r=ch.execInContainer("sh","-c","clickhouse-client --password \"$CLICKHOUSE_PASSWORD\" --multiquery < /tmp/ddl.sql");assertThat(r.getExitCode()).as(ddl).isZero();}
-            http=new ClickHouseHttp(new TelemetryProperties(URI.create("http://"+ch.getHost()+":"+ch.getMappedPort(8123)),"default",pw),new StorageAdmission());
+            http=new ClickHouseV2(new TelemetryProperties(URI.create("http://"+ch.getHost()+":"+ch.getMappedPort(8123)),"default",pw),new StorageAdmission());
             try {
                 tagged=new Tagged();metrics=new ClickHouseMetrics(tagged,JSON);
-                http.insert("INSERT INTO metrics_1m_epoch VALUES ("+(START.toEpochMilli()-60000)+")");
-                http.insert("CREATE TABLE logs_control AS logs");
-                http.insert("ALTER TABLE logs_control DROP INDEX severity_idx, DROP INDEX message_idx");
+                http.execute("INSERT INTO metrics_1m_epoch VALUES ("+(START.toEpochMilli()-60000)+")");
+                http.execute("CREATE TABLE logs_control AS logs");
+                http.execute("ALTER TABLE logs_control DROP INDEX severity_idx, DROP INDEX message_idx");
                 // Keep the deliberately replayed raw versions on disk, and both log layouts identical.
-                for(String name:List.of("metrics","logs","logs_control"))http.insert("SYSTEM STOP MERGES rcagent."+name);
+                for(String name:List.of("metrics","logs","logs_control"))http.execute("SYSTEM STOP MERGES rcagent."+name);
                 seedMetrics(); metricReads(); batchReads(); logReads();
-                http.insert("SYSTEM FLUSH LOGS");
+                http.execute("SYSTEM FLUSH LOGS");
                 String q=scalar("SELECT substring(log_comment,4) AS tag,query_id,read_rows,read_bytes,query_duration_ms,ProfileEvents['SelectedMarks'] AS selected_marks,tables FROM system.query_log WHERE type='QueryFinish' AND is_initial_query=1 AND startsWith(log_comment,'bs:') ORDER BY event_time_microseconds FORMAT JSONEachRow");
                 var counts=new HashMap<String,Integer>();for(String line:q.lines().toList()) counts.merge(JSON.readTree(line).get("tag").asText(),1,Integer::sum);
                 for(var measurement:wall)assertThat(counts.get(measurement.get("arm")+"_"+measurement.get("round"))).as("query_log %s",measurement).isEqualTo(measurement.get("httpCalls"));
@@ -109,7 +109,7 @@ class BackendStorageBenchmarkIT {
     }
     void logReads() throws Exception {
         var index=new ClickHouseLogs(tagged,JSON);
-        var control=new ClickHouseLogs(new ClickHouseTransport(){public String query(String sql,Map<String,String> p){return tagged.query(sql.replace("FROM logs FINAL","FROM logs_control FINAL"),p);}public String insert(String sql){return http.insert(sql.replace("INSERT INTO logs (","INSERT INTO logs_control ("));}},JSON);
+        var control=new ClickHouseLogs(new ClickHouseTransport(){public String query(String sql,Map<String,String> p){return tagged.query(sql.replace("FROM logs FINAL","FROM logs_control FINAL"),p);}public void insertRows(String t,String c,List<String> r){http.insertRows("logs".equals(t)?"logs_control":t,c,r);}},JSON);
         for(int batch=0;batch<10;batch++){
             var rows=new ArrayList<LogEntry>();var replay=new ArrayList<LogEntry>();for(int i=batch*10000;i<(batch+1)*10000;i++){
                 boolean bad=i>=92000&&i<93000;var entry=new LogEntry(new UUID(12,i+1),START.plusMillis(36L*i),SVC,"instance-1",bad?"ERROR":"INFO",JSON.writeValueAsString(Map.of("body",bad?"pool reservation deadline exceeded":"request completed normally","sequence",i)),null,null);
@@ -140,7 +140,7 @@ class BackendStorageBenchmarkIT {
             assertThat(a).hasSize(201).containsExactlyElementsOf(b);assertThat(a).allMatch(v->v.message().contains("reservation deadline"));
         }
         for(var store:List.of(index,control)){
-            tagged.name="explain";store.query(q);layouts.put(prefix+(store==index?"indexPlan":"controlPlan"),http.query("EXPLAIN indexes=1 "+tagged.sql.replace(" FORMAT JSONEachRow",""),tagged.args));
+            tagged.name="explain";store.query(q);layouts.put(prefix+(store==index?"indexPlan":"controlPlan"),http.query("EXPLAIN indexes=1 "+tagged.sql.replace(" FORMAT JSONEachRow","")+" FORMAT TabSeparatedRaw",tagged.args));
         }
         }
         tagged.allowFinalIndexes=false;save("log-layout.json",layouts);

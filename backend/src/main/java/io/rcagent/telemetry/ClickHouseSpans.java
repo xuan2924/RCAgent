@@ -21,15 +21,15 @@ public class ClickHouseSpans implements SpanStore {
         if (spans.isEmpty()) return;
         try {
             var digest=java.security.MessageDigest.getInstance("SHA-256");
-            var statement=new StringBuilder("INSERT INTO spans ("+COLUMNS+",contentHash) FORMAT JSONEachRow\n");
+            var rows=new ArrayList<String>(spans.size());
             for (var span:spans) {
                 var row=new Row(span.traceId(),span.spanId(),Objects.requireNonNullElse(span.parentSpanId(),""),span.service(),span.instance(),span.name(),span.kind(),
                         nanos(span.start()),nanos(span.end()),span.status(),span.statusMessage(),json.writeValueAsString(new TreeMap<>(span.attributes())));
                 ObjectNode document=json.valueToTree(row);
                 document.put("contentHash",HexFormat.of().formatHex(digest.digest(json.writeValueAsBytes(document))));
-                statement.append(json.writeValueAsString(document)).append('\n');
+                rows.add(json.writeValueAsString(document));
             }
-            if (!transport.insert(statement.toString()).isBlank()) throw new BusinessException("SPAN_WRITE_FAILED","Span 入库未确认，保留消息重试",HttpStatus.SERVICE_UNAVAILABLE);
+            transport.insertRows("spans",COLUMNS+",contentHash",rows);
         } catch (com.fasterxml.jackson.core.JsonProcessingException | java.security.NoSuchAlgorithmException e) { throw invalidResponse(); }
     }
     public List<TraceSpan> trace(TraceWindow query) {

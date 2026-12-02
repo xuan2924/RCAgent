@@ -145,6 +145,11 @@ public final class RunEvidence {
                     services.addAll(result.services());
                 });
         report.validate(observed, services, traces);
+        // A window the ingestion watermark has not reached cannot support a "no anomaly" conclusion.
+        if (report.verdict() == DiagnosticReport.Verdict.NO_ANOMALY_OBSERVED
+                && report.observations().stream().flatMap(observation -> observation.evidenceIds().stream())
+                        .map(snapshot::get).anyMatch(result -> result != null && result.ingestionLagging()))
+            throw new BusinessException("REPORT_INGESTION_LAGGING", "所引观测窗口入库水位落后，不能给出未观测到异常结论", HttpStatus.UNPROCESSABLE_ENTITY);
         for (var source : report.suspectedSources()) {
             if (source.evidenceIds().stream().map(snapshot::get).noneMatch(result ->
                     observationQuery(result) && result.hasObservations() && result.services().contains(source.service())))

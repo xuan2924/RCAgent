@@ -43,7 +43,7 @@ export interface ParsedLogsEvidence extends EvidenceBase {
   kind: 'LOGS'
   service: string
   keyword: string
-  readiness: string
+  ingestion: string
   queryState: string
   truncated: boolean
   rows: { entry: LogEntry; parsed: ParsedLogPayload }[]
@@ -52,7 +52,7 @@ export interface ParsedLogsEvidence extends EvidenceBase {
 export interface ParsedMetricListEvidence extends EvidenceBase {
   kind: 'LIST_METRICS'
   service: string
-  readiness: string
+  ingestion: string
   truncated: boolean
   metrics: DiscoveredMetric[]
 }
@@ -60,7 +60,7 @@ export interface ParsedMetricListEvidence extends EvidenceBase {
 export interface ParsedMetricQueryEvidence extends EvidenceBase {
   kind: 'QUERY_METRICS'
   service: string
-  readiness: string
+  ingestion: string
   sourceTruncated: boolean
   agentViewTruncated: boolean
   series: {
@@ -77,7 +77,7 @@ export interface ParsedMetricQueryEvidence extends EvidenceBase {
 export interface ParsedTraceSearchEvidence extends EvidenceBase {
   kind: 'SEARCH_TRACES'
   service: string
-  readiness: string
+  ingestion: string
   truncated: boolean
   traces: EnrichedTraceMatch[]
 }
@@ -253,7 +253,7 @@ export function parseEvidenceItem(item: Evidence): ParsedEvidence {
       kind: 'LOGS',
       service: asStr(obj.service),
       keyword: asStr(obj.keyword),
-      readiness: asStr(obj.readiness),
+      ingestion: asStr(obj.ingestion),
       queryState: asStr(obj.queryState),
       truncated: Boolean(obj.truncated),
       rows,
@@ -278,7 +278,7 @@ export function parseEvidenceItem(item: Evidence): ParsedEvidence {
       ...base,
       kind: 'LIST_METRICS',
       service: asStr(obj.service),
-      readiness: asStr(obj.readiness),
+      ingestion: asStr(obj.ingestion),
       truncated: Boolean(obs.truncated),
       metrics,
     }
@@ -329,7 +329,7 @@ export function parseEvidenceItem(item: Evidence): ParsedEvidence {
       ...base,
       kind: 'QUERY_METRICS',
       service: asStr(obj.service),
-      readiness: asStr(obj.readiness),
+      ingestion: asStr(obj.ingestion),
       sourceTruncated: Boolean(obs.truncated),
       agentViewTruncated: Boolean(obj.agentViewTruncated),
       series,
@@ -352,7 +352,7 @@ export function parseEvidenceItem(item: Evidence): ParsedEvidence {
       ...base,
       kind: 'SEARCH_TRACES',
       service: asStr(obj.service),
-      readiness: asStr(obj.readiness),
+      ingestion: asStr(obj.ingestion),
       truncated: Boolean(obs.truncated),
       traces: enrichTraceMatches(matches),
     }

@@ -20,7 +20,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
     private final MetricQueries metrics;
     private final TraceQueries traces;
     private final ServiceTopology topology;
-    private final ReadinessChecks readiness;
+    private final IngestionWatermark watermark;
     private final ObjectMapper json;
     private ObservationDiscovery discovery;
 
@@ -29,10 +29,10 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
             MetricQueries metrics,
             TraceQueries traces,
             ServiceTopology topology,
-            ReadinessChecks readiness,
+            IngestionWatermark watermark,
             ObjectMapper json,
             ObservationDiscovery discovery) {
-        this(metrics, traces, topology, readiness, json);
+        this(metrics, traces, topology, watermark, json);
         this.discovery = discovery;
     }
 
@@ -40,12 +40,12 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
             MetricQueries metrics,
             TraceQueries traces,
             ServiceTopology topology,
-            ReadinessChecks readiness,
+            IngestionWatermark watermark,
             ObjectMapper json) {
         this.metrics = metrics;
         this.traces = traces;
         this.topology = topology;
-        this.readiness = readiness;
+        this.watermark = watermark;
         this.json = json;
     }
 
@@ -61,7 +61,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
         var start = window.start();
         var end = window.end();
         Object observed;
-        DataReadiness.Result availability;
+        boolean lagging;
         String path;
         Map<String, String> query =
                 new LinkedHashMap<>(
@@ -78,7 +78,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
             case "list_metrics" -> {
                 fields(args, Set.of());
                 // Discovery is metadata only: never counts as an observed anomaly fact supporting a root cause.
-                availability = null;
+                lagging = false;
                 active.run();
                 var result = discovery.metrics(task.service(), start, end);
                 observed = result;
@@ -99,14 +99,8 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 String labelValue = optionalText(args, "labelValue", 256);
                 if ((labelKey != null) != (labelValue != null)) throw invalid();
                 if (labelKey != null && !labelKey.matches("[a-zA-Z0-9._:-]{1,128}")) throw invalid();
-                availability =
-                        await(
-                                task.service(),
-                                start,
-                                end,
-                                DataReadiness.Signal.METRICS,
-                                new DataReadiness.MetricSelection(name, kind),
-                                active);
+                lagging =
+                        !watermark.covers(IngestionWatermark.Signal.METRICS, end);
                 active.run();
                 MetricAggregation aggregation;
                 try { aggregation=MetricAggregation.valueOf(args.path("aggregation").asText("RAW")); }
@@ -149,14 +143,8 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 fields(args, Set.of("keyword", "start", "end"));
                 String keyword = args.has("keyword") ? required(args, "keyword") : null;
                 if (keyword != null && keyword.length() > 200) throw invalid();
-                availability =
-                        await(
-                                task.service(),
-                                start,
-                                end,
-                                DataReadiness.Signal.TRACES,
-                                null,
-                                active);
+                lagging =
+                        !watermark.covers(IngestionWatermark.Signal.TRACES, end);
                 active.run();
                 var result =
                         traces.search(
@@ -171,14 +159,8 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 fields(args, Set.of("traceId", "start", "end"));
                 String traceId = required(args, "traceId");
                 if (!TraceId.valid(traceId)) throw invalid();
-                availability =
-                        await(
-                                task.service(),
-                                start,
-                                end,
-                                DataReadiness.Signal.TRACES,
-                                null,
-                                active);
+                lagging =
+                        !watermark.covers(IngestionWatermark.Signal.TRACES, end);
                 active.run();
                 var result = traces.trace(new TraceWindow(traceId, start, end));
                 // Cross-service spans are allowed only when this observed trace is anchored in the
@@ -205,14 +187,8 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
             }
             case "query_topology" -> {
                 fields(args, Set.of("start", "end"));
-                availability =
-                        await(
-                                task.service(),
-                                start,
-                                end,
-                                DataReadiness.Signal.TRACES,
-                                null,
-                                active);
+                lagging =
+                        !watermark.covers(IngestionWatermark.Signal.TRACES, end);
                 active.run();
                 var result = topology.query(task.service(), null, start, end, active);
                 observed = result;
@@ -269,7 +245,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
         envelope.put("service", task.service());
         envelope.put("start", start.toString());
         envelope.put("end", end.toString());
-        envelope.put("readiness", availability == null ? "NOT_CHECKED" : availability.state());
+        envelope.put("ingestion", lagging ? "INGESTION_LAGGING" : "CAUGHT_UP");
         envelope.put("timeRounding", "INWARD_MILLISECONDS");
         envelope.put("consistency", "INDEPENDENT_QUERIES");
         envelope.put("coverage", "UNKNOWN");
@@ -292,30 +268,13 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                     content,
                     hasObservations,
                     services,
-                    traceIds,scope);
+                    traceIds,scope,lagging);
         } catch (JsonProcessingException e) {
             throw new BusinessException(
                     "TOOL_SERIALIZATION_FAILED", "查询结果无法编码", HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
 
-    private DataReadiness.Result await(
-            String service,
-            Instant start,
-            Instant end,
-            DataReadiness.Signal signal,
-            DataReadiness.MetricSelection metric,
-            Runnable active) {
-        try {
-            return readiness.await(
-                    new DataReadiness.Target(service, start, end, Set.of(signal), metric),
-                    active,
-                    ignored -> {});
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new BusinessException("AGENT_INTERRUPTED", "诊断已中断", HttpStatus.CONFLICT);
-        }
-    }
 
     private static void fields(JsonNode args, Set<String> allowed) {
         args.fieldNames()

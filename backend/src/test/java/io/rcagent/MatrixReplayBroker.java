@@ -26,7 +26,7 @@ final class MatrixReplayBroker implements AutoCloseable {
             consumer.assign(List.of(partition)); var records=consumer.poll(Duration.ofSeconds(12));assertThat(records.count()).isOne();var record=records.iterator().next();assertThat(record.offset()).isEqualTo(message.offset());
             logs.append(List.of(json.readValue(record.value(),LogEntry.class))); if(attempt==1) consumer.commitSync(Duration.ofSeconds(10));
         }
-        long n=Long.parseLong(ch.query("SELECT count() FROM logs FINAL WHERE service='matrix'",Map.of()).trim());assertThat(n).isEqualTo(iteration+1);return n;
+        long n=Long.parseLong(ch.query("SELECT count() FROM logs FINAL WHERE service='matrix' FORMAT TabSeparatedRaw",Map.of()).trim());assertThat(n).isEqualTo(iteration+1);return n;
     }
     public void close(){producer.close(Duration.ofSeconds(5));}
 }

@@ -13,18 +13,18 @@ class SpanStorageTest {
     @AfterEach void close() { validators.close(); }
     @Test void preservesNanosecondsAndUsesContentIdentityToRetainConflicts() throws Exception {
         var transport=mock(ClickHouseTransport.class);
-        when(transport.insert(anyString())).thenReturn("");
         var json=new ObjectMapper();
         var store=new ClickHouseSpans(transport,json,validators.getValidator());
         var original=span(Instant.parse("2026-01-01T00:00:00.123456790Z"),Map.of("a","1","z","2"));
         var reordered=new LinkedHashMap<String,String>(); reordered.put("z","2"); reordered.put("a","1");
         store.append(List.of(original,span(original.end(),reordered),span(original.end().plusNanos(1),reordered)));
-        var capture=org.mockito.ArgumentCaptor.forClass(String.class); verify(transport).insert(capture.capture());
-        var lines=capture.getValue().split("\n");
-        ObjectNode first=(ObjectNode) json.readTree(lines[1]);
+        @SuppressWarnings({"unchecked","rawtypes"}) org.mockito.ArgumentCaptor<List<String>> capture=org.mockito.ArgumentCaptor.forClass((Class) List.class);
+        verify(transport).insertRows(eq("spans"),anyString(),capture.capture());
+        var lines=capture.getValue();
+        ObjectNode first=(ObjectNode) json.readTree(lines.get(0));
         assertThat(first.get("startNanos").asLong()).isEqualTo(1767225600123456789L);
-        assertThat(first.get("contentHash").asText()).isEqualTo(json.readTree(lines[2]).get("contentHash").asText())
-                .isNotEqualTo(json.readTree(lines[3]).get("contentHash").asText());
+        assertThat(first.get("contentHash").asText()).isEqualTo(json.readTree(lines.get(1)).get("contentHash").asText())
+                .isNotEqualTo(json.readTree(lines.get(2)).get("contentHash").asText());
         first.remove("contentHash"); first.put("startNanos","1767225600123456789");
         when(transport.query(anyString(),anyMap())).thenReturn(json.writeValueAsString(first));
         var window=new TraceWindow(original.traceId(),original.start().minusSeconds(1),original.end().plusSeconds(1));

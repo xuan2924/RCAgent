@@ -26,7 +26,7 @@ class ApplicationWiringTest {
             "APPROVER_PASSWORD_HASH=$2a$12$.....................................................","ADMIN_USERNAME=wiring-admin",
             "ADMIN_PASSWORD_HASH=$2a$12$.....................................................",
             "DATABASE_PASSWORD=synthetic", "CLICKHOUSE_PASSWORD=synthetic", "INGESTION_TOKEN=synthetic-ingestion-token-000000000000",
-            "ALERT_SOURCE_ID=wiring-source", "READINESS_MAXIMUM_ATTEMPTS=4",
+            "ALERT_SOURCE_ID=wiring-source",
             "RCAGENT_MODEL_API_KEY=", "RCAGENT_EMBEDDING_API_KEY=",
             "CLICKHOUSE_URL=http://clickhouse.invalid:8123/", "KAFKA_BOOTSTRAP_SERVERS=kafka.invalid:9092",
             "RCAGENT_EMBEDDING_BASE_URL=https://embedding.invalid/v1", "RCAGENT_EMBEDDING_SPACE_ID=wiring-space");
@@ -39,7 +39,6 @@ class ApplicationWiringTest {
             assertThat(context.getBean(org.springframework.security.core.userdetails.UserDetailsService.class)
                 .loadUserByUsername("wiring-admin").getUsername()).isEqualTo("wiring-admin");
             assertThat(context.getBean(io.rcagent.alert.AlertProperties.class).source()).isEqualTo("wiring-source");
-            assertThat(context.getBean(io.rcagent.telemetry.ReadinessProperties.class).maximumAttempts()).isEqualTo(4);
             assertThat(context.getBean(io.rcagent.knowledge.EmbeddingProperties.class).spaceId()).isEqualTo("wiring-space");
             assertThat(context.getBeansOfType(io.rcagent.knowledge.EmbeddingProvider.class)).hasSize(1);
             assertThat(context.getBeansOfType(io.rcagent.task.DiagnosticExecutor.class)).hasSize(1);
@@ -62,7 +61,7 @@ class ApplicationWiringTest {
         });
     }
     @Test void invalidEnvironmentBindingIsRejected() {
-        application.withPropertyValues("READINESS_MAXIMUM_ATTEMPTS=not-an-integer")
+        application.withPropertyValues("ALERT_COOLDOWN_SECONDS=not-an-integer")
             .run(context -> {
                 assertThat(context).hasFailed();
                 assertThat(context.getStartupFailure()).hasStackTraceContaining("not-an-integer");

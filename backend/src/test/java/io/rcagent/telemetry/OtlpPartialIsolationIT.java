@@ -47,7 +47,7 @@ class OtlpPartialIsolationIT {
     static final OtlpProperties TOPICS = new OtlpProperties("it.otlp.logs", "it.otlp.metrics", "it.otlp.spans");
     static GenericContainer<?> ch;
     static KafkaContainer broker;
-    static ClickHouseHttp http;
+    static ClickHouseV2 http;
     static OtlpConsumer consumer;
     static ClickHouseLogs logs;
     static ClickHouseMetrics metrics;
@@ -72,7 +72,7 @@ class OtlpPartialIsolationIT {
             }
             admin.createTopics(topics).all().get();
         }
-        http = new ClickHouseHttp(new TelemetryProperties(URI.create("http://" + ch.getHost() + ":" + ch.getMappedPort(8123)), "default", PASSWORD), new StorageAdmission());
+        http = new ClickHouseV2(new TelemetryProperties(URI.create("http://" + ch.getHost() + ":" + ch.getMappedPort(8123)), "default", PASSWORD), new StorageAdmission());
         var validator = Validation.buildDefaultValidatorFactory().getValidator();
         logs = new ClickHouseLogs(http, JSON); metrics = new ClickHouseMetrics(http, JSON); spans = new ClickHouseSpans(http, JSON, validator);
         template = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(Map.<String, Object>of("bootstrap.servers", broker.getBootstrapServers(),
@@ -127,7 +127,7 @@ class OtlpPartialIsolationIT {
         return result;
     }
 
-    String scalar(String sql) { return http.query(sql, Map.of()).trim(); }
+    String scalar(String sql) { return http.query(sql + " FORMAT TabSeparatedRaw", Map.of()).trim(); }
 
     @Test void validLogsSpansAndMetricsLandWhileEachInvalidItemIsQuarantinedWithItsReason() throws Exception {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS).minusSeconds(30);

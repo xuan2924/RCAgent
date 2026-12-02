@@ -49,11 +49,11 @@ class MetricStorageTest {
     }
     @Test void labelOrderDoesNotChangeStoredSeriesIdentity() throws Exception {
         var transport=mock(ClickHouseTransport.class);
-        when(transport.insert(anyString())).thenReturn("");
         var labels=new LinkedHashMap<String,String>(); labels.put("z","2"); labels.put("a","1");
         var sample=new MetricSample(UUID.randomUUID(),Instant.EPOCH,"orders","one","latency",MetricKind.GAUGE,"ms",labels,0.0);
         new ClickHouseMetrics(transport,new ObjectMapper()).append(List.of(sample));
-        var body=org.mockito.ArgumentCaptor.forClass(String.class); verify(transport).insert(body.capture());
-        assertThat(new ObjectMapper().readTree(body.getValue().split("\n")[1]).get("labels").toString()).isEqualTo("{\"a\":\"1\",\"z\":\"2\"}");
+        @SuppressWarnings({"unchecked","rawtypes"}) org.mockito.ArgumentCaptor<List<String>> rows=org.mockito.ArgumentCaptor.forClass((Class) List.class);
+        verify(transport).insertRows(eq("metrics"),eq("eventId,timestampMillis,service,instance,name,kind,unit,labels,value"),rows.capture());
+        assertThat(new ObjectMapper().readTree(rows.getValue().getFirst()).get("labels").toString()).isEqualTo("{\"a\":\"1\",\"z\":\"2\"}");
     }
 }

@@ -6,7 +6,7 @@ it('translates internal backend failure codes into actionable Chinese titles whi
   expect(guide).not.toBeNull()
   expect(guide!.title).toContain('缺少有效的观测数据引用')
   expect(guide!.code).toBe('REPORT_OBSERVATION_REFERENCE_INVALID')
-  expect(guide!.hint).toContain('观测预检')
+  expect(guide!.hint).toContain('INGESTION_LAGGING')
 })
 
 it('maps embedding degradation codes to human-readable Chinese explanations', () => {

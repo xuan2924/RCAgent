@@ -100,4 +100,18 @@ class RunEvidenceTest {
         assertThatThrownBy(() -> ledger.snapshot().clear())
                 .isInstanceOf(UnsupportedOperationException.class);
     }
+
+    @Test
+    void noAnomalyVerdictCannotRelyOnEvidenceFromAnIngestionLaggingWindow() {
+        var ledger = new RunEvidence(UUID.randomUUID(), UUID.randomUUID());
+        UUID lagging = UUID.randomUUID(), caughtUp = UUID.randomUUID();
+        ledger.saved(lagging, new DiagnosticTools.Result("CLICKHOUSE_LOGS", "{\"rows\":[]}", true, Set.of("orders"), Set.of(), null, true));
+        ledger.saved(caughtUp, new DiagnosticTools.Result("CLICKHOUSE_LOGS", "{\"rows\":[]}", true, Set.of("orders"), Set.of(), null, false));
+        java.util.function.Function<UUID, DiagnosticReport> normal = id -> new DiagnosticReport(DiagnosticReport.Verdict.NO_ANOMALY_OBSERVED,
+                "窗口正常", List.of("orders"), List.of(), List.of(new DiagnosticReport.Observation("无报错", List.of(id))),
+                List.of(), List.of(), List.of());
+        assertThatThrownBy(() -> ledger.validate(normal.apply(lagging)))
+                .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("REPORT_INGESTION_LAGGING");
+        assertThatCode(() -> ledger.validate(normal.apply(caughtUp))).doesNotThrowAnyException();
+    }
 }

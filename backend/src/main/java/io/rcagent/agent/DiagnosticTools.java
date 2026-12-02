@@ -14,9 +14,12 @@ public interface DiagnosticTools {
             String content,
             boolean hasObservations,
             Set<String> services,
-            Set<String> traceIds, EvidenceScope scope) {
+            Set<String> traceIds, EvidenceScope scope, boolean ingestionLagging) {
+        public Result(String source,String content,boolean hasObservations,Set<String> services,Set<String> traceIds,EvidenceScope scope) {
+            this(source,content,hasObservations,services,traceIds,scope,false);
+        }
         public Result(String source,String content,boolean hasObservations,Set<String> services,Set<String> traceIds) {
-            this(source,content,hasObservations,services,traceIds,null);
+            this(source,content,hasObservations,services,traceIds,null,false);
         }
         public Result {
             services = Set.copyOf(services);

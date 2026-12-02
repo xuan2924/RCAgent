@@ -16,12 +16,12 @@ import java.util.*;
 @Component
 public class LogDiagnosticTools implements DiagnosticTools {
     private final LogQueries logs;
-    private final ReadinessChecks readiness;
+    private final IngestionWatermark watermark;
     private final ObjectMapper json;
 
-    public LogDiagnosticTools(LogQueries logs, ReadinessChecks readiness, ObjectMapper json) {
+    public LogDiagnosticTools(LogQueries logs, IngestionWatermark watermark, ObjectMapper json) {
         this.logs = logs;
-        this.readiness = readiness;
+        this.watermark = watermark;
         this.json = json;
     }
 
@@ -59,16 +59,8 @@ public class LogDiagnosticTools implements DiagnosticTools {
         // Round inward, never expand the task's authorized time window.
         var start = window.start();
         var end = window.end();
-        var target =
-                new DataReadiness.Target(
-                        task.service(), start, end, Set.of(DataReadiness.Signal.LOGS), null);
-        DataReadiness.Result available;
-        try {
-            available = readiness.await(target, checkActive, ignored -> {});
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new BusinessException("AGENT_INTERRUPTED", "诊断已中断", HttpStatus.CONFLICT);
-        }
+        boolean lagging = !watermark.covers(IngestionWatermark.Signal.LOGS, end);
+        String ingestion = lagging ? "INGESTION_LAGGING" : "CAUGHT_UP";
         checkActive.run();
         var navQuery = new LinkedHashMap<String, String>();
         navQuery.put("service", task.service());
@@ -86,8 +78,8 @@ public class LogDiagnosticTools implements DiagnosticTools {
                     "textTruncated", p.pattern().length()>400 || p.example().length()>400)).toList();
             var scope=new EvidenceScope(task.service(),start.toString(),end.toString(),null,null,navQuery.get("instance"),null,null,patterns.size()>=20,safe.stream().anyMatch(p -> Boolean.TRUE.equals(p.get("textTruncated"))));
             return new Result("CLICKHOUSE_LOG_PATTERNS", encode(Map.of("scope",scope,"patterns", safe, "coverage", "UNKNOWN",
-                    "topN", 20, "readiness", available.state(), "navigation", Map.of("path", "/logs", "query", navQuery))), !patterns.isEmpty(),
-                    patterns.isEmpty() ? Set.of() : Set.of(task.service()), Set.of(),scope);
+                    "topN", 20, "ingestion", ingestion, "navigation", Map.of("path", "/logs", "query", navQuery))), !patterns.isEmpty(),
+                    patterns.isEmpty() ? Set.of() : Set.of(task.service()), Set.of(),scope,lagging);
         }
         var page =
                 logs.query(
@@ -123,7 +115,7 @@ public class LogDiagnosticTools implements DiagnosticTools {
         data.put("end", end.toString());
         data.put("timeRounding", "INWARD_MILLISECONDS");
         data.put("coverage", "UNKNOWN");
-        data.put("readiness", available.state());
+        data.put("ingestion", ingestion);
         data.put("queryState", page.state());
         data.put("keyword", keyword == null ? "" : ObservationRedaction.redact(keyword));
         data.put("offset", offset);
@@ -158,7 +150,7 @@ public class LogDiagnosticTools implements DiagnosticTools {
                 encode(data),
                 !rows.isEmpty(),
                 rows.isEmpty() ? Set.of() : Set.of(task.service()),
-                traceIds,scope);
+                traceIds,scope,lagging);
     }
 
     private static String excerpt(String value) {

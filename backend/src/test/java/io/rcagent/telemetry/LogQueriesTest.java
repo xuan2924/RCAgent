@@ -39,7 +39,8 @@ class LogQueriesTest {
     }
     @Test void anErrorBodyCannotBeTreatedAsASuccessfulInsert() {
         var transport=mock(ClickHouseTransport.class);
-        when(transport.insert(anyString())).thenReturn("Code: 159. timeout");
+        org.mockito.Mockito.doThrow(new io.rcagent.common.BusinessException("TELEMETRY_WRITE_FAILED","unacknowledged",org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE))
+                .when(transport).insertRows(anyString(),anyString(),org.mockito.ArgumentMatchers.anyList());
         var store=new ClickHouseLogs(transport,new ObjectMapper());
         var entry=new LogEntry(UUID.randomUUID(),Instant.EPOCH,"orders","one","INFO","ok",null,null);
         assertThatThrownBy(() -> store.append(List.of(entry))).isInstanceOf(io.rcagent.common.BusinessException.class);

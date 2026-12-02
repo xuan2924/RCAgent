@@ -8,12 +8,12 @@ const FAILURE_CATALOG: Record<string, FriendlyErrorGuide> = {
   REPORT_OBSERVATION_REFERENCE_INVALID: {
     title: '诊断证据校验失败：缺少有效的观测数据引用',
     explanation: '生成的关键观测仅引用了历史知识库或子角色摘要，未关联本轮真实遥测（日志 / 指标 / 调用链）查询结果。',
-    actionHint: '请确认观测窗口内有数据入库，或通过「观测预检」检查 ClickHouse 信号就绪度后重新发起诊断。',
+    actionHint: '请确认观测窗口内有数据入库，或在证据中查看 ingestion 标记，若为 INGESTION_LAGGING 请待入库水位追上后重新发起诊断。',
   },
   REPORT_SUPPORT_MISSING: {
     title: '诊断证据校验失败：候选根因缺少实质性观测支撑',
     explanation: '诊断报告的根因判断仅引用了空查询结果，服务端已拦截未获观测支持的结论。',
-    actionHint: '建议检查时间窗口是否覆盖故障发生时刻，并通过「观测预检」核对遥测入库情况。',
+    actionHint: '建议检查时间窗口是否覆盖故障发生时刻，并在证据中核对 ingestion 标记（INGESTION_LAGGING 表示入库水位落后）。',
   },
   REPORT_SERVICE_INVALID: {
     title: '诊断证据校验失败：报告服务未获当前运行观测授权',
@@ -111,7 +111,7 @@ export function describeTaskFailure(
       hint:
         mapped?.actionHint ??
         mapped?.explanation ??
-        '请查看下方时间轴与证据检视，或通过「观测预检」确认遥测数据是否已入库后重新发起诊断。',
+        '请查看下方时间轴与证据检视，并核对证据中的 ingestion 标记，确认遥测入库水位已覆盖窗口后重新发起诊断。',
     }
   }
   if (status === 'NEEDS_ATTENTION') {
