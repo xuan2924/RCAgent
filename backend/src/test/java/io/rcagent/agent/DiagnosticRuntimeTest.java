@@ -797,10 +797,120 @@ class DiagnosticRuntimeTest {
         assertThat(journal.saved).isNotNull();
     }
 
+    @Test
+    void tokenCapStopsBeforeAnotherModelCallAndFailsHonestly() {
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        DiagnosticModel model = (messages, limits) -> {
+            calls.incrementAndGet();
+            return new DiagnosticModel.Turn(
+                    null,
+                    List.of(query),
+                    new DiagnosticModel.Usage(60, 40, 100, "tool_calls"));
+        };
+        var caps =
+                new ModelCaps(100, new java.math.BigDecimal("10"), java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO);
+        assertThatThrownBy(
+                        () ->
+                                runtime(model, tools(), AgentLimits.defaults(), TestAuthorization.ALLOW)
+                                        .execute(task, run, context(AgentLimits.defaults(), caps)))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        e -> assertThat(e.code()).isEqualTo("AGENT_TOKEN_BUDGET"));
+        assertThat(calls).hasValue(1);
+        assertThat(journal.events).contains("MODEL_BUDGET_STOP");
+        assertThat(journal.saved).isNull();
+    }
+
+    @Test
+    void costCapStopsBeforeAnotherModelCallAndFailsHonestly() {
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        DiagnosticModel model = (messages, limits) -> {
+            calls.incrementAndGet();
+            return new DiagnosticModel.Turn(
+                    null,
+                    List.of(query),
+                    new DiagnosticModel.Usage(300, 200, 500, "tool_calls"));
+        };
+        var caps =
+                new ModelCaps(
+                        1_000_000,
+                        new java.math.BigDecimal("0.0005"),
+                        new java.math.BigDecimal("1.0"),
+                        new java.math.BigDecimal("1.0"));
+        assertThatThrownBy(
+                        () ->
+                                runtime(model, tools(), AgentLimits.defaults(), TestAuthorization.ALLOW)
+                                        .execute(task, run, context(AgentLimits.defaults(), caps)))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        e -> assertThat(e.code()).isEqualTo("AGENT_COST_BUDGET"));
+        assertThat(calls).hasValue(1);
+        assertThat(journal.events).contains("MODEL_BUDGET_STOP");
+    }
+
+    @Test
+    void unknownUsageIsChargedConservativelyInsteadOfZeroAndCanExhaustTheCap() {
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        DiagnosticModel model = (messages, limits) -> {
+            calls.incrementAndGet();
+            return new DiagnosticModel.Turn(null, List.of(query));
+        };
+        var caps =
+                new ModelCaps(1000, new java.math.BigDecimal("10"), java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO);
+        assertThatThrownBy(
+                        () ->
+                                runtime(model, tools(), AgentLimits.defaults(), TestAuthorization.ALLOW)
+                                        .execute(task, run, context(AgentLimits.defaults(), caps)))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        e -> assertThat(e.code()).isEqualTo("AGENT_TOKEN_BUDGET"));
+        assertThat(calls).hasValue(1);
+        assertThat(journal.events).contains("MODEL_BUDGET_STOP");
+        assertThat(journal.summaries.get("MODEL_BUDGET_STOP")).isEqualTo("AGENT_TOKEN_BUDGET");
+        assertThat(journal.lastUsage).isNull();
+    }
+
+    @Test
+    void finalTurnMayStillSaveAReportWhenTheCapIsReachedAndTheActualModelIsRecorded() {
+        var rounds = new java.util.concurrent.atomic.AtomicInteger();
+        DiagnosticModel model = (messages, limits) -> {
+            int round = rounds.incrementAndGet();
+            if (round == 1)
+                return new DiagnosticModel.Turn(
+                        null,
+                        List.of(query),
+                        new DiagnosticModel.Usage(30, 20, 50, "tool_calls"),
+                        "primary-chat");
+            assertThat(journal.evidenceId).isNotNull();
+            return new DiagnosticModel.Turn(
+                    null,
+                    List.of(reportCall(journal.evidenceId)),
+                    new DiagnosticModel.Usage(30, 20, 50, "tool_calls"),
+                    "backup-chat");
+        };
+        var caps =
+                new ModelCaps(100, new java.math.BigDecimal("10"), java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO);
+        var limits = AgentLimits.defaults();
+        runtime(model, tools(), limits, TestAuthorization.ALLOW)
+                .execute(task, run, context(limits, caps));
+        assertThat(rounds).hasValue(2);
+        assertThat(journal.saved).isNotNull();
+        assertThat(journal.lastModel).isEqualTo("backup-chat");
+        assertThat(journal.events).contains("MODEL_BUDGET_STOP", "REPORT_DRAFT");
+    }
+
+    private AnalysisContext context(AgentLimits limits, ModelCaps caps) {
+        return new AnalysisContext(
+                new RunEvidence(task, run),
+                new RunBudget(limits, caps),
+                ToolDefinitions.rootNames());
+    }
+
     private static class Journal implements AgentJournal {
-        String roundState; UUID roundId; DiagnosticModel.Usage lastUsage;
+        String roundState; UUID roundId; DiagnosticModel.Usage lastUsage; String lastModel;
         public void modelStart(UUID id,UUID task,UUID run,String role,UUID child,int round,String mode) { roundId=id; roundState="STARTED"; }
         public void modelFinish(UUID id,String state,DiagnosticModel.Usage usage,long ms) { assertThat(id).isEqualTo(roundId); roundState=state; lastUsage=usage; }
+        public void modelFinish(UUID id,String state,DiagnosticModel.Usage usage,long ms,String model) { lastModel=model; modelFinish(id,state,usage,ms); }
         List<AgentJournal.AlertContext> alerts = List.of();
         public List<AgentJournal.AlertContext> alertContext(UUID task) { return alerts; }
 

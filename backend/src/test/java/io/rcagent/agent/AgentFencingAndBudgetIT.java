@@ -167,6 +167,25 @@ class AgentFencingAndBudgetIT {
     }
 
     @Test
+    void ledgerRecordsTheModelThatActuallyAnsweredEachInvocation() {
+        UUID task = UUID.randomUUID(), run = UUID.randomUUID(), invocation = UUID.randomUUID();
+        runningTask(task, run);
+        journal.modelStart(invocation, task, run, "ROOT", null, 1, "CHAT");
+        journal.modelFinish(
+                invocation,
+                "COMPLETED",
+                new DiagnosticModel.Usage(3, 2, 5, "STOP"),
+                22,
+                "backup-chat");
+        assertThat(
+                        db.queryForObject(
+                                "SELECT model FROM agent_model_invocation WHERE invocation_id=?",
+                                String.class,
+                                invocation))
+                .isEqualTo("backup-chat");
+    }
+
+    @Test
     void taskCannotCompleteWithoutAReportForThisRunThenFailsHonestly() {
         UUID task = UUID.randomUUID(), run = UUID.randomUUID();
         runningTask(task, run);

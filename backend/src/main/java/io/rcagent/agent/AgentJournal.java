@@ -25,6 +25,12 @@ public interface AgentJournal {
 
     void modelFinish(UUID id, String state, DiagnosticModel.Usage usage, long ms);
 
+    /** Records the model that actually answered; implementations without failover may ignore it. */
+    default void modelFinish(
+            UUID id, String state, DiagnosticModel.Usage usage, long ms, String model) {
+        modelFinish(id, state, usage, ms);
+    }
+
     TaskView checkActive(UUID taskId, UUID runId);
 
     void event(UUID taskId, UUID runId, String type, String summary);

@@ -18,8 +18,9 @@ public interface DiagnosticModel {
 
     record Usage(Integer inputTokens, Integer outputTokens, Integer totalTokens, String finishReason) {}
 
-    record Turn(String content, List<Call> calls, Usage usage) {
-        public Turn(String content, List<Call> calls) { this(content, calls, null); }
+    record Turn(String content, List<Call> calls, Usage usage, String model) {
+        public Turn(String content, List<Call> calls) { this(content, calls, null, null); }
+        public Turn(String content, List<Call> calls, Usage usage) { this(content, calls, usage, null); }
         public Turn {
             calls = List.copyOf(calls);
         }

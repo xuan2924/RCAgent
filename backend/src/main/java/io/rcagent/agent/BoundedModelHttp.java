@@ -49,7 +49,10 @@ public final class BoundedModelHttp implements HttpClientBuilder {
                                 : request.body().getBytes(StandardCharsets.UTF_8);
                 if (body.length > 1024 * 1024) throw failure("MODEL_REQUEST_LIMIT");
                 URI uri = URI.create(request.url());
-                if (!"https".equals(uri.getScheme()) || uri.getUserInfo() != null)
+                String scheme = uri.getScheme();
+                if (scheme == null
+                        || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                        || uri.getUserInfo() != null)
                     throw failure("MODEL_ENDPOINT_INVALID");
                 try (var client =
                         java.net.http.HttpClient.newBuilder()

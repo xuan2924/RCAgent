@@ -616,6 +616,7 @@ export interface components {
             /** Format: int64 */
             latencyMs?: number;
             mode?: string;
+            model?: string;
             /** Format: int32 */
             outputTokens?: number;
             /** Format: int32 */

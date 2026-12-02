@@ -36,8 +36,8 @@ class AgentAttributionIT {
             assertThat(db.queryForObject("SELECT input_digest FROM agent_run_manifest WHERE run_id=?",String.class,run)).isEqualTo("abc");
             var result=new DiagnosticTools.Result("CLICKHOUSE_LOGS","{}",true,Set.of("svc"));
             tx.executeWithoutResult(t->{journal.modelStart(model,task,run,"ROOT",null,1,"CHAT");journal.event(task,run,"TOOL_STARTED","query_logs",tool);journal.evidence(task,run,result,tool);});
-            journal.modelFinish(model,"COMPLETED",new DiagnosticModel.Usage(3,2,5,"STOP"),22);
-            assertThat(ledger.finish(model,"FAILED",null,25,600)).isZero(); assertThat(ledger.list(task,run).getFirst().totalTokens()).isEqualTo(5);
+            journal.modelFinish(model,"COMPLETED",new DiagnosticModel.Usage(3,2,5,"STOP"),22,"test-model");
+            assertThat(ledger.finish(model,"FAILED",null,25,600,"test-model")).isZero(); assertThat(ledger.list(task,run).getFirst().totalTokens()).isEqualTo(5);
             db.update("UPDATE diagnosis_task SET lease_token=? WHERE id=?",fresh,task);
             assertThatThrownBy(()->tx.executeWithoutResult(t->journal.evidence(task,run,result))).isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.code()).isEqualTo("LEASE_LOST"));
             assertThatThrownBy(()->tx.executeWithoutResult(t->journal.report(task,run,null))).isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.code()).isEqualTo("LEASE_LOST"));

@@ -74,7 +74,8 @@ class FrozenPairIT {
     static void runOne(String arm,JsonNode pair,DiagnosticTools tools,String key,Path out)throws Exception {
         var task=pair.path("world").path("task");String id=pair.path("id").asText();int rep=pair.path("rep").asInt();
         var j=new Journal(task.path("service").asText(),task.path("symptom").asText(),Instant.parse(task.path("start").asText()),Instant.parse(task.path("end").asText()));
-        var model=new DeepSeekDiagnosticModel(new ModelProperties("https://api.deepseek.com",key),SETTINGS,TOOLS);
+        var modelProperties=ModelProperties.of("https://api.deepseek.com",key);
+        var model=new DeepSeekDiagnosticModel(modelProperties,SETTINGS,TOOLS,new ModelGateway(modelProperties,new RestModelTransport(modelProperties)),JSON);
         var gate=new ReadOnlyGuardrail(ToolPolicy.defaults(),JSON);var ctx=new AnalysisContext(new RunEvidence(j.task.id(),j.run),new RunBudget(LIMITS),TOOLS);
         var prefix="io.rcagent.agent."+(arm.equals("baseline")?"StudyOld":"");
         var settings=Class.forName(prefix+"AgentSettings").getConstructor(String.class,String.class,AgentLimits.class).newInstance(SETTINGS.model(),SETTINGS.prompt(),LIMITS);

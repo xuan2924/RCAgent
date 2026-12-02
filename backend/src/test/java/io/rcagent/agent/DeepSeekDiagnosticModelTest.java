@@ -3,40 +3,40 @@ package io.rcagent.agent;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import dev.langchain4j.agent.tool.ToolExecutionRequest;
-import dev.langchain4j.data.message.*;
-import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.model.chat.request.ChatRequest;
-import dev.langchain4j.model.chat.response.ChatResponse;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.rcagent.common.BusinessException;
 
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
+import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Flow;
+import java.util.concurrent.atomic.AtomicReference;
 
 class DeepSeekDiagnosticModelTest {
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Set<String> TOOLS = ToolDefinitions.rootNames();
+
     @Test
-    void sdkAdapterPreservesCallIdsAndNeverReturnsThinking() {
-        var sdk = mock(ChatModel.class);
-        var response =
-                AiMessage.builder()
-                        .text("summary")
-                        .thinking("private reasoning")
-                        .toolExecutionRequests(
-                                List.of(
-                                        ToolExecutionRequest.builder()
-                                                .id("call2")
-                                                .name("query_logs")
-                                                .arguments("{}")
-                                                .build()))
-                        .build();
-        when(sdk.chat(any(ChatRequest.class)))
-                .thenReturn(ChatResponse.builder().aiMessage(response).tokenUsage(new dev.langchain4j.model.output.TokenUsage(12, 5)).finishReason(dev.langchain4j.model.output.FinishReason.TOOL_EXECUTION).build());
-        var adapter = new DeepSeekDiagnosticModel(sdk);
+    void sendsOpenAiCompatibleRequestAndPreservesCallIdsWithoutThinking() throws Exception {
+        var captured = new AtomicReference<String>();
+        var capturedEndpoint = new AtomicReference<ModelEndpoint>();
+        ModelTransport transport =
+                (endpoint, request) -> {
+                    captured.set(request);
+                    capturedEndpoint.set(endpoint);
+                    return """
+                        {"choices":[{"message":{"content":"summary","reasoning_content":"private reasoning",
+                          "tool_calls":[{"id":"call2","type":"function","function":{"name":"query_logs","arguments":"{}"}}]},
+                          "finish_reason":"tool_calls"}],
+                         "usage":{"prompt_tokens":12,"completion_tokens":5,"total_tokens":17}}
+                        """;
+                };
+        var adapter = model(properties("http://127.0.0.1:1", "test-placeholder-key", ""), transport);
         var turn =
                 adapter.chat(
                         List.of(
@@ -53,52 +53,90 @@ class DeepSeekDiagnosticModelTest {
                                 new DiagnosticModel.Message(
                                         "tool", "call1", "query_logs", "evidence", List.of())),
                         AgentLimits.defaults());
-        assertThat(turn.usage()).isEqualTo(new DiagnosticModel.Usage(12, 5, 17, "TOOL_EXECUTION"));
+
+        assertThat(turn.usage())
+                .isEqualTo(new DiagnosticModel.Usage(12, 5, 17, "tool_calls"));
         assertThat(turn.content()).isEqualTo("summary");
+        assertThat(turn.model()).isEqualTo("deepseek-chat");
         assertThat(turn.toString()).doesNotContain("private reasoning");
         assertThat(turn.calls())
                 .containsExactly(new DiagnosticModel.Call("call2", "query_logs", "{}"));
-        var request = ArgumentCaptor.forClass(ChatRequest.class);
-        verify(sdk).chat(request.capture());
-        assertThat(request.getValue().messages().getLast())
-                .isEqualTo(ToolExecutionResultMessage.from("call1", "query_logs", "evidence"));
-        assertThat(request.getValue().toolSpecifications())
-                .extracting("name")
-                .containsExactly(
-                        "read_attachment",
-                        "query_logs",
-                        "aggregate_log_patterns",
-                        "query_metrics",
-                        "compare_metric_baseline",
-                        "query_histogram_quantiles",
-                        "list_metrics",
-                        "search_traces",
-                        "get_trace",
-                        "query_topology",
-                        "search_knowledge",
-                        "read_evidence",
-                        "submit_report");
+        assertThat(capturedEndpoint.get().apiKey()).isEqualTo("test-placeholder-key");
+
+        JsonNode request = JSON.readTree(captured.get());
+        assertThat(request.path("model").asText()).isEqualTo("deepseek-chat");
+        assertThat(request.path("temperature").asDouble()).isEqualTo(0.1);
+        assertThat(request.path("max_tokens").asInt()).isEqualTo(4096);
+        assertThat(request.path("stream").asBoolean()).isFalse();
+        assertThat(request.at("/thinking/type").asText()).isEqualTo("disabled");
+        assertThat(request.at("/messages/2/tool_calls/0/id").asText()).isEqualTo("call1");
+        assertThat(request.at("/messages/2/tool_calls/0/function/name").asText())
+                .isEqualTo("query_logs");
+        assertThat(request.at("/messages/3/role").asText()).isEqualTo("tool");
+        assertThat(request.at("/messages/3/tool_call_id").asText()).isEqualTo("call1");
+        assertThat(request.at("/messages/3/content").asText()).isEqualTo("evidence");
+        assertThat(request.path("tools"))
+                .extracting(node -> node.at("/function/name").asText())
+                .containsExactlyInAnyOrderElementsOf(
+                        List.of(
+                                "read_attachment",
+                                "query_logs",
+                                "aggregate_log_patterns",
+                                "query_metrics",
+                                "compare_metric_baseline",
+                                "query_histogram_quantiles",
+                                "list_metrics",
+                                "search_traces",
+                                "get_trace",
+                                "query_topology",
+                                "search_knowledge",
+                                "read_evidence",
+                                "submit_report"));
     }
 
     @Test
     void providerErrorIsSanitizedAndNoKeyDisablesDiagnosis() {
-        var sdk = mock(ChatModel.class);
-        when(sdk.chat(any(ChatRequest.class)))
-                .thenThrow(new IllegalStateException("secret-provider-payload"));
-        assertThatThrownBy(
-                        () ->
-                                new DeepSeekDiagnosticModel(sdk)
-                                        .chat(List.of(), AgentLimits.defaults()))
+        ModelTransport broken =
+                (endpoint, request) -> {
+                    throw new IllegalStateException("secret-provider-payload");
+                };
+        var adapter = model(properties("http://127.0.0.1:1", "test-placeholder-key", ""), broken);
+        assertThatThrownBy(() -> adapter.chat(List.of(), AgentLimits.defaults()))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageNotContaining("secret-provider-payload");
+                .hasMessageNotContaining("secret-provider-payload")
+                .extracting("code")
+                .isEqualTo("MODEL_PROVIDER_FAILED");
+
+        ModelTransport mustNotRun =
+                (endpoint, request) -> {
+                    throw new AssertionError("no transport call without a key");
+                };
         assertThatThrownBy(
                         () ->
-                                new DeepSeekDiagnosticModel(
-                                        new ModelProperties("https://api.deepseek.com", ""),
-                                        AgentSettings.defaults()))
+                                model(
+                                                properties("http://127.0.0.1:1", "", ""),
+                                                mustNotRun)
+                                        .chat(List.of(), AgentLimits.defaults()))
                 .isInstanceOf(BusinessException.class)
                 .extracting("code")
                 .isEqualTo("DIAGNOSTICS_NOT_CONFIGURED");
+    }
+
+    @Test
+    void failoverReportsTheBackupModelThatActuallyAnswered() {
+        ModelTransport transport =
+                (endpoint, request) -> {
+                    if (endpoint.model().equals("deepseek-chat"))
+                        throw ModelCallException.transientFailure("MODEL_PROVIDER_FAILED");
+                    return "{\"choices\":[{\"message\":{\"content\":\"from backup\"}}]}";
+                };
+        var properties =
+                properties(
+                        "http://primary.invalid", "test-placeholder-primary-key", "http://backup.invalid");
+        var adapter = model(properties, transport);
+        var turn = adapter.chat(List.of(), AgentLimits.defaults());
+        assertThat(turn.model()).isEqualTo("backup-chat");
+        assertThat(turn.content()).isEqualTo("from backup");
     }
 
     @Test
@@ -110,5 +148,33 @@ class DeepSeekDiagnosticModelTest {
         body.onNext(List.of(ByteBuffer.wrap(new byte[1])));
         verify(subscription).cancel();
         assertThat(body.getBody().toCompletableFuture()).isCompletedExceptionally();
+    }
+
+    private static DeepSeekDiagnosticModel model(
+            ModelProperties properties, ModelTransport transport) {
+        return new DeepSeekDiagnosticModel(
+                properties,
+                AgentSettings.defaults(),
+                TOOLS,
+                new ModelGateway(properties, transport),
+                JSON);
+    }
+
+    private static ModelProperties properties(String baseUrl, String key, String backupBaseUrl) {
+        return new ModelProperties(
+                baseUrl,
+                key,
+                backupBaseUrl,
+                backupBaseUrl.isBlank() ? "" : "test-placeholder-backup-key",
+                backupBaseUrl.isBlank() ? "" : "backup-chat",
+                1,
+                10,
+                2.0,
+                1,
+                30,
+                1_000_000,
+                BigDecimal.ONE,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO);
     }
 }
