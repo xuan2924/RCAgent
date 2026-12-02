@@ -1,6 +1,6 @@
 package io.rcagent.knowledge;
 
-import io.rcagent.agent.AgentMapper;
+import io.rcagent.agent.AgentReportMapper;
 import io.rcagent.common.*;
 import java.util.*;
 import org.springframework.dao.DuplicateKeyException;
@@ -15,8 +15,8 @@ public class KnowledgeService {
     public record ReportImport(String title, UUID runId, boolean confirmed) {}
     public record Page(List<KnowledgeEntry> entries, Integer nextOffset, boolean hasMore) {}
     private final KnowledgeMapper mapper;
-    private final AgentMapper reports;
-    public KnowledgeService(KnowledgeMapper mapper, AgentMapper reports) { this.mapper = mapper; this.reports = reports; }
+    private final AgentReportMapper reports;
+    public KnowledgeService(KnowledgeMapper mapper, AgentReportMapper reports) { this.mapper = mapper; this.reports = reports; }
     public Page list(String query, int offset) {
         if (offset < 0 || offset > 10000) throw invalid();
         var rows = mapper.listEntries(query(query, true), offset, 21);

@@ -22,10 +22,10 @@ public class TaskRecoveryService {
             String status,
             String reason) {}
 
-    private final AgentMapper mapper;
+    private final AgentRecoveryMapper mapper;
     private final SchedulingProperties scheduling;
 
-    public TaskRecoveryService(AgentMapper mapper, SchedulingProperties scheduling) {
+    public TaskRecoveryService(AgentRecoveryMapper mapper, SchedulingProperties scheduling) {
         this.mapper = mapper;
         this.scheduling = scheduling;
     }

@@ -15,7 +15,8 @@ import java.util.*;
 @Repository
 public class MyBatisChildExecutions implements ChildExecutions {
     private final ChildMapper children;
-    private final AgentMapper journal;
+    private final AgentLeaseMapper leases;
+    private final AgentEventMapper journal;
     private final SchedulingProperties scheduling;
     private final ObjectMapper json;
 
@@ -23,11 +24,13 @@ public class MyBatisChildExecutions implements ChildExecutions {
 
     public MyBatisChildExecutions(
             ChildMapper children,
-            AgentMapper journal,
+            AgentLeaseMapper leases,
+            AgentEventMapper journal,
             SchedulingProperties scheduling,
             ObjectMapper json, org.springframework.context.ApplicationEventPublisher events) {
         this.events = events;
         this.children = children;
+        this.leases = leases;
         this.journal = journal;
         this.scheduling = scheduling;
         this.json = json;
@@ -99,8 +102,8 @@ public class MyBatisChildExecutions implements ChildExecutions {
 
     private void fence(UUID task, UUID run) {
         if (Thread.currentThread().isInterrupted()
-                || journal.active(task, run, scheduling.timeoutSeconds(), true).isEmpty()
-                || journal.active(task, run, scheduling.timeoutSeconds(), false).isEmpty())
+                || leases.active(task, run, scheduling.timeoutSeconds(), true).isEmpty()
+                || leases.active(task, run, scheduling.timeoutSeconds(), false).isEmpty())
             throw new BusinessException("LEASE_LOST", "子角色已失去父任务执行权限", HttpStatus.CONFLICT);
     }
 

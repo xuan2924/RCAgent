@@ -12,7 +12,7 @@ import java.util.*;
 class AgentEventStreamsTest {
     @Test
     void fullPagesCatchUpImmediatelyAndWakeDuringFinalQueryIsNotLost() throws Exception {
-        var mapper = mock(AgentMapper.class);
+        var mapper = mock(AgentEventMapper.class);
         UUID task = UUID.randomUUID();
         var entered = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
@@ -29,7 +29,7 @@ class AgentEventStreamsTest {
                                                     cursor + 1, cursor + 100)
                                             .mapToObj(
                                                     id ->
-                                                            new AgentMapper.Event(
+                                                            new AgentEventMapper.Event(
                                                                     id,
                                                                     UUID.randomUUID(),
                                                                     "TOOL_STARTED",
@@ -67,7 +67,7 @@ class AgentEventStreamsTest {
     @Test
     void pollingFallbackWorksWithoutNotificationsAndSlowTasksDoNotBlockOtherSubscriptions()
             throws Exception {
-        var mapper = mock(AgentMapper.class);
+        var mapper = mock(AgentEventMapper.class);
         UUID slow = UUID.randomUUID(), fast = UUID.randomUUID();
         var release = new java.util.concurrent.CountDownLatch(1);
         when(mapper.events(eq(slow), anyLong(), anyLong()))
@@ -91,7 +91,7 @@ class AgentEventStreamsTest {
 
     @Test
     void subscriptionsAreBoundedAndReplayStartsAtRequestedCursor() {
-        var mapper = mock(AgentMapper.class);
+        var mapper = mock(AgentEventMapper.class);
         UUID task = UUID.randomUUID();
         when(mapper.events(any(), anyLong(), anyLong())).thenReturn(List.of());
         var streams = new AgentEventStreams(mapper);

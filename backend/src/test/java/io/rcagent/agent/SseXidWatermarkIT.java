@@ -31,7 +31,7 @@ class SseXidWatermarkIT {
 
     HikariDataSource ds;
     JdbcTemplate db;
-    AgentMapper mapper;
+    AgentEventMapper mapper;
     UUID task;
     UUID run = UUID.randomUUID();
 
@@ -52,8 +52,8 @@ class SseXidWatermarkIT {
         var factory = new SqlSessionFactoryBean();
         factory.setDataSource(ds);
         factory.setTypeHandlers(new UuidTypeHandler());
-        factory.setMapperLocations(new ClassPathResource("mappers/AgentMapper.xml"));
-        mapper = new SqlSessionTemplate(factory.getObject()).getMapper(AgentMapper.class);
+        factory.setMapperLocations(new ClassPathResource("mappers/AgentEventMapper.xml"));
+        mapper = new SqlSessionTemplate(factory.getObject()).getMapper(AgentEventMapper.class);
     }
 
     @AfterEach
@@ -116,9 +116,9 @@ class SseXidWatermarkIT {
     void resumingFromACursorContinuesWithoutLossOrDuplicates() throws Exception {
         for (int i = 1; i <= 5; i++) db.update("INSERT INTO agent_event(task_id,run_id,type,summary) VALUES (?,?,'TOOL_STARTED',?)", task, run, "e" + i);
         var first = mapper.events(task, 0, 0);
-        assertThat(first).extracting(AgentMapper.Event::summary).containsExactly("e1", "e2", "e3", "e4", "e5");
+        assertThat(first).extracting(AgentEventMapper.Event::summary).containsExactly("e1", "e2", "e3", "e4", "e5");
         var third = first.get(2);
         var resumed = mapper.events(task, third.xid(), third.id());
-        assertThat(resumed).extracting(AgentMapper.Event::summary).containsExactly("e4", "e5");
+        assertThat(resumed).extracting(AgentEventMapper.Event::summary).containsExactly("e4", "e5");
     }
 }

@@ -26,9 +26,9 @@ class AgentAttributionIT {
             ds.setJdbcUrl(pg.getJdbcUrl()); ds.setUsername(pg.getUsername()); ds.setPassword(pg.getPassword()); Flyway.configure().dataSource(ds).load().migrate();
             var config=new org.apache.ibatis.session.Configuration(); config.addMapper(InvocationLedger.class); config.setMapUnderscoreToCamelCase(true);
             var factory=new SqlSessionFactoryBean(); factory.setConfiguration(config); factory.setDataSource(ds); factory.setTypeHandlers(new UuidTypeHandler());
-            factory.setMapperLocations(new ClassPathResource("mappers/AgentMapper.xml"),new ClassPathResource("mappers/TaskMapper.xml"));
+            factory.setMapperLocations(new ClassPathResource("mappers/AgentEventMapper.xml"),new ClassPathResource("mappers/AgentEvidenceMapper.xml"),new ClassPathResource("mappers/AgentRecoveryMapper.xml"),new ClassPathResource("mappers/AgentReportMapper.xml"),new ClassPathResource("mappers/AgentLeaseMapper.xml"),new ClassPathResource("mappers/TaskMapper.xml"));
             var session=new SqlSessionTemplate(factory.getObject()); var ledger=session.getMapper(InvocationLedger.class);
-            var journal=new MyBatisAgentJournal(session.getMapper(AgentMapper.class),session.getMapper(TaskMapper.class),SchedulingProperties.defaults(),new ObjectMapper(),event->{},null,ledger);
+            var journal=new MyBatisAgentJournal(session.getMapper(AgentEventMapper.class),session.getMapper(AgentEvidenceMapper.class),session.getMapper(AgentRecoveryMapper.class),session.getMapper(AgentReportMapper.class),session.getMapper(AgentLeaseMapper.class),session.getMapper(TaskMapper.class),SchedulingProperties.defaults(),new ObjectMapper(),event->{},null,ledger);
             var tx=new TransactionTemplate(new DataSourceTransactionManager(ds)); var db=new JdbcTemplate(ds);
             UUID task=UUID.randomUUID(),run=UUID.randomUUID(),fresh=UUID.randomUUID(),model=UUID.randomUUID(),tool=UUID.randomUUID();
             db.update("INSERT INTO diagnosis_task(id,service,symptom,window_start,window_end,status,created_by,created_at,started_at,lease_until,lease_token,input_digest) VALUES (?,'svc','err',now()-interval '1 minute',now(),'RUNNING','admin',now(),now(),now()+interval '1 minute',?,'abc')",task,run);
@@ -45,7 +45,7 @@ class AgentAttributionIT {
             assertThat(db.queryForObject("SELECT count(*) FROM agent_evidence WHERE run_id=?",Integer.class,run)).isOne();
             assertThat(db.queryForObject("SELECT count(*) FROM agent_event WHERE invocation_id=?",Integer.class,tool)).isEqualTo(2);
             tx.executeWithoutResult(t->journal.resume(task,fresh));
-            var adopted=session.getMapper(AgentMapper.class).evidenceList(task,fresh).getFirst(); assertThat(adopted.invocationId()).isEqualTo(tool);
+            var adopted=session.getMapper(AgentEvidenceMapper.class).evidenceList(task,fresh).getFirst(); assertThat(adopted.invocationId()).isEqualTo(tool);
             var scope=new ObjectMapper().readTree(adopted.scopeJson()); assertThat(scope.path("collectedRunId").asText()).isEqualTo(run.toString()); assertThat(scope.path("adoptedFromRunId").asText()).isEqualTo(run.toString());
         }
     }

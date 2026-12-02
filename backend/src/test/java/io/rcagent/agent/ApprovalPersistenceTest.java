@@ -21,11 +21,12 @@ class ApprovalPersistenceTest {
     final UUID task = UUID.randomUUID(), run = UUID.randomUUID(), id = UUID.randomUUID();
     final String fingerprint = "a".repeat(64);
     final ApprovalMapper mapper = mock(ApprovalMapper.class);
-    final AgentMapper journal = mock(AgentMapper.class);
+    final AgentLeaseMapper leases = mock(AgentLeaseMapper.class);
+    final AgentEventMapper eventMapper = mock(AgentEventMapper.class);
     final org.springframework.context.ApplicationEventPublisher events = mock(org.springframework.context.ApplicationEventPublisher.class);
     final MyBatisApprovalStore store =
             new MyBatisApprovalStore(
-                    mapper, journal, SchedulingProperties.defaults(), events);
+                    mapper, leases, eventMapper, SchedulingProperties.defaults(), events);
 
     ApprovalMapper.Row row(ApprovalStore.State state) {
         return new ApprovalMapper.Row(
@@ -43,8 +44,8 @@ class ApprovalPersistenceTest {
     }
 
     void active() {
-        when(journal.active(task, run, 600, true)).thenReturn(Optional.of(task));
-        when(journal.active(task, run, 600, false)).thenReturn(Optional.of(task));
+        when(leases.active(task, run, 600, true)).thenReturn(Optional.of(task));
+        when(leases.active(task, run, 600, false)).thenReturn(Optional.of(task));
     }
 
     @Test
@@ -55,13 +56,13 @@ class ApprovalPersistenceTest {
                 List.of(
                         "mappers/ApprovalMapper.xml",
                         "mappers/TaskMapper.xml",
-                        "mappers/AgentMapper.xml")) {
+                        "mappers/AgentLeaseMapper.xml")) {
             try (var input = getClass().getClassLoader().getResourceAsStream(path)) {
                 new XMLMapperBuilder(input, config, path, config.getSqlFragments()).parse();
             }
         }
         String active =
-                config.getMappedStatement("io.rcagent.agent.AgentMapper.active")
+                config.getMappedStatement("io.rcagent.agent.AgentLeaseMapper.active")
                         .getBoundSql(Map.of("lock", false))
                         .getSql();
         assertThat(active)
@@ -106,7 +107,7 @@ class ApprovalPersistenceTest {
     @Test
     void leaseLostAfterLockCannotCreateAnApproval() {
         active();
-        when(journal.active(task, run, 600, false)).thenReturn(Optional.empty());
+        when(leases.active(task, run, 600, false)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> store.request(task, run, "query_logs", fingerprint, "{}", 120))
                 .isInstanceOf(BusinessException.class);
         verifyNoInteractions(mapper);
@@ -140,7 +141,7 @@ class ApprovalPersistenceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("code")
                 .isEqualTo("APPROVAL_EXPIRED");
-        verify(journal, never()).event(any(), any(), any(), any());
+        verify(eventMapper, never()).event(any(), any(), any(), any());
     }
 
     @Test
@@ -175,7 +176,7 @@ class ApprovalPersistenceTest {
             assertThat(List.of(approve.get(5, TimeUnit.SECONDS), reject.get(5, TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(true, false);
             verify(events).publishEvent(new TaskEventCreated(task));
-            verify(journal, times(1)).event(any(), any(), any(), any());
+            verify(eventMapper, times(1)).event(any(), any(), any(), any());
         } finally {
             pool.shutdownNow();
         }

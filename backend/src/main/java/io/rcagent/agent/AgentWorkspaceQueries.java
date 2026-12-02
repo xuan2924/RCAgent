@@ -23,7 +23,7 @@ public class AgentWorkspaceQueries {
             @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) String summary,
             @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) Instant createdAt,
             UUID invocationId) {
-        static Event of(AgentMapper.Event value) {
+        static Event of(AgentEventMapper.Event value) {
             return new Event(
                     Long.toString(value.id()),
                     value.runId(),
@@ -65,12 +65,21 @@ public class AgentWorkspaceQueries {
 
     public record Invocations(List<Row> rows, long knownUsage, int total) {}
 
-    private final AgentMapper mapper;
+    private final AgentEventMapper eventMapper;
+    private final AgentReportMapper reportMapper;
+    private final AgentEvidenceMapper evidenceMapper;
     private final InvocationLedger ledger;
     private final ObjectMapper json;
 
-    public AgentWorkspaceQueries(AgentMapper mapper, InvocationLedger ledger, ObjectMapper json) {
-        this.mapper = mapper;
+    public AgentWorkspaceQueries(
+            AgentEventMapper eventMapper,
+            AgentReportMapper reportMapper,
+            AgentEvidenceMapper evidenceMapper,
+            InvocationLedger ledger,
+            ObjectMapper json) {
+        this.eventMapper = eventMapper;
+        this.reportMapper = reportMapper;
+        this.evidenceMapper = evidenceMapper;
         this.ledger = ledger;
         this.json = json;
     }
@@ -84,7 +93,7 @@ public class AgentWorkspaceQueries {
     }
 
     public ReportView report(UUID task) {
-        return mapper.finalReport(task)
+        return reportMapper.finalReport(task)
                 .map(
                         value -> {
                             try {
@@ -103,7 +112,7 @@ public class AgentWorkspaceQueries {
     }
 
     public List<Evidence> evidence(UUID task, UUID run) {
-        return mapper.evidenceList(task, run).stream()
+        return evidenceMapper.evidenceList(task, run).stream()
                 .map(
                         value ->
                                 new Evidence(
@@ -119,7 +128,7 @@ public class AgentWorkspaceQueries {
     }
 
     public List<Event> events(UUID task, long after) {
-        return mapper.eventsById(task, after).stream().map(Event::of).toList();
+        return eventMapper.eventsById(task, after).stream().map(Event::of).toList();
     }
 
     private static Row row(InvocationLedger.Row value) {

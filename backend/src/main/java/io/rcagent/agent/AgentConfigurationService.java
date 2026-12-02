@@ -10,14 +10,14 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class AgentConfigurationService {
-    private final AgentMapper mapper;
+    private final AgentConfigurationMapper mapper;
     private final ObjectMapper json;
     private final ModelProperties secrets;
 
     public record View(AgentSettings settings, boolean keyConfigured) {}
 
     public AgentConfigurationService(
-            AgentMapper mapper, ObjectMapper json, ModelProperties secrets) {
+            AgentConfigurationMapper mapper, ObjectMapper json, ModelProperties secrets) {
         this.mapper = mapper;
         this.json = json;
         this.secrets = secrets;

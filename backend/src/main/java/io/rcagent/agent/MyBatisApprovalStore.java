@@ -12,16 +12,18 @@ import java.util.*;
 @Repository
 public class MyBatisApprovalStore implements ApprovalStore {
     private final ApprovalMapper approvals;
-    private final AgentMapper journal;
+    private final AgentLeaseMapper leases;
+    private final AgentEventMapper journal;
     private final SchedulingProperties scheduling;
 
     private final org.springframework.context.ApplicationEventPublisher events;
 
     public MyBatisApprovalStore(
-            ApprovalMapper approvals, AgentMapper journal, SchedulingProperties scheduling,
-            org.springframework.context.ApplicationEventPublisher events) {
+            ApprovalMapper approvals, AgentLeaseMapper leases, AgentEventMapper journal,
+            SchedulingProperties scheduling, org.springframework.context.ApplicationEventPublisher events) {
         this.events = events;
         this.approvals = approvals;
+        this.leases = leases;
         this.journal = journal;
         this.scheduling = scheduling;
     }
@@ -124,8 +126,8 @@ public class MyBatisApprovalStore implements ApprovalStore {
 
     private void fence(UUID task, UUID run) {
         if (Thread.currentThread().isInterrupted()
-                || journal.active(task, run, scheduling.timeoutSeconds(), true).isEmpty()
-                || journal.active(task, run, scheduling.timeoutSeconds(), false).isEmpty())
+                || leases.active(task, run, scheduling.timeoutSeconds(), true).isEmpty()
+                || leases.active(task, run, scheduling.timeoutSeconds(), false).isEmpty())
             throw conflict("LEASE_LOST");
     }
 

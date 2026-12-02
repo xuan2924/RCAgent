@@ -14,7 +14,11 @@ import java.util.*;
 
 @Repository
 public class MyBatisAgentJournal implements AgentJournal {
-    private final AgentMapper mapper;
+    private final AgentEventMapper eventMapper;
+    private final AgentEvidenceMapper evidenceMapper;
+    private final AgentRecoveryMapper recoveryMapper;
+    private final AgentReportMapper reportMapper;
+    private final AgentLeaseMapper leaseMapper;
     private final TaskMapper tasks;
     private final SchedulingProperties scheduling;
     private final ObjectMapper json;
@@ -28,14 +32,20 @@ public class MyBatisAgentJournal implements AgentJournal {
     public void modelFinish(UUID id,String state,DiagnosticModel.Usage usage,long ms) { ledger.finish(id,state,usage,ms); }
     @Transactional
     public void event(UUID task,UUID run,String type,String summary,UUID invocation) {
-        fence(task,run,true); mapper.toolEvent(task,run,type,summary,invocation); events.publishEvent(new TaskEventCreated(task));
+        fence(task,run,true); eventMapper.toolEvent(task,run,type,summary,invocation); events.publishEvent(new TaskEventCreated(task));
     }
 
     @org.springframework.beans.factory.annotation.Autowired
-    public MyBatisAgentJournal(AgentMapper mapper, TaskMapper tasks, SchedulingProperties scheduling,
+    public MyBatisAgentJournal(AgentEventMapper eventMapper, AgentEvidenceMapper evidenceMapper,
+            AgentRecoveryMapper recoveryMapper, AgentReportMapper reportMapper, AgentLeaseMapper leaseMapper,
+            TaskMapper tasks, SchedulingProperties scheduling,
             ObjectMapper json, org.springframework.context.ApplicationEventPublisher events,
             io.rcagent.alert.AlertMapper alerts, InvocationLedger ledger) {
-        this.mapper = mapper;
+        this.eventMapper = eventMapper;
+        this.evidenceMapper = evidenceMapper;
+        this.recoveryMapper = recoveryMapper;
+        this.reportMapper = reportMapper;
+        this.leaseMapper = leaseMapper;
         this.tasks = tasks;
         this.scheduling = scheduling;
         this.json = json;
@@ -58,18 +68,18 @@ public class MyBatisAgentJournal implements AgentJournal {
 
     private void fence(UUID task, UUID run, boolean lock) {
         if (Thread.currentThread().isInterrupted()
-                || mapper.active(task, run, scheduling.timeoutSeconds(), lock).isEmpty())
+                || leaseMapper.active(task, run, scheduling.timeoutSeconds(), lock).isEmpty())
             throw lost();
         // Lock acquisition may have waited; evaluate wall-clock expiry again after ownership is
         // locked.
-        if (lock && mapper.active(task, run, scheduling.timeoutSeconds(), false).isEmpty())
+        if (lock && leaseMapper.active(task, run, scheduling.timeoutSeconds(), false).isEmpty())
             throw lost();
     }
 
     @Transactional
     public void event(UUID task, UUID run, String type, String summary) {
         fence(task, run, true);
-        mapper.event(task, run, type, summary);
+        eventMapper.event(task, run, type, summary);
         events.publishEvent(new TaskEventCreated(task));
     }
 
@@ -98,15 +108,15 @@ public class MyBatisAgentJournal implements AgentJournal {
         UUID id = UUID.randomUUID();
         com.fasterxml.jackson.databind.node.ObjectNode scope=result.scope()==null ? json.createObjectNode() : json.valueToTree(result.scope());
         scope.put("collectedRunId",run.toString());
-        mapper.evidence(id, task, run, result.source(), result.content(), result.hasObservations(),invocation,scope.toString());
+        evidenceMapper.evidence(id, task, run, result.source(), result.content(), result.hasObservations(),invocation,scope.toString());
         if (checkpoint) {
             try {
-                mapper.checkpoint(id, task, run, json.writeValueAsString(result));
+                recoveryMapper.checkpoint(id, task, run, json.writeValueAsString(result));
             } catch (JsonProcessingException e) {
                 throw checkpointFailure();
             }
         }
-        mapper.toolEvent(
+        eventMapper.toolEvent(
                 task,
                 run,
                 "EVIDENCE_SAVED",
@@ -119,12 +129,12 @@ public class MyBatisAgentJournal implements AgentJournal {
     @Transactional
     public Map<UUID, DiagnosticTools.Result> resume(UUID task, UUID run) {
         fence(task, run, true);
-        var source = mapper.resumeFrom(task);
+        var source = recoveryMapper.resumeFrom(task);
         if (source.isEmpty()) return Map.of();
         // Adoption, copies and checkpoint-used marker share the lease lock and one transaction.
         var results = new LinkedHashMap<UUID, DiagnosticTools.Result>();
-        var entries = new ArrayList<AgentMapper.Restored>();
-        for (var saved : mapper.checkpoints(task, source.get())) {
+        var entries = new ArrayList<AgentEvidenceMapper.Restored>();
+        for (var saved : recoveryMapper.checkpoints(task, source.get())) {
             DiagnosticTools.Result result;
             try {
                 result = json.readValue(saved.payload(), DiagnosticTools.Result.class);
@@ -134,15 +144,15 @@ public class MyBatisAgentJournal implements AgentJournal {
             if (result == null || !ToolDefinitions.checkpointSource(result.source()))
                 throw checkpointFailure();
             UUID id = UUID.randomUUID();
-            entries.add(new AgentMapper.Restored(id, result, saved.payload(),saved.evidenceId()));
+            entries.add(new AgentEvidenceMapper.Restored(id, result, saved.payload(),saved.evidenceId()));
             results.put(id, result);
         }
         if (!entries.isEmpty()) {
-            mapper.restoreEvidence(task, run, entries);
-            mapper.restoreCheckpoints(task, run, entries);
+            evidenceMapper.restoreEvidence(task, run, entries);
+            recoveryMapper.restoreCheckpoints(task, run, entries);
         }
-        if (mapper.adopted(task, run, source.get()) != 1) throw lost();
-        mapper.event(
+        if (recoveryMapper.adopted(task, run, source.get()) != 1) throw lost();
+        eventMapper.event(
                 task,
                 run,
                 "CHECKPOINT_ADOPTED",
@@ -164,7 +174,7 @@ public class MyBatisAgentJournal implements AgentJournal {
     public void report(UUID task, UUID run, DiagnosticReport report) {
         fence(task, run, true);
         try {
-            mapper.report(task, run, json.writeValueAsString(report));
+            reportMapper.report(task, run, json.writeValueAsString(report));
         } catch (JsonProcessingException e) {
             throw new BusinessException(
                     "REPORT_SERIALIZATION_FAILED", "报告无法保存", HttpStatus.INTERNAL_SERVER_ERROR);

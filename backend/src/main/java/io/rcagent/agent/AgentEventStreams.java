@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Bounded replay subscriptions. Disconnects never change task state. */
 @Component
 public class AgentEventStreams {
-    private final AgentMapper mapper;
+    private final AgentEventMapper mapper;
     private final Semaphore admission = new Semaphore(16);
     private final ScheduledThreadPoolExecutor polling =
             new ScheduledThreadPoolExecutor(
@@ -43,7 +43,7 @@ public class AgentEventStreams {
                     new ThreadPoolExecutor.AbortPolicy());
     private final Set<Subscription> subscriptions = ConcurrentHashMap.newKeySet();
 
-    public AgentEventStreams(AgentMapper mapper) {
+    public AgentEventStreams(AgentEventMapper mapper) {
         this.mapper = mapper;
         polling.setRemoveOnCancelPolicy(true);
         polling.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);

@@ -1,6 +1,6 @@
 package io.rcagent.knowledge;
 
-import io.rcagent.agent.AgentMapper;
+import io.rcagent.agent.AgentReportMapper;
 import io.rcagent.common.BusinessException;
 import io.rcagent.common.mybatis.UuidTypeHandler;
 import java.time.Instant;
@@ -13,7 +13,7 @@ import static org.mockito.Mockito.*;
 
 class KnowledgeServiceTest {
     final KnowledgeMapper mapper = mock(KnowledgeMapper.class);
-    final AgentMapper reports = mock(AgentMapper.class);
+    final AgentReportMapper reports = mock(AgentReportMapper.class);
     final KnowledgeService service = new KnowledgeService(mapper, reports);
     final UUID id = UUID.randomUUID();
     KnowledgeMapper.Row row(long version) { return new KnowledgeMapper.Row(id, "手册", "连接池检查步骤", "runbook", version, null, null, "admin", "admin", Instant.EPOCH, Instant.EPOCH); }
@@ -42,7 +42,7 @@ class KnowledgeServiceTest {
         when(reports.finalReport(id)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.fromReport(id, new KnowledgeService.ReportImport("report", run, true), "admin"))
             .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("REPORT_NOT_PUBLISHED");
-        when(reports.finalReport(id)).thenReturn(Optional.of(new AgentMapper.PublishedReport(run, "published content")));
+        when(reports.finalReport(id)).thenReturn(Optional.of(new AgentReportMapper.PublishedReport(run, "published content")));
         assertThatThrownBy(() -> service.fromReport(id, new KnowledgeService.ReportImport("report", UUID.randomUUID(), true), "admin"))
             .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("REPORT_RUN_CHANGED");
         verifyNoInteractions(mapper);

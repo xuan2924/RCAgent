@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.agent.AgentEventMapper">
+  <insert id="event">
+    INSERT INTO agent_event(task_id,run_id,type,summary) VALUES(#{task},#{run},#{type},#{summary})
+  </insert>
+  <insert id="toolEvent">
+    INSERT INTO agent_event(task_id,run_id,type,summary,invocation_id) VALUES(#{task},#{run},#{type},#{summary},#{invocation})
+  </insert>
+  <select id="eventsById" resultType="io.rcagent.agent.AgentEventMapper$Event">
+    SELECT id,run_id,type,summary,created_at,invocation_id,0::bigint AS xid FROM agent_event WHERE task_id=#{task} AND id&gt;#{after} ORDER BY id LIMIT 100
+  </select>
+  <select id="xidOf" resultType="java.lang.Long">
+    SELECT xid::text::bigint FROM agent_event WHERE task_id=#{task} AND id=#{id}
+  </select>
+  <select id="events" resultType="io.rcagent.agent.AgentEventMapper$Event">
+    SELECT id,run_id,type,summary,created_at,invocation_id,xid::text::bigint AS xid FROM agent_event
+    WHERE task_id=#{task}
+      AND (xid,id) &gt; (CAST(CAST(#{xid} AS text) AS xid8),#{id})
+      AND xid &lt; pg_snapshot_xmin(pg_current_snapshot())
+    ORDER BY xid,id LIMIT 100
+  </select>
+</mapper>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.agent.AgentReportMapper">
+  <insert id="report">
+    INSERT INTO agent_report(task_id,run_id,content) VALUES(#{task},#{run},#{content})
+  </insert>
+  <select id="completedRun" resultType="java.util.UUID">
+    SELECT completed_run FROM diagnosis_task WHERE id=#{task} AND status='COMPLETED'
+  </select>
+  <select id="reportForRun" resultType="io.rcagent.agent.AgentReportMapper$PublishedReport">
+    SELECT run_id,content FROM agent_report WHERE task_id=#{task} AND run_id=#{run}
+  </select>
+</mapper>

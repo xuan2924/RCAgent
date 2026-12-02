@@ -68,7 +68,8 @@ class ChildPersistenceTest {
         var store =
                 new MyBatisChildExecutions(
                         children,
-                        mock(AgentMapper.class),
+                        mock(AgentLeaseMapper.class),
+                        mock(AgentEventMapper.class),
                         SchedulingProperties.defaults(),
                         new ObjectMapper(), event -> {});
         assertThat(store.list(task).getFirst().status()).isEqualTo("INTERRUPTED");
@@ -78,14 +79,16 @@ class ChildPersistenceTest {
     @Test
     void leaseExpiryWhileAcquiringLockPreventsChildCreationAndCompletion() {
         UUID task = UUID.randomUUID(), run = UUID.randomUUID();
-        var journal = mock(AgentMapper.class);
+        var leases = mock(AgentLeaseMapper.class);
+        var eventMapper = mock(AgentEventMapper.class);
         var children = mock(ChildMapper.class);
-        when(journal.active(task, run, 600, true)).thenReturn(Optional.of(task));
-        when(journal.active(task, run, 600, false)).thenReturn(Optional.empty());
+        when(leases.active(task, run, 600, true)).thenReturn(Optional.of(task));
+        when(leases.active(task, run, 600, false)).thenReturn(Optional.empty());
         var store =
                 new MyBatisChildExecutions(
                         children,
-                        journal,
+                        leases,
+                        eventMapper,
                         SchedulingProperties.defaults(),
                         new ObjectMapper(), event -> {});
         assertThatThrownBy(() -> store.begin(task, run, DiagnosticRole.LOGS, "check"))
@@ -98,10 +101,10 @@ class ChildPersistenceTest {
                 .extracting("code")
                 .isEqualTo("LEASE_LOST");
         verifyNoInteractions(children);
-        verify(journal, never()).event(any(), any(), anyString(), anyString());
+        verify(eventMapper, never()).event(any(), any(), anyString(), anyString());
         var events = mock(org.springframework.context.ApplicationEventPublisher.class);
-        var activeStore = new MyBatisChildExecutions(children, journal, SchedulingProperties.defaults(), new ObjectMapper(), events);
-        when(journal.active(task, run, 600, false)).thenReturn(Optional.of(task));
+        var activeStore = new MyBatisChildExecutions(children, leases, eventMapper, SchedulingProperties.defaults(), new ObjectMapper(), events);
+        when(leases.active(task, run, 600, false)).thenReturn(Optional.of(task));
         UUID child = activeStore.begin(task, run, DiagnosticRole.LOGS, "check");
         when(children.finish(task, run, child, null, "ERROR")).thenReturn(1);
         activeStore.finish(task, run, child, null, "ERROR");

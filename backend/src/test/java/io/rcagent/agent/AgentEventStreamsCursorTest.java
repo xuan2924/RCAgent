@@ -11,10 +11,10 @@ import java.util.UUID;
 class AgentEventStreamsCursorTest {
     @Test
     void streamPagesWithXidIdCursorOfTheLastSentEvent() {
-        var mapper = mock(AgentMapper.class);
+        var mapper = mock(AgentEventMapper.class);
         UUID task = UUID.randomUUID();
         var page = java.util.stream.LongStream.rangeClosed(1, 100)
-                .mapToObj(id -> new AgentMapper.Event(id, UUID.randomUUID(), "TOOL_STARTED", "query", java.time.Instant.EPOCH, null, 500L + id))
+                .mapToObj(id -> new AgentEventMapper.Event(id, UUID.randomUUID(), "TOOL_STARTED", "query", java.time.Instant.EPOCH, null, 500L + id))
                 .toList();
         when(mapper.events(task, 0L, 0L)).thenReturn(page);
         when(mapper.events(eq(task), eq(600L), eq(100L))).thenReturn(List.of());
