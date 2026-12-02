@@ -2,19 +2,28 @@ package io.rcagent.db;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
+import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfo;
+import org.flywaydb.core.api.MigrationState;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
-/** Real disposable PostgreSQL: the repository ships exactly one clean core baseline. */
+/** Real disposable PostgreSQL: every committed migration applies in version order in one run. */
 class FlywayMigrationIT {
+    private static final Pattern VERSIONED = Pattern.compile("^V(\\d+)__[a-z0-9_]+\\.sql$");
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
         DockerImageName.parse("pgvector/pgvector:0.8.0-pg17").asCompatibleSubstituteFor("postgres"));
     static Flyway flyway;
@@ -29,13 +38,26 @@ class FlywayMigrationIT {
 
     @AfterAll static void removeContainer() { postgres.stop(); }
 
-    @Test void emptyDatabaseMigratesFromASingleCoreBaselineInOneRun() {
+    @Test void emptyDatabaseAppliesEveryCommittedMigrationInVersionOrderInOneRun() throws Exception {
         flyway.validate();
-        var applied = flyway.info().applied();
-        assertThat(applied).hasSize(1);
-        assertThat(applied[0].getVersion().toString()).isEqualTo("1");
-        assertThat(applied[0].getScript()).isEqualTo("V1__core_schema.sql");
+        var expected = committedMigrations();
+        assertThat(expected).isNotEmpty();
+        assertThat(expected).extracting(CommittedMigration::version)
+            .as("committed migrations have unique sequential versions")
+            .containsExactlyElementsOf(IntStream.rangeClosed(1, expected.size()).boxed().toList());
+
+        MigrationInfo[] applied = flyway.info().applied();
+        assertThat(applied).hasSameSizeAs(expected);
+        for (int i = 0; i < expected.size(); i++) {
+            assertThat(applied[i].getVersion().toString()).isEqualTo(Integer.toString(expected.get(i).version()));
+            assertThat(applied[i].getScript()).isEqualTo(expected.get(i).filename());
+            assertThat(applied[i].getState()).isEqualTo(MigrationState.SUCCESS);
+        }
         assertThat(flyway.info().pending()).isEmpty();
+        assertThat(flyway.info().all()).allMatch(info -> info.getState() == MigrationState.SUCCESS);
+        assertThat(applied).extracting(info -> info.getVersion().toString())
+            .as("the core baseline and this ticket's migration were both applied")
+            .contains("1", "2");
     }
 
     @Test void baselineReservesExtensionsAndTablesForLaterTickets() throws Exception {
@@ -66,6 +88,23 @@ class FlywayMigrationIT {
                 .noneMatch(definition -> definition.contains("mock-orders") || definition.contains("RESTORE_MOCK_OUTPUT"));
         }
     }
+
+    private static List<CommittedMigration> committedMigrations() throws IOException {
+        var migrations = new ArrayList<CommittedMigration>();
+        for (var resource :
+                new PathMatchingResourcePatternResolver().getResources("classpath*:db/migration/*.sql")) {
+            String filename = Objects.requireNonNull(resource.getFilename());
+            var matcher = VERSIONED.matcher(filename);
+            assertThat(matcher.matches())
+                .as("Unexpected migration filename: %s", filename)
+                .isTrue();
+            migrations.add(new CommittedMigration(Integer.parseInt(matcher.group(1)), filename));
+        }
+        migrations.sort(Comparator.comparingInt(CommittedMigration::version));
+        return migrations;
+    }
+
+    private record CommittedMigration(int version, String filename) {}
 
     private static Connection connect() throws Exception {
         return DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
