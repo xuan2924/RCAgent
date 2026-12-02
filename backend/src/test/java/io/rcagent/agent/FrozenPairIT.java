@@ -44,7 +44,7 @@ class FrozenPairIT {
                 ch.copyFileToContainer(MountableFile.forHostPath(Path.of("../deploy/clickhouse",ddl).toAbsolutePath()),"/tmp/t.sql");
                 assertThat(ch.execInContainer("sh","-c","clickhouse-client --password \"$CLICKHOUSE_PASSWORD\" --multiquery < /tmp/t.sql").getExitCode()).isZero();
             }
-            var http=new ClickHouseHttp(new TelemetryProperties(URI.create("http://"+ch.getHost()+":"+ch.getMappedPort(8123)),"default",password,"logs","metrics","spans"),new StorageAdmission());
+            var http=new ClickHouseHttp(new TelemetryProperties(URI.create("http://"+ch.getHost()+":"+ch.getMappedPort(8123)),"default",password),new StorageAdmission());
             try {
                 for(String table:List.of("logs","metrics","spans")) {
                     int n=0; var insert=new StringBuilder("INSERT INTO "+table+" FORMAT JSONEachRow\n");

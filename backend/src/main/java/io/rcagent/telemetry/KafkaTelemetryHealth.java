@@ -19,10 +19,9 @@ public class KafkaTelemetryHealth {
     private final Supplier<Admin> clients;
     private final List<Target> targets;
     @org.springframework.beans.factory.annotation.Autowired
-    public KafkaTelemetryHealth(KafkaAdmin admin,TelemetryProperties telemetry,OtlpProperties otlp) {
+    public KafkaTelemetryHealth(KafkaAdmin admin,OtlpProperties otlp) {
         this(() -> Admin.create(admin.getConfigurationProperties()),List.of(
-                new Target(telemetry.logTopic(),"rcagent-logs-v1"),new Target(telemetry.metricTopic(),"rcagent-metrics-v1"),
-                new Target(telemetry.spanTopic(),"rcagent-spans-v1"),new Target(otlp.logTopic(),"rcagent-otlp-logs-v1"),
+                new Target(otlp.logTopic(),"rcagent-otlp-logs-v1"),
                 new Target(otlp.metricTopic(),"rcagent-otlp-metrics-v1"),new Target(otlp.spanTopic(),"rcagent-otlp-spans-v1")));
     }
     KafkaTelemetryHealth(Supplier<Admin> clients,List<Target> targets) { this.clients=clients; this.targets=List.copyOf(targets); }

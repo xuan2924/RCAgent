@@ -7,6 +7,10 @@ import io.opentelemetry.proto.logs.v1.*;
 import io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceRequest;
 import io.opentelemetry.proto.metrics.v1.*;
 import io.opentelemetry.proto.resource.v1.Resource;
+import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest;
+import io.opentelemetry.proto.trace.v1.ResourceSpans;
+import io.opentelemetry.proto.trace.v1.ScopeSpans;
+import io.opentelemetry.proto.trace.v1.Span;
 import io.rcagent.common.BusinessException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.*;
@@ -25,7 +29,7 @@ class OtlpConsumerTest {
     private final MetricStore metrics=mock(MetricStore.class);
     private final SpanStore spans=mock(SpanStore.class);
     private final OtlpConsumer consumer=new OtlpConsumer(new KafkaBatches(kafka,json),new OtlpDecoder(json),new OtlpProperties("otlp.logs","otlp.metrics","otlp.spans"),
-            new LogIngestion(entries -> {},validators.getValidator()),new MetricIngestion(entries -> {},validators.getValidator()),new SpanIngestion(entries -> {},validators.getValidator()),logs,metrics,spans);
+            new LogIngestion(validators.getValidator()),new MetricIngestion(validators.getValidator()),new SpanIngestion(validators.getValidator()),logs,metrics,spans);
     @AfterEach void close() { validators.close(); }
     private Resource.Builder resource() {
         return Resource.newBuilder().addAttributes(KeyValue.newBuilder().setKey("service.name").setValue(AnyValue.newBuilder().setStringValue("orders")))
@@ -83,6 +87,34 @@ class OtlpConsumerTest {
         verifyNoInteractions(metrics);
         consumer.metrics(records);
         verify(metrics).append(argThat(rows -> rows.stream().map(MetricSample::name).toList().equals(List.of("duration.bucket","duration.count"))));
+    }
+    @Test void oneInvalidLogInAMixedBatchIsQuarantinedWithReasonWhileSiblingsAreStored() throws Exception {
+        var valid=LogRecord.newBuilder().setTimeUnixNano(1767225600123456789L).setSeverityNumberValue(17).setBody(AnyValue.newBuilder().setStringValue("timeout"));
+        var noSeverity=LogRecord.newBuilder().setTimeUnixNano(1767225600123456789L).setBody(AnyValue.newBuilder().setStringValue("no severity"));
+        var other=LogRecord.newBuilder().setTimeUnixNano(1767225601123456789L).setSeverityNumberValue(9).setBody(AnyValue.newBuilder().setStringValue("fine"));
+        byte[] payload=ExportLogsServiceRequest.newBuilder().addResourceLogs(ResourceLogs.newBuilder().setResource(resource())
+                .addScopeLogs(ScopeLogs.newBuilder().addLogRecords(valid).addLogRecords(noSeverity).addLogRecords(other))).build().toByteArray();
+        when(kafka.send(eq("otlp.logs.invalid"),anyString(),anyString())).thenReturn(CompletableFuture.completedFuture(null));
+        consumer.logs(List.of(new ConsumerRecord<String,byte[]>("otlp.logs",0,7,null,payload)));
+        verify(logs).append(argThat(rows -> rows.size()==2 && rows.stream().map(LogEntry::message).allMatch(m -> m.contains("timeout") || m.contains("fine"))));
+        var body=ArgumentCaptor.forClass(String.class);
+        verify(kafka).send(eq("otlp.logs.invalid"),eq("otlp.logs:0:7:1"),body.capture());
+        assertThat(json.readTree(body.getValue()).path("reason").asText()).isEqualTo("OTLP_SEVERITY_INVALID");
+    }
+    private Span.Builder span(String name,int kind) {
+        return Span.newBuilder().setTraceId(com.google.protobuf.ByteString.copyFrom(new byte[]{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}))
+                .setSpanId(com.google.protobuf.ByteString.copyFrom(new byte[]{1,2,3,4,5,6,7,(byte)name.length()})).setName(name).setKindValue(kind)
+                .setStartTimeUnixNano(1767225600123456789L).setEndTimeUnixNano(1767225600223456789L);
+    }
+    @Test void oneInvalidSpanInAMixedBatchIsQuarantinedWithReasonWhileSiblingsAreStored() throws Exception {
+        byte[] payload=ExportTraceServiceRequest.newBuilder().addResourceSpans(ResourceSpans.newBuilder().setResource(resource())
+                .addScopeSpans(ScopeSpans.newBuilder().addSpans(span("a",2)).addSpans(span("bb",99)).addSpans(span("ccc",3)))).build().toByteArray();
+        when(kafka.send(eq("otlp.spans.invalid"),anyString(),anyString())).thenReturn(CompletableFuture.completedFuture(null));
+        consumer.spans(List.of(new ConsumerRecord<String,byte[]>("otlp.spans",0,9,null,payload)));
+        verify(spans).append(argThat(rows -> rows.size()==2 && rows.stream().map(TraceSpan::name).toList().equals(List.of("a","ccc"))));
+        var body=ArgumentCaptor.forClass(String.class);
+        verify(kafka).send(eq("otlp.spans.invalid"),eq("otlp.spans:0:9:1"),body.capture());
+        assertThat(json.readTree(body.getValue()).path("reason").asText()).isEqualTo("OTLP_SPAN_KIND_INVALID");
     }
     @Test void storageFailureEscapesWithoutPoisonQuarantine() {
         doThrow(new IllegalStateException("storage unavailable")).when(logs).append(anyList());

@@ -47,7 +47,7 @@ class DeploymentContractTest(unittest.TestCase):
         backend = config['services']['backend']
         self.assertEqual(backend['depends_on']['redis']['condition'], 'service_healthy')
         self.assertEqual(backend['environment']['REDIS_HOST'], 'redis')
-        self.assertEqual(backend['environment']['INGESTION_LIMIT_REQUESTS'], '120')
+        self.assertNotIn('INGESTION_LIMIT_REQUESTS', backend['environment'])
 
     def test_backend_never_mounts_docker_socket_or_joins_socket_group(self):
         result = self.render()

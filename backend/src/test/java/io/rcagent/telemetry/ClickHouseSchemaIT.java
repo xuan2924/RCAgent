@@ -41,7 +41,7 @@ class ClickHouseSchemaIT {
             assertThat(result.getExitCode()).as(ddl + ": " + result.getStderr()).isZero();
         }
         http = new ClickHouseHttp(new TelemetryProperties(URI.create("http://" + ch.getHost() + ":" + ch.getMappedPort(8123)),
-            "default", PASSWORD, "logs", "metrics", "spans"), new StorageAdmission());
+            "default", PASSWORD), new StorageAdmission());
     }
 
     @AfterAll static void removeContainer() {

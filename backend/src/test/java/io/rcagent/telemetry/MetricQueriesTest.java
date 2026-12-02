@@ -37,6 +37,19 @@ class MetricQueriesTest {
         assertThat(service.query(new MetricQuery("orders","latency",MetricKind.GAUGE,null,end.minusMillis(1),end,MetricAggregation.RAW,60,100)).state()).isEqualTo("NO_DATA");
         verify(store).query(any());
     }
+    @Test void subMillisecondCounterPointsInOneStoredMillisecondYieldARateInsteadOfAmbiguity() {
+        var store=mock(MetricStore.class);
+        var id=new MetricIdentity("orders","one","requests",MetricKind.COUNTER,"1",Map.of("source","mock"));
+        var sameMillisecond=start.plusSeconds(10);
+        when(store.query(any())).thenReturn(List.of(new MetricObservation(sameMillisecond,id,5.0,1),new MetricObservation(sameMillisecond,id,7.0,1),
+                new MetricObservation(start.plusSeconds(20),id,10.0,1)));
+        var changes=new MetricQueries(store,validators.getValidator()).counterChanges(query(MetricKind.COUNTER,MetricAggregation.RAW));
+        assertThat(changes).hasSize(1);
+        assertThat(changes.getFirst().samples()).isEqualTo(2);
+        assertThat(changes.getFirst().resets()).isZero();
+        assertThat(changes.getFirst().increase()).isEqualTo(3.0);
+        assertThat(changes.getFirst().rate()).isEqualTo(0.3);
+    }
     private MetricQuery query(MetricKind kind,MetricAggregation aggregation) {
         return new MetricQuery("orders","latency",kind,null,start,start.plusSeconds(120),aggregation,60,100);
     }

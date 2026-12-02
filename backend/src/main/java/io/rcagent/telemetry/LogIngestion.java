@@ -5,16 +5,11 @@ import org.springframework.http.HttpStatus;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+/** Log validation shared by the OTLP consumer; there is no HTTP publication path any more. */
 @org.springframework.stereotype.Service
 public class LogIngestion {
-    private final LogPublisher publisher;
     private final jakarta.validation.Validator validator;
-    public LogIngestion(LogPublisher publisher, jakarta.validation.Validator validator) { this.publisher=publisher; this.validator=validator; }
-    public IngestionReceipt accept(List<LogEntry> entries) {
-        validate(entries);
-        publisher.publish(List.copyOf(entries));
-        return IngestionReceipt.kafka(entries.size());
-    }
+    public LogIngestion(jakarta.validation.Validator validator) { this.validator=validator; }
     public void validate(List<LogEntry> entries) {
         if (entries == null || entries.isEmpty() || entries.size()>500)
             throw new BusinessException("INVALID_BATCH", "每批日志须为 1–500 条", HttpStatus.BAD_REQUEST);

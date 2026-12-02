@@ -28,12 +28,13 @@ public class MetricQueries {
     private List<CounterChange> counterChanges(Result result) {
         if(result.truncated()) throw new BusinessException("METRIC_ANALYSIS_TRUNCATED","样本不完整，请缩小窗口",HttpStatus.UNPROCESSABLE_ENTITY);
         return result.series().stream().map(series -> {
-            var points=series.points().stream().sorted(Comparator.comparing(Point::timestamp)).toList();
+            // Storage keeps millisecond precision: cumulative points inside one millisecond collapse to their highest value.
+            var latestPerMillisecond=new TreeMap<Instant,Point>();
+            for(var point:series.points()) latestPerMillisecond.merge(point.timestamp(),point,(a,b) -> b.value()>=a.value()?b:a);
+            var points=List.copyOf(latestPerMillisecond.values());
             double increase=0; int resets=0;
             for(int i=1;i<points.size();i++) {
                 var previous=points.get(i-1); var current=points.get(i);
-                if(!current.timestamp().isAfter(previous.timestamp()))
-                    throw new BusinessException("METRIC_SEQUENCE_AMBIGUOUS","同一序列存在同时间多样本，不能推算速率",HttpStatus.UNPROCESSABLE_ENTITY);
                 if(current.value()<previous.value()) { increase+=current.value(); resets++; }
                 else increase+=current.value()-previous.value();
             }

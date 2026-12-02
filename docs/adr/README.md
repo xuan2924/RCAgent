@@ -11,7 +11,7 @@
 - [0004：指标序列保持类型、单位与标签身份](0004-metric-series-semantics.md) — `GAUGE` / `COUNTER` 语义边界与 `[1970, 2106)` 时间窗约定。
 - [0005：只从已观测 Span 重建调用关系](0005-observed-trace-reconstruction.md) — 显式保留冲突版本与缺父信息。
 - [0006：标识关联、时间上下文与服务依赖分别表达](0006-correlation-and-observed-topology.md) — 精确 Trace 关联 vs 时间窗关联 vs 拓扑聚合。
-- [0007：OTLP 作为独立编码的数据源进入共享入库边界](0007-otlp-source-projection.md) — 区分自定义 HTTP JSON 与 OTLP protobuf Topic。
+- [0007：OTLP 作为独立编码的数据源进入共享入库边界](0007-otlp-source-projection.md) — OTLP 为唯一遥测入口，逐条容错并进入 DLQ（已修订，删除自定义 JSON 入口）。
 - [0008：复用有界尾部采样，查询保持总体覆盖未知](0008-bounded-tail-sampling.md) — Collector 优先保留 ERROR 与慢调用。
 - [0009：模拟源独立部署并共享标准采集通道](0009-isolated-mock-source.md) — Mock 只生产合成观测，不生成预设诊断结论。
 

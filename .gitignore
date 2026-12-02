@@ -12,3 +12,4 @@ frontend/dist/
 .scratch/local/
 checks/performance/.runs/
 checks/performance/results/
+__pycache__/
