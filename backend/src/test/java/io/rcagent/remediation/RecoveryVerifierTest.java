@@ -114,6 +114,32 @@ class RecoveryVerifierTest {
     }
 
     @Test
+    void highCardinalitySeriesAreStillEvaluatedButTheVersionRecordIsBounded() {
+        for (int instance = 0; instance < 60; instance++) {
+            store.add(
+                    new MetricObservation(
+                            END.minusSeconds(10),
+                            new MetricIdentity(
+                                    SERVICE,
+                                    "instance-" + instance,
+                                    "db.client.connection.pending_requests",
+                                    MetricKind.GAUGE,
+                                    "1",
+                                    Map.of()),
+                            1,
+                            1));
+        }
+        watermark.advance(IngestionWatermark.Signal.METRICS, END);
+
+        var result = verifier.verify(SERVICE, START, END);
+
+        assertThat(result.verdict()).isEqualTo(RecoveryVerdict.NOT_RECOVERED);
+        var rule = result.observations().path("rules").get(0);
+        assertThat(rule.path("series")).hasSize(50);
+        assertThat(rule.path("seriesTruncated").asBoolean()).isTrue();
+    }
+
+    @Test
     void absentSamplesAreInsufficientRatherThanHealthyZero() {
         watermark.advance(IngestionWatermark.Signal.METRICS, END);
 

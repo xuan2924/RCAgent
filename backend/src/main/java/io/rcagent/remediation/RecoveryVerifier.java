@@ -27,6 +27,7 @@ import java.util.List;
 public class RecoveryVerifier {
     private static final int QUERY_BATCH = 10;
     private static final int MAX_SERIES = 2000;
+    private static final int MAX_RECORDED_SERIES = 50;
     private static final int MAX_REASON = 200;
 
     private final RecoveryRuleSet rules;
@@ -158,20 +159,25 @@ public class RecoveryVerifier {
         ArrayNode seriesNodes = node.putArray("series");
         boolean notMet = false;
         boolean empty = false;
+        int recorded = 0;
         for (MetricQueries.Series series : result.series()) {
-            ObjectNode seriesNode = seriesNodes.addObject();
-            seriesNode.put("instance", series.identity().instance());
-            seriesNode.set("labels", json.valueToTree(series.identity().labels()));
-            ArrayNode values = seriesNode.putArray("values");
+            ArrayNode values = null;
+            if (recorded++ < MAX_RECORDED_SERIES) {
+                ObjectNode seriesNode = seriesNodes.addObject();
+                seriesNode.put("instance", series.identity().instance());
+                seriesNode.set("labels", json.valueToTree(series.identity().labels()));
+                values = seriesNode.putArray("values");
+            }
             if (series.points().isEmpty()) {
                 empty = true;
                 continue;
             }
             for (MetricQueries.Point point : series.points()) {
-                values.add(point.value());
+                if (values != null) values.add(point.value());
                 if (!rule.accepts(point.value())) notMet = true;
             }
         }
+        if (recorded > MAX_RECORDED_SERIES) node.put("seriesTruncated", true);
         if (notMet) return Outcome.notMet();
         if (empty) return Outcome.insufficient("NO_DATA");
         return Outcome.met();
@@ -190,31 +196,38 @@ public class RecoveryVerifier {
         ArrayNode seriesNodes = node.putArray("series");
         boolean notMet = false;
         boolean insufficient = false;
+        int recorded = 0;
         for (MetricQueries.CounterChange change : changes) {
-            ObjectNode seriesNode = seriesNodes.addObject();
-            seriesNode.put("instance", change.identity().instance());
-            seriesNode.set("labels", json.valueToTree(change.identity().labels()));
+            ObjectNode seriesNode = null;
+            if (recorded++ < MAX_RECORDED_SERIES) {
+                seriesNode = seriesNodes.addObject();
+                seriesNode.put("instance", change.identity().instance());
+                seriesNode.set("labels", json.valueToTree(change.identity().labels()));
+            }
             if (change.increase() == null) {
                 insufficient = true;
-                seriesNode.put("status", "NO_INCREASE");
+                if (seriesNode != null) seriesNode.put("status", "NO_INCREASE");
                 continue;
             }
-            seriesNode.put("increase", change.increase());
-            seriesNode.put("rate", change.rate());
-            seriesNode.put("resets", change.resets());
-            seriesNode.put("samples", change.samples());
+            if (seriesNode != null) {
+                seriesNode.put("increase", change.increase());
+                seriesNode.put("rate", change.rate());
+                seriesNode.put("resets", change.resets());
+                seriesNode.put("samples", change.samples());
+            }
             if (!rule.accepts(change.increase())) {
                 notMet = true;
-                seriesNode.put("status", "NOT_MET");
+                if (seriesNode != null) seriesNode.put("status", "NOT_MET");
             } else if (change.resets() > 0) {
                 // A reset destroys the absolute counter identity; the window increase is a lower
                 // bound, so it cannot prove recovery.
                 insufficient = true;
-                seriesNode.put("status", "COUNTER_RESET");
-            } else {
+                if (seriesNode != null) seriesNode.put("status", "COUNTER_RESET");
+            } else if (seriesNode != null) {
                 seriesNode.put("status", "MET");
             }
         }
+        if (recorded > MAX_RECORDED_SERIES) node.put("seriesTruncated", true);
         if (notMet) return Outcome.notMet();
         if (insufficient) return Outcome.insufficient("COUNTER_RESET");
         return Outcome.met();
