@@ -28,7 +28,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -44,7 +43,7 @@ class ObservationDiscoveryControllerBulkheadTest {
     private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
     private static final Instant END = Instant.parse("2026-01-01T01:00:00Z");
 
-    @TestConfiguration(proxyBeanMethods = false)
+    /** Plain class (not @TestConfiguration) so application-wide component scans never pick it up; @Import still reads its @Bean. */
     static class SingleCallBulkheads {
         @Bean ReadBulkheads readBulkheads() { return new ReadBulkheads(1, 1, Duration.ofMillis(50)); }
     }
