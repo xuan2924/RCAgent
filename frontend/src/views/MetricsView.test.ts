@@ -3,8 +3,9 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import MetricsView from './MetricsView.vue'
-import { queryMetrics, type MetricResult } from '../api/metrics'
+import { queryMetrics, type MetricsQueryResult } from '../api/metrics'
 import { discoverMetrics, discoverServices } from '../api/discovery'
+const noAlias = { input: 'orders', service: 'orders', aliased: false }
 
 vi.mock('../api/metrics', () => ({ queryMetrics: vi.fn() }))
 vi.mock('../api/discovery', async importOriginal => ({
@@ -19,7 +20,7 @@ beforeEach(() => {
   vi.mocked(discoverMetrics).mockResolvedValue({ metrics: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
 })
 
-const empty: MetricResult = { series: [], truncated: false, state: 'NO_DATA', start: '2026-01-01T00:00:00Z', end: '2026-01-01T01:00:00Z', aggregation: 'RAW', bucketSeconds: 60 }
+const empty: MetricsQueryResult = { resolution: noAlias, series: [], truncated: false, state: 'NO_DATA', start: '2026-01-01T00:00:00Z', end: '2026-01-01T01:00:00Z', aggregation: 'RAW', bucketSeconds: 60 }
 
 async function search() {
   const wrapper = mount(MetricsView, { global: { stubs: { MetricChart: true }, plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { LogEntry } from '../api/logs'
+import type { LogView } from '../api/logs'
 import { formatCompactTime } from '../utils/format'
 
 const props = defineProps<{
-  rows: LogEntry[]
+  rows: LogView[]
 }>()
 
 interface Bucket {

@@ -1,12 +1,20 @@
 import { api, queryParams } from './client'
-import type { ServiceResolution } from './logs'
-export type MetricKind = 'GAUGE' | 'COUNTER'
-export type MetricAggregation = 'RAW' | 'AVG' | 'MIN' | 'MAX' | 'LAST'
-export interface MetricIdentity { service: string; instance: string; name: string; kind: MetricKind; unit: string; labels: Record<string, string> }
-export interface MetricPoint { timestamp: string; value: number; sampleCount: number; partial: boolean }
-export interface MetricSeries { identity: MetricIdentity; points: MetricPoint[] }
-export interface MetricResult { series: MetricSeries[]; truncated: boolean; state: 'NO_DATA' | 'READY'; start: string; end: string; aggregation: MetricAggregation; bucketSeconds: number; resolution?: ServiceResolution }
+import type { components } from './generated/schema'
+
+type Schemas = components['schemas']
+export type MetricIdentity = Schemas['MetricIdentity']
+export type MetricKind = MetricIdentity['kind']
+export type MetricPoint = Schemas['MetricPoint']
+export type MetricSeries = Schemas['MetricSeries']
+/** 指标查询结果（关联接口内嵌使用，不含别名解析）。 */
+export type MetricResult = Schemas['MetricResult']
+export type MetricAggregation = MetricResult['aggregation']
+/** GET /api/metrics 响应：查询结果加服务别名解析。 */
+export type MetricsQueryResult = Schemas['MetricsQueryResolvedView']
+
+/** 请求参数（前端查询输入，非响应契约）。 */
 export interface MetricQuery { service: string; domain?: string; name: string; kind: MetricKind; instance?: string; labelKey?: string; labelValue?: string; start: string; end: string; aggregation: MetricAggregation; bucketSeconds: number }
-export function queryMetrics(query: MetricQuery): Promise<MetricResult> {
-  return api<MetricResult>(`/metrics?${queryParams(query)}`)
+
+export function queryMetrics(query: MetricQuery): Promise<MetricsQueryResult> {
+  return api<MetricsQueryResult>(`/metrics?${queryParams(query)}`)
 }

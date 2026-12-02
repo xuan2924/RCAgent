@@ -5,6 +5,9 @@ import TracesView from './TracesView.vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { queryTrace, queryTraces, type TraceView } from '../api/traces'
 import { discoverServices } from '../api/discovery'
+const unknownCoverage = { populationCoverage: 'UNKNOWN', historicalPolicy: 'UNKNOWN', samplingPossible: true, requestTotalsAvailable: false, notice: '采样覆盖未知' } as const
+const noAlias = { input: 'orders', service: 'orders', aliased: false }
+const traceSearchDefaults = { resolution: noAlias, traceCoverage: unknownCoverage }
 
 vi.mock('../api/traces', async importOriginal => ({ ...await importOriginal<typeof import('../api/traces')>(), queryTrace: vi.fn(), queryTraces: vi.fn() }))
 vi.mock('../api/discovery', async importOriginal => ({
@@ -17,7 +20,7 @@ beforeEach(() => {
   vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
 })
 
-const empty: TraceView = { traceId: '00000000000000000000000000000001', start: '2026-01-01T00:00:00Z', end: '2026-01-01T00:01:00Z', nodes: [], missingParentIds: [], warnings: [], truncated: false, source: 'CLICKHOUSE', state: 'NO_DATA', completeness: 'UNKNOWN' }
+const empty: TraceView = { traceId: '00000000000000000000000000000001', start: '2026-01-01T00:00:00Z', end: '2026-01-01T00:01:00Z', nodes: [], missingParentIds: [], warnings: [], truncated: false, source: 'CLICKHOUSE', state: 'NO_DATA', completeness: 'UNKNOWN', traceCoverage: unknownCoverage }
 
 async function search(direct = true) {
   const wrapper = mount(TracesView, { global: { stubs: { TraceChart: true, RouterLink: true }, plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
@@ -72,7 +75,7 @@ it('shows clean empty detail message', async () => {
 
 it('exposes sampling boundaries in compact notice chip for empty search and detail responses', async () => {
   const traceCoverage = { populationCoverage: 'UNKNOWN', historicalPolicy: 'UNKNOWN', samplingPossible: true, requestTotalsAvailable: false, notice: '采样策略未确认；空结果不能证明没有请求' } as const
-  vi.mocked(queryTraces).mockResolvedValue({ traces: [], truncated: false, state: 'NO_DATA', source: 'CLICKHOUSE', start: empty.start, end: empty.end, traceCoverage })
+  vi.mocked(queryTraces).mockResolvedValue({ ...traceSearchDefaults, traces: [], truncated: false, state: 'NO_DATA', source: 'CLICKHOUSE', start: empty.start, end: empty.end, traceCoverage })
   vi.mocked(queryTrace).mockResolvedValue({ ...empty, traceCoverage })
   for (const direct of [false, true]) {
     const wrapper = await search(direct)
@@ -90,7 +93,7 @@ it('keeps storage errors distinct from missing spans', async () => {
 })
 
 it('selects a search match using the submitted window rather than its filtered subset', async () => {
-  vi.mocked(queryTraces).mockResolvedValue({ traces: [{ traceId: empty.traceId, firstSeen: empty.start, lastSeen: empty.end, matchedSpanCount: 1, matchedErrorCount: 0 }], truncated: false, state: 'READY', source: 'CLICKHOUSE', start: empty.start, end: empty.end })
+  vi.mocked(queryTraces).mockResolvedValue({ ...traceSearchDefaults, traces: [{ traceId: empty.traceId, firstSeen: empty.start, lastSeen: empty.end, matchedSpanCount: 1, matchedErrorCount: 0 }], truncated: false, state: 'READY', source: 'CLICKHOUSE', start: empty.start, end: empty.end })
   vi.mocked(queryTrace).mockResolvedValue(empty)
   const wrapper = await search(false)
   await wrapper.findAll('button').find(button => button.text() === '查看调用链')!.trigger('click'); await flushPromises()
@@ -101,7 +104,7 @@ it('selects a search match using the submitted window rather than its filtered s
 it('syncs selected traceId and window to router query for refresh and sharing', async () => {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/traces', component: TracesView }] })
   await router.push('/traces'); await router.isReady()
-  vi.mocked(queryTraces).mockResolvedValue({
+  vi.mocked(queryTraces).mockResolvedValue({ ...traceSearchDefaults,
     traces: [{ traceId: empty.traceId, firstSeen: empty.start, lastSeen: empty.end, matchedSpanCount: 2, matchedErrorCount: 0 }],
     truncated: false,
     state: 'READY',
@@ -154,7 +157,7 @@ it('disables service, instance, and keyword inputs when Trace ID is filled', asy
 })
 
 it('shows trace duration, error status, and populates root operation after inspecting waterfall', async () => {
-  vi.mocked(queryTraces).mockResolvedValue({
+  vi.mocked(queryTraces).mockResolvedValue({ ...traceSearchDefaults,
     traces: [{
       traceId: empty.traceId,
       firstSeen: '2026-01-01T00:00:00.000Z',

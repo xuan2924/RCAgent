@@ -5,6 +5,7 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import TracesView from './TracesView.vue'
 import { queryTraces } from '../api/traces'
 import { discoverServices } from '../api/discovery'
+const unknownCoverage = { populationCoverage: 'UNKNOWN', historicalPolicy: 'UNKNOWN', samplingPossible: true, requestTotalsAvailable: false, notice: '采样覆盖未知' } as const
 
 vi.mock('../api/traces', async importOriginal => ({
   ...await importOriginal<typeof import('../api/traces')>(),
@@ -35,7 +36,7 @@ async function submit(domain: string) {
 
 const result = (resolution: { input: string; service: string; domain?: string; aliased: boolean }) => ({
   traces: [], truncated: false, state: 'NO_DATA' as const, start: '2026-01-01T10:00:00.000Z', end: '2026-01-01T10:10:00.000Z',
-  source: 'clickhouse', resolution,
+  source: 'clickhouse', resolution, traceCoverage: unknownCoverage,
 })
 
 it('passes the chosen domain to the trace search and shows the original input with the resolved service', async () => {

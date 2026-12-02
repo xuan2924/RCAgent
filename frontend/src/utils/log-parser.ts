@@ -1,4 +1,4 @@
-import type { LogEntry, LogField } from '../api/logs'
+import type { LogView, LogField } from '../api/logs'
 
 export interface LogHighlight {
   key: string
@@ -125,7 +125,7 @@ function pickHighlights(attributes: LogField[]): LogHighlight[] {
 
 /** 将后端 LogView 编排为展示字段；不再在前端解析 message 文本。 */
 export function parseLogPayload(
-  log: Pick<LogEntry, 'service' | 'instance' | 'severity' | 'timestamp' | 'eventId' | 'traceId' | 'spanId' | 'body' | 'attributes' | 'protocol' | 'structured'>,
+  log: Pick<LogView, 'service' | 'instance' | 'severity' | 'timestamp' | 'eventId' | 'traceId' | 'spanId' | 'body' | 'attributes' | 'protocol' | 'structured'>,
 ): ParsedLogPayload {
   const attributes = log.attributes ?? []
   const protocol = log.protocol ?? []

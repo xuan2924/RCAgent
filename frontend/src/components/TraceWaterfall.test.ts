@@ -2,12 +2,13 @@ import { mount } from '@vue/test-utils'
 import { expect, it } from 'vitest'
 import TraceWaterfall from './TraceWaterfall.vue'
 import type { TraceView } from '../api/traces'
+const unknownCoverage = { populationCoverage: 'UNKNOWN', historicalPolicy: 'UNKNOWN', samplingPossible: true, requestTotalsAvailable: false, notice: '采样覆盖未知' } as const
 
 it('renders zero-duration error span with real offset and selects it automatically', () => {
   const trace: TraceView = {
     traceId: '0123456789abcdef0123456789abcdef',
     state: 'READY',
-    completeness: 'UNKNOWN',
+    completeness: 'UNKNOWN', traceCoverage: unknownCoverage,
     nodes: [
       {
         span: {

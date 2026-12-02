@@ -5,7 +5,7 @@ import { RouterLink } from 'vue-router'
 import { useObservationQuery, queryText, useObservationWindow } from '../observation-navigation'
 import { useQuery } from '@tanstack/vue-query'
 import { FileSearch, Search, Filter, Copy, Check, ChevronLeft, ChevronRight, ExternalLink, ChevronDown } from 'lucide-vue-next'
-import { queryLogs, type LogEntry, type LogQuery } from '../api/logs'
+import { queryLogs, type LogView, type LogQuery } from '../api/logs'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 import TimeRangePicker from '../components/TimeRangePicker.vue'
@@ -28,7 +28,7 @@ const severity = ref('')
 const severities = ['TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL']
 const timeWindow = useObservationWindow(start, end)
 const submitted = ref<LogQuery | null>(null)
-const selectedLog = ref<LogEntry | null>(null)
+const selectedLog = ref<LogView | null>(null)
 const drawerTab = ref<DrawerTab>('structured')
 const showEmptyProtocol = ref(false)
 const copiedKey = ref<string | null>(null)
@@ -41,7 +41,7 @@ const query = useQuery({
 
 const secondaryFilterCount = computed(() => (instance.value.trim() ? 1 : 0) + (traceId.value.trim() ? 1 : 0))
 
-const parsedRows = computed<{ log: LogEntry; parsed: ParsedLogPayload }[]>(() =>
+const parsedRows = computed<{ log: LogView; parsed: ParsedLogPayload }[]>(() =>
   (query.data.value?.rows ?? []).map(log => ({
     log,
     parsed: parseLogPayload(log),
@@ -107,7 +107,7 @@ function page(offset: number) {
   }
 }
 
-function openDrawer(log: LogEntry) {
+function openDrawer(log: LogView) {
   selectedLog.value = log
   drawerTab.value = 'structured'
   showEmptyProtocol.value = false
