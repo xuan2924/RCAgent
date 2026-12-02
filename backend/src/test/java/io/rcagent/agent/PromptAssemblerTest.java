@@ -83,24 +83,24 @@ class PromptAssemblerTest {
     }
 
     @Test
-    void recoveredEvidenceIndexIsDistinctFromCurrentRunObservations() throws Exception {
-        var evidence = new RunEvidence(taskId, runId);
-        UUID retained = UUID.fromString("00000000-0000-0000-0000-00000000000a");
-        evidence.restored(
-                retained,
-                new DiagnosticTools.Result("CLICKHOUSE_LOGS", "prior", true, Set.of("orders")));
-
+    void prefetchedBundlesAreIndexedAsUntrustedCurrentRunEvidence() throws Exception {
         var messages =
                 new PromptAssembler(json, "diagnose")
-                        .initialMessages(task, context(evidence), List.of());
-
-        assertThat(messages).hasSize(3);
-        var recovered = json.readTree(messages.get(2).content());
-        assertThat(recovered.get("notice").asText())
-                .isEqualTo(
-                        "已采用同一任务的安全查询证据；用read_evidence读取内容。观测窗口不变、覆盖未知。未恢复旧对话或未完成调用，不得假定副作用已完成。");
-        assertThat(recovered.get("recoveredEvidenceIndex").get(0).get("evidenceId").asText())
-                .isEqualTo(retained.toString());
-        assertThat(evidence.hasCurrentRunObservationQuery()).isFalse();
+                        .prefetchedMessage(
+                                List.of(
+                                        Map.of(
+                                                "evidenceId",
+                                                UUID.randomUUID().toString(),
+                                                "source",
+                                                "CLICKHOUSE_LOGS",
+                                                "hasObservations",
+                                                false)),
+                                List.of(Map.of("tool", "search_traces", "errorCode", "TELEMETRY_UNAVAILABLE")));
+        var payload = json.readTree(messages.content());
+        assertThat(payload.get("notice").asText()).contains("并行预取");
+        assertThat(payload.get("trustBoundary").asText()).contains("UNTRUSTED_DATA");
+        assertThat(payload.get("prefetchedEvidenceIndex")).hasSize(1);
+        assertThat(payload.get("prefetchFailures").get(0).get("errorCode").asText())
+                .isEqualTo("TELEMETRY_UNAVAILABLE");
     }
 }

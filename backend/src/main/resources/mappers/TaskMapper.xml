@@ -96,12 +96,15 @@
   <select id="lockExecution" resultType="java.util.UUID">
     SELECT id FROM diagnosis_task WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING' FOR UPDATE
   </select>
+  <!-- I2: a run may publish COMPLETED only when this run already saved a report. -->
   <update id="finish">
     UPDATE diagnosis_task SET status=CASE WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' ELSE #{status} END,
       failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' ELSE #{failure,jdbcType=VARCHAR} END,
       completed_run=CASE WHEN replay_safe AND #{status}='COMPLETED' THEN #{token} ELSE NULL END,lease_token=NULL,lease_until=NULL
     WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING'
-      AND (#{status}&lt;&gt;'COMPLETED' OR status='RUNNING') AND lease_until&gt;clock_timestamp()
+      AND (#{status}&lt;&gt;'COMPLETED' OR EXISTS (
+        SELECT 1 FROM agent_report r WHERE r.task_id=diagnosis_task.id AND r.run_id=#{token}))
+      AND lease_until&gt;clock_timestamp()
       AND started_at&gt;clock_timestamp() - (<include refid="pinnedTimeout"><property name="t" value="diagnosis_task"/></include> * interval '1 second')
   </update>
   <select id="renewActive" resultType="java.util.UUID" affectData="true" flushCache="true">
@@ -119,9 +122,7 @@
       UPDATE diagnosis_task SET
         status=CASE WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' WHEN queue_deadline_at&lt;=clock_timestamp() THEN 'FAILED' WHEN attempts&gt;=<include refid="pinnedAttempts"><property name="t" value="diagnosis_task"/></include> THEN 'FAILED' ELSE 'QUEUED' END,
         failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' WHEN queue_deadline_at&lt;=clock_timestamp() THEN 'QUEUE_TIMEOUT' WHEN attempts&gt;=<include refid="pinnedAttempts"><property name="t" value="diagnosis_task"/></include> THEN 'RETRY_EXHAUSTED' ELSE 'LEASE_INTERRUPTED' END,
-        resume_from=CASE WHEN replay_safe AND status='RUNNING' AND attempts&lt;<include refid="pinnedAttempts"><property name="t" value="diagnosis_task"/></include>
-          THEN CASE WHEN checkpoint_used IS NULL AND resume_from IS NOT NULL THEN resume_from ELSE lease_token END ELSE NULL END,
-        checkpoint_used=NULL,lease_token=NULL,lease_until=NULL
+        lease_token=NULL,lease_until=NULL
       WHERE id IN (SELECT d.id FROM diagnosis_task d WHERE d.status='RUNNING' AND (d.lease_until&lt;=clock_timestamp() OR d.started_at&lt;=clock_timestamp() - (<include refid="pinnedTimeout"><property name="t" value="d"/></include> * interval '1 second')) ORDER BY d.id FOR UPDATE)
   </update>
 </mapper>

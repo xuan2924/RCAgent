@@ -102,6 +102,67 @@ class RunEvidenceTest {
     }
 
     @Test
+    void oneForeignEvidenceIdInAnyReferenceListRejectsTheWholeReport() {
+        UUID owned = UUID.randomUUID(), foreign = UUID.randomUUID();
+        var ledger = new RunEvidence(UUID.randomUUID(), UUID.randomUUID());
+        ledger.initializeService("orders");
+        ledger.saved(
+                owned,
+                new DiagnosticTools.Result(
+                        "CLICKHOUSE_LOGS", "observed timeout", true, Set.of("orders")));
+        var mixed = List.of(owned, foreign);
+        var reports =
+                List.of(
+                        new DiagnosticReport(
+                                DiagnosticReport.Verdict.CANDIDATES,
+                                "混合引用",
+                                List.of("orders"),
+                                List.of(new DiagnosticReport.Hypothesis("候选", mixed)),
+                                List.of(),
+                                List.of("覆盖未知"),
+                                List.of(),
+                                List.of()),
+                        new DiagnosticReport(
+                                DiagnosticReport.Verdict.CANDIDATES,
+                                "混合引用",
+                                List.of("orders"),
+                                List.of(new DiagnosticReport.Hypothesis("候选", List.of(owned))),
+                                List.of(new DiagnosticReport.Observation("观测", mixed)),
+                                List.of("覆盖未知"),
+                                List.of(),
+                                List.of()),
+                        new DiagnosticReport(
+                                DiagnosticReport.Verdict.CANDIDATES,
+                                "混合引用",
+                                List.of("orders"),
+                                List.of(new DiagnosticReport.Hypothesis("候选", List.of(owned))),
+                                List.of(),
+                                List.of("覆盖未知"),
+                                List.of(),
+                                List.of(),
+                                List.of(new DiagnosticReport.SuspectedSource("orders", mixed)),
+                                List.of()),
+                        new DiagnosticReport(
+                                DiagnosticReport.Verdict.INSUFFICIENT_EVIDENCE,
+                                "混合引用",
+                                List.of(),
+                                List.of(),
+                                List.of(),
+                                List.of("数据缺失"),
+                                List.of(),
+                                List.of(),
+                                List.of(),
+                                List.of(
+                                        new DiagnosticReport.RelatedTrace(
+                                                "0123456789abcdef0123456789abcdef", mixed))));
+        for (var report : reports)
+            assertThatThrownBy(() -> ledger.validate(report))
+                    .isInstanceOfSatisfying(
+                            BusinessException.class,
+                            e -> assertThat(e.code()).isEqualTo("REPORT_REFERENCE_INVALID"));
+    }
+
+    @Test
     void noAnomalyVerdictCannotRelyOnEvidenceFromAnIngestionLaggingWindow() {
         var ledger = new RunEvidence(UUID.randomUUID(), UUID.randomUUID());
         UUID lagging = UUID.randomUUID(), caughtUp = UUID.randomUUID();

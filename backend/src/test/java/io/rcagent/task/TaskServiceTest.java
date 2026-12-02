@@ -51,6 +51,18 @@ class TaskServiceTest {
     }
 
     @Test
+    void cancelPublishesTheFastPathEventAfterTheDurableCancel() {
+        var execution = org.mockito.Mockito.mock(ExecutionStore.class);
+        var published = new ArrayList<Object>();
+        var cancellable =
+                new TaskService(store, execution, passThroughAliases(), published::add);
+        UUID task = UUID.randomUUID();
+        cancellable.cancel(task);
+        org.mockito.Mockito.verify(execution).cancel(task);
+        assertThat(published).containsExactly(new TaskCancelled(task));
+    }
+
+    @Test
     void emptyListIsNotAFailureAndMissingTaskIsNotAnEmptyTask() {
         assertThat(service.list(null, 20)).isEmpty();
         assertThatThrownBy(() -> service.get(UUID.randomUUID()))

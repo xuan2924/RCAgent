@@ -62,13 +62,17 @@ public final class RunEvidence {
         try {
             var root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(result.content());
             var observed = root.path("observations");
+            // A truncated result cannot prove that the retained edges are the unambiguous set.
             if (root.path("truncated").asBoolean() || observed.path("truncated").asBoolean()) return;
             var graph = new LinkedHashMap<String, Set<String>>();
             var services = new HashMap<String, String>();
             if (result.source().equals("CLICKHOUSE_GET_TRACE")) {
+                // A trace containing any conflicting span is ambiguous as a whole; it may be
+                // displayed and cited, but it can never expand query authority.
+                for (var node : observed.path("nodes"))
+                    if (!node.path("conflictingVariants").isEmpty()) return;
                 var nodes = new HashMap<String, com.fasterxml.jackson.databind.JsonNode>();
                 for (var node : observed.path("nodes")) {
-                    if (!node.path("conflictingVariants").isEmpty()) continue;
                     String span = node.path("span").path("spanId").asText();
                     nodes.put(span, node);
                     services.put(span, node.path("span").path("service").asText());
@@ -80,6 +84,9 @@ public final class RunEvidence {
                                 connect(graph, span, parent);
                         });
             } else {
+                // Conflicting spans make the aggregated topology ambiguous for scope expansion.
+                for (var node : observed.path("nodes"))
+                    if (node.path("conflictingSpans").asInt(0) > 0) return;
                 for (var node : observed.path("nodes")) {
                     String service = node.path("service").asText();
                     services.put(service, service);
@@ -106,7 +113,7 @@ public final class RunEvidence {
                 pending.addAll(graph.getOrDefault(key, Set.of()));
             }
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-            // Legacy checkpoints without a structured graph cannot grant additional scope.
+            // Unparseable content is display-only and cannot grant additional scope.
         }
     }
 
@@ -135,6 +142,10 @@ public final class RunEvidence {
     public void validate(DiagnosticReport report) {
         report.validateRecommendations();
         var snapshot = snapshot();
+        // Existence is checked with allMatch: no referenced id outside this run may slip through.
+        if (!report.allEvidenceIds().stream().allMatch(snapshot::containsKey))
+            throw new BusinessException(
+                    "REPORT_REFERENCE_INVALID", "证据引用不属于当前运行", HttpStatus.UNPROCESSABLE_ENTITY);
         Map<UUID, Boolean> observed = new HashMap<>();
         Map<UUID, Set<String>> traces = new HashMap<>();
         Set<String> services = new HashSet<>();

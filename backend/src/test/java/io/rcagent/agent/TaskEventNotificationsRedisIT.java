@@ -29,10 +29,14 @@ class TaskEventNotificationsRedisIT {
         return factory;
     }
 
-    static TaskEventNotifications node(RedisConnectionFactory factory, AgentEventStreams streams, String nodeId) {
+    static TaskEventNotifications node(
+            RedisConnectionFactory factory,
+            AgentEventStreams streams,
+            String nodeId,
+            io.rcagent.task.TaskExecution execution) {
         var beans = new StaticListableBeanFactory();
         beans.addBean("redis", factory);
-        var notifications = new TaskEventNotifications(beans.getBeanProvider(RedisConnectionFactory.class), streams, nodeId);
+        var notifications = new TaskEventNotifications(beans.getBeanProvider(RedisConnectionFactory.class), streams, nodeId, execution);
         notifications.start();
         return notifications;
     }
@@ -44,8 +48,8 @@ class TaskEventNotificationsRedisIT {
         var probeFactory = factory();
         var streamsA = mock(AgentEventStreams.class);
         var streamsB = mock(AgentEventStreams.class);
-        var a = node(factoryA, streamsA, "node-a");
-        var b = node(factoryB, streamsB, "node-b");
+        var a = node(factoryA, streamsA, "node-a", mock(io.rcagent.task.TaskExecution.class));
+        var b = node(factoryB, streamsB, "node-b", mock(io.rcagent.task.TaskExecution.class));
         try {
             // Both listeners subscribe asynchronously; wait until Redis reports two receivers.
             var probe = new StringRedisTemplate(probeFactory);
@@ -70,6 +74,58 @@ class TaskEventNotificationsRedisIT {
             verify(streamsB, times(1)).wake(fromB);
             verify(streamsB, times(1)).wake(fromA);
             verify(streamsA, times(1)).wake(fromB);
+        } finally {
+            a.stop();
+            b.stop();
+            factoryA.destroy();
+            factoryB.destroy();
+            probeFactory.destroy();
+        }
+    }
+
+    @Test
+    void cancelBroadcastImmediatelyInterruptsRunningExecutorOnAnotherNode() throws Exception {
+        var factoryA = factory();
+        var factoryB = factory();
+        var probeFactory = factory();
+        var streamsA = mock(AgentEventStreams.class);
+        var streamsB = mock(AgentEventStreams.class);
+        var started = new java.util.concurrent.CountDownLatch(1);
+        var interrupted = new java.util.concurrent.CountDownLatch(1);
+        var executionB =
+                new io.rcagent.task.TaskExecution(
+                        mock(io.rcagent.task.ExecutionStore.class),
+                        (task, run) -> {
+                            started.countDown();
+                            try {
+                                Thread.sleep(30_000);
+                            } catch (InterruptedException e) {
+                                interrupted.countDown();
+                                Thread.currentThread().interrupt();
+                            }
+                        });
+        var a = node(factoryA, streamsA, "node-a", mock(io.rcagent.task.TaskExecution.class));
+        var b = node(factoryB, streamsB, "node-b", executionB);
+        try {
+            var probe = new StringRedisTemplate(probeFactory);
+            long deadline = System.nanoTime() + 10_000_000_000L;
+            Long receivers;
+            while ((receivers = probe.convertAndSend(TaskEventNotifications.CHANNEL, "probe")) == null || receivers < 2) {
+                assertThat(System.nanoTime()).as("both nodes subscribed").isLessThan(deadline);
+                Thread.sleep(50);
+            }
+            UUID task = UUID.randomUUID(), run = UUID.randomUUID();
+            Thread worker = Thread.ofVirtual().start(() -> executionB.executeClaimed(task, run));
+            assertThat(started.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+
+            a.cancelled(new io.rcagent.task.TaskCancelled(task));
+
+            assertThat(interrupted.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    .as("remote cancel interrupts the executing thread, not the next DB poll")
+                    .isTrue();
+            worker.join(5000);
+            assertThat(worker.isAlive()).isFalse();
+            verify(streamsB, timeout(5000)).wake(task);
         } finally {
             a.stop();
             b.stop();

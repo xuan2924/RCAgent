@@ -63,70 +63,64 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
     }
 
     public Result execute(TaskView task, DiagnosticModel.Call call, Runnable active) {
-        JsonNode args;
-        try {
-            args = json.readTree(call.arguments());
-        } catch (JsonProcessingException e) {
-            throw invalid();
-        }
-        if (args == null || !args.isObject()) throw invalid();
-        var window = ObservationWindow.resolve(task,args);
-        var start = window.start();
-        var end = window.end();
+        ObservationWindow window;
+        String metricName = null, metricKind = null, instance = null, labelKey = null, labelValue = null;
+        String traceId = null;
         Object observed;
         boolean lagging;
         String path;
-        Map<String, String> query =
-                new LinkedHashMap<>(
-                        Map.of(
-                                "service",
-                                task.service(),
-                                "start",
-                                start.toString(),
-                                "end",
-                                end.toString()));
+        Map<String, String> query = new LinkedHashMap<>();
+        query.put("service", task.service());
         Set<String> services = new HashSet<>(), traceIds = new HashSet<>();
         boolean hasObservations;
         switch (call.name()) {
             case "list_metrics" -> {
-                fields(args, Set.of());
+                var args =
+                        ToolArguments.bind(
+                                call.name(), call.arguments(), ToolArguments.ListMetrics.class);
+                if (args.service() != null) throw invalid();
+                window = new ObservationWindow(task.start(), task.end());
                 // Discovery is metadata only: never counts as an observed anomaly fact supporting a root cause.
                 lagging = false;
                 active.run();
-                var result = bulkheads.agent(() -> discovery.metrics(task.service(), start, end));
+                var result =
+                        bulkheads.agent(
+                                () ->
+                                        discovery.metrics(
+                                                task.service(), window.start(), window.end()));
                 observed = result;
                 hasObservations = false;
                 path = "/evidence";
             }
             case "query_metrics", "compare_metric_baseline", "query_histogram_quantiles" -> {
-                fields(args, Set.of("name", "kind", "aggregation", "bucketSeconds", "instance", "labelKey", "labelValue", "start", "end"));
-                String name = required(args, "name"), kindValue = required(args, "kind");
-                MetricKind kind;
-                try {
-                    kind = MetricKind.valueOf(kindValue);
-                } catch (IllegalArgumentException e) {
-                    throw invalid();
-                }
-                String instance = optionalText(args, "instance", 128);
-                String labelKey = optionalText(args, "labelKey", 128);
-                String labelValue = optionalText(args, "labelValue", 256);
+                var args =
+                        ToolArguments.bind(
+                                call.name(), call.arguments(), ToolArguments.Metrics.class);
+                if (args.service() != null) throw invalid();
+                window = ObservationWindow.resolve(task, args.start(), args.end());
+                metricName = args.name();
+                metricKind = args.kind();
+                MetricKind kind = MetricKind.valueOf(metricKind);
+                instance = ToolArguments.blankToNull(args.instance());
+                labelKey = ToolArguments.blankToNull(args.labelKey());
+                labelValue = ToolArguments.blankToNull(args.labelValue());
                 if ((labelKey != null) != (labelValue != null)) throw invalid();
                 if (labelKey != null && !labelKey.matches("[a-zA-Z0-9._:-]{1,128}")) throw invalid();
-                lagging =
-                        !watermark.covers(IngestionWatermark.Signal.METRICS, end);
+                lagging = !watermark.covers(IngestionWatermark.Signal.METRICS, window.end());
                 active.run();
-                MetricAggregation aggregation;
-                try { aggregation=MetricAggregation.valueOf(args.path("aggregation").asText("RAW")); }
-                catch(IllegalArgumentException e) { throw invalid(); }
-                int bucketSeconds=args.path("bucketSeconds").asInt(60);
+                MetricAggregation aggregation =
+                        args.aggregation() == null
+                                ? MetricAggregation.RAW
+                                : MetricAggregation.valueOf(args.aggregation());
+                int bucketSeconds = args.bucketSeconds() == null ? 60 : args.bucketSeconds();
                 var selection =
                                 new MetricQuery(
                                         task.service(),
-                                        name,
+                                        metricName,
                                         kind,
                                         instance,
-                                        start,
-                                        end,
+                                        window.start(),
+                                        window.end(),
                                         aggregation,
                                         bucketSeconds,
                                         "query_metrics".equals(call.name()) ? 100 : 2000,
@@ -146,20 +140,21 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                     hasObservations=!result.series().isEmpty();
                 }
                 if (hasObservations) services.add(task.service());
-                query.put("metricName", name);
-                query.put("metricKind", kind.name());
+                query.put("metricName", metricName);
+                query.put("metricKind", metricKind);
                 if (instance != null) query.put("instance", ObservationRedaction.redact(instance));
                 if (labelKey != null) { query.put("labelKey", labelKey); query.put("labelValue", ObservationRedaction.isCredentialField(labelKey)?"[REDACTED]":ObservationRedaction.redact(labelValue)); }
                 path = "/metrics";
             }
             case "search_traces" -> {
-                fields(args, Set.of("keyword", "start", "end"));
-                String keyword = args.has("keyword") ? required(args, "keyword") : null;
-                if (keyword != null && keyword.length() > 200) throw invalid();
-                lagging =
-                        !watermark.covers(IngestionWatermark.Signal.TRACES, end);
+                var args =
+                        ToolArguments.bind(
+                                call.name(), call.arguments(), ToolArguments.SearchTraces.class);
+                window = ObservationWindow.resolve(task, args.start(), args.end());
+                String keyword = ToolArguments.blankToNull(args.keyword());
+                lagging = !watermark.covers(IngestionWatermark.Signal.TRACES, window.end());
                 active.run();
-                var search = new TraceSearch(task.service(), null, start, end, keyword, 15);
+                var search = new TraceSearch(task.service(), null, window.start(), window.end(), keyword, 15);
                 var result = bulkheads.agent(() -> traces.search(search));
                 observed = result;
                 hasObservations = !result.traces().isEmpty();
@@ -168,13 +163,15 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 path = "/traces";
             }
             case "get_trace" -> {
-                fields(args, Set.of("traceId", "start", "end"));
-                String traceId = required(args, "traceId");
+                var args =
+                        ToolArguments.bind(
+                                call.name(), call.arguments(), ToolArguments.GetTrace.class);
+                window = ObservationWindow.resolve(task, args.start(), args.end());
+                traceId = args.traceId();
                 if (!TraceId.valid(traceId)) throw invalid();
-                lagging =
-                        !watermark.covers(IngestionWatermark.Signal.TRACES, end);
+                lagging = !watermark.covers(IngestionWatermark.Signal.TRACES, window.end());
                 active.run();
-                var traceWindow = new TraceWindow(traceId, start, end);
+                var traceWindow = new TraceWindow(traceId, window.start(), window.end());
                 var result = bulkheads.agent(() -> traces.trace(traceWindow));
                 // Cross-service spans are allowed only when this observed trace is anchored in the
                 // task service.
@@ -199,17 +196,23 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 path = "/traces";
             }
             case "query_topology" -> {
-                fields(args, Set.of("start", "end"));
-                lagging =
-                        !watermark.covers(IngestionWatermark.Signal.TRACES, end);
+                var args =
+                        ToolArguments.bind(
+                                call.name(), call.arguments(), ToolArguments.Topology.class);
+                window = ObservationWindow.resolve(task, args.start(), args.end());
+                lagging = !watermark.covers(IngestionWatermark.Signal.TRACES, window.end());
                 active.run();
-                var result = bulkheads.agent(() -> topology.query(task.service(), null, start, end, active));
+                var result = bulkheads.agent(() -> topology.query(task.service(), null, window.start(), window.end(), active));
                 observed = result;
                 hasObservations = !result.nodes().isEmpty();
                 path = "/evidence";
             }
             default -> throw invalid();
         }
+        var start = window.start();
+        var end = window.end();
+        query.put("start", start.toString());
+        query.put("end", end.toString());
         active.run();
         var projection = json.valueToTree(observed);
         boolean[] excerpted = {false};
@@ -288,30 +291,6 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
         }
     }
 
-
-    private static void fields(JsonNode args, Set<String> allowed) {
-        args.fieldNames()
-                .forEachRemaining(
-                        name -> {
-                            if (!allowed.contains(name)) throw invalid();
-                        });
-    }
-
-    private static String required(JsonNode args, String key) {
-        var value = args.get(key);
-        if (value == null || !value.isTextual() || value.textValue().isBlank()) throw invalid();
-        return value.textValue();
-    }
-
-    private static String optionalText(JsonNode args, String key, int maxLength) {
-        if (!args.has(key) || args.get(key).isNull()) return null;
-        var value = args.get(key);
-        if (!value.isTextual()) throw invalid();
-        String text = value.textValue();
-        if (text.isBlank()) return null;
-        if (text.length() > maxLength) throw invalid();
-        return text;
-    }
 
     private static void sanitize(JsonNode node, boolean[] excerpted) {
         if (node instanceof ArrayNode array) {

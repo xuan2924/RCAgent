@@ -8,7 +8,7 @@ import java.util.*;
 
 class InvestigationScopeTest {
     @Test
-    void onlyRetainedUnambiguousConnectedSpansGrantScopeNotResultServices() {
+    void onlyUnambiguousConnectedSpansGrantScopeNotResultServices() {
         var evidence = new RunEvidence(UUID.randomUUID(), UUID.randomUUID());
         evidence.initializeService("orders");
         UUID id = UUID.randomUUID();
@@ -21,22 +21,61 @@ class InvestigationScopeTest {
               {"span":{"spanId":"a","service":"orders"},"depth":0,"conflictingVariants":[]},
               {"span":{"spanId":"b","parentSpanId":"a","service":"db"},"depth":1,"conflictingVariants":[]},
               {"span":{"spanId":"c","parentSpanId":"b","service":"cache"},"depth":2,"conflictingVariants":[]},
-              {"span":{"spanId":"d","service":"isolated"},"depth":0,"conflictingVariants":[]},
+              {"span":{"spanId":"d","service":"isolated"},"depth":0,"conflictingVariants":[]}
+            ]}}
+            """,
+                        true,
+                        Set.of("orders", "db", "cache", "isolated")));
+        assertThat(evidence.requireQueryableService(null)).isEqualTo("orders");
+        assertThat(evidence.requireQueryableService("db")).isEqualTo("db");
+        assertThat(evidence.investigationServices()).containsEntry("cache", id);
+        for (String denied : List.of("isolated", "../db")) {
+            assertThatThrownBy(() -> evidence.requireQueryableService(denied))
+                    .extracting("code")
+                    .isEqualTo("AGENT_SCOPE_DENIED");
+        }
+    }
+
+    @Test
+    void traceContainingAnyConflictingSpanCannotExpandScopeAtAll() {
+        var evidence = new RunEvidence(UUID.randomUUID(), UUID.randomUUID());
+        evidence.initializeService("orders");
+        evidence.saved(
+                UUID.randomUUID(),
+                new DiagnosticTools.Result(
+                        "CLICKHOUSE_GET_TRACE",
+                        """
+            {"observations":{"nodes":[
+              {"span":{"spanId":"a","service":"orders"},"depth":0,"conflictingVariants":[]},
+              {"span":{"spanId":"b","parentSpanId":"a","service":"db"},"depth":1,"conflictingVariants":[]},
               {"span":{"spanId":"e","parentSpanId":"a","service":"ambiguous"},"depth":0,
                "conflictingVariants":[{"service":"evil"}]},
               {"span":{"spanId":"f","parentSpanId":"e","service":"behindConflict"},"depth":0,"conflictingVariants":[]}
             ]}}
             """,
                         true,
-                        Set.of("orders", "db", "cache", "evil", "isolated", "ambiguous")));
-        assertThat(evidence.requireQueryableService(null)).isEqualTo("orders");
-        assertThat(evidence.requireQueryableService("db")).isEqualTo("db");
-        assertThat(evidence.investigationServices()).containsEntry("cache", id);
-        for (String denied : List.of("evil", "isolated", "ambiguous", "behindConflict", "../db")) {
+                        Set.of("orders", "db", "evil", "ambiguous", "behindConflict")));
+        assertThat(evidence.investigationServices()).containsOnlyKeys("orders");
+        for (String denied : List.of("db", "evil", "ambiguous", "behindConflict")) {
             assertThatThrownBy(() -> evidence.requireQueryableService(denied))
                     .extracting("code")
                     .isEqualTo("AGENT_SCOPE_DENIED");
         }
+    }
+
+    @Test
+    void conflictingTopologySpansCannotExpandScope() {
+        var evidence = new RunEvidence(UUID.randomUUID(), UUID.randomUUID());
+        evidence.initializeService("orders");
+        String content =
+                """
+            {"observations":{"nodes":[{"service":"orders","conflictingSpans":0},{"service":"db","conflictingSpans":1}],
+              "edges":[{"source":"orders","target":"db"}]}}
+            """;
+        evidence.saved(
+                UUID.randomUUID(),
+                new DiagnosticTools.Result("CLICKHOUSE_QUERY_TOPOLOGY", content, true, Set.of()));
+        assertThat(evidence.investigationServices()).containsOnlyKeys("orders");
     }
 
     @Test

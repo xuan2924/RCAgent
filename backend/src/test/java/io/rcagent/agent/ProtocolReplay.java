@@ -51,10 +51,14 @@ final class ProtocolReplay {
                 var body=parse(reply.content()); assertThat(body.path("status").asText()).isEqualTo("TOOL_GUARDRAIL_DENIED");
                 assertThat(body.get("executed")).isEqualTo(JSON.getNodeFactory().booleanNode(false));
             }
-            String text=round.report()==null?null:round.report().toString();
-            if(text!=null) for(int i=0;i<journal.ids.size();i++) text=text.replace(marker(i),journal.ids.get(i).toString());
-            var calls=round.calls()==null?List.<DiagnosticModel.Call>of():round.calls().stream().map(c -> new DiagnosticModel.Call(c.id(),c.name(),c.arguments().toString())).toList();
-            return new DiagnosticModel.Turn(text,calls,round.usage());
+            var calls=new ArrayList<DiagnosticModel.Call>();
+            if(round.calls()!=null) round.calls().forEach(c -> calls.add(new DiagnosticModel.Call(c.id(),c.name(),c.arguments().toString())));
+            if(round.report()!=null) {
+                String report=round.report().toString();
+                for(int i=0;i<journal.ids.size();i++) report=report.replace(marker(i),journal.ids.get(i).toString());
+                calls.add(new DiagnosticModel.Call("report","submit_report",report));
+            }
+            return new DiagnosticModel.Turn(null,calls,round.usage());
         };
         DiagnosticTools tools=(scope,call,active) -> {
             active.run(); var output=Objects.requireNonNull(pending.remove(call.id()),"No synthetic return for dispatched call");
@@ -71,6 +75,7 @@ final class ProtocolReplay {
         assertThat(journal.started).isEmpty();
         // Probe the remaining slots only after the runtime has returned; no synthetic call was executed.
         int unused=0; while(budget.reserveTools(1)) unused++;
+        executed.sort(String::compareTo);
         return new Outcome(executed,journal.denials,limits.rounds()-budget.remainingModels(),limits.toolCalls()-unused,journal.saved,journal.receipts,journal.report);
     }
     private static String marker(int i) { return "{{evidence:"+i+"}}"; }
@@ -87,15 +92,12 @@ final class ProtocolReplay {
         Journal(TaskView task,UUID run) { this.task=task; this.run=run; }
         public TaskView checkActive(UUID t,UUID r) { assertThat(t).isEqualTo(task.id()); assertThat(r).isEqualTo(run); return task; }
         public void event(UUID t,UUID r,String type,String summary) { checkActive(t,r); if(type.equals("TOOL_GUARDRAIL_DENIED")) denials.add(summary); }
-        public UUID evidence(UUID t,UUID r,DiagnosticTools.Result result,boolean checkpoint) { return evidence(t,r,result); }
-        public UUID evidence(UUID t,UUID r,DiagnosticTools.Result result) {
+        public void event(UUID t,UUID r,String type,String summary,UUID invocation) { event(t,r,type,summary); }
+        public UUID evidence(UUID t,UUID r,DiagnosticTools.Result result,UUID invocation) {
             checkActive(t,r); UUID id=UUID.randomUUID(); ids.add(id);
             saved.add(new Saved(result.source(),result.scope(),hash(result.content()),result.hasObservations())); return id;
         }
-        public Map<UUID,DiagnosticTools.Result> resume(UUID t,UUID r) { return Map.of(); }
         public java.util.List<AgentJournal.AlertContext> alertContext(UUID t) { return java.util.List.of(); }
-        public void event(UUID t,UUID r,String type,String summary,UUID invocation) { event(t,r,type,summary); }
-        public UUID evidence(UUID t,UUID r,DiagnosticTools.Result result,boolean checkpoint,UUID invocation) { return evidence(t,r,result,checkpoint); }
         public void modelStart(UUID id,UUID t,UUID r,String role,UUID child,int round,String mode) {
             checkActive(t,r); assertThat(started.put(id,new Receipt(round,mode,"STARTED",null))).isNull();
         }

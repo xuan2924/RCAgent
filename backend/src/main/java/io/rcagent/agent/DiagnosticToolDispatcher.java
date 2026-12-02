@@ -32,6 +32,9 @@ public final class DiagnosticToolDispatcher implements DiagnosticTools {
                     case READ_EVIDENCE ->
                             throw new BusinessException(
                                     "AGENT_TOOL_DENIED", "证据读取仅由当前运行处理", HttpStatus.FORBIDDEN);
+                    case REPORT ->
+                            throw new BusinessException(
+                                    "AGENT_TOOL_DENIED", "报告提交仅由当前运行处理", HttpStatus.FORBIDDEN);
                 };
         return adapter.execute(task, call, active);
     }

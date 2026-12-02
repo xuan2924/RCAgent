@@ -16,9 +16,16 @@ public interface AgentEventMapper {
             @Param("task") UUID task,
             @Param("run") UUID run,
             @Param("type") String type,
-            @Param("summary") String summary);
+            @Param("summary") String summary,
+            @Param("timeout") int timeout);
 
-    int toolEvent(UUID task,UUID run,String type,String summary,UUID invocation);
+    int toolEvent(
+            @Param("task") UUID task,
+            @Param("run") UUID run,
+            @Param("type") String type,
+            @Param("summary") String summary,
+            @Param("invocation") UUID invocation,
+            @Param("timeout") int timeout);
 
     /** Legacy id-ordered page (REST history). Not a safe push cursor: ids can commit out of order. */
     List<Event> eventsById(@Param("task") UUID task, @Param("after") long after);

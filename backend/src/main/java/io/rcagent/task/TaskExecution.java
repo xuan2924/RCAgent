@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class TaskExecution {
     private static final Logger LOG = LoggerFactory.getLogger(TaskExecution.class);
     private final Map<UUID, ActiveExecution> active = new ConcurrentHashMap<>();
+    private final Map<UUID, ActiveExecution> activeByTask = new ConcurrentHashMap<>();
     private final ExecutionStore store;
     private final DiagnosticExecutor executor;
 
@@ -24,6 +25,7 @@ public class TaskExecution {
     public void executeClaimed(UUID id, UUID token) {
         var handle = new ActiveExecution(Thread.currentThread());
         active.put(token, handle);
+        activeByTask.put(id, handle);
         try {
             String failure = null;
             try {
@@ -36,14 +38,19 @@ public class TaskExecution {
                                 : "EXECUTION_FAILED";
             }
             // Persistence failures leave the lease recoverable; they are not diagnosis failures.
-            store.finish(
-                    id,
-                    token,
-                    failure == null ? TaskStatus.COMPLETED.name() : TaskStatus.FAILED.name(),
-                    failure);
+            if (failure == null) {
+                if (!store.finish(id, token, TaskStatus.COMPLETED.name(), null)) {
+                    // I2: completion requires a report for this run. Without one the task must not
+                    // silently become COMPLETED; a live lease still lets us record the honest failure.
+                    store.finish(id, token, TaskStatus.FAILED.name(), "REPORT_MISSING");
+                }
+            } else {
+                store.finish(id, token, TaskStatus.FAILED.name(), failure);
+            }
         } finally {
             handle.close();
             active.remove(token);
+            activeByTask.remove(id, handle);
         }
     }
 
@@ -76,5 +83,11 @@ public class TaskExecution {
                 if (handle != null) handle.interrupt();
             }
         }
+    }
+
+    /** Cancel notification path: interrupt the local executor instead of waiting for the next DB poll. */
+    public void interruptTask(UUID taskId) {
+        ActiveExecution handle = activeByTask.get(taskId);
+        if (handle != null) handle.interrupt();
     }
 }

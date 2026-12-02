@@ -9,7 +9,11 @@ import java.util.UUID;
 /** Report drafts and the published report bound to the completed run. */
 @Mapper
 public interface AgentReportMapper {
-    int report(@Param("task") UUID task, @Param("run") UUID run, @Param("content") String content);
+    int report(
+            @Param("task") UUID task,
+            @Param("run") UUID run,
+            @Param("content") String content,
+            @Param("timeout") int timeout);
 
     record PublishedReport(UUID runId, String content) {}
 

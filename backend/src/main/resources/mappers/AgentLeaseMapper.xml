@@ -4,6 +4,10 @@
   <select id="active" resultType="java.util.UUID">
     SELECT id FROM diagnosis_task WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING'
       AND lease_until&gt;clock_timestamp() AND started_at&gt;clock_timestamp() - (#{timeout} * interval '1 second')
-    <if test="lock">FOR UPDATE</if>
+  </select>
+  <select id="activeForInvocation" resultType="java.util.UUID">
+    SELECT t.id FROM diagnosis_task t, agent_model_invocation i
+    WHERE i.invocation_id=#{id} AND t.id=i.task_id AND t.lease_token=i.run_id AND t.status='RUNNING'
+      AND t.lease_until&gt;clock_timestamp() AND t.started_at&gt;clock_timestamp() - (#{timeout} * interval '1 second')
   </select>
 </mapper>

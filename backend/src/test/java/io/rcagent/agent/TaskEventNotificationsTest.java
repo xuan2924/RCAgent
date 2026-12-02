@@ -20,12 +20,18 @@ class TaskEventNotificationsTest {
         }
 
         @Bean
+        io.rcagent.task.TaskExecution taskExecution() {
+            return mock(io.rcagent.task.TaskExecution.class);
+        }
+
+        @Bean
         TaskEventNotifications notifications(
                 org.springframework.beans.factory.ObjectProvider<
                                 org.springframework.data.redis.connection.RedisConnectionFactory>
                         redis,
-                AgentEventStreams streams) {
-            return new TaskEventNotifications(redis, streams);
+                AgentEventStreams streams,
+                io.rcagent.task.TaskExecution execution) {
+            return new TaskEventNotifications(redis, streams, execution);
         }
 
         @Bean

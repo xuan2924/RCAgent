@@ -2,7 +2,13 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.rcagent.agent.AgentReportMapper">
   <insert id="report">
-    INSERT INTO agent_report(task_id,run_id,content) VALUES(#{task},#{run},#{content})
+    INSERT INTO agent_report(task_id,run_id,content)
+    SELECT #{task},#{run},#{content}
+    WHERE EXISTS (
+      SELECT 1 FROM diagnosis_task
+      WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING'
+        AND lease_until&gt;clock_timestamp()
+        AND started_at&gt;clock_timestamp() - (#{timeout} * interval '1 second'))
   </insert>
   <select id="completedRun" resultType="java.util.UUID">
     SELECT completed_run FROM diagnosis_task WHERE id=#{task} AND status='COMPLETED'

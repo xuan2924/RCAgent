@@ -31,21 +31,14 @@ public class AttachmentDiagnosticTools implements DiagnosticTools {
     @Override
     public Result execute(TaskView task, DiagnosticModel.Call call, Runnable active) {
         if (!call.name().equals("read_attachment")) throw invalid();
+        var arguments =
+                io.rcagent.agent.ToolArguments.bind(
+                        call.name(), call.arguments(), io.rcagent.agent.ToolArguments.Attachment.class);
         active.run();
         try {
-            var arguments = json.readTree(call.arguments());
-            if (arguments == null || !arguments.isObject() || !arguments.path("filename").isTextual())
-                throw invalid();
-            var fields = arguments.fieldNames();
-            while (fields.hasNext())
-                if (!Set.of("filename", "offset", "limit").contains(fields.next())) throw invalid();
-            for (String number : Set.of("offset", "limit"))
-                if (arguments.has(number)
-                        && (!arguments.get(number).isIntegralNumber()
-                                || !arguments.get(number).canConvertToInt())) throw invalid();
-            String filename = arguments.get("filename").textValue();
-            int offset = arguments.has("offset") ? arguments.get("offset").intValue() : 0;
-            int limit = arguments.has("limit") ? arguments.get("limit").intValue() : MAX_CHARS;
+            String filename = arguments.filename();
+            int offset = arguments.offset() == null ? 0 : arguments.offset();
+            int limit = arguments.limit() == null ? MAX_CHARS : arguments.limit();
             var slice = attachments.read(task.id(), filename, offset, Math.min(limit, MAX_CHARS));
             active.run();
             var envelope = new LinkedHashMap<String, Object>();

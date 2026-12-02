@@ -1,6 +1,6 @@
 # 架构决策记录（ADR）索引
 
-共 23 份设计决策记录，按主题分组方便结合源码与面试追问查阅。
+共 24 份设计决策记录，按主题分组方便结合源码与面试追问查阅。
 
 ## 任务调度与数据架构
 - [0001：以 PostgreSQL 租约令牌隔离失效 Worker](0001-task-lease-fencing.md) — 为什么不用 Redis 锁或 Kafka offset 作为唯一执行权。
@@ -23,7 +23,8 @@
 - [0013：多信号工具复用观测查询，报告引用携带观测身份](0013-multisignal-evidence-scope.md) — 受证据约束的跨服务扩域。
 - [0014：子角色独立上下文，共享父运行证据与总预算](0014-bounded-role-delegation.md) — **已被 0023 取代**：多角色委派已删除。
 - [0015：审批绑定运行与参数，一次性消费](0015-lease-bound-single-use-approvals.md) — **票 12 注记**：运行中审批已删除；指纹与一次性消费迁至模拟动作确认流（见 0018/票 17）。
-- [0019：安全恢复采用查询证据，不恢复待执行调用](0019-adopt-query-evidence-not-tool-continuations.md) — 租约中断后只复用已完成只读查询。
+- [0019：安全恢复采用查询证据，不恢复待执行调用](0019-adopt-query-evidence-not-tool-continuations.md) — **已被 0024 取代**：重试改为全新运行，不再采用旧查询证据。
+- [0024：预取、并发工具、原生报告提交与单语句围栏](0024-prefetch-fanout-submit-report-and-atomic-fencing.md) — 取代 0019：Phase 1 并行预取、同轮并发工具、`submit_report`、租约条件写与报告完成不变量。
 
 ## 知识库、向量与模拟恢复
 - [0016：知识显式变更，报告来源与版本可追溯](0016-confirmed-knowledge-provenance.md) — 报告需经人工确认才能沉淀为知识。

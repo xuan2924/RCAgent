@@ -4,6 +4,7 @@ import io.rcagent.common.BusinessException;
 
 import org.springframework.http.HttpStatus;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -185,8 +186,19 @@ public record DiagnosticReport(
         }
     }
 
+    /** Every evidence id referenced anywhere in the report; all must exist in this run. */
+    public List<UUID> allEvidenceIds() {
+        var ids = new ArrayList<UUID>();
+        causes.forEach(cause -> ids.addAll(cause.evidenceIds()));
+        observations.forEach(observation -> ids.addAll(observation.evidenceIds()));
+        suspectedSources.forEach(source -> ids.addAll(source.evidenceIds()));
+        relatedTraces.forEach(trace -> ids.addAll(trace.evidenceIds()));
+        return List.copyOf(ids);
+    }
+
     private static void checkReferences(List<UUID> ids, Map<UUID, Boolean> evidence) {
-        if (!evidence.keySet().containsAll(ids)) {
+        // allMatch, not anyMatch: one foreign or missing id invalidates the whole report.
+        if (!ids.stream().allMatch(evidence::containsKey)) {
             throw failure("REPORT_REFERENCE_INVALID", "证据引用不属于当前运行");
         }
     }

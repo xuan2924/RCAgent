@@ -19,7 +19,7 @@ export interface Report {
 }
 export interface Recovery {
   attempts: number; recoveries: number; maxAttempts: number; attemptTimeoutSeconds: number
-  sourceRun: string | null; adoptedCheckpoint: string | null; replaySafe: boolean; status: string; reason: string | null
+  replaySafe: boolean; status: string; reason: string | null
 }
 export const agent = {
   recovery: (id: string) => api<Recovery>(`/tasks/${encodeURIComponent(id)}/recovery`),

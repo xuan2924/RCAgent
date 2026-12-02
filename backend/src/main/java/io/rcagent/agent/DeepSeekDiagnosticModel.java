@@ -60,7 +60,8 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
     }
 
     @Override public Turn reportOnly(List<Message> context, AgentLimits limits) {
-        return request(context, List.of());
+        // The terminal round can no longer query or read evidence; it may only submit the report.
+        return request(context, ToolDefinitions.reportOnly());
     }
 
     private Turn request(List<Message> context, List<ToolSpecification> tools) {

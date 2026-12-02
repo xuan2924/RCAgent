@@ -24,21 +24,10 @@ public class KnowledgeDiagnosticTools implements DiagnosticTools {
 
     public Result execute(TaskView task, DiagnosticModel.Call call, Runnable active) {
         if (!call.name().equals("search_knowledge")) throw invalid();
+        var args = ToolArguments.bind(call.name(), call.arguments(), ToolArguments.Knowledge.class);
         active.run();
         try {
-            var arguments = json.readTree(call.arguments());
-            if (arguments == null || !arguments.isObject() || !arguments.path("query").isTextual())
-                throw invalid();
-            var fields = arguments.fieldNames();
-            while (fields.hasNext())
-                if (!Set.of("query", "limit").contains(fields.next())) throw invalid();
-            if (arguments.has("limit")
-                    && (!arguments.get("limit").isIntegralNumber()
-                            || !arguments.get("limit").canConvertToInt())) throw invalid();
-            var matches =
-                    knowledge.search(
-                            arguments.get("query").textValue(),
-                            arguments.has("limit") ? arguments.get("limit").intValue() : 3);
+            var matches = knowledge.search(args.query(), args.limit() == null ? 3 : args.limit());
             active.run();
             var view =
                     matches.matches().stream()

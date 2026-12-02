@@ -295,7 +295,7 @@ function stepTitleForEvent(type: string): string {
     case 'RUN_FAILED': return '诊断中止'
     case 'REPORT_DRAFT': return '生成诊断报告'
     case 'SHARED_EVIDENCE_READ': return '读取共享证据'
-    case 'CHECKPOINT_ADOPTED': return '恢复安全检查点'
+    case 'PREFETCH_READY': return '预取证据就绪'
     case 'TOOL_ERROR': return '工具调用异常'
     case 'TOOL_GUARDRAIL_DENIED': return '只读护栏拒绝（未执行）'
     default: return type

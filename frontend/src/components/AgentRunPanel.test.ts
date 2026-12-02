@@ -17,8 +17,6 @@ beforeEach(() => {
     recoveries: 0,
     maxAttempts: 3,
     attemptTimeoutSeconds: 600,
-    sourceRun: null,
-    adoptedCheckpoint: null,
     replaySafe: true,
     status: 'RUNNING',
     reason: null,

@@ -1,27 +1,48 @@
 package io.rcagent.agent;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.rcagent.common.BusinessException;
 import io.rcagent.task.DiagnosticExecutor;
+import io.rcagent.task.TaskView;
 
 import org.springframework.http.HttpStatus;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 
 /** Explicit bounded loop. The model suggests operations, never authorizes them. */
 public final class DiagnosticRuntime implements DiagnosticExecutor {
+    /** Same-round tool fan-out stays bounded so one model turn cannot exhaust the host. */
+    static final int MAX_PARALLEL_TOOLS = 4;
+
+    private static final Set<String> SERVICE_SCOPED =
+            Set.of(
+                    "query_logs",
+                    "aggregate_log_patterns",
+                    "query_metrics",
+                    "list_metrics",
+                    "compare_metric_baseline",
+                    "query_histogram_quantiles");
+
     private final DiagnosticModel model;
     private final DiagnosticTools tools;
     private final AgentJournal journal;
     private final ObjectMapper json;
     private final AgentLimits limits;
     private final PromptAssembler prompts;
-    private final ReportParser reports;
+    private final ReportSubmission reports;
     private final ContextBudget contextBudget;
     private final ToolAuthorization authorization;
+    private final boolean prefetchEnabled;
 
+    /** Core loop without Phase 1 prefetch; production wiring enables it explicitly. */
     public DiagnosticRuntime(
             DiagnosticModel model,
             DiagnosticTools tools,
@@ -30,6 +51,18 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
             AgentLimits limits,
             String prompt,
             ToolAuthorization authorization) {
+        this(model, tools, journal, json, limits, prompt, authorization, false);
+    }
+
+    DiagnosticRuntime(
+            DiagnosticModel model,
+            DiagnosticTools tools,
+            AgentJournal journal,
+            ObjectMapper json,
+            AgentLimits limits,
+            String prompt,
+            ToolAuthorization authorization,
+            boolean prefetchEnabled) {
         this.authorization = Objects.requireNonNull(authorization);
         this.model = model;
         this.tools = tools;
@@ -37,8 +70,9 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
         this.json = json;
         this.limits = limits;
         this.prompts = new PromptAssembler(json, prompt);
-        this.reports = new ReportParser(json);
+        this.reports = new ReportSubmission(json);
         this.contextBudget = new ContextBudget(limits, json);
+        this.prefetchEnabled = prefetchEnabled;
     }
 
     public void execute(UUID taskId, UUID runId) {
@@ -54,8 +88,8 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
     public void execute(UUID taskId, UUID runId, AnalysisContext context) {
         var metrics = new Metrics();
         RuntimeException primary = null;
-        try {
-            diagnose(taskId, runId, context, metrics);
+        try (var fanout = new ToolFanout(MAX_PARALLEL_TOOLS)) {
+            diagnose(taskId, runId, context, metrics, fanout);
         } catch (RuntimeException e) {
             primary = e;
             throw e;
@@ -71,89 +105,169 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
 
     private record ModelOutput(String content, List<DiagnosticModel.Call> calls) {}
 
+    private record ToolOutcome(DiagnosticTools.Result result, BusinessException failure) {}
+
     private static final class Metrics {
         long modelNs, toolNs;
-        int calls, folds, repairs;
+        int calls, prefetches, folds, repairs;
         final Map<String, Long> tokens = new LinkedHashMap<>();
         void add(String key, Integer count) { if (count != null) tokens.merge(key, count.longValue(), Long::sum); }
         Map<String, Object> summary() {
             var result = new LinkedHashMap<String, Object>(tokens);
             result.put("modelMs", modelNs / 1_000_000); result.put("toolMs", toolNs / 1_000_000);
-            result.put("toolCalls", (long) calls); result.put("contextCompactions", (long) folds);
+            result.put("toolCalls", (long) calls); result.put("prefetchCalls", (long) prefetches);
+            result.put("contextCompactions", (long) folds);
             result.put("reportRepairs", (long) repairs);
             return result;
         }
     }
 
-    private void diagnose(UUID taskId, UUID runId, AnalysisContext context, Metrics metrics) {
+    private void diagnose(
+            UUID taskId, UUID runId, AnalysisContext context, Metrics metrics, ToolFanout fanout) {
         context.evidence().requireOwner(taskId, runId);
-        Runnable active =
-                () -> {
-                    if (Thread.currentThread().isInterrupted()) throw failure("AGENT_INTERRUPTED");
-                    journal.checkActive(taskId, runId);
-                };
+        Runnable active = activeCheck(taskId, runId);
         active.run();
         var task = journal.checkActive(taskId, runId);
         context.evidence().initializeService(task.service());
         var messages = new ArrayList<DiagnosticModel.Message>();
         var savedReplies = new LinkedHashMap<Integer, String>();
         List<AgentJournal.AlertContext> alerts = journal.alertContext(taskId);
-        journal.resume(taskId, runId).forEach(context.evidence()::restored);
         messages.addAll(prompts.initialMessages(task, context, alerts));
         Set<String> callIds = new HashSet<>();
-        int calls = 0;
         boolean reportOnly = false;
+        BusinessException lastReportFailure = null;
         journal.event(taskId, runId, "RUN_STARTED", "开始诊断；覆盖完整性未知");
+        prefetch(task, runId, context, messages, metrics, fanout);
         for (int round = 0; round < limits.rounds(); round++) {
             metrics.folds += contextBudget.check(messages, savedReplies);
             active.run();
             int remaining = context.budget().modelCall();
-            if (!reportOnly && limits.rounds() > 1 && context.evidence().hasCurrentRunObservationQuery() && (round + 1 == limits.rounds() || remaining == 0)) {
+            if (!reportOnly
+                    && limits.rounds() > 1
+                    && context.evidence().hasCurrentRunObservationQuery()
+                    && (round + 1 == limits.rounds() || remaining == 0)) {
                 reportOnly = true;
                 journal.event(taskId, runId, "REPORT_ONLY", "最后模型轮次仅生成报告");
             }
             journal.event(taskId, runId, "MODEL_ROUND", "模型调用");
             DiagnosticModel.Turn turn;
-            UUID invocation=UUID.randomUUID();
-            journal.modelStart(invocation,taskId,runId,"ROOT",null,round+1,reportOnly?"REPORT_ONLY":"CHAT");
+            UUID invocation = UUID.randomUUID();
+            journal.modelStart(invocation, taskId, runId, "ROOT", null, round + 1, reportOnly ? "REPORT_ONLY" : "CHAT");
             long began = System.nanoTime();
             try {
                 turn = reportOnly ? model.reportOnly(List.copyOf(messages), limits) : model.chat(List.copyOf(messages), limits);
             } catch (RuntimeException | Error failure) {
-                journal.modelFinish(invocation,"FAILED",null,(System.nanoTime()-began)/1_000_000);
+                try {
+                    journal.modelFinish(invocation, "FAILED", null, (System.nanoTime() - began) / 1_000_000);
+                } catch (RuntimeException finishFailure) {
+                    failure.addSuppressed(finishFailure);
+                }
+                if (Thread.currentThread().isInterrupted()) {
+                    var cancelled = interrupted();
+                    cancelled.addSuppressed(failure);
+                    throw cancelled;
+                }
                 throw failure;
-            } finally { metrics.modelNs += System.nanoTime() - began; }
-            var usage = turn==null ? null : turn.usage();
-            journal.modelFinish(invocation,usage==null || usage.totalTokens()==null || usage.inputTokens()==null || usage.outputTokens()==null ? "USAGE_UNKNOWN" : "COMPLETED",usage,(System.nanoTime()-began)/1_000_000);
-            if (turn != null && turn.usage() != null) {
-                metrics.add("inputTokens", turn.usage().inputTokens());
-                metrics.add("outputTokens", turn.usage().outputTokens());
-                metrics.add("totalTokens", turn.usage().totalTokens());
+            } finally {
+                metrics.modelNs += System.nanoTime() - began;
+            }
+            var usage = turn == null ? null : turn.usage();
+            journal.modelFinish(
+                    invocation,
+                    usage == null || usage.totalTokens() == null || usage.inputTokens() == null || usage.outputTokens() == null
+                            ? "USAGE_UNKNOWN"
+                            : "COMPLETED",
+                    usage,
+                    (System.nanoTime() - began) / 1_000_000);
+            if (usage != null) {
+                metrics.add("inputTokens", usage.inputTokens());
+                metrics.add("outputTokens", usage.outputTokens());
+                metrics.add("totalTokens", usage.totalTokens());
             }
             active.run();
             if (turn == null || encode(new ModelOutput(turn.content(), turn.calls())).length() > limits.responseCharacters())
                 throw failure("AGENT_RESPONSE_LIMIT");
             if (turn.calls().isEmpty()) {
-                // A report cannot substitute for actually querying the data source.
-                if (!context.evidence().hasCurrentRunObservationQuery()) throw failure("AGENT_NO_QUERY");
-                DiagnosticReport report;
-                try {
-                    report = reports.parse(turn.content(), context.evidence());
-                } catch (BusinessException e) {
-                    if (!reports.repairAllowed(e, metrics.repairs, round, limits, context.budget())) throw e;
-                    metrics.repairs++;
-                    if (!reportOnly) journal.event(taskId, runId, "REPORT_ONLY", "纠正报告，仅生成报告");
-                    journal.event(taskId, runId, "REPORT_REPAIR_REQUESTED", e.code());
-                    messages.add(DiagnosticModel.Message.text("user", prompts.repairMessage(e.code(), context.evidence())));
-                    reportOnly = true;
+                // Text reports are not parsed any more: the model must use the native tool.
+                lastReportFailure = failure("AGENT_REPORT_INVALID");
+                metrics.repairs++;
+                journal.event(taskId, runId, "REPORT_REPAIR_REQUESTED", "AGENT_REPORT_INVALID");
+                if (round + 1 >= limits.rounds() || context.budget().remainingModels() == 0)
+                    throw lastReportFailure;
+                messages.add(
+                        DiagnosticModel.Message.text(
+                                "user", "必须通过 submit_report 工具提交结构化报告；纯文本报告不会被解析。仅引用本运行证据。"));
+                continue;
+            }
+            boolean reportCall = turn.calls().stream().anyMatch(call -> ToolDefinitions.SUBMIT_REPORT.equals(call.name()));
+            if (reportCall) {
+                validateCalls(turn.calls(), callIds, context.allowedTools());
+                messages.add(new DiagnosticModel.Message("assistant", null, null, turn.content(), turn.calls()));
+                if (turn.calls().size() > 1) {
+                    for (var call : turn.calls()) {
+                        if (ToolDefinitions.SUBMIT_REPORT.equals(call.name()))
+                            messages.add(
+                                    new DiagnosticModel.Message(
+                                            "tool",
+                                            call.id(),
+                                            call.name(),
+                                            reportFeedback("AGENT_TOOL_INVALID", "submit_report 必须是本轮唯一调用；本批其他工具均未执行。", context.evidence()),
+                                            List.of()));
+                        else
+                            messages.add(
+                                    new DiagnosticModel.Message(
+                                            "tool",
+                                            call.id(),
+                                            call.name(),
+                                            encode(Map.of("status", "SKIPPED_REPORT_PROTOCOL", "executed", false)),
+                                            List.of()));
+                    }
+                    lastReportFailure = failure("AGENT_TOOL_INVALID");
+                    if (round + 1 >= limits.rounds() || context.budget().remainingModels() == 0)
+                        throw lastReportFailure;
                     continue;
                 }
-                journal.report(taskId, runId, report);
-                journal.event(taskId, runId, "REPORT_DRAFT", "报告已保存；最终发布以任务完成为准");
-                return;
+                var call = turn.calls().getFirst();
+                if (reportOnly && !context.evidence().hasCurrentRunObservationQuery()) throw failure("AGENT_NO_QUERY");
+                if (!context.evidence().hasCurrentRunObservationQuery()) {
+                    lastReportFailure = failure("AGENT_NO_QUERY");
+                    metrics.repairs++;
+                    journal.event(taskId, runId, "REPORT_REPAIR_REQUESTED", "AGENT_NO_QUERY");
+                    messages.add(
+                            new DiagnosticModel.Message(
+                                    "tool",
+                                    call.id(),
+                                    call.name(),
+                                    reportFeedback("AGENT_NO_QUERY", "本运行尚无真实观测查询；先执行至少一次观测查询，再提交报告。", context.evidence()),
+                                    List.of()));
+                    if (round + 1 >= limits.rounds() || context.budget().remainingModels() == 0)
+                        throw lastReportFailure;
+                    continue;
+                }
+                try {
+                    DiagnosticReport report = reports.parse(call.arguments(), context.evidence());
+                    journal.report(taskId, runId, report);
+                    journal.event(taskId, runId, "REPORT_DRAFT", "报告已保存；最终发布以任务完成为准");
+                    return;
+                } catch (BusinessException invalidReport) {
+                    if (fatal(invalidReport.code())) throw invalidReport;
+                    lastReportFailure = invalidReport;
+                    metrics.repairs++;
+                    journal.event(taskId, runId, "REPORT_REPAIR_REQUESTED", invalidReport.code());
+                    messages.add(
+                            new DiagnosticModel.Message(
+                                    "tool",
+                                    call.id(),
+                                    call.name(),
+                                    reportFeedback(invalidReport.code(), "报告未保存；按结构修正后重新调用 submit_report。", context.evidence()),
+                                    List.of()));
+                    if (round + 1 >= limits.rounds() || context.budget().remainingModels() == 0)
+                        throw invalidReport;
+                    continue;
+                }
             }
             if (reportOnly) throw failure("AGENT_TOOL_BUDGET");
-            if (turn.calls().size() > limits.toolCalls() - calls || !context.budget().reserveTools(turn.calls().size())) {
+            if (!context.budget().reserveTools(turn.calls().size())) {
                 if (!context.evidence().hasCurrentRunObservationQuery() || round + 1 >= limits.rounds())
                     throw failure("AGENT_TOOL_BUDGET");
                 // Reject the entire batch. A report still costs a normal model round.
@@ -162,176 +276,362 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 journal.event(taskId, runId, "REPORT_ONLY", "工具批次超过预算；不执行，转为仅报告轮次");
                 continue;
             }
+            validateCalls(turn.calls(), callIds, context.allowedTools());
             messages.add(
                     new DiagnosticModel.Message(
                             "assistant", null, null, turn.content(), turn.calls()));
-            for (var call : turn.calls()) {
-                if (call.id() == null
-                        || call.id().isBlank()
-                        || !call.id().matches("[A-Za-z0-9._:-]{1,128}")
-                        || !callIds.add(call.id())
-                        || call.name() == null
-                        || call.arguments() == null) {
-                    throw failure("AGENT_TOOL_INVALID");
-                }
-                if (!context.allowedTools().contains(call.name()))
-                    throw failure("AGENT_TOOL_DENIED");
-                active.run();
-                if (reportOnly) {
-                    // The model already emitted this call in the same batch. Close its protocol ID
-                    // without dispatching it or manufacturing evidence.
-                    messages.add(new DiagnosticModel.Message("tool", call.id(), call.name(),
-                            encode(Map.of("status", "SKIPPED_REPORT_ONLY", "executed", false)), List.of()));
-                    continue;
-                }
-                UUID toolInvocation=UUID.randomUUID();
-                long toolStart = System.nanoTime();
-                metrics.calls++;
-                try {
-                DiagnosticTools.Result result;
-                boolean authorized = false;
-                try {
-                    authorization.authorize(task, runId, call, active);
-                    authorized = true;
-                    if (ToolDefinitions.require(call.name()).handler()
-                            == ToolDefinitions.Handler.READ_EVIDENCE) {
-                        messages.add(
-                                new DiagnosticModel.Message(
-                                        "tool",
-                                        call.id(),
-                                        call.name(),
-                                        readEvidence(call.arguments(), context.evidence(), savedReplies, messages.size()),
-                                        List.of()));
-                        journal.event(taskId, runId, "SHARED_EVIDENCE_READ", "读取当前父运行已保存证据",toolInvocation);
-                        calls++;
-                        continue;
-                    }
-                    journal.event(
-                            taskId,
-                            runId,
-                            "TOOL_STARTED",
-                            ("query_logs".equals(call.name())
-                                    ? "query_logs：执行任务范围内日志查询"
-                                    : call.name()+"：执行受控工具"), toolInvocation);
-                    result = executeQuery(task, call, active, context.evidence());
-                } catch (BusinessException e) {
-                    if (!authorized && ReadOnlyGuardrail.DENIED.equals(e.code())) {
-                        active.run();
-                        journal.event(taskId, runId, "TOOL_GUARDRAIL_DENIED", call.name() + ": " + e.code(),toolInvocation);
-                        messages.add(
-                                new DiagnosticModel.Message(
-                                        "tool",
-                                        call.id(),
-                                        call.name(),
-                                        encode(
-                                                Map.of(
-                                                        "status",
-                                                        e.code(),
-                                                        "executed",
-                                                        false,
-                                                        "tool",
-                                                        call.name(),
-                                                        "message",
-                                                        "操作未执行。请将 start/end 缩至任务范围内一小时以内，按 WARN/ERROR/FATAL 聚合、减少分页偏移，或改用其他只读查询。")),
-                                        List.of()));
-                        calls++;
-                        continue;
-                    }
-                    if (authorized && e.code().equals("AGENT_SCOPE_DENIED")
-                            && switch (ToolDefinitions.require(call.name()).handler()) {
-                                case LOGS, OBSERVATIONS -> true;
-                                default -> false;
-                            }
-                            && context.evidence().hasCurrentRunObservationQuery()
-                            && round + 1 < limits.rounds() && context.budget().remainingModels() > 0) {
-                        active.run();
-                        journal.event(taskId, runId, "TOOL_ERROR", call.name() + ": AGENT_SCOPE_DENIED", toolInvocation);
-                        messages.add(new DiagnosticModel.Message("tool", call.id(), call.name(),
-                                encode(Map.of("status", e.code(), "message", "已停止跨服务查询。仅用已取得的本服务/客户端观测完成报告：可见慢调用或自身资源、代码异常仍可作为候选，未观察到的对端内部原因写入不确定性；仅有表层症状时才报证据不足。suspectedSources 只列已观测服务。")), List.of()));
-                        calls++;
-                        reportOnly = true;
-                        journal.event(taskId, runId, "REPORT_ONLY", "查询范围受限，停止取证并基于已有观测生成报告");
-                        continue;
-                    }
-                    if ((!authorized && !"AGENT_TOOL_INVALID".equals(e.code())) || !recoverable(call.name(), e)) throw e;
-                    active.run();
-                    journal.event(taskId, runId, "TOOL_ERROR", call.name() + ": " + e.code(),toolInvocation);
-                    messages.add(
-                            new DiagnosticModel.Message(
-                                    "tool",
-                                    call.id(),
-                                    call.name(),
-                                    encode(
-                                            Map.of(
-                                                    "errorCode",
-                                                    e.code(),
-                                                    "message",
-                                                    "只读查询未成功，未保存为观测证据",
-                                                    "retryHint",
-                                                    "检查参数，或改用其他信号；重试仍消耗调用预算")),
-                                    List.of()));
-                    calls++;
-                    continue;
-                }
-                active.run();
-                if (encode(result).length() > limits.contextCharacters())
-                    throw failure("AGENT_CONTEXT_LIMIT");
-                boolean safeQuery = ToolDefinitions.checkpoint(call.name(), result);
-                UUID id = journal.evidence(taskId, runId, result, safeQuery, toolInvocation);
-                context.evidence().saved(id, result);
-                savedReplies.put(messages.size(), encode(Map.of("evidenceId", id, "source", result.source(),
-                        "hasObservations", result.hasObservations(), "contentOmitted", true,
-                        "notice", "为满足上下文预算省略正文；可用 read_evidence 读取原始证据。")));
-                messages.add(
-                        new DiagnosticModel.Message(
-                                "tool",
-                                call.id(),
-                                call.name(),
-                                prompts.untrusted(id, result),
-                                List.of()));
-                calls++;
-                } finally {
-                    metrics.toolNs += System.nanoTime() - toolStart;
-                }
-            }
+            executeBatch(task, runId, context, turn.calls(), messages, savedReplies, metrics, fanout, active);
         }
+        if (lastReportFailure != null) throw lastReportFailure;
         throw failure("AGENT_ROUND_BUDGET");
     }
 
-    private DiagnosticTools.Result executeQuery(
-            io.rcagent.task.TaskView task,
+    private void prefetch(
+            TaskView task,
+            UUID runId,
+            AnalysisContext context,
+            List<DiagnosticModel.Message> messages,
+            Metrics metrics,
+            ToolFanout fanout) {
+        if (!prefetchEnabled) return;
+        var calls = prefetchCalls(task);
+        var states = new ArrayList<PrefetchState>(calls.size());
+        Runnable active = activeCheck(task.id(), runId);
+        for (var call : calls) {
+            UUID invocation = UUID.randomUUID();
+            if (!context.allowedTools().contains(call.name())) {
+                states.add(new PrefetchState(call, invocation, null, failure("AGENT_TOOL_DENIED")));
+                continue;
+            }
+            try {
+                authorization.authorize(task, runId, call, active);
+                journal.event(task.id(), runId, "TOOL_STARTED", "预取 " + call.name(), invocation);
+                Future<ToolOutcome> future =
+                        fanout.submit(
+                                () -> {
+                                    try {
+                                        return new ToolOutcome(
+                                                executeExternal(task, call, active, context.evidence()), null);
+                                    } catch (BusinessException e) {
+                                        return new ToolOutcome(null, e);
+                                    }
+                                });
+                states.add(new PrefetchState(call, invocation, future, null));
+            } catch (BusinessException e) {
+                if (fatal(e.code())) throw e;
+                states.add(new PrefetchState(call, invocation, null, e));
+            }
+        }
+        var index = new ArrayList<Map<String, Object>>();
+        var failures = new ArrayList<Map<String, Object>>();
+        for (var state : states) {
+            if (state.failure != null) {
+                recordToolFailure(task.id(), runId, state.call, state.invocation, state.failure);
+                failures.add(Map.of("tool", state.call.name(), "errorCode", state.failure.code()));
+                continue;
+            }
+            ToolOutcome outcome = await(state.future);
+            if (outcome.failure() != null) {
+                if (fatal(outcome.failure().code())) throw outcome.failure();
+                recordToolFailure(task.id(), runId, state.call, state.invocation, outcome.failure());
+                failures.add(Map.of("tool", state.call.name(), "errorCode", outcome.failure().code()));
+                continue;
+            }
+            var result = outcome.result();
+            if (encode(result).length() > limits.contextCharacters()) throw failure("AGENT_CONTEXT_LIMIT");
+            UUID evidenceId = journal.evidence(task.id(), runId, result, state.invocation);
+            context.evidence().saved(evidenceId, result);
+            metrics.prefetches++;
+            index.add(
+                    Map.of(
+                            "evidenceId", evidenceId.toString(),
+                            "source", result.source(),
+                            "hasObservations", result.hasObservations()));
+        }
+        messages.add(prompts.prefetchedMessage(index, failures));
+        journal.event(
+                task.id(),
+                runId,
+                "PREFETCH_READY",
+                "预取完成：" + index.size() + " 条证据，" + failures.size() + " 项失败");
+    }
+
+    private void executeBatch(
+            TaskView task,
+            UUID runId,
+            AnalysisContext context,
+            List<DiagnosticModel.Call> calls,
+            List<DiagnosticModel.Message> messages,
+            Map<Integer, String> savedReplies,
+            Metrics metrics,
+            ToolFanout fanout,
+            Runnable active) {
+        long began = System.nanoTime();
+        var prepared = new ArrayList<Prepared>(calls.size());
+        for (var call : calls) {
+            UUID invocation = UUID.randomUUID();
+            ToolDefinitions.Handler handler = ToolDefinitions.require(call.name()).handler();
+            try {
+                authorization.authorize(task, runId, call, active);
+            } catch (BusinessException authorizationFailure) {
+                if (fatal(authorizationFailure.code())) throw authorizationFailure;
+                prepared.add(new Prepared(call, invocation, null, false, authorizationFailure));
+                continue;
+            }
+            if (handler == ToolDefinitions.Handler.READ_EVIDENCE) {
+                prepared.add(new Prepared(call, invocation, null, true, null));
+                continue;
+            }
+            try {
+                journal.event(
+                        task.id(),
+                        runId,
+                        "TOOL_STARTED",
+                        ("query_logs".equals(call.name())
+                                ? "query_logs：执行任务范围内日志查询"
+                                : call.name() + "：执行受控工具"),
+                        invocation);
+                Future<ToolOutcome> future =
+                        fanout.submit(
+                                () -> {
+                                    try {
+                                        return new ToolOutcome(
+                                                executeExternal(task, call, active, context.evidence()), null);
+                                    } catch (BusinessException e) {
+                                        return new ToolOutcome(null, e);
+                                    }
+                                });
+                prepared.add(new Prepared(call, invocation, future, false, null));
+            } catch (BusinessException failure) {
+                if (fatal(failure.code())) throw failure;
+                prepared.add(new Prepared(call, invocation, null, false, failure));
+            }
+        }
+        try {
+            for (var item : prepared) {
+                metrics.calls++;
+                if (item.failure != null) {
+                    handleBatchFailure(task.id(), runId, item, context, messages);
+                    continue;
+                }
+                if (item.local) {
+                    try {
+                        String content =
+                                readEvidence(
+                                        item.call.arguments(),
+                                        context.evidence(),
+                                        savedReplies,
+                                        messages.size());
+                        messages.add(
+                                new DiagnosticModel.Message(
+                                        "tool", item.call.id(), item.call.name(), content, List.of()));
+                        journal.event(task.id(), runId, "SHARED_EVIDENCE_READ", "读取当前运行已保存证据", item.invocation);
+                    } catch (BusinessException failure) {
+                        handleBatchFailure(task.id(), runId, item, context, messages, failure);
+                    }
+                    continue;
+                }
+                ToolOutcome outcome = await(item.future);
+                if (outcome.failure() != null) {
+                    var failure = outcome.failure();
+                    if (fatal(failure.code())) throw failure;
+                    if ("AGENT_SCOPE_DENIED".equals(failure.code())
+                            && context.evidence().hasCurrentRunObservationQuery()) {
+                        active.run();
+                        journal.event(task.id(), runId, "TOOL_ERROR", item.call.name() + ": AGENT_SCOPE_DENIED", item.invocation);
+                        messages.add(
+                                new DiagnosticModel.Message(
+                                        "tool",
+                                        item.call.id(),
+                                        item.call.name(),
+                                        encode(
+                                                Map.of(
+                                                        "status", failure.code(),
+                                                        "message",
+                                                        "已停止跨服务查询。仅用已取得的本服务/客户端观测完成报告：可见慢调用或自身资源、代码异常仍可作为候选，未观察到的对端内部原因写入不确定性；仅有表层症状时才报证据不足。suspectedSources 只列已观测服务。")),
+                                        List.of()));
+                        continue;
+                    }
+                    if (!recoverable(item.call.name(), failure)) throw failure;
+                    handleBatchFailure(task.id(), runId, item, context, messages, failure);
+                    continue;
+                }
+                var result = outcome.result();
+                if (encode(result).length() > limits.contextCharacters()) throw failure("AGENT_CONTEXT_LIMIT");
+                UUID id = journal.evidence(task.id(), runId, result, item.invocation);
+                context.evidence().saved(id, result);
+                savedReplies.put(
+                        messages.size(),
+                        encode(
+                                Map.of(
+                                        "evidenceId", id,
+                                        "source", result.source(),
+                                        "hasObservations", result.hasObservations(),
+                                        "contentOmitted", true,
+                                        "notice", "为满足上下文预算省略正文；可用 read_evidence 读取原始证据。")));
+                messages.add(
+                        new DiagnosticModel.Message(
+                                "tool", item.call.id(), item.call.name(), prompts.untrusted(id, result), List.of()));
+            }
+        } finally {
+            metrics.toolNs += System.nanoTime() - began;
+        }
+    }
+
+    private void handleBatchFailure(
+            UUID taskId,
+            UUID runId,
+            Prepared item,
+            AnalysisContext context,
+            List<DiagnosticModel.Message> messages) {
+        handleBatchFailure(taskId, runId, item, context, messages, item.failure);
+    }
+
+    private void handleBatchFailure(
+            UUID taskId,
+            UUID runId,
+            Prepared item,
+            AnalysisContext context,
+            List<DiagnosticModel.Message> messages,
+            BusinessException failure) {
+        if (fatal(failure.code())) throw failure;
+        if (ReadOnlyGuardrail.DENIED.equals(failure.code())) {
+            journal.event(taskId, runId, "TOOL_GUARDRAIL_DENIED", item.call.name() + ": " + failure.code(), item.invocation);
+            messages.add(
+                    new DiagnosticModel.Message(
+                            "tool",
+                            item.call.id(),
+                            item.call.name(),
+                            encode(
+                                    Map.of(
+                                            "status", failure.code(),
+                                            "executed", false,
+                                            "tool", item.call.name(),
+                                            "message", "操作未执行。请将 start/end 缩至任务范围内一小时以内，按 WARN/ERROR/FATAL 聚合、减少分页偏移，或改用其他只读查询。")),
+                            List.of()));
+            return;
+        }
+        if (!recoverable(item.call.name(), failure)) throw failure;
+        journal.event(taskId, runId, "TOOL_ERROR", item.call.name() + ": " + failure.code(), item.invocation);
+        messages.add(
+                new DiagnosticModel.Message(
+                        "tool",
+                        item.call.id(),
+                        item.call.name(),
+                        encode(
+                                Map.of(
+                                        "errorCode", failure.code(),
+                                        "message", "只读查询未成功，未保存为观测证据",
+                                        "retryHint", "检查参数，或改用其他信号；重试仍消耗调用预算")),
+                        List.of()));
+    }
+
+    private ToolOutcome await(Future<ToolOutcome> future) {
+        try {
+            return future.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw interrupted();
+        } catch (ExecutionException failed) {
+            Throwable cause = failed.getCause();
+            if (cause instanceof BusinessException business) return new ToolOutcome(null, business);
+            if (cause instanceof Error error) throw error;
+            if (cause instanceof RuntimeException runtime) throw runtime;
+            throw new BusinessException("AGENT_TOOL_FAILED", "工具执行失败", HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    private void recordToolFailure(
+            UUID taskId, UUID runId, DiagnosticModel.Call call, UUID invocation, BusinessException failure) {
+        journal.event(taskId, runId, "TOOL_ERROR", call.name() + ": " + failure.code(), invocation);
+    }
+
+    private DiagnosticTools.Result executeExternal(
+            TaskView task,
             DiagnosticModel.Call call,
             Runnable active,
             RunEvidence evidence) {
-        if (!Set.of("query_logs", "aggregate_log_patterns", "query_metrics", "list_metrics", "compare_metric_baseline", "query_histogram_quantiles").contains(call.name()))
-            return tools.execute(task, call, active);
+        if (!SERVICE_SCOPED.contains(call.name())) return tools.execute(task, call, active);
+        JsonNode args;
         try {
-            var args = json.readTree(call.arguments());
-            if (args == null || !args.isObject()) throw failure("AGENT_TOOL_INVALID");
-            if (args.has("service") && !args.get("service").isTextual())
-                throw new BusinessException(
-                        "AGENT_SCOPE_DENIED", "服务参数必须是合法名称", HttpStatus.FORBIDDEN);
-            String service =
-                    evidence.requireQueryableService(
-                            args.has("service") ? args.get("service").textValue() : null);
-            ((com.fasterxml.jackson.databind.node.ObjectNode) args).remove("service");
-            var scope =
-                    new io.rcagent.task.TaskView(
-                            task.id(),
-                            task.symptom(),
-                            service,
-                            task.start(),
-                            task.end(),
-                            task.status(),
-                            task.createdBy(),
-                            task.createdAt(),
-                            task.failure());
-            return tools.execute(
-                    scope, new DiagnosticModel.Call(call.id(), call.name(), encode(args)), active);
+            args = json.readTree(call.arguments());
         } catch (JsonProcessingException e) {
-            throw new BusinessException(
-                    "AGENT_TOOL_INVALID", "查询参数不是有效JSON", HttpStatus.BAD_REQUEST);
+            throw failure("AGENT_TOOL_INVALID");
         }
+        if (args == null || !args.isObject()) throw failure("AGENT_TOOL_INVALID");
+        if (args.has("service") && !args.get("service").isTextual())
+            throw new BusinessException("AGENT_SCOPE_DENIED", "服务参数必须是合法名称", HttpStatus.FORBIDDEN);
+        Object typed = ToolArguments.bind(call.name(), call.arguments());
+        String requested = typed instanceof ToolArguments.Serviced serviced ? serviced.service() : null;
+        String service = evidence.requireQueryableService(requested);
+        ((ObjectNode) args).remove("service");
+        var scope =
+                new TaskView(
+                        task.id(),
+                        task.symptom(),
+                        service,
+                        task.start(),
+                        task.end(),
+                        task.status(),
+                        task.createdBy(),
+                        task.createdAt(),
+                        task.failure());
+        return tools.execute(scope, new DiagnosticModel.Call(call.id(), call.name(), encode(args)), active);
+    }
+
+    private String readEvidence(
+            String arguments, RunEvidence evidence, Map<Integer, String> saved, int index) {
+        var args = ToolArguments.bind("read_evidence", arguments, ToolArguments.ReadEvidence.class);
+        String requested = args.evidenceId();
+        if (requested == null)
+            return encode(
+                    Map.of("sharedEvidenceIndex", PromptAssembler.evidenceIndex(evidence)));
+        UUID id;
+        try {
+            id = UUID.fromString(requested);
+        } catch (IllegalArgumentException e) {
+            throw failure("AGENT_TOOL_INVALID");
+        }
+        var result = evidence.snapshot().get(id);
+        if (result == null) throw failure("REPORT_REFERENCE_INVALID");
+        String omitted = encode(Map.of("evidenceId", id, "truncated", true, "contentOmitted", true, "source", result.source()));
+        saved.put(index, omitted);
+        String full = prompts.untrusted(id, result);
+        if (full.length() <= limits.contextCharacters() / 2) return full;
+        int bound = Math.min(result.content().length(), limits.contextCharacters() / 16);
+        return encode(
+                Map.of(
+                        "evidenceId", id,
+                        "truncated", true,
+                        "source", result.source(),
+                        "untrustedExcerpt", result.content().substring(0, bound)));
+    }
+
+    private static void validateCalls(
+            List<DiagnosticModel.Call> calls, Set<String> seen, Set<String> allowedTools) {
+        for (var call : calls) {
+            if (call.id() == null
+                    || call.id().isBlank()
+                    || !call.id().matches("[A-Za-z0-9._:-]{1,128}")
+                    || !seen.add(call.id())
+                    || call.name() == null
+                    || call.arguments() == null) {
+                throw failure("AGENT_TOOL_INVALID");
+            }
+            if (!allowedTools.contains(call.name())) throw failure("AGENT_TOOL_DENIED");
+        }
+    }
+
+    private Runnable activeCheck(UUID taskId, UUID runId) {
+        return () -> {
+            if (Thread.currentThread().isInterrupted()) throw interrupted();
+            journal.checkActive(taskId, runId);
+        };
+    }
+
+    private static boolean fatal(String code) {
+        return Set.of("LEASE_LOST", "AGENT_INTERRUPTED", "AGENT_TOOL_DENIED", "AGENT_CONTEXT_LIMIT")
+                .contains(code);
     }
 
     private static boolean recoverable(String tool, BusinessException failure) {
@@ -346,7 +646,8 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                         "get_trace",
                         "query_topology",
                         "search_knowledge",
-                        "read_evidence")
+                        "read_evidence",
+                        "read_attachment")
                 .contains(tool)) return false;
         if (Set.of("LEASE_LOST", "AGENT_INTERRUPTED", "AGENT_TOOL_DENIED", "AGENT_SCOPE_DENIED")
                 .contains(failure.code())) return false;
@@ -362,32 +663,57 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
                 || failure.status() == HttpStatus.GATEWAY_TIMEOUT;
     }
 
-    private String readEvidence(String arguments, RunEvidence evidence, Map<Integer, String> saved, int index) {
-        try {
-            var args = json.readTree(arguments);
-            if (args == null
-                    || !args.isObject()
-                    || args.size() > 1
-                    || args.size() == 1 && !args.has("evidenceId"))
-                throw failure("AGENT_TOOL_INVALID");
-            if (!args.has("evidenceId"))
-                return encode(
-                        Map.of(
-                                "sharedEvidenceIndex",
-                                PromptAssembler.evidenceIndex(evidence)));
-            if (!args.get("evidenceId").isTextual()) throw failure("AGENT_TOOL_INVALID");
-            UUID id = UUID.fromString(args.get("evidenceId").textValue());
-            var result = evidence.snapshot().get(id);
-            if (result == null) throw failure("REPORT_REFERENCE_INVALID");
-            String omitted = encode(Map.of("evidenceId", id, "truncated", true, "contentOmitted", true, "source", result.source()));
-            saved.put(index, omitted);
-            String full = prompts.untrusted(id, result);
-            if (full.length() <= limits.contextCharacters() / 2) return full;
-            int bound = Math.min(result.content().length(), limits.contextCharacters() / 16);
-            return encode(Map.of("evidenceId", id, "truncated", true, "source", result.source(),
-                    "untrustedExcerpt", result.content().substring(0, bound)));
-        } catch (JsonProcessingException | IllegalArgumentException e) {
-            throw failure("AGENT_TOOL_INVALID");
+    private List<DiagnosticModel.Call> prefetchCalls(TaskView task) {
+        Instant start = task.end().minus(Duration.ofHours(1));
+        if (start.isBefore(task.start())) start = task.start();
+        String windowStart = start.toString(), windowEnd = task.end().toString();
+        var logs = new LinkedHashMap<String, Object>();
+        logs.put("severity", "ERROR");
+        logs.put("start", windowStart);
+        logs.put("end", windowEnd);
+        var traces = new LinkedHashMap<String, Object>();
+        traces.put("start", windowStart);
+        traces.put("end", windowEnd);
+        return List.of(
+                new DiagnosticModel.Call("prefetch_logs", "query_logs", encode(logs)),
+                new DiagnosticModel.Call("prefetch_metrics", "list_metrics", "{}"),
+                new DiagnosticModel.Call("prefetch_traces", "search_traces", encode(traces)));
+    }
+
+    private String reportFeedback(String code, String message, RunEvidence evidence) {
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put("status", "REPORT_REJECTED");
+        payload.put("errorCode", code);
+        payload.put("message", message);
+        payload.put("evidenceIndex", PromptAssembler.evidenceIndex(evidence));
+        payload.put("notice", "报告未保存。修正后重新调用 submit_report；每条 evidenceId 必须存在且属于本运行。");
+        return encode(payload);
+    }
+
+    private record PrefetchState(
+            DiagnosticModel.Call call,
+            UUID invocation,
+            Future<ToolOutcome> future,
+            BusinessException failure) {}
+
+    private static final class Prepared {
+        final DiagnosticModel.Call call;
+        final UUID invocation;
+        final Future<ToolOutcome> future;
+        final boolean local;
+        final BusinessException failure;
+
+        Prepared(
+                DiagnosticModel.Call call,
+                UUID invocation,
+                Future<ToolOutcome> future,
+                boolean local,
+                BusinessException failure) {
+            this.call = call;
+            this.invocation = invocation;
+            this.future = future;
+            this.local = local;
+            this.failure = failure;
         }
     }
 
@@ -401,5 +727,9 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
 
     private static BusinessException failure(String code) {
         return new BusinessException(code, "诊断未能在有效权限与资源限制内完成", HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+
+    private static BusinessException interrupted() {
+        return new BusinessException("AGENT_INTERRUPTED", "诊断运行已被中断", HttpStatus.CONFLICT);
     }
 }

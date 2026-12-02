@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 /** Public construction contract: no runtime may silently select an authorization policy. */
 class RuntimeCapabilitiesTest {
     @Test
-    void checkpointRecoveryAndBatchStorageRequireExplicitImplementations() throws Exception {
+    void runWritesAndBatchStorageRequireExplicitImplementations() throws Exception {
         assertThat(
                         AgentJournal.class
                                 .getMethod(
@@ -15,14 +15,12 @@ class RuntimeCapabilitiesTest {
                                         java.util.UUID.class,
                                         java.util.UUID.class,
                                         DiagnosticTools.Result.class,
-                                        boolean.class)
+                                        java.util.UUID.class)
                                 .isDefault())
                 .isFalse();
-        assertThat(
-                        AgentJournal.class
-                                .getMethod("resume", java.util.UUID.class, java.util.UUID.class)
-                                .isDefault())
-                .isFalse();
+        assertThat(AgentJournal.class.getMethods())
+                .extracting(java.lang.reflect.Method::getName)
+                .doesNotContain("resume");
         assertThat(
                         io.rcagent.telemetry.MetricStore.class
                                 .getMethod("queryBatch", java.util.List.class)

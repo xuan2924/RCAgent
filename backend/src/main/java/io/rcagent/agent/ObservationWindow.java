@@ -10,7 +10,14 @@ import org.springframework.http.HttpStatus;
 /** One inward-rounded window for authorization, readiness, query and evidence navigation. */
 record ObservationWindow(Instant start, Instant end) {
     static ObservationWindow resolve(TaskView task, JsonNode args) {
-        Instant start = endpoint(args, "start", task.start()), end = endpoint(args, "end", task.end());
+        return resolve(
+                task,
+                args.hasNonNull("start") ? args.get("start").asText() : null,
+                args.hasNonNull("end") ? args.get("end").asText() : null);
+    }
+
+    static ObservationWindow resolve(TaskView task, String requestedStart, String requestedEnd) {
+        Instant start = endpoint(requestedStart, task.start()), end = endpoint(requestedEnd, task.end());
         if (start.isBefore(task.start()) || end.isAfter(task.end())) throw invalid();
         Instant lower = start.truncatedTo(ChronoUnit.MILLIS);
         if (!lower.equals(start)) lower = lower.plusMillis(1);
@@ -18,9 +25,9 @@ record ObservationWindow(Instant start, Instant end) {
         if (!lower.isBefore(upper)) throw invalid();
         return new ObservationWindow(lower, upper);
     }
-    private static Instant endpoint(JsonNode args, String key, Instant fallback) {
-        if (!args.hasNonNull(key)) return fallback;
-        try { return Instant.parse(args.get(key).asText()); }
+    private static Instant endpoint(String requested, Instant fallback) {
+        if (requested == null) return fallback;
+        try { return Instant.parse(requested); }
         catch (DateTimeException invalidTime) { throw invalid(); }
     }
     boolean broad() { return Duration.between(start,end).compareTo(Duration.ofHours(1)) > 0; }

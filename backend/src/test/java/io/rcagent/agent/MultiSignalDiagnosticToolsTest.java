@@ -70,7 +70,6 @@ class MultiSignalDiagnosticToolsTest {
                                 .asText())
                 .isEqualTo("orders");
         verify(discovery).metrics("orders", start, end);
-        assertThat(ToolDefinitions.checkpoint("list_metrics", result)).isTrue();
         var evidence = UUID.randomUUID();
         var report = new DiagnosticReport(
                 DiagnosticReport.Verdict.CANDIDATES,

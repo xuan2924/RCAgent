@@ -1,20 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.rcagent.agent.AgentEvidenceMapper">
+  <!-- Single-statement lease fence: a stale worker inserts zero rows and the transaction rolls back. -->
   <insert id="evidence">
     INSERT INTO agent_evidence(id,task_id,run_id,source,content,has_observations,invocation_id,scope_json)
-    VALUES(#{id},#{task},#{run},#{source},#{content},#{observed},#{invocation},#{scope})
+    SELECT #{id},#{task},#{run},#{source},#{content},#{observed},#{invocation},#{scope}
+    WHERE EXISTS (
+      SELECT 1 FROM diagnosis_task
+      WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING'
+        AND lease_until&gt;clock_timestamp()
+        AND started_at&gt;clock_timestamp() - (#{timeout} * interval '1 second'))
   </insert>
   <select id="evidenceList" resultType="io.rcagent.agent.AgentEvidenceMapper$Evidence">
     SELECT id,run_id,source,content,has_observations,created_at,invocation_id,scope_json FROM agent_evidence
     WHERE task_id=#{task} AND run_id=#{run} ORDER BY created_at,id LIMIT 128
   </select>
-  <insert id="restoreEvidence">
-    INSERT INTO agent_evidence(id,task_id,run_id,source,content,has_observations,invocation_id,scope_json)
-    SELECT copies.new_id,e.task_id,#{run},e.source,e.content,e.has_observations,e.invocation_id,
-      (COALESCE(e.scope_json::jsonb,'{}'::jsonb) || jsonb_build_object('collectedRunId',COALESCE(e.scope_json::jsonb->>'collectedRunId',e.run_id::text),'adoptedFromRunId',e.run_id))::text
-    FROM agent_evidence e JOIN (VALUES
-    <foreach collection="entries" item="entry" separator=",">(#{entry.id}::uuid,#{entry.sourceId}::uuid)</foreach>
-    ) copies(new_id,source_id) ON e.id=copies.source_id WHERE e.task_id=#{task}
-  </insert>
 </mapper>

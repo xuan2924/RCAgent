@@ -1,10 +1,14 @@
 package io.rcagent.agent;
 
+import io.rcagent.task.TaskCancelled;
+import io.rcagent.task.TaskExecution;
+
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -20,12 +24,16 @@ import java.util.concurrent.*;
 
 /**
  * One shared subscription, best-effort notifications; no Redis dependency in the write transaction.
+ * Cancellation uses the same channel as a fast path: the node running the task interrupts its
+ * executor immediately, while PostgreSQL remains the durable ownership authority.
  */
 @Component
 public class TaskEventNotifications {
     static final String CHANNEL = "rcagent:task-events";
+    private static final String CANCEL = "cancel:";
     private static final Logger log = LoggerFactory.getLogger(TaskEventNotifications.class);
     private final AgentEventStreams streams;
+    private final TaskExecution executions;
     private final StringRedisTemplate redis;
     private final RedisMessageListenerContainer listener;
     private final ThreadPoolExecutor sending =
@@ -58,17 +66,33 @@ public class TaskEventNotifications {
 
     private final String nodeId;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
+    public TaskEventNotifications(
+            ObjectProvider<RedisConnectionFactory> factories,
+            AgentEventStreams streams,
+            TaskExecution executions) {
+        this(factories, streams, UUID.randomUUID().toString(), executions);
+    }
+
     public TaskEventNotifications(
             ObjectProvider<RedisConnectionFactory> factories, AgentEventStreams streams) {
-        this(factories, streams, UUID.randomUUID().toString());
+        this(factories, streams, UUID.randomUUID().toString(), null);
     }
 
     TaskEventNotifications(
             ObjectProvider<RedisConnectionFactory> factories,
             AgentEventStreams streams,
             String nodeId) {
+        this(factories, streams, nodeId, null);
+    }
+
+    TaskEventNotifications(
+            ObjectProvider<RedisConnectionFactory> factories,
+            AgentEventStreams streams,
+            String nodeId,
+            TaskExecution executions) {
         this.streams = streams;
+        this.executions = executions;
         this.nodeId = nodeId;
         var factory = factories.getIfAvailable();
         if (factory == null) {
@@ -88,7 +112,10 @@ public class TaskEventNotifications {
         listener.afterPropertiesSet();
     }
 
-    /** Payload is {@code nodeId:taskId}. Our own broadcast was already applied locally after commit. */
+    /**
+     * Payload is {@code nodeId:taskId} for event wake-ups and {@code nodeId:cancel:taskId} for
+     * cancellation. Our own broadcast was already applied locally after commit.
+     */
     void receive(String payload) {
         int separator = payload.indexOf(':');
         if (separator <= 0) {
@@ -96,8 +123,15 @@ public class TaskEventNotifications {
             return;
         }
         if (payload.substring(0, separator).equals(nodeId)) return;
+        String body = payload.substring(separator + 1);
         try {
-            streams.wake(UUID.fromString(payload.substring(separator + 1)));
+            if (body.startsWith(CANCEL)) {
+                UUID task = UUID.fromString(body.substring(CANCEL.length()));
+                interrupt(task);
+                streams.wake(task);
+            } else {
+                streams.wake(UUID.fromString(body));
+            }
         } catch (IllegalArgumentException invalid) {
             log.warn("Ignoring invalid task event notification");
         }
@@ -111,7 +145,25 @@ public class TaskEventNotifications {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void committed(TaskEventCreated event) {
         streams.wake(event.taskId());
-        if (redis != null) submit(() -> redis.convertAndSend(CHANNEL, nodeId + ":" + event.taskId()));
+        broadcast(event.taskId().toString());
+    }
+
+    /** Cancel fast path: local interrupt first, then broadcast to the node that may own the run. */
+    @TransactionalEventListener(
+            phase = TransactionPhase.AFTER_COMMIT,
+            fallbackExecution = true)
+    public void cancelled(TaskCancelled event) {
+        interrupt(event.taskId());
+        streams.wake(event.taskId());
+        broadcast(CANCEL + event.taskId());
+    }
+
+    private void interrupt(UUID task) {
+        if (executions != null) executions.interruptTask(task);
+    }
+
+    private void broadcast(String body) {
+        if (redis != null) submit(() -> redis.convertAndSend(CHANNEL, nodeId + ":" + body));
     }
 
     private void submit(Runnable work) {

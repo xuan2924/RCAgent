@@ -1,11 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.rcagent.agent.AgentEventMapper">
+  <!-- Writes are fenced in the statement itself; zero rows means the lease was lost. -->
   <insert id="event">
-    INSERT INTO agent_event(task_id,run_id,type,summary) VALUES(#{task},#{run},#{type},#{summary})
+    INSERT INTO agent_event(task_id,run_id,type,summary)
+    SELECT #{task},#{run},#{type},#{summary}
+    WHERE EXISTS (
+      SELECT 1 FROM diagnosis_task
+      WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING'
+        AND lease_until&gt;clock_timestamp()
+        AND started_at&gt;clock_timestamp() - (#{timeout} * interval '1 second'))
   </insert>
   <insert id="toolEvent">
-    INSERT INTO agent_event(task_id,run_id,type,summary,invocation_id) VALUES(#{task},#{run},#{type},#{summary},#{invocation})
+    INSERT INTO agent_event(task_id,run_id,type,summary,invocation_id)
+    SELECT #{task},#{run},#{type},#{summary},#{invocation}
+    WHERE EXISTS (
+      SELECT 1 FROM diagnosis_task
+      WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING'
+        AND lease_until&gt;clock_timestamp()
+        AND started_at&gt;clock_timestamp() - (#{timeout} * interval '1 second'))
   </insert>
   <select id="eventsById" resultType="io.rcagent.agent.AgentEventMapper$Event">
     SELECT id,run_id,type,summary,created_at,invocation_id,0::bigint AS xid FROM agent_event WHERE task_id=#{task} AND id&gt;#{after} ORDER BY id LIMIT 100

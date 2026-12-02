@@ -15,9 +15,6 @@ public final class RunBudget {
         this.limits = limits;
     }
 
-    private final java.util.concurrent.atomic.AtomicBoolean repairUsed = new java.util.concurrent.atomic.AtomicBoolean();
-    boolean reserveRepair() { return repairUsed.compareAndSet(false, true); }
-
     public int modelCall() {
         return claim(models, limits.rounds(), "AGENT_ROUND_BUDGET");
     }

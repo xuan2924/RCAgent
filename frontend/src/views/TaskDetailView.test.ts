@@ -38,7 +38,7 @@ beforeEach(() => {
   vi.mocked(agent.evidence).mockResolvedValue([])
   vi.mocked(agent.recovery).mockResolvedValue({
     attempts: 1, recoveries: 0, maxAttempts: 3, attemptTimeoutSeconds: 600,
-    sourceRun: null, adoptedCheckpoint: null, replaySafe: true, status: 'COMPLETED', reason: null,
+    replaySafe: true, status: 'COMPLETED', reason: null,
   })
   vi.mocked(attachments.list).mockResolvedValue([])
   vi.mocked(remediation.catalog).mockResolvedValue({

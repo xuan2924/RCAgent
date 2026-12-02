@@ -2,8 +2,11 @@ package io.rcagent.task;
 
 import io.rcagent.common.BusinessException;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
@@ -15,17 +18,31 @@ import java.util.*;
 public class TaskService {
     private final MyBatisTaskStore store;
     private final ExecutionStore execution;
+    private final ApplicationEventPublisher events;
 
     private final io.rcagent.alias.ServiceAliasService aliases;
 
     public TaskService(MyBatisTaskStore store, ExecutionStore execution, io.rcagent.alias.ServiceAliasService aliases) {
+        this(store, execution, aliases, event -> {});
+    }
+
+    @Autowired
+    public TaskService(
+            MyBatisTaskStore store,
+            ExecutionStore execution,
+            io.rcagent.alias.ServiceAliasService aliases,
+            ApplicationEventPublisher events) {
         this.store = store;
         this.execution = execution;
         this.aliases = aliases;
+        this.events = events;
     }
 
+    /** The event is published after commit so no thread is interrupted for a rolled-back cancel. */
+    @Transactional
     public void cancel(UUID id) {
         execution.cancel(id);
+        events.publishEvent(new TaskCancelled(id));
     }
 
     /** Task plus how the requested service name was resolved; the original input is not persisted on the task. */

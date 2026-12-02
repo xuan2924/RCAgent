@@ -35,35 +35,32 @@ public class LogDiagnosticTools implements DiagnosticTools {
 
     public Result execute(TaskView task, DiagnosticModel.Call call, Runnable checkActive) {
         if (!Set.of("query_logs", "aggregate_log_patterns").contains(call.name())) throw invalid();
-        String keyword = null, severity = null, traceId = null, instance = null;
-        int offset = 0;
-        ObservationWindow window;
-        try {
-            var args = json.readTree(call.arguments());
-            if (args == null || !args.isObject() || args.size() > 7) throw invalid();
-            window = ObservationWindow.resolve(task,args);
-            var names = args.fieldNames();
-            while (names.hasNext())
-                if (!Set.of("keyword", "offset", "severity", "traceId", "instance", "start", "end").contains(names.next())) throw invalid();
-            if (args.has("keyword")) {
-                if (!args.get("keyword").isTextual()
-                        || args.get("keyword").textValue().length() > 256) throw invalid();
-                keyword = args.get("keyword").textValue();
-            }
-            for (String key : List.of("severity", "traceId", "instance"))
-                if (args.has(key) && !args.get(key).isTextual()) throw invalid();
-            severity = args.has("severity") ? args.get("severity").textValue() : null;
-            traceId = args.has("traceId") ? args.get("traceId").textValue() : null;
-            instance = args.has("instance") ? args.get("instance").textValue() : null;
-            if (args.has("offset")) {
-                if (!args.get("offset").isIntegralNumber() || !args.get("offset").canConvertToInt())
-                    throw invalid();
-                offset = args.get("offset").intValue();
-                if (offset < 0 || offset > 10000) throw invalid();
-            }
-        } catch (JsonProcessingException e) {
-            throw invalid();
+        String keyword, severity, traceId, instance, startText, endText;
+        int offset;
+        if (call.name().equals("query_logs")) {
+            var args = ToolArguments.bind(call.name(), call.arguments(), ToolArguments.QueryLogs.class);
+            if (args.service() != null) throw invalid();
+            keyword = ToolArguments.blankToNull(args.keyword());
+            severity = ToolArguments.blankToNull(args.severity());
+            traceId = ToolArguments.blankToNull(args.traceId());
+            instance = ToolArguments.blankToNull(args.instance());
+            startText = args.start();
+            endText = args.end();
+            offset = args.offset() == null ? 0 : args.offset();
+        } else {
+            var args =
+                    ToolArguments.bind(
+                            call.name(), call.arguments(), ToolArguments.LogPatterns.class);
+            if (args.service() != null) throw invalid();
+            keyword = ToolArguments.blankToNull(args.keyword());
+            severity = ToolArguments.blankToNull(args.severity());
+            traceId = ToolArguments.blankToNull(args.traceId());
+            instance = ToolArguments.blankToNull(args.instance());
+            startText = args.start();
+            endText = args.end();
+            offset = 0;
         }
+        ObservationWindow window = ObservationWindow.resolve(task, startText, endText);
         // Round inward, never expand the task's authorized time window.
         var start = window.start();
         var end = window.end();

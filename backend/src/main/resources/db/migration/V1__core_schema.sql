@@ -21,8 +21,6 @@ CREATE TABLE diagnosis_task (
     attempts integer NOT NULL DEFAULT 0,
     replay_safe boolean NOT NULL DEFAULT true,
     completed_run uuid,
-    resume_from uuid,
-    checkpoint_used uuid,
     request_id varchar(128),
     request_digest varchar(64),
     input_digest varchar(64),
@@ -209,15 +207,6 @@ CREATE TABLE tool_policy (
     id integer PRIMARY KEY CHECK (id=1),
     content text NOT NULL
 );
--- [legacy: 13] query evidence recovery path
-CREATE TABLE agent_query_checkpoint (
-    evidence_id uuid PRIMARY KEY REFERENCES agent_evidence(id),
-    task_id uuid NOT NULL REFERENCES diagnosis_task(id),
-    run_id uuid NOT NULL,
-    payload text NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT clock_timestamp()
-);
-CREATE INDEX agent_query_checkpoint_run ON agent_query_checkpoint(task_id, run_id, created_at, evidence_id);
 CREATE TABLE agent_model_invocation (
     invocation_id uuid PRIMARY KEY,
     task_id uuid NOT NULL REFERENCES diagnosis_task(id),

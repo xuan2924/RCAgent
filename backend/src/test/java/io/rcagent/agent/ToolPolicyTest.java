@@ -23,7 +23,8 @@ class ToolPolicyTest {
                         "query_topology",
                         "search_knowledge",
                         "read_attachment",
-                        "read_evidence");
+                        "read_evidence",
+                        "submit_report");
         for (String tool :
                 List.of(
                         "query_logs",
@@ -56,7 +57,8 @@ class ToolPolicyTest {
                         "compare_metric_baseline",
                         "search_traces",
                         "get_trace",
-                        "query_topology")
+                        "query_topology",
+                        "submit_report")
                 .doesNotContain("search_knowledge");
         assertThat(
                         ToolDefinitions.effectiveTools(

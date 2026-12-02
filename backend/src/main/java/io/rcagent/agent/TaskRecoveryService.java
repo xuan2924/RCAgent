@@ -8,7 +8,10 @@ import org.springframework.stereotype.Service;
 
 import java.util.UUID;
 
-/** Read-side recovery view; the controller never sees the persistence row. */
+/**
+ * Read-side attempt view. An interrupted run is retried as a fresh run; there is no checkpoint to
+ * adopt and no resume-from-evidence state to expose.
+ */
 @Service
 public class TaskRecoveryService {
     public record View(
@@ -16,8 +19,6 @@ public class TaskRecoveryService {
             int recoveries,
             int maxAttempts,
             int attemptTimeoutSeconds,
-            UUID sourceRun,
-            UUID adoptedCheckpoint,
             boolean replaySafe,
             String status,
             String reason) {}
@@ -42,8 +43,6 @@ public class TaskRecoveryService {
                 Math.max(0, row.attempts() - 1),
                 scheduling.maxAttempts(),
                 scheduling.timeoutSeconds(),
-                row.resumeFrom(),
-                row.checkpointUsed(),
                 row.replaySafe(),
                 row.status(),
                 row.failure());

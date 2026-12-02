@@ -389,7 +389,7 @@ const streamLabels = {
           </div>
         </div>
 
-        <RecoveryPanel :task-id="taskId" :status="status" @evidence="openRunEvidence($event)" />
+        <RecoveryPanel :task-id="taskId" :status="status" />
       </div>
 
       <!-- Right Pane: Evidence Inspector (48%) -->

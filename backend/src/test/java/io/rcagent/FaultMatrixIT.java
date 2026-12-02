@@ -35,7 +35,7 @@ class FaultMatrixIT {
     final DiagnosticTools.Result evidence=new DiagnosticTools.Result("CLICKHOUSE_LOGS","{}",true,Set.of("matrix"));
     @TempDir Path temp;
     JdbcTemplate db; TransactionTemplate tx; TaskService service; MyBatisExecutionStore worker; MyBatisAgentJournal journal;
-    AgentEventMapper events; AgentReportMapper reports; AlertMapper alerts; AlertIngestion intake; InvocationLedger ledger;
+    AgentEventMapper events; AgentEvidenceMapper evidenceMapper; AgentReportMapper reports; AlertMapper alerts; AlertIngestion intake; InvocationLedger ledger;
     final long seed=Long.getLong("rcagent.faultMatrix.seed",907L);
     final FaultMatrixReport report=new FaultMatrixReport(); List<Step> steps;
     static final String PG="pgvector/pgvector:0.8.0-pg17", CH="clickhouse/clickhouse-server:25.3.3.42", KAFKA="apache/kafka:4.0.0", REDIS="redis:7.4.2-alpine";
@@ -85,9 +85,9 @@ class FaultMatrixIT {
         Flyway.configure().dataSource(ds).load().migrate();db=new JdbcTemplate(ds);tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
         var cfg=new org.apache.ibatis.session.Configuration();cfg.setMapUnderscoreToCamelCase(true);cfg.addMapper(InvocationLedger.class);
         var f=new SqlSessionFactoryBean();f.setDataSource(ds);f.setConfiguration(cfg);f.setTypeHandlers(new UuidTypeHandler());f.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"),new ClassPathResource("mappers/AgentEventMapper.xml"),new ClassPathResource("mappers/AgentEvidenceMapper.xml"),new ClassPathResource("mappers/AgentRecoveryMapper.xml"),new ClassPathResource("mappers/AgentReportMapper.xml"),new ClassPathResource("mappers/AgentLeaseMapper.xml"),new ClassPathResource("mappers/AlertMapper.xml"));
-        var session=new SqlSessionTemplate(f.getObject());var tasks=session.getMapper(TaskMapper.class); events=session.getMapper(AgentEventMapper.class);var evidence=session.getMapper(AgentEvidenceMapper.class);var recovery=session.getMapper(AgentRecoveryMapper.class);reports=session.getMapper(AgentReportMapper.class);var leases=session.getMapper(AgentLeaseMapper.class);ledger=session.getMapper(InvocationLedger.class);alerts=session.getMapper(AlertMapper.class);
+        var session=new SqlSessionTemplate(f.getObject());var tasks=session.getMapper(TaskMapper.class); events=session.getMapper(AgentEventMapper.class);evidenceMapper=session.getMapper(AgentEvidenceMapper.class);reports=session.getMapper(AgentReportMapper.class);var leases=session.getMapper(AgentLeaseMapper.class);ledger=session.getMapper(InvocationLedger.class);alerts=session.getMapper(AlertMapper.class);
         var config=SchedulingProperties.defaults();var store=new MyBatisTaskStore(tasks,config);worker=new MyBatisExecutionStore(tasks,config);service=new TaskService(store,worker,new io.rcagent.alias.ServiceAliasService(org.mockito.Mockito.mock(io.rcagent.alias.AliasStore.class)));
-        journal=new MyBatisAgentJournal(events,evidence,recovery,reports,leases,tasks,config,json,event->{},alerts,ledger);intake=new AlertIngestion(new AlertNormalizer(json,"matrix"),new AlertPlanner(new AlertTaskPolicy(),Duration.ofMinutes(1),UUID::randomUUID),new MyBatisAlertStore(alerts,store),tx,Clock.systemUTC());
+        journal=new MyBatisAgentJournal(events,evidenceMapper,reports,leases,tasks,config,json,event->{},alerts,ledger);intake=new AlertIngestion(new AlertNormalizer(json,"matrix"),new AlertPlanner(new AlertTaskPolicy(),Duration.ofMinutes(1),UUID::randomUUID),new MyBatisAlertStore(alerts,store),tx,Clock.systemUTC());
     }
     <T>T commit(Supplier<T> s){return tx.execute(t->s.get());}
     void record(String state,UUID task,UUID token,long value){steps.add(observed(state,task,token,value));}
@@ -102,9 +102,13 @@ class FaultMatrixIT {
         var task=create("matrix").id();var old=claim();UUID run=old.runId();
         switch(w){
             case CHECKPOINT_RECLAIM -> {
-                UUID original=commit(()->journal.evidence(task,run,evidence,true,UUID.randomUUID()));String digest=db.queryForObject("SELECT input_digest FROM diagnosis_task WHERE id=?",String.class,task);
-                expire(old);commit(worker::recover);var next=claim();var restored=commit(()->journal.resume(task,next.runId()));assertThat(restored).hasSize(1).doesNotContainKey(original);assertThat(restored.values()).containsExactly(evidence);
-                assertThat(db.queryForObject("SELECT input_digest FROM diagnosis_task WHERE id=?",String.class,task)).isEqualTo(digest);record("CHECKPOINT_ADOPTED",task,next.runId(),restored.size()); }
+                UUID original=commit(()->journal.evidence(task,run,evidence,UUID.randomUUID()));String digest=db.queryForObject("SELECT input_digest FROM diagnosis_task WHERE id=?",String.class,task);
+                expire(old);commit(worker::recover);var next=claim();
+                // ADR 0024: a retry starts a fresh run. Old query results are never adopted.
+                var fresh=evidenceMapper.evidenceList(task,next.runId());
+                assertThat(fresh).isEmpty();
+                assertThat(evidenceMapper.evidenceList(task,run)).extracting(AgentEvidenceMapper.Evidence::id).containsExactly(original);
+                assertThat(db.queryForObject("SELECT input_digest FROM diagnosis_task WHERE id=?",String.class,task)).isEqualTo(digest);record("FRESH_RUN_NO_ADOPTION",task,next.runId(),0); }
             case STALE_WORKER -> {
                 var parked=new CountDownLatch(1);var resume=new CountDownLatch(1);
                 try(var pool=new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(1))) {
@@ -124,10 +128,11 @@ class FaultMatrixIT {
             case CANCEL_COMPLETE -> {draft(old);var results=race(()->{try{worker.cancel(task);return true;}catch(BusinessException e){assertThat(e.code()).isEqualTo("TASK_TERMINAL");return false;}},()->finish(old));
                 assertThat(results).containsExactlyInAnyOrder(true,false);boolean published=results.getLast();assertThat(reports.finalReport(task).isPresent()).isEqualTo(published);String state=service.get(task).status();assertThat(state).isEqualTo(published?"COMPLETED":"CANCELLED");assertThat(finish(old)).isFalse();record(state,task,run,published?1:0); }
             case LATE_USAGE -> {UUID id=UUID.randomUUID();tx.executeWithoutResult(t->journal.modelStart(id,task,run,"ROOT",null,1,"CHAT"));expire(old);commit(worker::recover);
-                var usage=iteration%2==0?new DiagnosticModel.Usage(2,3,5,"STOP"):null;String state=usage==null?"USAGE_UNKNOWN":"COMPLETED";tx.executeWithoutResult(t->journal.modelFinish(id,state,usage,3));
-                var receipt=ledger.list(task,run).getFirst();assertThat(receipt.state()).as("late usage persisted").isEqualTo(state);assertThat(receipt.totalTokens()).isEqualTo(usage==null?null:usage.totalTokens());
-                assertThat(ledger.finish(id,"FAILED",null,4)).as("duplicate terminal transition").isZero();
-                lost(()->draft(old));assertThat(db.queryForObject("SELECT count(*) FROM agent_report WHERE task_id=?",Integer.class,task)).as("late business write").isZero();record(state,task,run,usage==null?-1:5); }
+                var usage=iteration%2==0?new DiagnosticModel.Usage(2,3,5,"STOP"):null;String state=usage==null?"USAGE_UNKNOWN":"COMPLETED";
+                lost(()->tx.executeWithoutResult(t->journal.modelFinish(id,state,usage,3)));
+                var receipt=ledger.list(task,run).getFirst();assertThat(receipt.state()).as("late ledger write fenced").isEqualTo("STARTED");assertThat(receipt.totalTokens()).isNull();
+                assertThat(ledger.finish(id,"FAILED",null,4,600)).as("duplicate terminal transition").isZero();
+                lost(()->draft(old));assertThat(db.queryForObject("SELECT count(*) FROM agent_report WHERE task_id=?",Integer.class,task)).as("late business write").isZero();record("LEDGER_FENCED",task,run,0); }
             default -> throw new AssertionError(w);
         }
     }

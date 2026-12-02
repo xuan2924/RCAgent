@@ -3,10 +3,9 @@ package io.rcagent.agent;
 import io.rcagent.task.TaskView;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
-/** Every mutation must fence against the persisted task lease in a short transaction. */
+/** Every mutation fences against the persisted task lease in its own single statement. */
 public interface AgentJournal {
     /** Alert context captured at intake; untrusted input, never an instruction or current state. */
     record AlertContext(
@@ -32,18 +31,12 @@ public interface AgentJournal {
 
     void event(UUID taskId, UUID runId, String type, String summary, UUID invocation);
 
-    UUID evidence(UUID taskId, UUID runId, DiagnosticTools.Result result);
+    /** Saves evidence tied to the tool invocation that produced it. */
+    UUID evidence(UUID taskId, UUID runId, DiagnosticTools.Result result, UUID invocation);
 
-    /** Only the runtime's completed read-only query allowlist may request a checkpoint. */
-    UUID evidence(UUID taskId, UUID runId, DiagnosticTools.Result result, boolean checkpoint);
-
-    UUID evidence(UUID taskId, UUID runId, DiagnosticTools.Result result, boolean checkpoint, UUID invocation);
-
-    /**
-     * Adopt prior query results into this lease; never restores conversation, permissions or
-     * pending calls.
-     */
-    Map<UUID, DiagnosticTools.Result> resume(UUID taskId, UUID runId);
+    default UUID evidence(UUID taskId, UUID runId, DiagnosticTools.Result result) {
+        return evidence(taskId, runId, result, null);
+    }
 
     void report(UUID taskId, UUID runId, DiagnosticReport report);
 }

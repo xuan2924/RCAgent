@@ -24,7 +24,8 @@ public class AgentRuntimeConfiguration {
             ObjectMapper json,
             ToolPolicyService policies,
             InvocationLedger ledger,
-            io.rcagent.attachment.AttachmentDiagnosticTools attachments) {
+            io.rcagent.attachment.AttachmentDiagnosticTools attachments,
+            io.rcagent.task.SchedulingProperties scheduling) {
         return (task, run) -> {
             journal.checkActive(task, run);
             var settings = configuration.settings();
@@ -33,7 +34,9 @@ public class AgentRuntimeConfiguration {
             var allowedTools = ToolDefinitions.effectiveTools(policy);
             var model = new DeepSeekDiagnosticModel(secrets, settings, allowedTools);
             String prompt = settings.systemPrompt(allowedTools);
-            ledger.manifest(task, run, json.valueToTree(java.util.Map.of("model", settings.model(), "maxTokens", 4096, "temperature", 0.1, "budget", settings.limits(), "tools", new java.util.TreeSet<>(allowedTools), "promptDigest", sha256(PromptAssembler.effectivePrompt(prompt)))).toString());
+            if (ledger.manifest(task, run, json.valueToTree(java.util.Map.of("model", settings.model(), "maxTokens", 4096, "temperature", 0.1, "budget", settings.limits(), "tools", new java.util.TreeSet<>(allowedTools), "promptDigest", sha256(PromptAssembler.effectivePrompt(prompt)))).toString(), scheduling.timeoutSeconds()) != 1)
+                throw new io.rcagent.common.BusinessException(
+                        "LEASE_LOST", "诊断运行已失去执行权限", org.springframework.http.HttpStatus.CONFLICT);
             var context =
                     new AnalysisContext(
                             new RunEvidence(task, run),
@@ -49,7 +52,8 @@ public class AgentRuntimeConfiguration {
                             json,
                             settings.limits(),
                             prompt,
-                            authorization)
+                            authorization,
+                            true)
                     .execute(task, run, context);
         };
     }

@@ -23,7 +23,7 @@ class ProtocolReplayTest {
             assertThat(outcome.ledger()).extracting(ProtocolReplay.Receipt::usage).containsExactlyElementsOf(trace.rounds().stream().map(ProtocolReplay.Round::usage).toList());
             assertThat(outcome.ledger().getLast().mode()).isEqualTo("REPORT_ONLY");
             if(name.equals("multisignal")) {
-                assertThat(outcome.executed()).containsExactly("query_logs:c0","compare_metric_baseline:c1");
+                assertThat(outcome.executed()).containsExactlyInAnyOrder("query_logs:c0","compare_metric_baseline:c1");
                 assertThat(outcome.denials()).isEmpty();
                 assertThat(outcome.ledger()).allMatch(r->r.state().equals("COMPLETED"));
                 assertThat(outcome.evidence()).hasSize(2);
@@ -51,7 +51,7 @@ class ProtocolReplayTest {
         var ledger=mock(InvocationLedger.class); var attachments=mock(AttachmentDiagnosticTools.class);
         var executor=new AgentRuntimeConfiguration().diagnosticExecutor(configuration,new ModelProperties("https://model.invalid",""),
                 mock(LogDiagnosticTools.class),mock(MultiSignalDiagnosticTools.class),mock(KnowledgeDiagnosticTools.class),mock(AgentJournal.class),ProtocolReplay.JSON,
-                policies,ledger,attachments);
+                policies,ledger,attachments,io.rcagent.task.SchedulingProperties.defaults());
         assertThatThrownBy(()->executor.execute(UUID.randomUUID(),UUID.randomUUID())).isInstanceOf(BusinessException.class).extracting("code").isEqualTo("DIAGNOSTICS_NOT_CONFIGURED");
         verifyNoInteractions(ledger,attachments);
     }

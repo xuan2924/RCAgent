@@ -26,4 +26,26 @@ class TaskEventNotificationsNodeTest {
             notifications.stop();
         }
     }
+
+    @Test
+    void cancelPayloadInterruptsTheLocalExecutorOnTheOwningNode() throws Exception {
+        var streams = mock(AgentEventStreams.class);
+        var execution = mock(io.rcagent.task.TaskExecution.class);
+        var notifications =
+                new TaskEventNotifications(
+                        new StaticListableBeanFactory().getBeanProvider(RedisConnectionFactory.class),
+                        streams,
+                        "node-a",
+                        execution);
+        try {
+            UUID task = UUID.randomUUID();
+            notifications.receive("node-a:cancel:" + task);
+            verifyNoInteractions(streams, execution);
+            notifications.receive("node-b:cancel:" + task);
+            verify(execution).interruptTask(task);
+            verify(streams).wake(task);
+        } finally {
+            notifications.stop();
+        }
+    }
 }
