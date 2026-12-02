@@ -98,8 +98,8 @@
   </update>
   <update id="recover">
       UPDATE diagnosis_task SET
-        status=CASE WHEN queue_deadline_at&lt;=clock_timestamp() THEN 'FAILED' WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' WHEN status='WAITING_APPROVAL' OR attempts&gt;=#{maxAttempts} THEN 'FAILED' ELSE 'QUEUED' END,
-        failure=CASE WHEN queue_deadline_at&lt;=clock_timestamp() THEN 'QUEUE_TIMEOUT' WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' WHEN status='WAITING_APPROVAL' THEN 'APPROVAL_INTERRUPTED' WHEN attempts&gt;=#{maxAttempts} THEN 'RETRY_EXHAUSTED' ELSE 'LEASE_INTERRUPTED' END,
+        status=CASE WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' WHEN queue_deadline_at&lt;=clock_timestamp() THEN 'FAILED' WHEN status='WAITING_APPROVAL' OR attempts&gt;=#{maxAttempts} THEN 'FAILED' ELSE 'QUEUED' END,
+        failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' WHEN queue_deadline_at&lt;=clock_timestamp() THEN 'QUEUE_TIMEOUT' WHEN status='WAITING_APPROVAL' THEN 'APPROVAL_INTERRUPTED' WHEN attempts&gt;=#{maxAttempts} THEN 'RETRY_EXHAUSTED' ELSE 'LEASE_INTERRUPTED' END,
         resume_from=CASE WHEN replay_safe AND status='RUNNING' AND attempts&lt;#{maxAttempts}
           THEN CASE WHEN checkpoint_used IS NULL AND resume_from IS NOT NULL THEN resume_from ELSE lease_token END ELSE NULL END,
         checkpoint_used=NULL,lease_token=NULL,lease_until=NULL
