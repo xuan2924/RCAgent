@@ -19,8 +19,9 @@ import java.util.function.Supplier;
  * a circuit breaker per endpoint, and primary-to-backup failover. The primary is retried only for
  * connection errors, timeouts, 408, 429 and 5xx; semantic 4xx responses are never retried. A
  * completed call reports the model name that actually answered so the invocation ledger stays
- * truthful across failover. Each circuit breaker wraps the retry, so its consecutive-failure
- * threshold counts failed logical calls rather than individual HTTP attempts.
+ * truthful across failover. Retry wraps the endpoint circuit breaker (Resilience4j's recommended
+ * order), so every retried attempt is itself recorded and the threshold counts consecutive failed
+ * attempts. An attempt denied by an open circuit is never retried, which is what triggers failover.
  */
 public final class ModelGateway {
     private final ModelProperties properties;
@@ -86,7 +87,7 @@ public final class ModelGateway {
 
     private String invoke(ModelEndpoint endpoint, CircuitBreaker circuit, String requestJson) {
         Supplier<String> call = () -> transport.chat(endpoint, requestJson);
-        return CircuitBreaker.decorateSupplier(circuit, Retry.decorateSupplier(retry, call)).get();
+        return Retry.decorateSupplier(retry, CircuitBreaker.decorateSupplier(circuit, call)).get();
     }
 
     private CircuitBreaker circuit(String name) {

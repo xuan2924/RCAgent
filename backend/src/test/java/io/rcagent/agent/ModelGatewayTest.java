@@ -64,6 +64,24 @@ class ModelGatewayTest {
     }
 
     @Test
+    void circuitThresholdCountsFailedAttemptsAcrossRetriesAndStopsRetryingWhenOpen()
+            throws Exception {
+        try (var server = new StubServer(n -> new Reply(503, "{\"error\":\"down\"}"))) {
+            var gateway = gateway(properties(server, 3, 10, 2.0, 2));
+            assertThatThrownBy(
+                            () ->
+                                    gateway.chat(
+                                            endpoint(server, PRIMARY_MODEL), "{\"messages\":[]}"))
+                    .isInstanceOfSatisfying(
+                            BusinessException.class,
+                            e -> assertThat(e.code()).isEqualTo("MODEL_PROVIDER_FAILED"));
+            assertThat(server.requests())
+                    .as("second failed attempt opens the circuit; the third is not sent")
+                    .hasSize(2);
+        }
+    }
+
+    @Test
     void circuitOpensAfterConfiguredConsecutiveFailuresAndStopsCalling() throws Exception {
         try (var server = new StubServer(n -> new Reply(500, "{\"error\":\"down\"}"))) {
             var gateway = gateway(properties(server, 1, 10, 2.0, 2));
