@@ -26,7 +26,7 @@ beforeEach(() => {
     reason: null,
   })
   vi.mocked(agent.events).mockResolvedValue([])
-  vi.mocked(agent.report).mockResolvedValue({ state: 'NOT_PUBLISHED', runId: null, report: null })
+  vi.mocked(agent.report).mockResolvedValue({ state: 'NOT_PUBLISHED', runId: null })
   vi.mocked(agent.evidence).mockResolvedValue([])
 })
 
@@ -50,11 +50,15 @@ it('renders empty state cleanly and exposes report errors', async () => {
   const wrapper = render()
   await flushPromises()
   expect(wrapper.text()).toContain('暂无运行记录')
+  await wrapper.findAll('button').find(b => b.text().includes('诊断报告'))!.trigger('click')
+  await flushPromises()
   expect(wrapper.text()).toContain('尚无已发布报告')
   wrapper.unmount()
 
   vi.mocked(agent.report).mockRejectedValue(new Error('报告不可用'))
   const failed = render()
+  await flushPromises()
+  await failed.findAll('button').find(b => b.text().includes('诊断报告'))!.trigger('click')
   await flushPromises()
   expect(failed.text()).toContain('报告不可用')
   failed.unmount()
@@ -105,7 +109,7 @@ it('defaults to timeline tab on COMPLETED and switches back to timeline with foc
   const chip = wrapper.findAll('button').find(b => b.text().includes('证据 ev-abcde'))!
   await chip.trigger('click')
   await flushPromises()
-  expect(agent.evidence).toHaveBeenCalledWith('task1', 'run-final')
+  expect(agent.evidence).toHaveBeenCalledWith('task1', 'run-final', expect.anything())
   const targetDetails = wrapper.find('#evidence-ev-abcdef123456')
   expect(targetDetails.attributes('open')).toBeDefined()
   expect(targetDetails.text()).toContain('HikariPool timeout')
@@ -167,6 +171,8 @@ it('keeps a fresh report reference visible beyond 64 adopted records', async () 
       missingData: [],
       uncertainties: [],
       recommendations: [],
+      suspectedSources: [],
+      relatedTraces: [],
     },
   })
   vi.mocked(agent.evidence).mockResolvedValue(Array.from({ length: 65 }, (_, index) => ({
@@ -178,6 +184,8 @@ it('keeps a fresh report reference visible beyond 64 adopted records', async () 
     createdAt: 'now',
   })))
   const wrapper = render()
+  await flushPromises()
+  await wrapper.findAll('button').find(b => b.text().includes('诊断报告'))!.trigger('click')
   await flushPromises()
   await wrapper.findAll('button').find(button => button.text() === '查看报告引用的证据')!.trigger('click')
   await flushPromises()
@@ -197,28 +205,42 @@ it('renders the published report and loads evidence from its exact run', async (
       observations: [],
       missingData: ['未获得日志'],
       uncertainties: ['覆盖未知'],
-      recommendations: [{ action: '检查采集', risk: '避免直接操作业务' }],
+      recommendations: [{ action: '检查采集', risk: '避免直接操作业务', target: null, steps: [], commandExamples: [], preconditions: [], rollback: null }],
+      suspectedSources: [],
+      relatedTraces: [],
     },
   })
   const wrapper = render()
   await flushPromises()
+  await wrapper.findAll('button').find(b => b.text().includes('诊断报告'))!.trigger('click')
+  await flushPromises()
   expect(wrapper.text()).toContain('未获得日志')
   await wrapper.findAll('button').find(button => button.text() === '查看报告引用的证据')!.trigger('click')
   await flushPromises()
-  expect(agent.evidence).toHaveBeenCalledWith('task1', 'run2')
+  expect(agent.evidence).toHaveBeenCalledWith('task1', 'run2', expect.anything())
   wrapper.unmount()
 })
 
 it('collapses consecutive empty probes and renders semantic cards for KNOWLEDGE evidence', async () => {
   vi.mocked(agent.events).mockResolvedValue([
-    { id: '1', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限', createdAt: '2026-01-01T00:00:01.000Z' },
-    { id: '2', runId: 'r1', type: 'EVIDENCE_SAVED', summary: 'ev-empty-1: CLICKHOUSE_LIST_METRICS 未获得观测', createdAt: '2026-01-01T00:00:01.050Z' },
-    { id: '3', runId: 'r1', type: 'TOOL_STARTED', summary: '请求受控工具；服务端校验权限', createdAt: '2026-01-01T00:00:02.000Z' },
-    { id: '4', runId: 'r1', type: 'EVIDENCE_SAVED', summary: 'ev-know-2: KNOWLEDGE 未获得观测', createdAt: '2026-01-01T00:00:02.050Z' },
+    { id: '1', runId: 'r1', type: 'TOOL_STARTED', summary: '预取 list_metrics', invocationId: 'inv-empty-1', createdAt: '2026-01-01T00:00:01.000Z' },
+    { id: '2', runId: 'r1', type: 'EVIDENCE_SAVED', summary: 'ev-empty-1: CLICKHOUSE_LIST_METRICS 未获得观测', invocationId: 'inv-empty-1', createdAt: '2026-01-01T00:00:01.050Z' },
+    { id: '3', runId: 'r1', type: 'TOOL_STARTED', summary: '预取 search_knowledge', invocationId: 'inv-know-2', createdAt: '2026-01-01T00:00:02.000Z' },
+    { id: '4', runId: 'r1', type: 'EVIDENCE_SAVED', summary: 'ev-know-2: KNOWLEDGE 未获得观测', invocationId: 'inv-know-2', createdAt: '2026-01-01T00:00:02.050Z' },
   ])
   vi.mocked(agent.evidence).mockResolvedValue([
     {
+      id: 'ev-empty-1',
+      invocationId: 'inv-empty-1',
+      runId: 'r1',
+      source: 'CLICKHOUSE_LIST_METRICS',
+      hasObservations: false,
+      createdAt: '2026-01-01T00:00:01.050Z',
+      content: JSON.stringify({ metrics: [] }),
+    },
+    {
       id: 'ev-know-2',
+      invocationId: 'inv-know-2',
       runId: 'r1',
       source: 'KNOWLEDGE',
       hasObservations: false,

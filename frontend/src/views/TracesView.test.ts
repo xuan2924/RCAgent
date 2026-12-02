@@ -6,7 +6,7 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import { queryTrace, queryTraces, type TraceView } from '../api/traces'
 import { discoverServices } from '../api/discovery'
 const unknownCoverage = { populationCoverage: 'UNKNOWN', historicalPolicy: 'UNKNOWN', samplingPossible: true, requestTotalsAvailable: false, notice: '采样覆盖未知' } as const
-const noAlias = { input: 'orders', service: 'orders', aliased: false }
+const noAlias = { input: 'orders', service: 'orders', domain: null, aliased: false }
 const traceSearchDefaults = { resolution: noAlias, traceCoverage: unknownCoverage }
 
 vi.mock('../api/traces', async importOriginal => ({ ...await importOriginal<typeof import('../api/traces')>(), queryTrace: vi.fn(), queryTraces: vi.fn() }))
@@ -38,9 +38,9 @@ it('loads a linked Trace using its exact window without rounding the query to th
   await router.push({ path: '/traces', query: { traceId: empty.traceId, start, end } }); await router.isReady()
   vi.mocked(queryTrace).mockResolvedValue(empty)
   const wrapper = mount(TracesView, { global: { stubs: { TraceChart: true }, plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
-  await flushPromises(); expect(queryTrace).toHaveBeenCalledWith({ traceId: empty.traceId, start, end })
+  await flushPromises(); expect(queryTrace).toHaveBeenCalledWith({ traceId: empty.traceId, start, end }, expect.anything())
   await wrapper.find('form').trigger('submit'); await flushPromises()
-  expect(queryTrace).toHaveBeenLastCalledWith({ traceId: empty.traceId, start, end }); wrapper.unmount()
+  expect(queryTrace).toHaveBeenLastCalledWith({ traceId: empty.traceId, start, end }, expect.anything()); wrapper.unmount()
 })
 
 it('shows real zero duration, errors, and missing-parent warnings', async () => {
@@ -97,8 +97,8 @@ it('selects a search match using the submitted window rather than its filtered s
   vi.mocked(queryTrace).mockResolvedValue(empty)
   const wrapper = await search(false)
   await wrapper.findAll('button').find(button => button.text() === '查看调用链')!.trigger('click'); await flushPromises()
-  expect(queryTrace).toHaveBeenCalledWith(expect.objectContaining({ traceId: empty.traceId }))
-  expect(queryTrace).not.toHaveBeenCalledWith(expect.objectContaining({ service: 'orders' })); wrapper.unmount()
+  expect(queryTrace).toHaveBeenCalledWith(expect.objectContaining({ traceId: empty.traceId }), expect.anything())
+  expect(queryTrace).not.toHaveBeenCalledWith(expect.objectContaining({ service: 'orders' }), expect.anything()); wrapper.unmount()
 })
 
 it('syncs selected traceId and window to router query for refresh and sharing', async () => {

@@ -2,20 +2,21 @@
 import { ref } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { aliases, domains } from '../api/aliases'
+import { errorText } from '../api/client'
 import Button from '../components/ui/button/Button.vue'
 import PendingButton from '../components/PendingButton.vue'
 import { noticeBox, fieldInput, fieldLabel, sectionHeader, sectionTitle } from '../components/ui/recipes'
 
 const client = useQueryClient()
 const error = ref('')
-const domainList = useQuery({ queryKey: ['domains'], queryFn: () => domains.list() })
-const aliasList = useQuery({ queryKey: ['service-aliases'], queryFn: () => aliases.list() })
+const domainList = useQuery({ queryKey: ['domains'], queryFn: ({ signal }) => domains.list(signal) })
+const aliasList = useQuery({ queryKey: ['service-aliases'], queryFn: ({ signal }) => aliases.list(undefined, signal) })
 
 const alias = ref(''), sourceSystem = ref(''), canonicalService = ref(''), domainId = ref('')
 const domainKey = ref(''), domainName = ref('')
 
 function refresh() { return Promise.all([client.invalidateQueries({ queryKey: ['domains'] }), client.invalidateQueries({ queryKey: ['service-aliases'] })]) }
-function fail(e: unknown) { error.value = e instanceof Error ? e.message : '操作失败，请重试' }
+function fail(e: unknown) { const message = errorText(e); if (message) error.value = message }
 
 const addAlias = useMutation({
   mutationFn: () => aliases.create({ alias: alias.value.trim(), sourceSystem: sourceSystem.value.trim(), canonicalService: canonicalService.value.trim(), domainId: domainId.value }),
@@ -41,7 +42,7 @@ function domainLabel(id: string) { return domainList.data.value?.find(d => d.id 
 
     <section class="bg-surface border border-border rounded-lg p-4 flex flex-col gap-3" aria-label="业务域">
       <div :class="sectionHeader" class="mb-0"><h2 :class="sectionTitle">业务域</h2></div>
-      <p v-if="domainList.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ domainList.error.value.message }}</p>
+      <p v-if="errorText(domainList.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(domainList.error.value) }}</p>
       <p v-else-if="domainList.isPending.value" class="m-0 text-xs text-secondary" role="status">正在读取业务域…</p>
       <p v-else-if="!domainList.data.value?.length" class="m-0 text-xs text-tertiary">暂无业务域</p>
       <ul v-else class="list-none p-0 m-0 flex flex-col gap-1.5">
@@ -59,7 +60,7 @@ function domainLabel(id: string) { return domainList.data.value?.find(d => d.id 
 
     <section class="bg-surface border border-border rounded-lg p-4 flex flex-col gap-3" aria-label="服务别名">
       <div :class="sectionHeader" class="mb-0"><h2 :class="sectionTitle">服务别名</h2></div>
-      <p v-if="aliasList.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ aliasList.error.value.message }}</p>
+      <p v-if="errorText(aliasList.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(aliasList.error.value) }}</p>
       <p v-else-if="aliasList.isPending.value" class="m-0 text-xs text-secondary" role="status">正在读取服务别名…</p>
       <p v-else-if="!aliasList.data.value?.length" class="m-0 text-xs text-tertiary">暂无服务别名</p>
       <ul v-else class="list-none p-0 m-0 flex flex-col gap-1.5">

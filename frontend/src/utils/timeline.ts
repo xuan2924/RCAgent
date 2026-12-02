@@ -1,4 +1,11 @@
+import dayjs from 'dayjs'
 import type { RunEvent } from '../api/agent'
+
+export interface TimelineEvidence {
+  id: string
+  source: string
+  hasObservations: boolean
+}
 
 export interface TimelineStep {
   id: string
@@ -49,43 +56,27 @@ const SOURCE_TO_TOOL: Record<string, { title: string; toolName: string }> = {
   TASK_ATTACHMENT: { title: '任务附件读取', toolName: 'read_attachment' },
 }
 
-function extractCallId(summary: string): { callId?: string; cleanSummary: string } {
-  const match = summary.match(/\s*\[call:([^\]]+)\]\s*$/)
-  if (!match) return { cleanSummary: summary }
-  return {
-    callId: match[1],
-    cleanSummary: summary.slice(0, match.index).trim(),
-  }
+const KNOWN_TOOLS = [...new Set(Object.values(SOURCE_TO_TOOL).map(meta => meta.toolName))]
+
+/** Structured evidence saved for the same invocation; event summaries are display text only. */
+function evidenceFor(event: RunEvent, evidenceByInvocation: Map<string, TimelineEvidence>) {
+  return event.invocationId ? evidenceByInvocation.get(event.invocationId) : undefined
 }
 
-function parseEvidenceSummary(summary: string): {
-  evidenceId?: string
-  source?: string
-  hasObservations?: boolean
-} {
-  const { cleanSummary } = extractCallId(summary)
-  const match = cleanSummary.match(/^([\w-]{4,64}):\s*([A-Z0-9_]+)(.*)$/)
-  if (!match) return {}
-  const [, evidenceId, source, rest = ''] = match
-  const hasObservations = rest.includes('有观测') ? true : rest.includes('未获得观测') ? false : undefined
-  return { evidenceId, source, hasObservations }
+function toolNameFromSummary(summary: string): string | undefined {
+  return KNOWN_TOOLS.find(name => summary.includes(name))
 }
 
 function formatStepDuration(startIso: string, endIso?: string): string | undefined {
   if (!endIso) return undefined
-  const s = Date.parse(startIso)
-  const e = Date.parse(endIso)
-  if (!Number.isFinite(s) || !Number.isFinite(e) || e < s) return undefined
-  const ms = e - s
+  const start = dayjs(startIso), end = dayjs(endIso)
+  if (!start.isValid() || !end.isValid() || end.isBefore(start)) return undefined
+  const ms = end.diff(start)
   return ms >= 1000 ? `${(ms / 1000).toFixed(2)}s` : `${ms}ms`
 }
 
 function cleanLifecycleSummary(summary: string): string {
-  return extractCallId(summary).cleanSummary
-    .replace(/[；;]\s*覆盖未知/g, '')
-    .replace(/[；;]\s*覆盖完整性未知/g, '')
-    .replace(/[；;]\s*最终发布以任务完成为准/g, '')
-    .trim()
+  return summary.trim()
 }
 
 function deduplicateEvents(events: RunEvent[]): RunEvent[] {
@@ -100,12 +91,13 @@ function deduplicateEvents(events: RunEvent[]): RunEvent[] {
 }
 
 function correlation(event: RunEvent) {
-  if (event.invocationId) return `${event.runId}:tool:${event.invocationId}`
-  const legacy = extractCallId(event.summary).callId
-  return legacy ? `${event.runId}:legacy:${legacy}` : null
+  return event.invocationId ? `${event.runId}:tool:${event.invocationId}` : null
 }
 
-export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
+export function aggregateTimelineSteps(
+  rawEvents: RunEvent[],
+  evidenceByInvocation: Map<string, TimelineEvidence> = new Map(),
+): TimelineStep[] {
   const events = deduplicateEvents(rawEvents)
   const steps: TimelineStep[] = []
   const consumed = new Set<number>()
@@ -120,7 +112,7 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
   for (let i = 0; i < events.length; i += 1) {
     if (consumed.has(i)) continue
     const cur = events[i]!
-    const curCall = extractCallId(cur.summary)
+    const curTool = toolNameFromSummary(cur.summary)
 
     if (cur.type === 'TOOL_STARTED') {
       let matchIdx = -1
@@ -136,40 +128,28 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
             break
           }
         }
-      } else if (!key) {
-        const next = events[i + 1]
-        if (
-          next &&
-          !consumed.has(i + 1) &&
-          next.runId === cur.runId &&
-          (next.type === 'EVIDENCE_SAVED' || next.type === 'TOOL_ERROR' || next.type === 'TOOL_GUARDRAIL_DENIED') &&
-          !correlation(next)
-        ) {
-          matchIdx = i + 1
-        }
       }
 
       if (matchIdx !== -1) {
         consumed.add(matchIdx)
         const next = events[matchIdx]!
-        const nextClean = extractCallId(next.summary).cleanSummary
         if (next.type === 'EVIDENCE_SAVED') {
-          const parsed = parseEvidenceSummary(next.summary)
-          const meta = parsed.source ? SOURCE_TO_TOOL[parsed.source] : undefined
-          const status = parsed.hasObservations === false ? 'empty' : 'done'
-          const isKnowledge = parsed.source?.startsWith('KNOWLEDGE')
+          const saved = evidenceFor(next, evidenceByInvocation)
+          const meta = saved ? SOURCE_TO_TOOL[saved.source] : undefined
+          const status = saved?.hasObservations === false ? 'empty' : 'done'
+          const isKnowledge = saved?.source.startsWith('KNOWLEDGE') ?? false
           const emptyText = isKnowledge ? '已检索（历史参考）' : '无匹配观测数据'
           steps.push({
             id: cur.id,
             runId: cur.runId,
             kind: 'tool',
             status,
-            title: meta?.title ?? '只读查询',
-            toolName: meta?.toolName ?? (curCall.cleanSummary.startsWith('query_logs') ? 'query_logs' : undefined),
-            source: parsed.source,
-            evidenceId: parsed.evidenceId,
-            summary: parsed.source
-              ? (parsed.hasObservations ? '已捕获有效观测证据' : emptyText)
+            title: meta?.title ?? (curTool ? '只读查询' : '观测证据保存'),
+            toolName: meta?.toolName ?? curTool,
+            source: saved?.source,
+            evidenceId: saved?.id,
+            summary: saved
+              ? (saved.hasObservations ? '已捕获有效观测证据' : emptyText)
               : cleanLifecycleSummary(next.summary),
             startedAt: cur.createdAt,
             completedAt: next.createdAt,
@@ -183,7 +163,7 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
             kind: 'error',
             status: 'error',
             title: next.type === 'TOOL_GUARDRAIL_DENIED' ? '只读护栏拒绝（未执行）' : '工具调用异常',
-            summary: nextClean,
+            summary: cleanLifecycleSummary(next.summary),
             startedAt: cur.createdAt,
             completedAt: next.createdAt,
             durationLabel: formatStepDuration(cur.createdAt, next.createdAt),
@@ -195,21 +175,21 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
     }
 
     if (cur.type === 'EVIDENCE_SAVED') {
-      const parsed = parseEvidenceSummary(cur.summary)
-      const meta = parsed.source ? SOURCE_TO_TOOL[parsed.source] : undefined
-      const isKnowledge = parsed.source?.startsWith('KNOWLEDGE')
+      const saved = evidenceFor(cur, evidenceByInvocation)
+      const meta = saved ? SOURCE_TO_TOOL[saved.source] : undefined
+      const isKnowledge = saved?.source.startsWith('KNOWLEDGE') ?? false
       steps.push({
         id: cur.id,
         runId: cur.runId,
         kind: 'tool',
-        status: parsed.hasObservations === false ? 'empty' : 'done',
+        status: saved?.hasObservations === false ? 'empty' : 'done',
         title: meta?.title ?? '观测证据保存',
-        toolName: meta?.toolName,
-        source: parsed.source,
-        evidenceId: parsed.evidenceId,
-        summary: parsed.source
-          ? (parsed.hasObservations ? '已捕获有效观测证据' : (isKnowledge ? '已检索（历史参考）' : '无匹配观测数据'))
-          : curCall.cleanSummary,
+        toolName: meta?.toolName ?? curTool,
+        source: saved?.source,
+        evidenceId: saved?.id,
+        summary: saved
+          ? (saved.hasObservations ? '已捕获有效观测证据' : (isKnowledge ? '已检索（历史参考）' : '无匹配观测数据'))
+          : cleanLifecycleSummary(cur.summary),
         startedAt: cur.createdAt,
         rawEvents: [cur],
       })
@@ -222,9 +202,9 @@ export function aggregateTimelineSteps(rawEvents: RunEvent[]): TimelineStep[] {
         runId: cur.runId,
         kind: 'tool',
         status: 'running',
-        title: curCall.cleanSummary.startsWith('query_logs') ? '日志检索' : '执行受控工具',
-        toolName: curCall.cleanSummary.startsWith('query_logs') ? 'query_logs' : undefined,
-        summary: curCall.cleanSummary,
+        title: curTool === 'query_logs' ? '日志检索' : '执行受控工具',
+        toolName: curTool,
+        summary: cleanLifecycleSummary(cur.summary),
         startedAt: cur.createdAt,
         rawEvents: [cur],
       })

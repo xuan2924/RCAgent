@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import dayjs from 'dayjs'
 import { isTraceId, traceIdPattern, traceIdMessage } from '../api/trace-id'
 import DataTable from '../components/ui/DataTable.vue'
 import { computed, ref, watch } from 'vue'
@@ -10,6 +11,8 @@ import type { MetricKind } from '../api/metrics'
 import { traceWarning } from '../api/traces'
 import { useObservationQuery, queryText, useObservationWindow } from '../observation-navigation'
 import TopologyChart from '../components/TopologyChart.vue'
+import VirtualList from '../components/VirtualList.vue'
+import { errorText } from '../api/client'
 import MetricChart from '../components/MetricChart.vue'
 import SamplingNoticeChip from '../components/SamplingNoticeChip.vue'
 import Button from '../components/ui/button/Button.vue'
@@ -41,8 +44,8 @@ const counterMode = ref<CounterViewMode>('RATE')
 const samplePage = ref(1)
 
 const topologyScope = computed(() => submitted.value ? { service: submitted.value.service, instance: submitted.value.instance, start: submitted.value.start, end: submitted.value.end } : null)
-const evidence = useQuery({ queryKey: ['correlation', submitted], queryFn: () => queryCorrelation(submitted.value!), enabled: computed(() => submitted.value !== null) })
-const topology = useQuery({ queryKey: ['topology', topologyScope], queryFn: () => queryTopology(topologyScope.value!), enabled: computed(() => topologyScope.value !== null) })
+const evidence = useQuery({ queryKey: ['correlation', submitted], queryFn: ({ signal }) => queryCorrelation(submitted.value!, signal), enabled: computed(() => submitted.value !== null) })
+const topology = useQuery({ queryKey: ['topology', topologyScope], queryFn: ({ signal }) => queryTopology(topologyScope.value!, signal), enabled: computed(() => topologyScope.value !== null) })
 
 const secondaryFilterCount = computed(() =>
   (instance.value.trim() ? 1 : 0) + (traceId.value.trim() ? 1 : 0) + (metricKind.value !== 'GAUGE' ? 1 : 0),
@@ -57,7 +60,7 @@ watch(useObservationQuery(), query => {
   activeNodeFilter.value = null
   selectedEdge.value = null
   if (query.traceId !== undefined && !isTraceId(traceId.value)) { submitted.value = null; validation.value = traceIdMessage; return }
-  if (Date.parse(queryText(query.end)) - Date.parse(queryText(query.start)) > 86400000) {
+  if (dayjs(queryText(query.end)).diff(dayjs(queryText(query.start))) > 86400000) {
     submitted.value = null; validation.value = '对齐后的窗口超过 24 小时，请调整范围（未自动截断）'
   } else if (!timeWindow.resolve() && (query.start || query.end)) {
     submitted.value = null; validation.value = '时间范围须递增且不超过 24 小时'
@@ -358,9 +361,9 @@ const metricSeriesCount = computed(() => filteredMetricSeries.value.length)
 
         <template v-else>
           <p class="p-4 m-0 text-xs text-secondary" v-if="topology.isFetching.value" role="status">正在计算服务依赖…</p>
-          <div v-else-if="topology.error.value" class="p-4" role="alert">
+          <div v-else-if="errorText(topology.error.value)" class="p-4" role="alert">
             <div :class="noticeBox({ tone: 'danger' })">
-              <span>{{ topology.error.value.message }}</span>
+              <span>{{ errorText(topology.error.value) }}</span>
               <Button variant="outline" @click="topology.refetch()">重试拓扑</Button>
             </div>
           </div>
@@ -481,13 +484,13 @@ const metricSeriesCount = computed(() => filteredMetricSeries.value.length)
 
         <div class="p-4 flex-1">
           <p class="m-0 text-xs text-secondary" v-if="evidence.isFetching.value" role="status">正在查询关联观测…</p>
-          <div v-else-if="evidence.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">
-            <span>{{ evidence.error.value.message }}</span>
+          <div v-else-if="errorText(evidence.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">
+            <span>{{ errorText(evidence.error.value) }}</span>
             <Button variant="outline" @click="evidence.refetch()">重试</Button>
           </div>
           <template v-else-if="evidence.data.value">
             <!-- Tab 1: Linked Logs -->
-            <div v-show="evidenceTab === 'linked-logs'">
+            <div v-if="evidenceTab === 'linked-logs'">
               <p v-if="evidence.data.value.linkedLogs.state === 'NOT_REQUESTED'" class="text-xs text-tertiary m-0">
                 未指定 Trace ID（请在顶部「更多筛选」填写 Trace ID 以关联同链路日志）
               </p>
@@ -499,23 +502,28 @@ const metricSeriesCount = computed(() => filteredMetricSeries.value.length)
                   以 {{ activeNodeFilter }} 为中心重新查询
                 </Button>
               </div>
-              <div v-else class="border border-border rounded-md divide-y divide-border-subtle">
+              <VirtualList
+                v-else
+                :items="filteredLinkedLogs"
+                :estimate-size="64"
+                :item-key="item => `${item.log.service}:${item.log.timestamp}:${item.log.eventId}`"
+                class="max-h-[min(360px,45vh)] border border-border rounded-md"
+              >
+                <template #default="{ item }">
                 <div
-                  v-for="{ log, parsed } in filteredLinkedLogs"
-                  :key="`${log.service}:${log.timestamp}:${log.eventId}`"
-                  class="px-3 py-2 flex items-start justify-between gap-3 text-xs hover:bg-muted/50"
+                  class="px-3 py-2 flex items-start justify-between gap-3 text-xs hover:bg-muted/50 border-b border-border-subtle last:border-b-0"
                 >
                   <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                    <time class="font-mono text-[11px] text-tertiary shrink-0 tabular-nums mt-0.5" :title="log.timestamp">
-                      {{ formatCompactTime(log.timestamp) }}
+                    <time class="font-mono text-[11px] text-tertiary shrink-0 tabular-nums mt-0.5" :title="item.log.timestamp">
+                      {{ formatCompactTime(item.log.timestamp) }}
                     </time>
-                    <StatusBadge :status="log.severity" :dot="false" class="shrink-0" />
-                    <span class="font-mono text-[11px] text-secondary shrink-0">{{ log.service }}</span>
+                    <StatusBadge :status="item.log.severity" :dot="false" class="shrink-0" />
+                    <span class="font-mono text-[11px] text-secondary shrink-0">{{ item.log.service }}</span>
                     <div class="min-w-0 flex-1">
-                      <div class="text-foreground font-medium break-words">{{ parsed.displayBody }}</div>
-                      <div v-if="parsed.highlights.length" class="flex flex-wrap gap-1 mt-1">
+                      <div class="text-foreground font-medium break-words">{{ item.parsed.displayBody }}</div>
+                      <div v-if="item.parsed.highlights.length" class="flex flex-wrap gap-1 mt-1">
                         <span
-                          v-for="tag in parsed.highlights"
+                          v-for="tag in item.parsed.highlights"
                           :key="tag.key"
                           class="px-1.5 py-0 rounded bg-muted border border-border-subtle font-mono text-[10px] text-secondary"
                         >
@@ -525,19 +533,20 @@ const metricSeriesCount = computed(() => filteredMetricSeries.value.length)
                     </div>
                   </div>
                   <RouterLink
-                    v-if="log.traceId"
-                    :to="{ path: '/traces', query: { traceId: log.traceId, start: submitted.start, end: submitted.end } }"
+                    v-if="item.log.traceId"
+                    :to="{ path: '/traces', query: { traceId: item.log.traceId, start: submitted.start, end: submitted.end } }"
                     class="font-mono text-[11px] text-primary hover:underline no-underline shrink-0"
-                    :title="log.traceId"
+                    :title="item.log.traceId"
                   >
-                    Trace {{ shortId(log.traceId) }}
+                    Trace {{ shortId(item.log.traceId) }}
                   </RouterLink>
                 </div>
-              </div>
+                </template>
+              </VirtualList>
             </div>
 
             <!-- Tab 2: Time Context Logs -->
-            <div v-show="evidenceTab === 'context-logs'">
+            <div v-if="evidenceTab === 'context-logs'">
               <div v-if="!filteredContextLogs.length" class="space-y-2">
                 <p class="text-xs text-tertiary m-0">
                   {{ activeNodeFilter ? `当前关联页中暂无 ${activeNodeFilter} 的上下文日志（当前查询中心为 ${submitted.service}）` : '当前窗口暂无上下文日志' }}
@@ -546,12 +555,15 @@ const metricSeriesCount = computed(() => filteredMetricSeries.value.length)
                   以 {{ activeNodeFilter }} 为中心重新查询
                 </Button>
               </div>
-              <div v-else class="border border-border rounded-md divide-y divide-border-subtle">
-                <div
-                  v-for="item in filteredContextLogs"
-                  :key="`${item.entry.service}:${item.entry.timestamp}:${item.entry.eventId}`"
-                  class="px-3 py-2 flex items-start justify-between gap-3 text-xs hover:bg-muted/50"
-                >
+              <VirtualList
+                v-else
+                :items="filteredContextLogs"
+                :estimate-size="64"
+                :item-key="item => `${item.entry.service}:${item.entry.timestamp}:${item.entry.eventId}`"
+                class="max-h-[min(360px,45vh)] border border-border rounded-md"
+              >
+                <template #default="{ item }">
+                <div class="px-3 py-2 flex items-start justify-between gap-3 text-xs hover:bg-muted/50 border-b border-border-subtle last:border-b-0">
                   <div class="flex items-start gap-2.5 min-w-0 flex-1">
                     <time class="font-mono text-[11px] text-tertiary shrink-0 tabular-nums mt-0.5" :title="item.entry.timestamp">
                       {{ formatCompactTime(item.entry.timestamp) }}
@@ -588,11 +600,12 @@ const metricSeriesCount = computed(() => filteredMetricSeries.value.length)
                     </span>
                   </div>
                 </div>
-              </div>
+                </template>
+              </VirtualList>
             </div>
 
             <!-- Tab 3: Metrics -->
-            <div v-show="evidenceTab === 'metrics'" class="space-y-3">
+            <div v-if="evidenceTab === 'metrics'" class="space-y-3">
               <p v-if="evidence.data.value.metrics.state === 'NOT_REQUESTED'" class="text-xs text-tertiary m-0">
                 未指定关联指标名称（请在顶部筛选框或上方指标栏选择指标）
               </p>

@@ -19,8 +19,9 @@ import {
   Layers,
 } from 'lucide-vue-next'
 import { agent } from '../api/agent'
+import { errorText } from '../api/client'
 import { streamConnected, useRunEventSynchronization } from '../run-event-synchronization'
-import { aggregateTimelineSteps, groupTimelineItems, type TimelineStep } from '../utils/timeline'
+import { aggregateTimelineSteps, groupTimelineItems, type TimelineEvidence, type TimelineStep } from '../utils/timeline'
 import { formatCompactTime, shortId } from '../utils/format'
 import Button from './ui/button/Button.vue'
 import ReportKnowledgeImport from './ReportKnowledgeImport.vue'
@@ -29,6 +30,7 @@ import RecommendationList from './RecommendationList.vue'
 import RecoveryPanel from './RecoveryPanel.vue'
 import EvidenceChips from './EvidenceChips.vue'
 import EvidenceInspectorCard from './EvidenceInspectorCard.vue'
+import VirtualList from './VirtualList.vue'
 import {
   itemCard,
   noticeBox,
@@ -90,17 +92,28 @@ const poll = computed(() => (isTaskActive(props.status) && !streamConnected(prop
 
 const report = useQuery(computed(() => ({
   queryKey: ['report', props.taskId],
-  queryFn: () => agent.report(props.taskId),
+  queryFn: ({ signal }: { signal: AbortSignal }) => agent.report(props.taskId, signal),
   refetchInterval: poll.value,
 })))
 
 const evidence = useQuery({
   queryKey: ['run-evidence', () => props.taskId, selectedRun],
-  queryFn: () => agent.evidence(props.taskId, selectedRun.value),
+  queryFn: ({ signal }: { signal: AbortSignal }) => agent.evidence(props.taskId, selectedRun.value, signal),
   enabled: () => !!selectedRun.value,
 })
 
-const steps = computed<TimelineStep[]>(() => aggregateTimelineSteps(events.data.value ?? []))
+const evidenceByInvocation = computed(() => {
+  const map = new Map<string, TimelineEvidence>()
+  for (const item of evidence.data.value ?? []) {
+    if (item.invocationId) map.set(item.invocationId, {
+      id: item.id,
+      source: item.source,
+      hasObservations: item.hasObservations,
+    })
+  }
+  return map
+})
+const steps = computed<TimelineStep[]>(() => aggregateTimelineSteps(events.data.value ?? [], evidenceByInvocation.value))
 const timelineItems = computed(() => groupTimelineItems(steps.value))
 
 watch(
@@ -147,6 +160,13 @@ watch(
 )
 
 const selectedStep = computed(() => steps.value.find(s => s.id === selectedStepId.value) ?? null)
+
+watch(evidence.data, list => {
+  if (activeEvidenceId.value || !selectedStep.value || !list) return
+  const invocation = selectedStep.value.rawEvents[0]?.invocationId
+  const match = invocation ? list.find(item => item.invocationId === invocation) : undefined
+  if (match) activeEvidenceId.value = match.id
+}, { immediate: true })
 
 const evidenceSourceMap = computed(() => {
   const map: Record<string, string> = {}
@@ -239,7 +259,7 @@ const streamLabels = {
 
     <!-- Tab 1: Split-Pane Investigation Cockpit -->
     <section
-      v-show="currentTab === 'timeline'"
+      v-if="currentTab === 'timeline'"
       class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden"
       aria-label="诊断运行记录"
     >
@@ -265,11 +285,11 @@ const streamLabels = {
           </div>
         </div>
 
-        <div class="flex-1 overflow-y-auto p-4 space-y-3">
+        <div class="flex-1 flex flex-col min-h-0">
           <div
             v-if="failureTitle"
             role="alert"
-            class="p-3 rounded-lg bg-danger-subtle border border-danger-border text-xs flex flex-col gap-1.5"
+            class="m-4 mb-0 p-3 rounded-lg bg-danger-subtle border border-danger-border text-xs flex flex-col gap-1.5 shrink-0"
           >
             <div class="flex items-start justify-between gap-2 flex-wrap">
               <strong class="text-danger text-[13px]">{{ failureTitle }}</strong>
@@ -280,20 +300,24 @@ const streamLabels = {
             <p v-if="failureHint" class="m-0 text-secondary leading-relaxed">{{ failureHint }}</p>
           </div>
 
-          <p class="text-xs text-secondary" v-if="events.isPending.value" role="status">正在读取运行记录…</p>
-          <div v-else-if="events.error.value" :class="noticeBox({ tone: 'danger' })" role="alert">
-            <span>{{ events.error.value.message }}</span>
+          <p class="text-xs text-secondary m-4 mb-0" v-if="events.isPending.value" role="status">正在读取运行记录…</p>
+          <div v-else-if="errorText(events.error.value)" :class="noticeBox({ tone: 'danger' })" class="m-4 mb-0" role="alert">
+            <span>{{ errorText(events.error.value) }}</span>
             <Button variant="outline" @click="events.refetch()">重试</Button>
           </div>
-          <div v-else-if="!steps.length" :class="emptyState">
+          <div v-else-if="!steps.length" :class="emptyState" class="m-4">
             <FileSearch :size="24" aria-hidden="true" />
             <p class="m-0 text-xs">{{ active ? '等待 Agent 开始调查…' : '暂无运行记录' }}</p>
           </div>
 
-          <div v-else class="relative pl-3 space-y-1">
-            <div class="absolute left-[19px] top-3 bottom-3 w-px bg-border" aria-hidden="true" />
-
-            <template v-for="item in timelineItems" :key="item.kind === 'step' ? item.step.id : item.id">
+          <VirtualList
+            v-else
+            :items="timelineItems"
+            :estimate-size="70"
+            :item-key="item => item.kind === 'step' ? item.step.id : item.id"
+            class="flex-1 min-h-[220px] p-4"
+          >
+            <template #default="{ item }">
               <!-- Single Step Item -->
               <button
                 v-if="item.kind === 'step'"
@@ -387,7 +411,7 @@ const streamLabels = {
                 </div>
               </div>
             </template>
-          </div>
+          </VirtualList>
         </div>
 
         <RecoveryPanel :task-id="taskId" :status="status" />
@@ -430,8 +454,8 @@ const streamLabels = {
 
         <template v-if="selectedRun">
           <p v-if="evidence.isPending.value" class="text-xs text-tertiary" role="status">正在读取运行证据…</p>
-          <div v-else-if="evidence.error.value" :class="noticeBox({ tone: 'danger' })" role="alert">
-            <span>{{ evidence.error.value.message }}</span>
+          <div v-else-if="errorText(evidence.error.value)" :class="noticeBox({ tone: 'danger' })" role="alert">
+            <span>{{ errorText(evidence.error.value) }}</span>
             <Button variant="outline" @click="evidence.refetch()">重试</Button>
           </div>
           <div v-else-if="!displayedEvidences.length" class="bg-surface border border-border-subtle rounded-lg p-4 text-center text-xs text-tertiary">
@@ -455,7 +479,7 @@ const streamLabels = {
 
     <!-- Tab 2: Diagnostic Report -->
     <section
-      v-show="currentTab === 'report'"
+      v-if="currentTab === 'report'"
       class="flex-1 overflow-y-auto p-4 lg:p-5"
       aria-label="诊断报告"
     >
@@ -472,8 +496,8 @@ const streamLabels = {
         </div>
 
         <p :class="bodyText" v-if="report.isPending.value" role="status">正在读取报告…</p>
-        <div v-else-if="report.error.value" :class="noticeBox({ tone: 'danger' })" role="alert">
-          <span>{{ report.error.value.message }}</span>
+        <div v-else-if="errorText(report.error.value)" :class="noticeBox({ tone: 'danger' })" role="alert">
+          <span>{{ errorText(report.error.value) }}</span>
           <Button variant="outline" @click="report.refetch()">重试</Button>
         </div>
         <div v-else-if="!report.data.value?.report" :class="emptyState">

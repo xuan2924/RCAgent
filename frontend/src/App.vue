@@ -3,12 +3,13 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import { Activity, Bell, ClipboardList, FileSearch, ChartNoAxesCombined, Workflow, Network, BookOpen, Settings, Tags, LogOut } from 'lucide-vue-next'
+import { errorText } from './api/client'
 import { useSession } from './stores/session'
 
 const session = useSession(), router = useRouter(), client = useQueryClient(), error = ref('')
 async function logout() {
   try { await session.logout(); client.clear(); await router.replace('/login') }
-  catch (e) { error.value = e instanceof Error ? e.message : '退出失败，请重试' }
+  catch (e) { error.value = errorText(e) || '退出失败，请重试' }
 }
 </script>
 <template>

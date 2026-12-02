@@ -35,6 +35,11 @@ function request(overrides: Partial<RemediationRequest> = {}): RemediationReques
     requestedBy: 'operator',
     requestedAt: '2026-12-03T00:00:00Z',
     deadlineAt: '2099-12-03T00:15:00Z',
+    decidedBy: null,
+    decidedAt: null,
+    consumedAt: null,
+    receipt: null,
+    failure: null,
     ...overrides,
   }
 }
@@ -180,7 +185,7 @@ it('an unconfigured dispatcher blocks request creation with an explicit notice',
 })
 
 it('shows an explicit empty state without a published report', async () => {
-  vi.mocked(remediation.catalog).mockResolvedValue({ ...catalog, eligible: false, runId: undefined })
+  vi.mocked(remediation.catalog).mockResolvedValue({ ...catalog, eligible: false, runId: null })
   vi.mocked(remediation.list).mockResolvedValue([])
   const wrapper = render('operator', ['OPERATOR'])
   await flushPromises()

@@ -40,8 +40,12 @@ public class ObservationDiscovery {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean truncated,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant start,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant end) {}
-    public record MetricDescriptor(String name, MetricKind kind, String unit,
-            List<String> labelKeys, boolean labelsTruncated) {}
+    public record MetricDescriptor(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) MetricKind kind,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String unit,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> labelKeys,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean labelsTruncated) {}
     public record MetricsResult(List<MetricDescriptor> metrics, boolean truncated, Instant start, Instant end) {}
     private record ServiceRow(String service) {}
     private record MetricRow(String name, MetricKind kind, String unit, List<String> labelKeys) {}

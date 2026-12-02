@@ -1,4 +1,4 @@
-import { parseLogPayload, tryParseJsonRecursive, type ParsedLogPayload } from './log-parser'
+import { parseLogPayload, type ParsedLogPayload } from './log-parser'
 import { describeKnowledgeDegraded } from './error-catalog'
 import { enrichTraceMatches, type EnrichedTraceMatch } from './trace-parser'
 import type { Evidence } from '../api/agent'
@@ -8,13 +8,29 @@ import type { MetricSeries } from '../api/metrics'
 import type { ServiceEdge, ServiceNode } from '../api/evidence'
 import type { TraceMatch } from '../api/traces'
 
+/** Decoded shape of the free-form `Evidence.scope` JSON written by the backend. */
+export interface EvidenceScope {
+  service?: string
+  queryStart?: string
+  queryEnd?: string
+  baselineStart?: string
+  baselineEnd?: string
+  instance?: string
+  labelKey?: string
+  labelValue?: string
+  sourceTruncated?: boolean
+  viewTruncated?: boolean
+  collectedRunId?: string
+  adoptedFromRunId?: string
+}
+
 export interface EvidenceBase {
   id: string
   source: string
   sourceLabel: string
   hasObservations: boolean
   rawParsed: unknown | null
-  scope?: Evidence['scope']
+  scope?: EvidenceScope
   rawText: string
   navigation: { path: string; query: Record<string, string> } | null
 }
@@ -150,6 +166,10 @@ function asNum(val: unknown, fallback = 0): number {
   return typeof val === 'number' && Number.isFinite(val) ? val : fallback
 }
 
+function asScope(val: unknown): EvidenceScope | undefined {
+  return asObj(val) as EvidenceScope | null ?? undefined
+}
+
 function extractNav(obj: Record<string, unknown> | null): { path: string; query: Record<string, string> } | null {
   const nav = asObj(obj?.navigation)
   if (!nav) return null
@@ -167,13 +187,17 @@ function extractNav(obj: Record<string, unknown> | null): { path: string; query:
   return { path, query }
 }
 
+function parseEvidenceJson(content: string): unknown | null {
+  try { return JSON.parse(content) } catch { return null }
+}
+
 /** Single production whitelist validator for evidence navigation payloads. */
 export function evidenceNavigation(content: string): { path: string; query: Record<string, string> } | null {
-  return extractNav(asObj(tryParseJsonRecursive(content)))
+  return extractNav(asObj(parseEvidenceJson(content)))
 }
 
 export function parseEvidenceItem(item: Evidence): ParsedEvidence {
-  const parsed = tryParseJsonRecursive(item.content)
+  const parsed = parseEvidenceJson(item.content)
   const obj = asObj(parsed)
   const base: EvidenceBase = {
     id: item.id,
@@ -182,7 +206,7 @@ export function parseEvidenceItem(item: Evidence): ParsedEvidence {
     hasObservations: item.hasObservations,
     rawParsed: parsed,
     rawText: item.content,
-    scope: item.scope ?? asObj(obj?.scope),
+    scope: asScope(item.scope) ?? asScope(obj?.scope),
     navigation: extractNav(obj),
   }
 
@@ -237,53 +261,11 @@ export function parseEvidenceItem(item: Evidence): ParsedEvidence {
             .filter((f): f is Record<string, unknown> => f !== null)
             .map(f => ({ key: asStr(f.key), value: asStr(f.value), empty: f.empty === true }))
         : []
-    // 兼容旧版证据：当时只存了 message，没有后端解析出的 body/attributes/protocol。
-    const envelopeKeys = new Set(['body', 'attributes', 'scope', 'scopeVersion', 'scopeAttributes', 'scopeSchemaUrl', 'eventName', 'flags', 'eventTimeUnixNano', 'observedTimeUnixNano', 'timestampBasis', 'severityText', 'droppedAttributes'])
-    const flattenLegacy = (out: LogField[], prefix: string, value: unknown): void => {
-      const nested = asObj(value)
-      if (nested) {
-        for (const [k, v] of Object.entries(nested)) flattenLegacy(out, prefix ? `${prefix}.${k}` : k, v)
-        return
-      }
-      if (!prefix || value === null || value === undefined || value === '') return
-      out.push({ key: prefix, value: typeof value === 'string' ? value : JSON.stringify(value), empty: false })
-    }
-    const legacyLogView = (message: string): { body: string; attributes: LogField[]; protocol: LogField[]; structured: boolean } => {
-      const parsed = tryParseJsonRecursive(message)
-      const node = asObj(parsed)
-      if (!node) return { body: typeof parsed === 'string' ? parsed : message, attributes: [], protocol: [], structured: false }
-      const envelope = 'body' in node || 'attributes' in node || 'eventTimeUnixNano' in node || 'timestampBasis' in node
-      const attributes: LogField[] = []
-      const protocol: LogField[] = []
-      for (const [key, value] of Object.entries(node)) {
-        if (envelope) {
-          if (key === 'body') continue
-          if (key === 'attributes' || key === 'scopeAttributes') { flattenLegacy(attributes, key === 'attributes' ? '' : key, value); continue }
-          if (envelopeKeys.has(key)) {
-            const text = typeof value === 'string' ? value : JSON.stringify(value ?? '')
-            protocol.push({ key, value: text, empty: value === null || value === undefined || value === '' || value === 0 })
-            continue
-          }
-        } else if (key === 'body' || key === 'message' || key === 'msg') {
-          continue
-        }
-        flattenLegacy(attributes, key, value)
-      }
-      let body = ''
-      for (const key of ['body', 'message', 'msg', 'error', 'err', 'detail', 'summary']) {
-        const value = node[key]
-        if (typeof value === 'string' && value.trim()) { body = value; break }
-        if (asObj(value)) { body = JSON.stringify(value); break }
-      }
-      return { body: body || message, attributes, protocol, structured: true }
-    }
     const rawRows = Array.isArray(obj.rows) ? obj.rows : []
     const rows = rawRows
       .map(asObj)
       .filter((r): r is Record<string, unknown> => r !== null)
       .map(r => {
-        const isLegacy = typeof r.body !== 'string'
-        const legacy = isLegacy ? legacyLogView(asStr(r.message)) : null
         const entry: LogView = {
           eventId: asStr(r.eventId),
           timestamp: asStr(r.timestamp),
@@ -291,10 +273,10 @@ export function parseEvidenceItem(item: Evidence): ParsedEvidence {
           instance: asStr(r.instance),
           severity: asStr(r.severity, 'INFO'),
           message: asStr(r.message),
-          body: legacy ? legacy.body : asStr(r.body),
-          attributes: legacy ? legacy.attributes : toLogFields(r.attributes),
-          protocol: legacy ? legacy.protocol : toLogFields(r.protocol),
-          structured: legacy ? legacy.structured : r.structured === true,
+          body: asStr(r.body),
+          attributes: toLogFields(r.attributes),
+          protocol: toLogFields(r.protocol),
+          structured: r.structured === true,
           traceId: typeof r.traceId === 'string' ? r.traceId : null,
           spanId: typeof r.spanId === 'string' ? r.spanId : null,
         }

@@ -1,4 +1,7 @@
 package io.rcagent.remediation;
 
-/** An APPROVER's decision bound to the exact fingerprint shown at request time. */
-public record RemediationDecision(String decision, String fingerprint) {}
+import io.swagger.v3.oas.annotations.media.Schema;
+
+public record RemediationDecision(
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"APPROVE", "REJECT"}) String decision,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String fingerprint) {}

@@ -18,6 +18,6 @@ export type EmbeddingStatus = Omit<Required<Schemas['EmbeddingStatus']>, 'settin
 export type EmbeddingUpdate = Required<Schemas['EmbeddingUpdate']>
 
 export const embedding = {
-  status: () => api<EmbeddingStatus>('/knowledge/embedding'),
+  status: (signal?: AbortSignal) => api<EmbeddingStatus>('/knowledge/embedding', { signal }),
   configure: (input: EmbeddingUpdate) => api<EmbeddingStatus>('/knowledge/embedding', { ...json(input), method: 'PUT' }),
 }

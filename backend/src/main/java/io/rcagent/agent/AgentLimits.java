@@ -1,8 +1,13 @@
 package io.rcagent.agent;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /** Character limits are resource bounds, not exact token or cost accounting. */
 public record AgentLimits(
-        int rounds, int toolCalls, int contextCharacters, int responseCharacters) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int rounds,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int toolCalls,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int contextCharacters,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int responseCharacters) {
     public AgentLimits {
         if (rounds < 1
                 || rounds > 32

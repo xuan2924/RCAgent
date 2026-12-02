@@ -1,13 +1,14 @@
 <script setup lang="ts">
+import dayjs from 'dayjs'
 import { ref } from 'vue'
 import { Clock } from 'lucide-vue-next'
 import { toLocalDateTimeInput } from '../utils/format'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   start: string
   end: string
   step?: string
-}>()
+}>(), { step: '0.001' })
 
 const emit = defineEmits<{
   'update:start': [value: string]
@@ -27,9 +28,9 @@ const presets: { key: PresetKey; label: string; minutes?: number }[] = [
 function applyPreset(preset: { key: PresetKey; minutes?: number }) {
   activePreset.value = preset.key
   if (!preset.minutes) return
-  const now = Date.now()
-  emit('update:start', toLocalDateTimeInput(now - preset.minutes * 60000, !!props.step))
-  emit('update:end', toLocalDateTimeInput(now, !!props.step))
+  const now = dayjs()
+  emit('update:start', toLocalDateTimeInput(now.subtract(preset.minutes, 'minute').valueOf(), true))
+  emit('update:end', toLocalDateTimeInput(now.valueOf(), true))
 }
 
 function onStartInput(event: Event) {

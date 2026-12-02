@@ -1,20 +1,18 @@
+import dayjs from 'dayjs'
+
+/** All browser-side timestamp parsing/formatting goes through dayjs in the local zone. */
 export function formatCompactTime(value: string | null | undefined, withMillis = true): string {
   if (!value) return '-'
-  const ms = Date.parse(value)
-  if (!Number.isFinite(ms)) return value
-  const d = new Date(ms)
-  const pad = (n: number, len = 2) => String(n).padStart(len, '0')
-  const hms = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-  return withMillis ? `${hms}.${pad(d.getMilliseconds(), 3)}` : hms
+  const time = dayjs(value)
+  if (!time.isValid()) return value
+  return time.format(withMillis ? 'HH:mm:ss.SSS' : 'HH:mm:ss')
 }
 
 export function formatCompactDateTime(value: string | null | undefined): string {
   if (!value) return '-'
-  const ms = Date.parse(value)
-  if (!Number.isFinite(ms)) return value
-  const d = new Date(ms)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  const time = dayjs(value)
+  if (!time.isValid()) return value
+  return time.format('MM-DD HH:mm:ss')
 }
 
 export function formatCompactWindow(start: string | null | undefined, end: string | null | undefined): string {
@@ -23,8 +21,7 @@ export function formatCompactWindow(start: string | null | undefined, end: strin
 }
 
 export function toLocalDateTimeInput(ms: number, withMillis = false): string {
-  const local = new Date(ms - new Date(ms).getTimezoneOffset() * 60000)
-  return withMillis ? local.toISOString().slice(0, 23) : local.toISOString().slice(0, 16)
+  return dayjs(ms).format(withMillis ? 'YYYY-MM-DDTHH:mm:ss.SSS' : 'YYYY-MM-DDTHH:mm')
 }
 
 export function shortId(id: string | null | undefined, len = 8): string {

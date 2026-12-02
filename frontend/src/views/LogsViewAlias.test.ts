@@ -35,7 +35,7 @@ it('passes the chosen domain to the log query and shows the original input with 
     resolution: { input: 'order-svc-prom', service: 'orders', domain: 'shop', aliased: true },
   })
   const wrapper = await submit('shop')
-  expect(queryLogs).toHaveBeenCalledWith(expect.objectContaining({ service: 'order-svc-prom', domain: 'shop' }))
+  expect(queryLogs).toHaveBeenCalledWith(expect.objectContaining({ service: 'order-svc-prom', domain: 'shop' }), expect.anything())
   expect(wrapper.get('[data-testid="service-resolution"]').text()).toContain('order-svc-prom')
   expect(wrapper.get('[data-testid="service-resolution"]').text()).toContain('orders')
   wrapper.unmount()
@@ -44,7 +44,7 @@ it('passes the chosen domain to the log query and shows the original input with 
 it('omits domain when blank and shows no resolution notice for a non-alias input', async () => {
   vi.mocked(queryLogs).mockResolvedValue({
     rows: [], hasMore: false, nextOffset: null, state: 'NO_DATA',
-    resolution: { input: 'order-svc-prom', service: 'order-svc-prom', aliased: false },
+    resolution: { input: 'order-svc-prom', service: 'order-svc-prom', domain: null, aliased: false },
   })
   const wrapper = await submit('')
   expect(vi.mocked(queryLogs).mock.calls[0]![0].domain).toBeUndefined()

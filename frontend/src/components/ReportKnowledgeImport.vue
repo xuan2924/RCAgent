@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { knowledge } from '../api/knowledge'
+import { errorText } from '../api/client'
 import PendingButton from './PendingButton.vue'
 import {
   itemCard, noticeBox, formStack, fieldLabel, fieldInput,
@@ -26,7 +27,7 @@ const save = useMutation({
     <form :class="formStack" class="mt-2" @submit.prevent="save.mutate()">
       <label :class="fieldLabel">知识标题<input :class="fieldInput" v-model="title" required maxlength="200" placeholder="输入案例标题" /></label>
       <label :class="checkboxLabel"><input :class="checkboxInput" v-model="confirmed" type="checkbox" />确认将此报告作为历史案例入库</label>
-      <p v-if="save.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ save.error.value.message }}</p>
+      <p v-if="errorText(save.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(save.error.value) }}</p>
       <p v-if="save.isSuccess.value" role="status" :class="noticeBox({ tone: 'info' })">已存入知识库</p>
       <PendingButton :pending="save.isPending.value || !confirmed" :reason="!confirmed ? '请勾选确认后入库' : '正在写入知识库'" type="submit">确认入库</PendingButton>
     </form>

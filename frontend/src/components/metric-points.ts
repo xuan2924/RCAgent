@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import type { MetricSeries, MetricAggregation, MetricKind } from '../api/metrics'
 
 export type CounterViewMode = 'RATE' | 'DELTA' | 'RAW'
@@ -22,7 +23,7 @@ export function metricChartPoints(
   const points: [number, number | null][] = []
   let previous: number | undefined
   for (const point of series.points) {
-    const time = Date.parse(point.timestamp)
+    const time = dayjs(point.timestamp).valueOf()
     if (aggregation !== 'RAW' && previous !== undefined && time - previous > bucketSeconds * 1000)
       points.push([previous + bucketSeconds * 1000, null])
     points.push([time, point.value])
@@ -52,7 +53,7 @@ export function transformMetricPoints(
   let resetCount = 0
 
   for (const point of series.points) {
-    const time = Date.parse(point.timestamp)
+    const time = dayjs(point.timestamp).valueOf()
     if (!Number.isFinite(time)) continue
 
     if (prevTime === undefined || prevValue === undefined) {

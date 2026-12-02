@@ -35,16 +35,19 @@ public class AgentWorkspaceQueries {
     }
 
     public record Evidence(
-            UUID id,
-            UUID runId,
-            String source,
-            String content,
-            boolean hasObservations,
-            Instant createdAt,
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) UUID id,
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) UUID runId,
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) String source,
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) String content,
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) boolean hasObservations,
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) Instant createdAt,
             UUID invocationId,
             JsonNode scope) {}
 
-    public record ReportView(String state, UUID runId, DiagnosticReport report) {}
+    public record ReportView(
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED, allowableValues = {"PUBLISHED", "NOT_PUBLISHED"}) String state,
+            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED, nullable = true) UUID runId,
+            @io.swagger.v3.oas.annotations.media.Schema(nullable = true) DiagnosticReport report) {}
 
     public record Row(
             UUID invocationId,

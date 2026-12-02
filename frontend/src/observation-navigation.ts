@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import { computed, inject, watch, type Ref } from 'vue'
 import { routeLocationKey } from 'vue-router'
 export function useObservationQuery() {
@@ -5,19 +6,18 @@ export function useObservationQuery() {
   return computed(() => route?.query ?? {})
 }
 export function correlationLocation(span: { service: string; instance: string; traceId: string }, start: string, end: string) {
-  const from = Date.parse(start), parsedEnd = Date.parse(end)
+  const from = dayjs(start), parsedEnd = dayjs(end)
   const subMillis = /\.\d{3}(\d+)Z$/.exec(end)?.[1]
-  const to = parsedEnd + (subMillis && /[1-9]/.test(subMillis) ? 1 : 0)
-  const rounded = /\.\d{3}\d*[1-9]\d*Z$/.test(start) || to !== parsedEnd
-  const lower = new Date(from), upper = new Date(to)
-  return { path: '/evidence', query: { service: span.service, instance: span.instance, traceId: span.traceId, start: Number.isFinite(lower.getTime()) ? lower.toISOString() : start, end: Number.isFinite(upper.getTime()) ? upper.toISOString() : end, windowRounded: rounded ? '1' : undefined } }
+  const to = parsedEnd.valueOf() + (subMillis && /[1-9]/.test(subMillis) ? 1 : 0)
+  const rounded = /\.\d{3}\d*[1-9]\d*Z$/.test(start) || to !== parsedEnd.valueOf()
+  const lower = from.isValid() ? from.toISOString() : start
+  const upper = Number.isFinite(to) ? dayjs(to).toISOString() : end
+  return { path: '/evidence', query: { service: span.service, instance: span.instance, traceId: span.traceId, start: lower, end: upper, windowRounded: rounded ? '1' : undefined } }
 }
 export function queryText(value: unknown): string { return typeof value === 'string' ? value : '' }
 export function localInputTime(value: unknown): string {
-  const date = new Date(queryText(value))
-  if (!Number.isFinite(date.getTime())) return ''
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-  return Number.isFinite(local.getTime()) ? local.toISOString().slice(0, 23) : ''
+  const date = dayjs(queryText(value))
+  return date.isValid() ? date.format('YYYY-MM-DDTHH:mm:ss.SSS') : ''
 }
 
 // Navigation instants retain their precision/offset until the corresponding input changes.
@@ -33,10 +33,9 @@ export function useObservationWindow(start: Ref<string>, end: Ref<string>) {
       originalStart = queryText(from); originalEnd = queryText(to)
     },
     resolve() {
-      const from = originalStart || start.value, to = originalEnd || end.value
-      const lower = Date.parse(from), upper = Date.parse(to)
-      if (!Number.isFinite(lower) || !Number.isFinite(upper) || upper <= lower || upper - lower > 86400000) return null
-      return { start: originalStart || new Date(lower).toISOString(), end: originalEnd || new Date(upper).toISOString() }
+      const from = dayjs(originalStart || start.value), to = dayjs(originalEnd || end.value)
+      if (!from.isValid() || !to.isValid() || !to.isAfter(from) || to.diff(from) > 86400000) return null
+      return { start: originalStart || from.toISOString(), end: originalEnd || to.toISOString() }
     },
   }
 }

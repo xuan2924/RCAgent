@@ -33,7 +33,7 @@ vi.mock('../api/remediation', () => ({
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(agent.report).mockResolvedValue({ state: 'NOT_PUBLISHED', runId: null, report: null })
+  vi.mocked(agent.report).mockResolvedValue({ state: 'NOT_PUBLISHED', runId: null })
   vi.mocked(agent.events).mockResolvedValue([])
   vi.mocked(agent.evidence).mockResolvedValue([])
   vi.mocked(agent.recovery).mockResolvedValue({
@@ -42,7 +42,7 @@ beforeEach(() => {
   })
   vi.mocked(attachments.list).mockResolvedValue([])
   vi.mocked(remediation.catalog).mockResolvedValue({
-    configured: false, eligible: false, runId: undefined, service: 'orders', actions: [],
+    configured: false, eligible: false, runId: null, service: 'orders', actions: [],
   })
   vi.mocked(remediation.list).mockResolvedValue([])
 })
@@ -140,6 +140,8 @@ it('renders the dual-role approval console on COMPLETED reports', async () => {
     createdBy: 'admin', createdAt: 'now', failure: null,
   })
   const wrapper = await render()
+  await flushPromises()
+  await wrapper.findAll('button').find(button => button.text() === '处突审批')!.trigger('click')
   await flushPromises()
   expect(wrapper.find('section[aria-label="处突审批台"]').exists()).toBe(true)
   expect(wrapper.text()).toContain('双人审批')

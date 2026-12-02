@@ -13,7 +13,7 @@ export type LogsPage = Schemas['LogsResolvedView']
 /** 请求参数（前端查询输入，非响应契约）。 */
 export interface LogQuery { service: string; domain?: string; instance?: string; start: string; end: string; keyword?: string; severity?: string; traceId?: string | null; offset: number }
 
-export function queryLogs(query: LogQuery): Promise<LogsPage> {
+export function queryLogs(query: LogQuery, signal?: AbortSignal): Promise<LogsPage> {
   validateOptionalTraceId(query.traceId)
-  return api<LogsPage>(`/logs?${queryParams(query)}`)
+  return api<LogsPage>(`/logs?${queryParams(query)}`, { signal })
 }

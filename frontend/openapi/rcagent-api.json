@@ -20,6 +20,7 @@
             "type" : "integer"
           }
         },
+        "required" : [ "contextCharacters", "responseCharacters", "rounds", "toolCalls" ],
         "type" : "object"
       },
       "AgentSettings" : {
@@ -34,6 +35,159 @@
             "type" : "string"
           }
         },
+        "required" : [ "limits", "model", "prompt" ],
+        "type" : "object"
+      },
+      "AlertDetail" : {
+        "properties" : {
+          "alert" : {
+            "$ref" : "#/components/schemas/AlertView"
+          },
+          "labels" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          }
+        },
+        "required" : [ "alert", "labels" ],
+        "type" : "object"
+      },
+      "AlertEventView" : {
+        "properties" : {
+          "alertId" : {
+            "type" : "string"
+          },
+          "annotations" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "deliveries" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "endsAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "firstReceivedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "groupId" : {
+            "type" : "string"
+          },
+          "groupKey" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "lastReceivedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "receiver" : {
+            "type" : "string"
+          },
+          "startsAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "taskOutcome" : {
+            "type" : [ "string", "null" ]
+          },
+          "truncatedAlerts" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "alertId", "annotations", "deliveries", "endsAt", "firstReceivedAt", "groupId", "groupKey", "id", "lastReceivedAt", "receiver", "startsAt", "status", "taskOutcome", "truncatedAlerts" ],
+        "type" : "object"
+      },
+      "AlertPageAlertEventView" : {
+        "properties" : {
+          "hasMore" : {
+            "type" : "boolean"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AlertEventView"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "hasMore", "items", "nextCursor" ],
+        "type" : "object"
+      },
+      "AlertPageAlertView" : {
+        "properties" : {
+          "hasMore" : {
+            "type" : "boolean"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AlertView"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "hasMore", "items", "nextCursor" ],
+        "type" : "object"
+      },
+      "AlertView" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "endsAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "lastReceivedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "service" : {
+            "type" : [ "string", "null" ]
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "startsAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "taskId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "taskStatus" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "createdAt", "endsAt", "id", "lastReceivedAt", "name", "service", "source", "startsAt", "status", "taskId", "taskStatus" ],
         "type" : "object"
       },
       "AttachmentView" : {
@@ -249,6 +403,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "affectedServices", "causes", "missingData", "observations", "recommendations", "relatedTraces", "summary", "suspectedSources", "uncertainties", "verdict" ],
         "type" : "object"
       },
       "Domain" : {
@@ -330,6 +485,7 @@
             "type" : "integer"
           }
         },
+        "required" : [ "dimensions", "enabled", "minimumScore", "model", "providerIdentity", "version" ],
         "type" : "object"
       },
       "EmbeddingStatus" : {
@@ -436,6 +592,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "content", "createdAt", "hasObservations", "id", "runId", "source" ],
         "type" : "object"
       },
       "Field" : {
@@ -467,6 +624,7 @@
             "type" : "array"
           }
         },
+        "required" : [ "description", "evidenceIds" ],
         "type" : "object"
       },
       "Invocations" : {
@@ -489,6 +647,121 @@
         "type" : "object"
       },
       "JsonNode" : { },
+      "KnowledgeConfirmation" : {
+        "properties" : {
+          "confirmed" : {
+            "type" : "boolean"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "confirmed", "version" ],
+        "type" : "object"
+      },
+      "KnowledgeEntry" : {
+        "properties" : {
+          "content" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reportRun" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reportTask" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "content", "createdAt", "createdBy", "id", "reportRun", "reportTask", "source", "title", "updatedAt", "updatedBy", "version" ],
+        "type" : "object"
+      },
+      "KnowledgePage" : {
+        "properties" : {
+          "entries" : {
+            "items" : {
+              "$ref" : "#/components/schemas/KnowledgeEntry"
+            },
+            "type" : "array"
+          },
+          "hasMore" : {
+            "type" : "boolean"
+          },
+          "nextOffset" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "entries", "hasMore", "nextOffset" ],
+        "type" : "object"
+      },
+      "KnowledgeReportImport" : {
+        "properties" : {
+          "confirmed" : {
+            "type" : "boolean"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "confirmed", "runId", "title" ],
+        "type" : "object"
+      },
+      "KnowledgeWrite" : {
+        "properties" : {
+          "confirmed" : {
+            "type" : "boolean"
+          },
+          "content" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "confirmed", "content", "source", "title", "version" ],
+        "type" : "object"
+      },
       "LogView" : {
         "properties" : {
           "attributes" : {
@@ -590,6 +863,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "kind", "labelKeys", "labelsTruncated", "name", "unit" ],
         "type" : "object"
       },
       "MetricIdentity" : {
@@ -768,6 +1042,7 @@
             "type" : "array"
           }
         },
+        "required" : [ "description", "evidenceIds" ],
         "type" : "object"
       },
       "Recommendation" : {
@@ -791,7 +1066,7 @@
             "type" : "string"
           },
           "rollback" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "steps" : {
             "items" : {
@@ -800,9 +1075,10 @@
             "type" : "array"
           },
           "target" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
+        "required" : [ "action", "commandExamples", "preconditions", "risk", "rollback", "steps", "target" ],
         "type" : "object"
       },
       "RecoveryVerificationView" : {
@@ -859,6 +1135,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "evidenceIds", "traceId" ],
         "type" : "object"
       },
       "RemediationActionOption" : {
@@ -873,6 +1150,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "code", "description", "label" ],
         "type" : "object"
       },
       "RemediationCatalog" : {
@@ -891,12 +1169,13 @@
           },
           "runId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "service" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
+        "required" : [ "actions", "configured", "eligible", "runId", "service" ],
         "type" : "object"
       },
       "RemediationCreateCommand" : {
@@ -912,17 +1191,20 @@
             "type" : "string"
           }
         },
+        "required" : [ "action", "parameters", "requestId" ],
         "type" : "object"
       },
       "RemediationDecision" : {
         "properties" : {
           "decision" : {
+            "enum" : [ "APPROVE", "REJECT" ],
             "type" : "string"
           },
           "fingerprint" : {
             "type" : "string"
           }
         },
+        "required" : [ "decision", "fingerprint" ],
         "type" : "object"
       },
       "RemediationRequestView" : {
@@ -932,21 +1214,21 @@
           },
           "consumedAt" : {
             "format" : "date-time",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "deadlineAt" : {
             "format" : "date-time",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "decidedAt" : {
             "format" : "date-time",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "decidedBy" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "failure" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "fingerprint" : {
             "type" : "string"
@@ -959,7 +1241,7 @@
             "$ref" : "#/components/schemas/JsonNode"
           },
           "receipt" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "requestedAt" : {
             "format" : "date-time",
@@ -973,6 +1255,7 @@
             "type" : "string"
           },
           "state" : {
+            "enum" : [ "PENDING", "APPROVED", "REJECTED", "EXPIRED", "CONSUMED", "DISPATCHED", "UNCERTAIN", "FAILED" ],
             "type" : "string"
           },
           "taskId" : {
@@ -984,6 +1267,7 @@
             "type" : "integer"
           }
         },
+        "required" : [ "action", "consumedAt", "deadlineAt", "decidedAt", "decidedBy", "failure", "fingerprint", "id", "parameters", "receipt", "requestedAt", "requestedBy", "runId", "state", "taskId", "version" ],
         "type" : "object"
       },
       "ReportFeedbackRequest" : {
@@ -1046,16 +1330,19 @@
       "ReportView" : {
         "properties" : {
           "report" : {
-            "$ref" : "#/components/schemas/DiagnosticReport"
+            "$ref" : "#/components/schemas/DiagnosticReport",
+            "type" : "null"
           },
           "runId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "state" : {
+            "enum" : [ "PUBLISHED", "NOT_PUBLISHED" ],
             "type" : "string"
           }
         },
+        "required" : [ "runId", "state" ],
         "type" : "object"
       },
       "Resolution" : {
@@ -1064,7 +1351,7 @@
             "type" : "boolean"
           },
           "domain" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "input" : {
             "type" : "string"
@@ -1073,6 +1360,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "aliased", "domain", "input", "service" ],
         "type" : "object"
       },
       "Row" : {
@@ -1359,6 +1647,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "evidenceIds", "service" ],
         "type" : "object"
       },
       "TaskCreatedView" : {
@@ -1399,6 +1688,37 @@
           }
         },
         "required" : [ "createdAt", "createdBy", "end", "id", "resolution", "service", "start", "status", "symptom" ],
+        "type" : "object"
+      },
+      "TaskRecoveryView" : {
+        "properties" : {
+          "attemptTimeoutSeconds" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "attempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "maxAttempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "recoveries" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "replaySafe" : {
+            "type" : "boolean"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "attemptTimeoutSeconds", "attempts", "maxAttempts", "reason", "recoveries", "replaySafe", "status" ],
         "type" : "object"
       },
       "TaskRequest" : {
@@ -1448,7 +1768,7 @@
             "type" : "string"
           },
           "failure" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "id" : {
             "format" : "uuid",
@@ -1468,6 +1788,20 @@
             "type" : "string"
           }
         },
+        "required" : [ "createdAt", "createdBy", "end", "failure", "id", "service", "start", "status", "symptom" ],
+        "type" : "object"
+      },
+      "ToolPolicy" : {
+        "properties" : {
+          "tools" : {
+            "additionalProperties" : {
+              "enum" : [ "AUTO", "DENY" ],
+              "type" : "string"
+            },
+            "type" : "object"
+          }
+        },
+        "required" : [ "tools" ],
         "type" : "object"
       },
       "TopologyIssue" : {
@@ -1740,6 +2074,7 @@
             "$ref" : "#/components/schemas/AgentSettings"
           }
         },
+        "required" : [ "keyConfigured", "settings" ],
         "type" : "object"
       }
     }
@@ -1750,6 +2085,124 @@
   },
   "openapi" : "3.1.0",
   "paths" : {
+    "/api/alerts" : {
+      "get" : {
+        "operationId" : "list_7",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "service",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "FIRING", "RESOLVED" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "before",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AlertPageAlertView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "alert-query-controller" ]
+      }
+    },
+    "/api/alerts/{id}" : {
+      "get" : {
+        "operationId" : "detail",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AlertDetail"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "alert-query-controller" ]
+      }
+    },
+    "/api/alerts/{id}/events" : {
+      "get" : {
+        "operationId" : "events_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "before",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 10,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AlertPageAlertEventView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "alert-query-controller" ]
+      }
+    },
     "/api/configuration/agent" : {
       "get" : {
         "operationId" : "configuration",
@@ -1768,7 +2221,7 @@
         "tags" : [ "agent-controller" ]
       },
       "put" : {
-        "operationId" : "configure_1",
+        "operationId" : "configure_2",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -1792,6 +2245,50 @@
           }
         },
         "tags" : [ "agent-controller" ]
+      }
+    },
+    "/api/configuration/tool-policy" : {
+      "get" : {
+        "operationId" : "policy",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ToolPolicy"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tool-policy-controller" ]
+      },
+      "put" : {
+        "operationId" : "configure_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ToolPolicy"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ToolPolicy"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tool-policy-controller" ]
       }
     },
     "/api/correlation" : {
@@ -1868,7 +2365,7 @@
     },
     "/api/domains" : {
       "get" : {
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "responses" : {
           "200" : {
             "content" : {
@@ -1887,7 +2384,7 @@
         "tags" : [ "domain-controller" ]
       },
       "post" : {
-        "operationId" : "create_3",
+        "operationId" : "create_4",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -1908,7 +2405,7 @@
     },
     "/api/domains/{id}" : {
       "delete" : {
-        "operationId" : "delete_1",
+        "operationId" : "delete_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1925,7 +2422,7 @@
         "tags" : [ "domain-controller" ]
       },
       "put" : {
-        "operationId" : "update_1",
+        "operationId" : "update_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1950,6 +2447,68 @@
           }
         },
         "tags" : [ "domain-controller" ]
+      }
+    },
+    "/api/knowledge" : {
+      "get" : {
+        "operationId" : "list_5",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "query",
+          "required" : false,
+          "schema" : {
+            "default" : "",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "offset",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/KnowledgePage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "knowledge-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_3",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/KnowledgeWrite"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/KnowledgeEntry"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "knowledge-controller" ]
       }
     },
     "/api/knowledge/embedding" : {
@@ -1994,6 +2553,108 @@
           }
         },
         "tags" : [ "embedding-controller" ]
+      }
+    },
+    "/api/knowledge/reports/{task}" : {
+      "post" : {
+        "operationId" : "report",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/KnowledgeReportImport"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/KnowledgeEntry"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "knowledge-controller" ]
+      }
+    },
+    "/api/knowledge/{id}" : {
+      "delete" : {
+        "operationId" : "delete_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/KnowledgeConfirmation"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "knowledge-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/KnowledgeWrite"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/KnowledgeEntry"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "knowledge-controller" ]
       }
     },
     "/api/logs" : {
@@ -2514,7 +3175,7 @@
     },
     "/api/tasks/{id}/report" : {
       "get" : {
-        "operationId" : "report",
+        "operationId" : "report_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2645,6 +3306,33 @@
           }
         },
         "tags" : [ "attachment-controller" ]
+      }
+    },
+    "/api/tasks/{task}/recovery" : {
+      "get" : {
+        "operationId" : "view",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TaskRecoveryView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "recovery-controller" ]
       }
     },
     "/api/tasks/{task}/remediation-requests" : {

@@ -1,21 +1,5 @@
 import { expect, it } from 'vitest'
-import { parseLogPayload, tryParseJsonRecursive } from './log-parser'
-
-it('recursively unescapes double-encoded JSON strings safely', () => {
-  const doubleEncoded = JSON.stringify(
-    JSON.stringify({
-      body: 'simulated gateway returned HTTP 504 waiting for mock-orders',
-      attributes: { 'mock.epoch': '12', 'rcagent.source': 'mock' },
-      scopeSchemaUrl: '',
-      droppedAttributes: 0,
-    }),
-  )
-  const parsed = tryParseJsonRecursive(doubleEncoded)
-  expect(parsed).toMatchObject({
-    body: 'simulated gateway returned HTTP 504 waiting for mock-orders',
-    attributes: { 'mock.epoch': '12', 'rcagent.source': 'mock' },
-  })
-})
+import { parseLogPayload } from './log-parser'
 
 it('uses backend-parsed body, picks top attribute highlights, and carries protocol noise flags', () => {
   const result = parseLogPayload({

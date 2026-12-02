@@ -3,6 +3,7 @@ import StatusBadge from './StatusBadge.vue'
 import { ref, watch, toRaw } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { toolPolicy, type ToolPolicy } from '../api/tool-policy'
+import { errorText } from '../api/client'
 import Button from './ui/button/Button.vue'
 import PendingButton from './PendingButton.vue'
 import HelpTip from './HelpTip.vue'
@@ -11,7 +12,7 @@ import { noticeBox } from './ui/recipes'
 type PolicyDecision = ToolPolicy['tools'][string]
 
 const client = useQueryClient(), form = ref<ToolPolicy>(), saved = ref(false)
-const query = useQuery({ queryKey: ['tool-policy'], queryFn: toolPolicy.get })
+const query = useQuery({ queryKey: ['tool-policy'], queryFn: ({ signal }) => toolPolicy.get(signal) })
 watch(query.data, value => { if (value && !form.value) form.value = structuredClone(toRaw(value)) }, { immediate: true })
 const save = useMutation({
   mutationFn: () => toolPolicy.update(form.value!),
@@ -56,9 +57,9 @@ function setPolicy(tool: string, decision: PolicyDecision) {
     </div>
 
     <p class="p-4 text-xs text-secondary m-0" v-if="query.isPending.value" role="status">正在读取策略…</p>
-    <div v-else-if="query.error.value" class="p-4" role="alert">
+    <div v-else-if="errorText(query.error.value)" class="p-4" role="alert">
       <div :class="noticeBox({ tone: 'danger' })">
-        <span>{{ query.error.value.message }}</span>
+        <span>{{ errorText(query.error.value) }}</span>
         <Button variant="outline" @click="query.refetch()">重试</Button>
       </div>
     </div>
@@ -88,7 +89,7 @@ function setPolicy(tool: string, decision: PolicyDecision) {
 
       <div class="px-4 py-3 bg-muted/40 border-t border-border-subtle flex flex-wrap items-center justify-end gap-3">
         <div class="flex items-center gap-3 ml-auto">
-          <p v-if="save.error.value" role="alert" :class="noticeBox({ tone: 'danger' })" class="m-0">{{ save.error.value.message }}</p>
+          <p v-if="errorText(save.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })" class="m-0">{{ errorText(save.error.value) }}</p>
           <p v-else-if="saved" role="status" class="m-0 text-xs text-success font-medium">策略已保存</p>
           <PendingButton :pending="save.isPending.value" reason="正在保存" type="submit">保存工具策略</PendingButton>
         </div>

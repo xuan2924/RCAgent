@@ -43,7 +43,7 @@ it('sends the domain and shows the original input with the resolved service afte
 it('omits a blank domain and shows no notice for a non-alias input', async () => {
   vi.mocked(tasks.create).mockResolvedValue({
     id: 'task-2', service: 'order-svc-prom',
-    resolution: { input: 'order-svc-prom', service: 'order-svc-prom', aliased: false },
+    resolution: { input: 'order-svc-prom', service: 'order-svc-prom', domain: null, aliased: false },
   } as Awaited<ReturnType<typeof tasks.create>>)
   const wrapper = await submit('')
   expect(vi.mocked(tasks.create).mock.calls[0]![0].domain).toBeUndefined()

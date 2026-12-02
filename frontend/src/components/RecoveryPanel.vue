@@ -4,6 +4,7 @@ import { computed, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { ShieldCheck } from 'lucide-vue-next'
 import { agent } from '../api/agent'
+import { errorText } from '../api/client'
 import Button from './ui/button/Button.vue'
 import { noticeBox } from './ui/recipes'
 import { streamConnected } from '../run-event-synchronization'
@@ -13,7 +14,7 @@ const recovery = useQuery(computed(() => {
   const connected = streamConnected(props.taskId)
   return {
     queryKey: ['recovery', props.taskId],
-    queryFn: () => agent.recovery(props.taskId),
+    queryFn: ({ signal }: { signal: AbortSignal }) => agent.recovery(props.taskId, signal),
     refetchInterval: (q: { state: { data?: { status?: string } } }): number | false => (isTaskActive(props.status ?? q.state.data?.status ?? '') && !connected ? 3000 : false),
   }
 }))
@@ -22,8 +23,8 @@ watch(() => props.status, () => { void recovery.refetch() })
 <template>
   <section class="border-t border-border-subtle px-4 py-2 bg-muted/60 text-xs text-secondary shrink-0" aria-label="运行保障">
     <p v-if="recovery.isPending.value" class="m-0 text-tertiary" role="status">读取运行状态…</p>
-    <div v-else-if="recovery.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">
-      <span>{{ recovery.error.value.message }}</span>
+    <div v-else-if="errorText(recovery.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">
+      <span>{{ errorText(recovery.error.value) }}</span>
       <Button variant="outline" @click="recovery.refetch()">重试</Button>
     </div>
     <template v-else-if="recovery.data.value">

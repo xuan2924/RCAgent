@@ -9,17 +9,16 @@ export type RemediationDecision = components['schemas']['RemediationDecision']
 export type RemediationRequest = components['schemas']['RemediationRequestView']
 export type RecoveryVerification = components['schemas']['RecoveryVerificationView']
 
-export type RemediationState = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CONSUMED' | 'DISPATCHED' | 'UNCERTAIN' | 'FAILED'
+export type RemediationState = RemediationRequest['state']
 export type RecoveryVerdict = 'SIMULATED_RECOVERED' | 'NOT_RECOVERED' | 'INSUFFICIENT_DATA'
-export type RemediationParameters = { service?: string; [key: string]: unknown }
 
 function base(task: string) {
   return `/tasks/${encodeURIComponent(task)}/remediation-requests`
 }
 
 export const remediation = {
-  catalog: (task: string) => api<RemediationCatalog>(`${base(task)}/catalog`),
-  list: (task: string) => api<RemediationRequest[]>(base(task)),
+  catalog: (task: string, signal?: AbortSignal) => api<RemediationCatalog>(`${base(task)}/catalog`, { signal }),
+  list: (task: string, signal?: AbortSignal) => api<RemediationRequest[]>(base(task), { signal }),
   create: (task: string, input: RemediationCreateCommand) => api<RemediationRequest>(base(task), json(input)),
   decide: (task: string, id: string, input: RemediationDecision) =>
     api<RemediationRequest>(`${base(task)}/${encodeURIComponent(id)}/decision`, json(input)),

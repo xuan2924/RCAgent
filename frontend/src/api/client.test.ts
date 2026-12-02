@@ -38,4 +38,12 @@ describe('API boundary', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"code":"INVALID_WINDOW","message":"时间范围无效"}', { status: 400 })))
     await expect(api('/tasks')).rejects.toBeInstanceOf(ApiError)
   })
+  it('propagates an explicit AbortError instead of disguising a cancelled request as a network failure', async () => {
+    const aborted = new DOMException('The operation was aborted.', 'AbortError')
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(aborted))
+    await expect(api('/tasks', { signal: new AbortController().signal })).rejects.toBe(aborted)
+    const rejection = await api('/tasks', { signal: new AbortController().signal }).catch((error: unknown) => error)
+    expect(rejection).not.toBeInstanceOf(ApiError)
+    expect((rejection as Error).name).toBe('AbortError')
+  })
 })

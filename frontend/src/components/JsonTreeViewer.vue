@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Check, Copy } from 'lucide-vue-next'
-import JsonTreeNode from './JsonTreeNode.vue'
+import VueJsonPretty from 'vue-json-pretty'
 
 const props = withDefaults(
   defineProps<{
@@ -16,29 +16,19 @@ const props = withDefaults(
 )
 
 const copied = ref(false)
-const expandKey = ref(0)
-const currentDepth = ref(props.defaultExpandDepth)
-
-const formattedText = computed(() => {
-  if (props.data !== null && props.data !== undefined && typeof props.data === 'object') {
-    return JSON.stringify(props.data, null, 2)
-  }
-  return props.rawFallback || String(props.data ?? '')
-})
+const depth = ref(props.defaultExpandDepth)
 
 const isStructured = computed(
   () => props.data !== null && props.data !== undefined && typeof props.data === 'object',
 )
 
-function expandAll() {
-  currentDepth.value = 10
-  expandKey.value += 1
-}
+const formattedText = computed(() => {
+  if (isStructured.value) return JSON.stringify(props.data, null, 2)
+  return props.rawFallback || String(props.data ?? '')
+})
 
-function collapseAll() {
-  currentDepth.value = 1
-  expandKey.value += 1
-}
+function expandAll() { depth.value = 10 }
+function collapseAll() { depth.value = 1 }
 
 async function copyAll() {
   try {
@@ -75,6 +65,7 @@ async function copyAll() {
         </template>
         <button
           type="button"
+          aria-label="复制 JSON"
           class="inline-flex items-center gap-1 text-secondary hover:text-foreground bg-transparent border-0 p-0 cursor-pointer"
           @click="copyAll"
         >
@@ -84,8 +75,18 @@ async function copyAll() {
         </button>
       </div>
     </div>
-    <div class="p-3 overflow-x-auto max-h-[420px] overflow-y-auto bg-surface">
-      <JsonTreeNode v-if="isStructured" :key="expandKey" :value="data" :default-expand-depth="currentDepth" />
+    <div class="p-3 overflow-x-auto max-h-[420px] overflow-y-auto bg-surface [&_.vjs-tree]:font-mono [&_.vjs-tree]:text-xs [&_.vjs-tree]:leading-relaxed [&_.vjs-key]:text-json-key [&_.vjs-key]:font-medium [&_.vjs-value-string]:text-json-string [&_.vjs-value-number]:text-json-number [&_.vjs-value-boolean]:text-json-boolean [&_.vjs-value-null]:text-json-null [&_.vjs-value-null]:italic [&_.vjs-comment]:text-tertiary [&_.vjs-tree-brackets]:text-tertiary [&_.vjs-carets]:text-tertiary">
+      <VueJsonPretty
+        v-if="isStructured"
+        :data="(data as never)"
+        :deep="depth"
+        :show-length="true"
+        :show-line="true"
+        :show-double-quotes="false"
+        :virtual="formattedText.length > 4000"
+        :height="380"
+        theme="light"
+      />
       <pre v-else class="m-0 font-mono text-xs text-foreground whitespace-pre-wrap break-all">{{ formattedText }}</pre>
     </div>
   </div>

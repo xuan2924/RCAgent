@@ -1,21 +1,22 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Activity, RefreshCw } from 'lucide-vue-next'
+import { visibleError } from '../api/client'
 import type { DiscoveredMetric } from '../api/discovery'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     service: string
     metrics: DiscoveredMetric[]
     selectedName?: string
     loading?: boolean
-    error?: Error | null
+    error?: unknown
     truncated?: boolean
     windowValid?: boolean
   }>(),
   {
     selectedName: '',
     loading: false,
-    error: null,
     truncated: false,
     windowValid: true,
   },
@@ -25,6 +26,8 @@ const emit = defineEmits<{
   select: [metric: DiscoveredMetric]
   refresh: []
 }>()
+
+const failure = computed(() => visibleError(props.error))
 
 function metricTitle(metric: DiscoveredMetric): string {
   const unit = metric.unit ? `单位：${metric.unit}` : '无单位'
@@ -43,7 +46,7 @@ function metricTitle(metric: DiscoveredMetric): string {
     <span v-if="!service" class="text-tertiary shrink-0">选择服务后自动发现已入库指标</span>
     <span v-else-if="!windowValid" class="text-tertiary shrink-0">请先选择有效的 24 小时内时间窗口</span>
     <span v-else-if="loading && !metrics.length" class="text-tertiary shrink-0" role="status">正在发现 {{ service }} 指标…</span>
-    <template v-else-if="error">
+    <template v-else-if="failure">
       <span class="text-tertiary shrink-0">指标目录暂不可用</span>
       <button
         type="button"

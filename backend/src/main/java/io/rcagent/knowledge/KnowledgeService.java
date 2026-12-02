@@ -2,6 +2,7 @@ package io.rcagent.knowledge;
 
 import io.rcagent.agent.AgentReportMapper;
 import io.rcagent.common.*;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.*;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -10,10 +11,27 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class KnowledgeService {
-    public record Write(String title, String content, String source, Long version, boolean confirmed) {}
-    public record Confirmation(long version, boolean confirmed) {}
-    public record ReportImport(String title, UUID runId, boolean confirmed) {}
-    public record Page(List<KnowledgeEntry> entries, Integer nextOffset, boolean hasMore) {}
+    @Schema(name = "KnowledgeWrite")
+    public record Write(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String title,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String content,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String source,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long version,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean confirmed) {}
+    @Schema(name = "KnowledgeConfirmation")
+    public record Confirmation(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long version,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean confirmed) {}
+    @Schema(name = "KnowledgeReportImport")
+    public record ReportImport(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String title,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID runId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean confirmed) {}
+    @Schema(name = "KnowledgePage")
+    public record Page(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<KnowledgeEntry> entries,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer nextOffset,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasMore) {}
     private final KnowledgeMapper mapper;
     private final AgentReportMapper reports;
     public KnowledgeService(KnowledgeMapper mapper, AgentReportMapper reports) { this.mapper = mapper; this.reports = reports; }

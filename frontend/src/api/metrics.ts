@@ -15,6 +15,6 @@ export type MetricsQueryResult = Schemas['MetricsQueryResolvedView']
 /** 请求参数（前端查询输入，非响应契约）。 */
 export interface MetricQuery { service: string; domain?: string; name: string; kind: MetricKind; instance?: string; labelKey?: string; labelValue?: string; start: string; end: string; aggregation: MetricAggregation; bucketSeconds: number }
 
-export function queryMetrics(query: MetricQuery): Promise<MetricsQueryResult> {
-  return api<MetricsQueryResult>(`/metrics?${queryParams(query)}`)
+export function queryMetrics(query: MetricQuery, signal?: AbortSignal): Promise<MetricsQueryResult> {
+  return api<MetricsQueryResult>(`/metrics?${queryParams(query)}`, { signal })
 }

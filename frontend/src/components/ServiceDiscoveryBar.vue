@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Compass, RefreshCw } from 'lucide-vue-next'
+import { visibleError } from '../api/client'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     services: string[]
     selected?: string
     loading?: boolean
-    error?: Error | null
+    error?: unknown
     truncated?: boolean
     windowValid?: boolean
     usingDefaultWindow?: boolean
@@ -16,7 +18,6 @@ withDefaults(
   {
     selected: '',
     loading: false,
-    error: null,
     truncated: false,
     windowValid: true,
     usingDefaultWindow: true,
@@ -29,6 +30,8 @@ const emit = defineEmits<{
   select: [service: string]
   refresh: []
 }>()
+
+const failure = computed(() => visibleError(props.error))
 </script>
 <template>
   <div class="flex items-center gap-1.5 text-xs text-secondary min-w-0 overflow-x-auto whitespace-nowrap py-0.5" data-slot="service-discovery">
@@ -38,7 +41,7 @@ const emit = defineEmits<{
     </span>
     <span v-if="!windowValid" class="text-tertiary shrink-0">请先选择有效的 24 小时内时间窗口</span>
     <span v-else-if="loading && !services.length" class="text-tertiary shrink-0" role="status">正在发现服务…</span>
-    <template v-else-if="error">
+    <template v-else-if="failure">
       <span class="text-tertiary shrink-0">服务目录暂不可用</span>
       <button
         type="button"
@@ -86,6 +89,6 @@ const emit = defineEmits<{
         <RefreshCw :size="11" aria-hidden="true" />
       </button>
     </template>
-    <span v-if="usingDefaultWindow && windowValid && !error" class="text-[11px] text-tertiary ml-auto pl-2 font-mono shrink-0">默认近 1h</span>
+    <span v-if="usingDefaultWindow && windowValid && !failure" class="text-[11px] text-tertiary ml-auto pl-2 font-mono shrink-0">默认近 1h</span>
   </div>
 </template>

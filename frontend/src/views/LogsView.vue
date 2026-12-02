@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import dayjs from 'dayjs'
 import { isTraceId, traceIdPattern, traceIdMessage } from '../api/trace-id'
+import { errorText } from '../api/client'
 import { ref, computed, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useObservationQuery, queryText, useObservationWindow } from '../observation-navigation'
@@ -16,6 +18,7 @@ import MoreFiltersPopover from '../components/MoreFiltersPopover.vue'
 import LogHistogram from '../components/LogHistogram.vue'
 import SlideDrawer from '../components/SlideDrawer.vue'
 import JsonTreeViewer from '../components/JsonTreeViewer.vue'
+import VirtualList from '../components/VirtualList.vue'
 import { useServiceDiscovery } from '../discovery'
 import { formatCompactTime, shortId, toLocalDateTimeInput } from '../utils/format'
 import { parseLogPayload, type ParsedLogPayload } from '../utils/log-parser'
@@ -35,7 +38,7 @@ const copiedKey = ref<string | null>(null)
 
 const query = useQuery({
   queryKey: ['logs', submitted],
-  queryFn: () => queryLogs(submitted.value!),
+  queryFn: ({ signal }) => queryLogs(submitted.value!, signal),
   enabled: computed(() => submitted.value !== null),
 })
 
@@ -125,8 +128,8 @@ watch(useObservationQuery(), scope => {
   if (!scope.service && !scope.start && !scope.end) return
   if (!/^[a-zA-Z0-9._:-]{1,128}$/.test(service.value)) { validation.value = '证据导航中的服务无效'; return }
   const from = queryText(scope.start), to = queryText(scope.end)
-  const lower = Date.parse(from), upper = Date.parse(to)
-  if (!Number.isFinite(lower) || !Number.isFinite(upper) || upper <= lower || upper - lower > 86400000) {
+  const lower = dayjs(from), upper = dayjs(to)
+  if (!lower.isValid() || !upper.isValid() || !upper.isAfter(lower) || upper.diff(lower) > 86400000) {
     validation.value = '时间范围须递增且不超过 24 小时'; return
   }
   submitted.value = { service: service.value, instance: instance.value, start: from, end: to, severity: severity.value || undefined, keyword: keyword.value, traceId: traceId.value || undefined, offset: 0 }
@@ -243,15 +246,15 @@ async function copyField(key: string, value: string) {
       </template>
     </ObservabilityToolbar>
 
-    <section class="flex-1 flex flex-col bg-surface" aria-live="polite">
+    <section class="flex-1 flex flex-col bg-surface min-h-0" aria-live="polite">
       <p v-if="query.data.value?.resolution?.aliased" data-testid="service-resolution" :class="noticeBox({ tone: 'info' })" class="m-3 mb-0">
         输入服务 <span class="font-mono">{{ query.data.value.resolution.input }}</span> 已解析为规范服务 <span class="font-mono font-medium">{{ query.data.value.resolution.service }}</span>
         <template v-if="query.data.value.resolution.domain">（业务域 {{ query.data.value.resolution.domain }}）</template>
       </p>
       <p class="p-4 text-xs text-secondary" v-if="query.isFetching.value" role="status">正在查询日志…</p>
-      <div v-else-if="query.error.value" class="p-4">
+      <div v-else-if="errorText(query.error.value)" class="p-4">
         <div role="alert" :class="noticeBox({ tone: 'danger' })">
-          <span>{{ query.error.value.message }}</span>
+          <span>{{ errorText(query.error.value) }}</span>
           <Button variant="outline" @click="query.refetch()">重试</Button>
         </div>
       </div>
@@ -271,63 +274,67 @@ async function copyField(key: string, value: string) {
       <template v-else>
         <LogHistogram :rows="query.data.value.rows" />
 
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse table-fixed min-w-[760px]">
-            <thead class="bg-muted border-b border-border text-[11px] font-semibold text-secondary">
-              <tr>
-                <th class="py-2 pl-4 pr-2 w-28">时间</th>
-                <th class="py-2 px-2 w-20">级别</th>
-                <th class="py-2 px-2 w-44">服务 / 实例</th>
-                <th class="py-2 px-2">日志正文与关键属性</th>
-                <th class="py-2 pl-2 pr-4 w-28 text-right">Trace</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-border-subtle text-xs">
-              <tr
-                v-for="{ log, parsed } in parsedRows"
-                :key="`${log.service}:${log.timestamp}:${log.eventId}`"
-                class="cursor-pointer transition-colors align-top"
-                :class="selectedLog?.eventId === log.eventId ? 'bg-selected/60' : 'hover:bg-muted/70'"
-                @click="openDrawer(log)"
+        <div class="flex-1 min-h-0 flex flex-col" role="table" aria-label="日志查询结果">
+          <div role="row" class="grid grid-cols-[7rem_5rem_11rem_minmax(0,1fr)_7rem] bg-muted border-b border-border text-[11px] font-semibold text-secondary shrink-0">
+            <div role="columnheader" class="py-2 pl-4 pr-2">时间</div>
+            <div role="columnheader" class="py-2 px-2">级别</div>
+            <div role="columnheader" class="py-2 px-2">服务 / 实例</div>
+            <div role="columnheader" class="py-2 px-2">日志正文与关键属性</div>
+            <div role="columnheader" class="py-2 pl-2 pr-4 text-right">Trace</div>
+          </div>
+          <VirtualList
+            :items="parsedRows"
+            :estimate-size="64"
+            :item-key="item => `${item.log.service}:${item.log.timestamp}:${item.log.eventId}`"
+            class="flex-1 min-h-[240px] text-xs"
+            role="rowgroup"
+          >
+            <template #default="{ item }">
+              <div
+                role="row"
+                data-slot="log-row"
+                class="grid grid-cols-[7rem_5rem_11rem_minmax(0,1fr)_7rem] cursor-pointer transition-colors align-top border-b border-border-subtle"
+                :class="selectedLog?.eventId === item.log.eventId ? 'bg-selected/60' : 'hover:bg-muted/70'"
+                @click="openDrawer(item.log)"
               >
-                <td class="py-2 pl-4 pr-2 font-mono text-[11px] text-tertiary tabular-nums whitespace-nowrap" :title="log.timestamp">
-                  {{ formatCompactTime(log.timestamp) }}
-                </td>
-                <td class="py-2 px-2 whitespace-nowrap">
-                  <StatusBadge :status="log.severity" :dot="false" />
-                </td>
-                <td class="py-2 px-2 font-mono text-[11px] text-secondary truncate" :title="`${log.service}:${log.instance}`">
-                  <span class="text-foreground font-medium">{{ log.service }}</span><span class="text-tertiary">:{{ log.instance }}</span>
-                </td>
-                <td class="py-2 px-2 min-w-0">
-                  <div class="text-xs text-foreground truncate font-medium" :title="parsed.displayBody">
-                    {{ parsed.displayBody }}
+                <div role="cell" class="py-2 pl-4 pr-2 font-mono text-[11px] text-tertiary tabular-nums whitespace-nowrap" :title="item.log.timestamp">
+                  {{ formatCompactTime(item.log.timestamp) }}
+                </div>
+                <div role="cell" class="py-2 px-2 whitespace-nowrap">
+                  <StatusBadge :status="item.log.severity" :dot="false" />
+                </div>
+                <div role="cell" class="py-2 px-2 font-mono text-[11px] text-secondary truncate" :title="`${item.log.service}:${item.log.instance}`">
+                  <span class="text-foreground font-medium">{{ item.log.service }}</span><span class="text-tertiary">:{{ item.log.instance }}</span>
+                </div>
+                <div role="cell" class="py-2 px-2 min-w-0">
+                  <div class="text-xs text-foreground truncate font-medium" :title="item.parsed.displayBody">
+                    {{ item.parsed.displayBody }}
                   </div>
-                  <div v-if="parsed.highlights.length" class="flex flex-wrap items-center gap-1 mt-1">
+                  <div v-if="item.parsed.highlights.length" class="flex flex-wrap items-center gap-1 mt-1">
                     <span
-                      v-for="tag in parsed.highlights"
+                      v-for="tag in item.parsed.highlights"
                       :key="tag.key"
                       class="inline-flex items-center px-1.5 py-0 rounded bg-muted border border-border-subtle font-mono text-[10px] text-secondary"
                     >
                       {{ tag.key }}={{ tag.value }}
                     </span>
                   </div>
-                </td>
-                <td class="py-2 pl-2 pr-4 text-right font-mono text-[11px] whitespace-nowrap">
+                </div>
+                <div role="cell" class="py-2 pl-2 pr-4 text-right font-mono text-[11px] whitespace-nowrap">
                   <RouterLink
-                    v-if="log.traceId"
-                    :to="{ path: '/traces', query: { traceId: log.traceId, start: submitted.start, end: submitted.end } }"
+                    v-if="item.log.traceId"
+                    :to="{ path: '/traces', query: { traceId: item.log.traceId, start: submitted.start, end: submitted.end } }"
                     class="inline-flex items-center gap-1 text-primary hover:underline no-underline"
-                    :title="log.traceId"
+                    :title="item.log.traceId"
                     @click.stop
                   >
-                    {{ shortId(log.traceId) }}
+                    {{ shortId(item.log.traceId) }}
                   </RouterLink>
                   <span v-else class="text-tertiary">未关联</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                </div>
+              </div>
+            </template>
+          </VirtualList>
         </div>
 
         <div class="px-4 py-2 border-t border-border bg-muted/60 flex items-center justify-between text-xs text-secondary shrink-0 mt-auto">

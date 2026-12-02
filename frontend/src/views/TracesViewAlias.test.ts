@@ -34,15 +34,16 @@ async function submit(domain: string) {
   return wrapper
 }
 
-const result = (resolution: { input: string; service: string; domain?: string; aliased: boolean }) => ({
+const result = (resolution: { input: string; service: string; domain?: string | null; aliased: boolean }) => ({
+  resolution: { ...resolution, domain: resolution.domain ?? null },
   traces: [], truncated: false, state: 'NO_DATA' as const, start: '2026-01-01T10:00:00.000Z', end: '2026-01-01T10:10:00.000Z',
-  source: 'clickhouse', resolution, traceCoverage: unknownCoverage,
+  source: 'clickhouse', traceCoverage: unknownCoverage,
 })
 
 it('passes the chosen domain to the trace search and shows the original input with the resolved service', async () => {
   vi.mocked(queryTraces).mockResolvedValue(result({ input: 'order-svc-prom', service: 'orders', domain: 'shop', aliased: true }))
   const wrapper = await submit('shop')
-  expect(queryTraces).toHaveBeenCalledWith(expect.objectContaining({ service: 'order-svc-prom', domain: 'shop' }))
+  expect(queryTraces).toHaveBeenCalledWith(expect.objectContaining({ service: 'order-svc-prom', domain: 'shop' }), expect.anything())
   expect(wrapper.get('[data-testid="service-resolution"]').text()).toContain('order-svc-prom')
   expect(wrapper.get('[data-testid="service-resolution"]').text()).toContain('orders')
   wrapper.unmount()

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import dayjs from 'dayjs'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { RefreshCw, ShieldCheck } from 'lucide-vue-next'
@@ -10,6 +11,7 @@ import {
   type RemediationState,
 } from '../api/remediation'
 import { useSession, hasRole } from '../stores/session'
+import { errorText } from '../api/client'
 import Button from './ui/button/Button.vue'
 import PendingButton from './PendingButton.vue'
 import StatusBadge from './StatusBadge.vue'
@@ -20,6 +22,7 @@ import {
   summaryTrigger, fieldInput, fieldLabel,
 } from './ui/recipes'
 import { formatCompactTime, shortId } from '../utils/format'
+import { newRequestId } from '../utils/uuid'
 
 const props = defineProps<{ taskId: string }>()
 const session = useSession()
@@ -32,14 +35,14 @@ const nowMs = ref(Date.now())
 
 const catalog = useQuery({
   queryKey: ['remediation-catalog', computed(() => props.taskId)],
-  queryFn: () => remediation.catalog(props.taskId),
+  queryFn: ({ signal }) => remediation.catalog(props.taskId, signal),
   retry: false,
   refetchOnWindowFocus: false,
 })
 
 const requests = useQuery<RemediationRequest[]>({
   queryKey: ['remediation-requests', computed(() => props.taskId)],
-  queryFn: () => remediation.list(props.taskId),
+  queryFn: ({ signal }) => remediation.list(props.taskId, signal),
   retry: false,
   refetchOnWindowFocus: false,
 })
@@ -107,9 +110,9 @@ function isSelf(request: RemediationRequest) {
 }
 
 function deadlineLabel(request: RemediationRequest) {
-  const target = Date.parse(request.deadlineAt ?? '')
-  if (!Number.isFinite(target)) return '-'
-  const diff = Math.ceil((target - nowMs.value) / 1000)
+  const target = dayjs(request.deadlineAt ?? '')
+  if (!target.isValid()) return '-'
+  const diff = Math.ceil((target.valueOf() - nowMs.value) / 1000)
   return diff > 0 ? `剩余 ${diff} 秒` : '已过期'
 }
 
@@ -139,9 +142,6 @@ function label(request: RemediationRequest) {
 function tone(request: RemediationRequest): 'danger' | 'success' | 'warning' | 'info' | 'neutral' | 'default' {
   return stateTones[(request.state ?? '') as RemediationState] ?? 'default'
 }
-function newRequestId() {
-  return globalThis.crypto?.randomUUID?.() ?? `request-${Date.now()}-${Math.random().toString(16).slice(2)}`
-}
 function refresh() {
   void catalog.refetch()
   void requests.refetch()
@@ -163,7 +163,7 @@ function refresh() {
     </div>
 
     <p :class="bodyText" v-if="catalog.isPending.value" role="status">正在读取处突审批条件…</p>
-    <p v-else-if="catalog.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ catalog.error.value.message }}</p>
+    <p v-else-if="errorText(catalog.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(catalog.error.value) }}</p>
     <div v-else-if="catalog.data.value" class="p-3 bg-muted border border-border-subtle rounded-md flex flex-col gap-2">
       <p v-if="!catalog.data.value.eligible" :class="noticeBox({ tone: 'neutral' })">仅已发布报告的任务可发起处突申请</p>
       <p v-else-if="!catalog.data.value.configured" :class="noticeBox({ tone: 'neutral' })">未配置动作下发端点（ActionDispatcher）</p>
@@ -189,12 +189,12 @@ function refresh() {
         </div>
       </form>
     </div>
-    <p v-if="create.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ create.error.value.message }}</p>
+    <p v-if="errorText(create.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(create.error.value) }}</p>
 
     <div class="pt-2 border-t border-border-subtle">
       <h3 :class="subTitle" class="mt-0">申请与下发记录</h3>
       <p :class="bodyText" v-if="requests.isPending.value" role="status">正在读取处突申请…</p>
-      <p v-else-if="requests.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ requests.error.value.message }}</p>
+      <p v-else-if="errorText(requests.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(requests.error.value) }}</p>
       <div v-else-if="!(requests.data.value ?? []).length" :class="emptyState">
         <ShieldCheck :size="24" aria-hidden="true" />
         <p class="m-0 text-xs">暂无处突申请</p>
@@ -259,8 +259,8 @@ function refresh() {
           </div>
         </li>
       </ol>
-      <p v-if="decide.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ decide.error.value.message }}</p>
-      <p v-if="dispatch.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ dispatch.error.value.message }}</p>
+      <p v-if="errorText(decide.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(decide.error.value) }}</p>
+      <p v-if="errorText(dispatch.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(dispatch.error.value) }}</p>
     </div>
   </section>
 </template>

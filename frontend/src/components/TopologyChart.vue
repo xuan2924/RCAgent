@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import dayjs from 'dayjs'
 import { computed, ref } from 'vue'
 import { ZoomIn, ZoomOut, RotateCcw } from 'lucide-vue-next'
 import type { ServiceEdge, ServiceNode, ServiceTopology } from '../api/evidence'
@@ -39,10 +40,9 @@ const prefersReducedMotion = computed(() =>
 )
 
 const windowMinutes = computed(() => {
-  const s = Date.parse(props.topology.start)
-  const e = Date.parse(props.topology.end)
-  if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return null
-  return Math.max(1 / 60, (e - s) / 60000)
+  const start = dayjs(props.topology.start), end = dayjs(props.topology.end)
+  if (!start.isValid() || !end.isValid() || !end.isAfter(start)) return null
+  return Math.max(1 / 60, end.diff(start, 'minute', true))
 })
 
 function formatRate(count: number): string {

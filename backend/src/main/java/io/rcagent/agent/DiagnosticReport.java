@@ -1,6 +1,7 @@
 package io.rcagent.agent;
 
 import io.rcagent.common.BusinessException;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import org.springframework.http.HttpStatus;
 
@@ -12,16 +13,16 @@ import java.util.UUID;
 
 /** Structured output; reference validation is not a proof of causality. */
 public record DiagnosticReport(
-        Verdict verdict,
-        String summary,
-        List<String> affectedServices,
-        List<Hypothesis> causes,
-        List<Observation> observations,
-        List<String> missingData,
-        List<String> uncertainties,
-        List<Recommendation> recommendations,
-        List<SuspectedSource> suspectedSources,
-        List<RelatedTrace> relatedTraces) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Verdict verdict,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String summary,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> affectedServices,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Hypothesis> causes,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Observation> observations,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> missingData,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> uncertainties,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Recommendation> recommendations,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<SuspectedSource> suspectedSources,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<RelatedTrace> relatedTraces) {
     public enum Verdict {
         CANDIDATES,
         NO_ANOMALY_OBSERVED,
@@ -70,28 +71,36 @@ public record DiagnosticReport(
             throw invalid();
     }
 
-    public record Hypothesis(String description, List<UUID> evidenceIds) {
+    public record Hypothesis(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String description,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<UUID> evidenceIds) {
         public Hypothesis {
             description = text(description);
             evidenceIds = references(evidenceIds);
         }
     }
 
-    public record Observation(String description, List<UUID> evidenceIds) {
+    public record Observation(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String description,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<UUID> evidenceIds) {
         public Observation {
             description = text(description);
             evidenceIds = references(evidenceIds);
         }
     }
 
-    public record SuspectedSource(String service, List<UUID> evidenceIds) {
+    public record SuspectedSource(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String service,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<UUID> evidenceIds) {
         public SuspectedSource {
             service = text(service);
             evidenceIds = references(evidenceIds);
         }
     }
 
-    public record RelatedTrace(String traceId, List<UUID> evidenceIds) {
+    public record RelatedTrace(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String traceId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<UUID> evidenceIds) {
         public RelatedTrace {
             if (traceId == null || !traceId.matches("(?!0{32}$)[0-9a-f]{32}")) throw invalid();
             evidenceIds = references(evidenceIds);
@@ -99,13 +108,13 @@ public record DiagnosticReport(
     }
 
     public record Recommendation(
-            String action,
-            String risk,
-            String target,
-            List<String> steps,
-            List<String> commandExamples,
-            List<String> preconditions,
-            String rollback) {
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String action,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String risk,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String target,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> steps,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> commandExamples,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> preconditions,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String rollback) {
         /**
          * Legacy persisted reports remain readable; new runtime publication requires structured
          * fields.

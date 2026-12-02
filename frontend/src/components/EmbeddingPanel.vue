@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { BookOpen, RefreshCw } from 'lucide-vue-next'
 import { embedding, type EmbeddingUpdate } from '../api/embedding'
+import { errorText } from '../api/client'
 import Button from './ui/button/Button.vue'
 import PendingButton from './PendingButton.vue'
 import HelpTip from './HelpTip.vue'
@@ -15,7 +16,7 @@ import {
 const client = useQueryClient(), form = ref<EmbeddingUpdate>()
 const query = useQuery({
   queryKey: ['embedding'],
-  queryFn: embedding.status,
+  queryFn: ({ signal }) => embedding.status(signal),
   // Poll only while an enabled worker still has entries to index.
   refetchInterval: state => {
     const data = state.state.data
@@ -58,9 +59,9 @@ const degradedReason = computed(() => {
     </div>
 
     <p class="p-4 text-xs text-secondary m-0" v-if="query.isPending.value" role="status">正在读取 Embedding 配置…</p>
-    <div v-else-if="query.error.value" class="p-4" role="alert">
+    <div v-else-if="errorText(query.error.value)" class="p-4" role="alert">
       <div :class="noticeBox({ tone: 'danger' })">
-        <span>{{ query.error.value.message }}</span>
+        <span>{{ errorText(query.error.value) }}</span>
         <Button variant="outline" @click="query.refetch()">重试配置读取</Button>
       </div>
     </div>
@@ -81,13 +82,13 @@ const degradedReason = computed(() => {
             向量维度
             <input :class="[fieldInput, 'font-mono opacity-70']" v-model.number="form.dimensions" type="number" readonly aria-readonly="true" />
           </label>
-          <label :class="fieldLabel">最低余弦相似度<input :class="[fieldInput, 'font-mono']" v-model.number="form.minimumScore" type="number" min="-1" max="1" step="0.01" required /></label>
+          <label :class="fieldLabel">最低余弦相似度<input :class="[fieldInput, 'font-mono']" v-model.number="form.minimumScore" type="number" min="-1" max="1" step="0.001" required /></label>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
           <label :class="checkboxLabel"><input :class="checkboxInput" v-model="form.confirmed" type="checkbox" />确认配置变更（变更向量空间会清空旧向量并自动重建）</label>
           <PendingButton type="submit" :pending="save.isPending.value || !form.confirmed" :reason="!form.confirmed ? '请确认配置变更' : '正在保存'">保存 Embedding 配置</PendingButton>
         </div>
-        <p v-if="save.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ save.error.value.message }}</p>
+        <p v-if="errorText(save.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(save.error.value) }}</p>
       </form>
 
       <div class="p-4 space-y-3">

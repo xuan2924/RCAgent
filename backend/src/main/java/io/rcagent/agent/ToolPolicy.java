@@ -1,9 +1,11 @@
 package io.rcagent.agent;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.util.*;
 
 /** Per-run tool policy: automatic read-only execution or denial. No waiting state exists. */
-public record ToolPolicy(Map<String, Decision> tools) {
+public record ToolPolicy(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, Decision> tools) {
     public enum Decision {
         AUTO,
         DENY

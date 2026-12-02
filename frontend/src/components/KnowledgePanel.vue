@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { BookOpen, Plus, Search } from 'lucide-vue-next'
 import { knowledge, type KnowledgeEntry, type KnowledgeWrite } from '../api/knowledge'
+import { errorText } from '../api/client'
 import Button from './ui/button/Button.vue'
 import PendingButton from './PendingButton.vue'
 import ObservabilityToolbar from './ObservabilityToolbar.vue'
@@ -21,7 +22,7 @@ const form = ref(blank()), consent = ref<Record<string, boolean>>({})
 watch(() => [editing.value, form.value.title, form.value.content, form.value.source, form.value.version],
   () => { form.value.confirmed = false }, { flush: 'sync' })
 
-const query = useQuery({ queryKey: ['knowledge', submitted, offset], queryFn: () => knowledge.list(submitted.value, offset.value) })
+const query = useQuery({ queryKey: ['knowledge', submitted, offset], queryFn: ({ signal }) => knowledge.list(submitted.value, offset.value, signal) })
 
 const save = useMutation({
   mutationFn: () => {
@@ -96,8 +97,8 @@ function search() {
 
     <div class="flex-1 bg-surface p-4 space-y-3">
       <p class="text-xs text-secondary" v-if="query.isPending.value" role="status">正在读取知识…</p>
-      <div v-else-if="query.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">
-        <span>{{ query.error.value.message }}</span>
+      <div v-else-if="errorText(query.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">
+        <span>{{ errorText(query.error.value) }}</span>
         <Button variant="outline" @click="query.refetch()">重试</Button>
       </div>
       <div v-else-if="!query.data.value?.entries.length" :class="emptyState">
@@ -108,7 +109,7 @@ function search() {
         </Button>
       </div>
 
-      <p v-if="remove.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ remove.error.value.message }}</p>
+      <p v-if="errorText(remove.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(remove.error.value) }}</p>
 
       <div class="space-y-2.5">
         <article v-for="entry in query.data.value?.entries ?? []" :key="entry.id" :class="itemCard()">
@@ -165,7 +166,7 @@ function search() {
         <label :class="fieldLabel">来源<input :class="fieldInput" v-model="form.source" required maxlength="1000" placeholder="手册名称、版本或案例出处" /></label>
         <label :class="fieldLabel">内容<textarea :class="fieldTextarea" v-model="form.content" required maxlength="20000" rows="8" placeholder="填写排查步骤、关键指标与案例摘要…" /></label>
         <label :class="checkboxLabel"><input :class="checkboxInput" v-model="form.confirmed" type="checkbox" />确认导入此知识变更</label>
-        <p v-if="save.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ save.error.value.message }}</p>
+        <p v-if="errorText(save.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(save.error.value) }}</p>
         <div class="flex items-center gap-2 pt-1">
           <PendingButton :pending="save.isPending.value || !form.confirmed" :reason="!form.confirmed ? '请先勾选确认' : '正在保存'" type="submit">
             {{ editing ? '保存更新' : '导入知识' }}

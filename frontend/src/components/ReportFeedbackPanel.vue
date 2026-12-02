@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { reportFeedback } from '../api/report-feedback'
+import { errorText } from '../api/client'
 import { useSession } from '../stores/session'
 import PendingButton from './PendingButton.vue'
 import StatusBadge from './StatusBadge.vue'
@@ -18,7 +19,7 @@ const client = useQueryClient()
 
 const query = useQuery({
   queryKey: ['report-feedback', () => props.taskId],
-  queryFn: () => reportFeedback.list(props.taskId),
+  queryFn: ({ signal }) => reportFeedback.list(props.taskId, signal),
 })
 
 const own = computed(() => query.data.value?.find(item => item.submittedBy === session.username) ?? null)
@@ -56,8 +57,8 @@ watch([accurate, actualRootCause, note], () => {
     </div>
 
     <p v-if="query.isPending.value" class="text-xs text-secondary m-0" role="status">正在读取反馈…</p>
-    <div v-else-if="query.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">
-      <span>{{ query.error.value.message }}</span>
+    <div v-else-if="errorText(query.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">
+      <span>{{ errorText(query.error.value) }}</span>
       <Button variant="outline" @click="query.refetch()">重试</Button>
     </div>
     <template v-else>
@@ -113,7 +114,7 @@ watch([accurate, actualRootCause, note], () => {
           备注（可选）
           <textarea v-model="note" :class="fieldTextarea" maxlength="4000" placeholder="补充说明或判断依据" />
         </label>
-        <p v-if="save.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ save.error.value.message }}</p>
+        <p v-if="errorText(save.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(save.error.value) }}</p>
         <p v-if="save.isSuccess.value" role="status" :class="noticeBox({ tone: 'info' })">反馈已保存</p>
         <PendingButton :pending="save.isPending.value" reason="正在保存反馈" type="submit">
           {{ own ? '更新反馈' : '提交反馈' }}

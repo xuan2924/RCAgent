@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { canCancelTask, isTaskActive, statusLabel, tasks } from '../api/tasks'
+import { errorText } from '../api/client'
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
@@ -28,7 +29,7 @@ const query = useQuery(computed(() => {
   const connected = streamConnected(id.value)
   return {
     queryKey: ['task', id.value],
-    queryFn: () => tasks.get(id.value),
+    queryFn: ({ signal }: { signal: AbortSignal }) => tasks.get(id.value, signal),
     refetchInterval: (q: { state: { data?: { status?: string } } }) => {
       const status = q.state.data?.status ?? ''
       return status && isTaskActive(status) && !connected ? 3000 : false
@@ -97,9 +98,9 @@ const runSubTab = computed<'timeline' | 'report'>({
     </header>
 
     <p class="p-4 text-xs text-secondary" v-if="query.isPending.value" role="status">正在读取任务…</p>
-    <div v-else-if="query.error.value" class="p-4">
+    <div v-else-if="errorText(query.error.value)" class="p-4">
       <div role="alert" :class="noticeBox({ tone: 'danger' })">
-        <span>{{ query.error.value.message }}</span>
+        <span>{{ errorText(query.error.value) }}</span>
         <Button variant="outline" @click="query.refetch()">重试</Button>
       </div>
     </div>
@@ -113,7 +114,7 @@ const runSubTab = computed<'timeline' | 'report'>({
         <span v-if="query.data.value.status === 'QUEUED'" class="text-info font-medium">任务排队等待执行</span>
       </div>
 
-      <p v-if="cancel.error.value" role="alert" :class="noticeBox({ tone: 'danger' })" class="mx-4 mt-3">{{ cancel.error.value.message }}</p>
+      <p v-if="errorText(cancel.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })" class="mx-4 mt-3">{{ errorText(cancel.error.value) }}</p>
 
       <!-- Secondary Cockpit Tab Bar -->
       <div class="h-10 px-4 bg-surface border-b border-border flex items-center justify-between gap-4 overflow-x-auto shrink-0">
@@ -164,7 +165,7 @@ const runSubTab = computed<'timeline' | 'report'>({
       <!-- Tab Content Area -->
       <div class="flex-1 flex flex-col min-h-0">
         <AgentRunPanel
-          v-show="activeTab === 'timeline' || activeTab === 'report'"
+          v-if="activeTab === 'timeline' || activeTab === 'report'"
           :key="query.data.value.id"
           v-model:active-tab="runSubTab"
           hide-tabs
@@ -178,7 +179,7 @@ const runSubTab = computed<'timeline' | 'report'>({
           @counts="runCounts = $event"
         />
 
-        <div v-show="activeTab === 'attachments'" class="flex-1 overflow-y-auto p-4 lg:p-5">
+        <div v-if="activeTab === 'attachments'" class="flex-1 overflow-y-auto p-4 lg:p-5">
           <div class="max-w-5xl mx-auto">
             <AttachmentPanel
               :key="`attachments-${query.data.value.id}`"
@@ -187,7 +188,7 @@ const runSubTab = computed<'timeline' | 'report'>({
           </div>
         </div>
 
-        <div v-if="query.data.value.status === 'COMPLETED'" v-show="activeTab === 'remediation'" class="flex-1 overflow-y-auto p-4 lg:p-5">
+        <div v-if="query.data.value.status === 'COMPLETED' && activeTab === 'remediation'" class="flex-1 overflow-y-auto p-4 lg:p-5">
           <div class="max-w-5xl mx-auto">
             <RemediationApprovalPanel
               :key="`remediation-approval-${query.data.value.id}`"

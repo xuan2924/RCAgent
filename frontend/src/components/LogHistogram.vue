@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import dayjs from 'dayjs'
 import { computed } from 'vue'
 import type { LogView } from '../api/logs'
 import { formatCompactTime } from '../utils/format'
@@ -19,8 +20,9 @@ interface Bucket {
 
 const buckets = computed<Bucket[]>(() => {
   const valid = props.rows
-    .map(row => ({ ms: Date.parse(row.timestamp), severity: row.severity.toUpperCase() }))
-    .filter(item => Number.isFinite(item.ms))
+    .map(row => ({ at: dayjs(row.timestamp), severity: row.severity.toUpperCase() }))
+    .filter(item => item.at.isValid())
+    .map(item => ({ ms: item.at.valueOf(), severity: item.severity }))
 
   if (!valid.length) return []
 
@@ -40,7 +42,7 @@ const buckets = computed<Bucket[]>(() => {
       errors: 0,
       warns: 0,
       others: 0,
-      label: `${formatCompactTime(new Date(startMs).toISOString(), false)} – ${formatCompactTime(new Date(endMs).toISOString(), false)}`,
+      label: `${formatCompactTime(dayjs(startMs).toISOString(), false)} – ${formatCompactTime(dayjs(endMs).toISOString(), false)}`,
     }
   })
 
@@ -63,7 +65,7 @@ const rangeLabel = computed(() => {
   if (!buckets.value.length) return ''
   const first = buckets.value[0]!
   const last = buckets.value.at(-1)!
-  return `${formatCompactTime(new Date(first.startMs).toISOString(), false)} → ${formatCompactTime(new Date(last.endMs).toISOString(), false)}`
+  return `${formatCompactTime(dayjs(first.startMs).toISOString(), false)} → ${formatCompactTime(dayjs(last.endMs).toISOString(), false)}`
 })
 </script>
 <template>

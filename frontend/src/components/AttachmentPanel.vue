@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useQuery, useMutation } from '@tanstack/vue-query'
 import { attachments, MAX_ATTACHMENT_BYTES } from '../api/attachments'
+import { errorText } from '../api/client'
 import Button from './ui/button/Button.vue'
 import { noticeBox, sectionHeader, sectionTitle, bodyText } from './ui/recipes'
 import { formatCompactTime } from '../utils/format'
@@ -10,7 +11,7 @@ const props = defineProps<{ taskId: string }>()
 const localError = ref<string | null>(null)
 const query = useQuery({
   queryKey: ['attachments', () => props.taskId],
-  queryFn: () => attachments.list(props.taskId),
+  queryFn: ({ signal }) => attachments.list(props.taskId, signal),
 })
 const upload = useMutation({
   mutationFn: (file: File) => attachments.upload(props.taskId, file),
@@ -41,10 +42,10 @@ function onPick(event: Event) {
       <input type="file" accept="text/*,application/json,application/x-ndjson,.log,.txt,.json,.ndjson" @change="onPick" />
     </label>
     <p v-if="localError" role="alert" :class="noticeBox({ tone: 'danger' })">{{ localError }}</p>
-    <p v-if="upload.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">{{ upload.error.value.message }}</p>
+    <p v-if="errorText(upload.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">{{ errorText(upload.error.value) }}</p>
     <p v-if="query.isPending.value" :class="bodyText" role="status">正在读取附件…</p>
-    <p v-else-if="query.error.value" role="alert" :class="noticeBox({ tone: 'danger' })">
-      {{ query.error.value.message }}
+    <p v-else-if="errorText(query.error.value)" role="alert" :class="noticeBox({ tone: 'danger' })">
+      {{ errorText(query.error.value) }}
       <Button variant="outline" @click="query.refetch()">重试</Button>
     </p>
     <p v-else-if="!query.data.value?.length" class="text-xs text-tertiary m-0">暂无附件</p>
