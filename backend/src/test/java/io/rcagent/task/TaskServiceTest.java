@@ -90,6 +90,20 @@ class TaskServiceTest {
         assertThat(store.find(result.id()).orElseThrow().service()).isEqualTo("orders");
     }
 
+    @Test void creationResultCarriesTheOriginalInputAndTheResolvedService() {
+        var aliases = org.mockito.Mockito.mock(io.rcagent.alias.ServiceAliasService.class);
+        org.mockito.Mockito.when(aliases.resolve("order-svc-prom", null)).thenReturn(
+                new io.rcagent.alias.ServiceAliasService.Resolution("order-svc-prom", "orders", "shop", true));
+        var tasks = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), aliases);
+
+        var created = tasks.createResolved(new TaskRequest("timeout", "order-svc-prom", start, start.plusSeconds(60), "req-resolved"), "admin");
+
+        assertThat(created.task().service()).isEqualTo("orders");
+        assertThat(created.resolution().input()).isEqualTo("order-svc-prom");
+        assertThat(created.resolution().service()).isEqualTo("orders");
+        assertThat(created.resolution().aliased()).isTrue();
+    }
+
     static class MemoryStore implements TaskStore {
         final Map<List<String>,ManualReceipt> receipts = new HashMap<>();
         public Optional<ManualReceipt> findManual(String actor,String key) { return Optional.ofNullable(receipts.get(List.of(actor,key))); }

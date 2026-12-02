@@ -33,6 +33,16 @@ public class TaskService {
         execution.cancel(id);
     }
 
+    /** Task plus how the requested service name was resolved; the original input is not persisted on the task. */
+    public record CreatedTask(TaskView task, io.rcagent.alias.ServiceAliasService.Resolution resolution) {}
+
+    public CreatedTask createResolved(TaskRequest request, String administrator) {
+        var resolution = aliases == null
+                ? new io.rcagent.alias.ServiceAliasService.Resolution(request.service(), request.service(), null, false)
+                : aliases.resolve(request.service(), null);
+        return new CreatedTask(create(request, administrator), resolution);
+    }
+
     public TaskView create(TaskRequest request, String administrator) {
         if (request.start() == null
                 || request.end() == null
