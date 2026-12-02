@@ -26,7 +26,7 @@ class SkipLockedClaimIT {
     @Container
     static final PostgreSQLContainer<?> pg =
             new PostgreSQLContainer<>(DockerImageName.parse("pgvector/pgvector:0.8.0-pg17").asCompatibleSubstituteFor("postgres"));
-    static final SchedulingProperties settings = SchedulingProperties.defaults();
+    static final SchedulingProperties settings = new SchedulingProperties(60,600,3,600,100,8,56,30,10,true);
 
     HikariDataSource ds;
     JdbcTemplate db;
@@ -49,7 +49,12 @@ class SkipLockedClaimIT {
         factory.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"));
         var mapper = new SqlSessionTemplate(factory.getObject()).getMapper(TaskMapper.class);
         tasks = new MyBatisTaskStore(mapper, settings);
-        engine = new MyBatisExecutionStore(mapper, settings);
+        var proxy = new org.springframework.aop.framework.ProxyFactory(new MyBatisExecutionStore(mapper, settings));
+        proxy.setProxyTargetClass(true);
+        proxy.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(ds),
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
+        engine = (MyBatisExecutionStore) proxy.getProxy();
     }
 
     @AfterEach

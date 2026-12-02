@@ -34,6 +34,9 @@
   <select id="lockAdmission" resultType="boolean" useCache="false" flushCache="true">
     SELECT true FROM (SELECT pg_advisory_xact_lock(hashtext('diagnosis_admission'))) AS admission
   </select>
+  <select id="lockClaim" resultType="boolean" useCache="false" flushCache="true">
+    SELECT true FROM (SELECT pg_advisory_xact_lock(hashtext('diagnosis_claim'))) AS claim_lock
+  </select>
   <select id="countOpen" resultType="int">
     SELECT count(*) FROM diagnosis_task WHERE source_type=#{source} AND status IN ('QUEUED','RUNNING','WAITING_APPROVAL')
   </select>

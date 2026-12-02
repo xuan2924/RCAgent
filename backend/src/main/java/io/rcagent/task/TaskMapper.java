@@ -14,6 +14,7 @@ public interface TaskMapper {
 
     int insertMany(@Param("tasks") List<TaskInputSnapshot> tasks,@Param("queueSeconds") int queueSeconds);
     boolean lockAdmission();
+    boolean lockClaim();
     int countOpen(@Param("source") String source);
     int expireQueued();
     int activeRuns();

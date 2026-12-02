@@ -30,7 +30,11 @@ public class MyBatisExecutionStore implements ExecutionStore {
     @Transactional
     public List<RunIdentity> claimBatch(int limit) {
         if (limit < 1) return List.of();
-        return mapper.claimBatch(limit, config.leaseSeconds(), config.maxAttempts());
+        // Advisory lock first; the count below is a new statement, so it sees rows the previous holder committed.
+        mapper.lockClaim();
+        int free = Math.max(0, config.maxActiveRuns() - mapper.activeRuns());
+        if (free == 0) return List.of();
+        return mapper.claimBatch(Math.min(limit, free), config.leaseSeconds(), config.maxAttempts());
     }
 
     public boolean heartbeat(UUID id, UUID token) {
