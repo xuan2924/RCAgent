@@ -5,15 +5,27 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Supplier;
 
-/** Plans immutable inputs under the alert ingestion guard, never reads or changes prior tasks. */
+/**
+ * {@link #plan} derives archive rows and candidate tasks from the locked intake snapshot. {@link #link} runs inside the
+ * task transaction and re-decides each candidate against its group's locked task: an open task created less than the
+ * cooldown ago only gains context links, otherwise the candidate is created. Neither ever changes a prior task's input
+ * snapshot or priority. A zero cooldown never links.
+ */
 public final class AlertPlanner {
     private final AlertTaskPolicy policy;
     private final Duration window;
+    private final Duration cooldown;
     private final Supplier<UUID> ids;
+    /** No cross-request merging: cooldown 0. */
     public AlertPlanner(AlertTaskPolicy policy, Duration window, Supplier<UUID> ids) {
+        this(policy, window, Duration.ZERO, ids);
+    }
+    public AlertPlanner(AlertTaskPolicy policy, Duration window, Duration cooldown, Supplier<UUID> ids) {
         if (window == null || window.compareTo(Duration.ofMinutes(1)) < 0 || window.compareTo(Duration.ofDays(1)) > 0)
             throw new IllegalArgumentException("Alert diagnosis window must be 1 minute–24 hours");
-        this.policy=policy; this.window=window; this.ids=ids;
+        if (cooldown == null || cooldown.isNegative() || cooldown.compareTo(Duration.ofDays(1)) > 0)
+            throw new IllegalArgumentException("Alert cooldown must be 0–24 hours");
+        this.policy=policy; this.window=window; this.cooldown=cooldown; this.ids=ids;
     }
     /** Most urgent rank among a packet's events: P0/P1 -> 1/2, P2 or unknown -> 3, P3 -> 4. */
     static int rank(List<TaskInputSnapshot.Event> events) {
@@ -90,5 +102,41 @@ public final class AlertPlanner {
         }
         return new AlertPlan(List.copyOf(archives.values()),List.copyOf(groups.values()),events,contexts,tasks,
                 new AlertPlan.Receipt("POSTGRES_COMMITTED",receiptItems.size(),duplicates,tasks.size(),receiptItems));
+    }
+
+    /**
+     * Task transaction, after the targets are locked: every candidate of a group whose task is still open
+     * ({@link TaskStatus#canReceiveAlertContext()}) and was created less than the cooldown before {@code receivedAt}
+     * is dropped, and its events are linked to that task instead. The linked task's snapshot, priority and the group's
+     * {@code last_task_created_at} stay unchanged, so a storm never extends its own window.
+     */
+    public AlertPlan link(AlertPlan plan, AlertPlan.Targets targets, Instant receivedAt) {
+        if (cooldown.isZero() || plan.tasks().isEmpty()) return plan;
+        var open = new HashSet<UUID>();
+        for (var t : targets.tasks()) if (TaskStatus.fromWire(t.status()).canReceiveAlertContext()) open.add(t.id());
+        var joinable = new HashMap<String, AlertRows.Group>();
+        for (var g : targets.groups()) {
+            if (g.taskId() != null && g.lastTaskCreatedAt() != null && open.contains(g.taskId())
+                    && receivedAt.isBefore(g.lastTaskCreatedAt().plus(cooldown))) joinable.put(g.id(), g);
+        }
+        var redirect = new HashMap<UUID, UUID>();
+        for (var item : plan.receipt().items()) {
+            var g = joinable.get(item.groupId());
+            if (item.taskId() != null && g != null) redirect.put(item.taskId(), g.taskId());
+        }
+        if (redirect.isEmpty()) return plan;
+        var tasks = plan.tasks().stream().filter(t -> !redirect.containsKey(t.task().id())).toList();
+        var contexts = plan.contexts().stream().map(c -> redirect.containsKey(c.taskId())
+                ? new AlertRows.Context(redirect.get(c.taskId()), c.eventId(), c.dispositionAtLink(), c.linkedAt()) : c).toList();
+        var alerts = plan.alerts().stream().map(a -> a.taskId() != null && redirect.containsKey(a.taskId())
+                ? new AlertRows.Archive(a.id(), a.source(), a.service(), a.name(), a.labels(), a.status(), a.startsAt(), a.endsAt(),
+                        redirect.get(a.taskId()), a.createdAt(), a.lastReceivedAt()) : a).toList();
+        var groups = plan.groups().stream().map(g -> joinable.getOrDefault(g.id(), g)).toList();
+        var items = plan.receipt().items().stream().map(i -> i.taskId() != null && redirect.containsKey(i.taskId())
+                ? new AlertPlan.Item(i.eventId(), i.alertId(), i.groupId(), AlertTaskPolicy.Action.LINK_EXISTING, i.disposition(),
+                        redirect.get(i.taskId())) : i).toList();
+        var r = plan.receipt();
+        return new AlertPlan(alerts, groups, plan.events(), contexts, tasks,
+                new AlertPlan.Receipt(r.confirmation(), r.received(), r.duplicateEvents(), tasks.size(), items));
     }
 }

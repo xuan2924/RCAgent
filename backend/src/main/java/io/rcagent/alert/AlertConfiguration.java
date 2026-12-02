@@ -26,6 +26,7 @@ public class AlertConfiguration {
         return new AlertPlanner(
                 new AlertTaskPolicy(),
                 Duration.ofSeconds(config.windowSeconds()),
+                Duration.ofSeconds(config.cooldownSeconds()),
                 UUID::randomUUID);
     }
 

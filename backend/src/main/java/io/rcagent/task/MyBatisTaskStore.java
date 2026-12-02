@@ -45,6 +45,12 @@ public class MyBatisTaskStore {
                     "Alert task batch row count mismatch");
     }
 
+    /** Takes the transaction-scoped admission lock that {@link #insertMany} also takes; re-entrant within a transaction. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockAdmission() {
+        mapper.lockAdmission();
+    }
+
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public List<TaskView> lockMany(Set<UUID> ids) {
         if (ids.size() > 100)

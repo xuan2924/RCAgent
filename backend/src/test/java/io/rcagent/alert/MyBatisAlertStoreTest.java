@@ -76,8 +76,9 @@ class MyBatisAlertStoreTest {
         assertThat(snapshot.alerts().getFirst().taskId()).isEqualTo(taskId);
         var order = inOrder(mapper, tasks);
         order.verify(mapper).lockTimeout();
-        order.verify(mapper).archives(any());
+        order.verify(mapper).reserveGroups(any());
         order.verify(mapper).groups(any());
+        order.verify(mapper).archives(any());
         order.verify(mapper).knownEvents(any());
         verifyNoInteractions(tasks);
     }

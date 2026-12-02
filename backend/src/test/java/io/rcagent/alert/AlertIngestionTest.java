@@ -224,6 +224,10 @@ class AlertIngestionTest {
                     events);
         }
 
+        public AlertPlan.Targets lockTaskTargets(AlertPlan plan) {
+            return new AlertPlan.Targets(new ArrayList<>(groups.values()), new ArrayList<>(tasks.values()));
+        }
+
         public void archive(AlertPlan plan) {
             plan.alerts().forEach(alert -> alerts.put(alert.id(), alert));
             plan.groups().forEach(group -> groups.put(group.id(), group));

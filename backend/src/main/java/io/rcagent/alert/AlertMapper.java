@@ -22,6 +22,9 @@ public interface AlertMapper {
 
     int upsertGroups(@Param("rows") List<AlertRows.Group> rows);
 
+    /** Inserts missing group rows without a task so they can be locked; existing rows are left untouched. */
+    int reserveGroups(@Param("rows") List<AlertRows.Group> rows);
+
     int upsertEvents(@Param("rows") List<AlertRows.Event> rows);
 
     int appendContexts(@Param("rows") List<AlertRows.Context> rows);

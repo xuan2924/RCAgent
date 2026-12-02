@@ -20,12 +20,32 @@ public class MyBatisAlertStore implements AlertStore {
         this.tasks = tasks;
     }
 
+    /**
+     * Archive transaction: reserves the batch's group rows, then locks groups and existing alerts, each in ascending id
+     * order (the same order the upserts use), so concurrent batches of one group plan from the same committed state.
+     */
     public AlertPlan.Snapshot lockSnapshot(AlertNormalizer.Batch batch) {
         mapper.lockTimeout();
+        var reserved = new TreeMap<String, AlertRows.Group>();
+        for (var n : batch.notices()) {
+            var s = n.scope();
+            reserved.putIfAbsent(s.id(), new AlertRows.Group(s.id(), s.source(), s.service(), s.labels(), null, null));
+        }
         var alertIds = batch.notices().stream().map(AlertNormalizer.Notice::alertId).collect(Collectors.toCollection(TreeSet::new));
-        var groupIds = batch.notices().stream().map(n -> n.scope().id()).collect(Collectors.toCollection(TreeSet::new));
         var eventIds = batch.notices().stream().map(AlertNormalizer.Notice::key).collect(Collectors.toCollection(TreeSet::new));
-        return new AlertPlan.Snapshot(mapper.archives(alertIds), mapper.groups(groupIds), mapper.knownEvents(eventIds));
+        mapper.reserveGroups(new ArrayList<>(reserved.values()));
+        var groups = mapper.groups(new TreeSet<>(reserved.keySet()));
+        var alerts = mapper.archives(alertIds);
+        return new AlertPlan.Snapshot(alerts, groups, mapper.knownEvents(eventIds));
+    }
+
+    public AlertPlan.Targets lockTaskTargets(AlertPlan plan) {
+        tasks.lockAdmission();
+        var groupIds = plan.groups().stream().map(AlertRows.Group::id).collect(Collectors.toCollection(TreeSet::new));
+        if (groupIds.isEmpty()) return new AlertPlan.Targets(List.of(), List.of());
+        var groups = mapper.groups(groupIds);
+        var taskIds = groups.stream().map(AlertRows.Group::taskId).filter(Objects::nonNull).collect(Collectors.toCollection(TreeSet::new));
+        return new AlertPlan.Targets(groups, tasks.lockMany(taskIds));
     }
 
     /** Rows are upserted in primary-key order so concurrent batches take row locks in one global order. */

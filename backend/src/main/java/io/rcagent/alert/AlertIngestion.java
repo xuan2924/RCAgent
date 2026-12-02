@@ -55,9 +55,16 @@ public class AlertIngestion {
         }
         if (plan.tasks().isEmpty()) return plan.receipt();
         try {
-            // Transaction 2: tasks and links. A refusal leaves the committed archive untouched.
-            transactions.executeWithoutResult(transaction -> store.createTasks(plan.taskPart()));
-            return plan.receipt();
+            // Transaction 2: under the admission lock, re-decide each candidate against its group's locked task, then
+            // write new tasks and links. A refusal leaves the committed archive untouched.
+            var committed = Objects.requireNonNull(
+                    transactions.execute(
+                            transaction -> {
+                                var linked = planner.link(plan, store.lockTaskTargets(plan), receivedAt);
+                                store.createTasks(linked.taskPart());
+                                return linked;
+                            }));
+            return committed.receipt();
         } catch (BusinessException refused) {
             if (!"ALERT_QUEUE_FULL".equals(refused.code())) throw refused;
             LOG.warn("Alert tasks not created, quota full: {} tasks", plan.tasks().size());

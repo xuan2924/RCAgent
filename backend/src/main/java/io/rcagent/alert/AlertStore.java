@@ -8,6 +8,9 @@ public interface AlertStore {
     /** Archive transaction: alerts, groups and events only. */
     void archive(AlertPlan plan);
 
+    /** Task transaction, first call: admission lock, then the plan's groups and their tasks, each in ascending id order. */
+    AlertPlan.Targets lockTaskTargets(AlertPlan plan);
+
     /** Task transaction: tasks, links and contexts. May fail with ALERT_QUEUE_FULL without affecting the archive. */
     void createTasks(AlertPlan plan);
 

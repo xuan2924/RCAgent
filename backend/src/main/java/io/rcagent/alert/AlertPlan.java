@@ -63,6 +63,14 @@ public record AlertPlan(
         }
     }
 
+    /** Rows locked by the task transaction: the batch's groups and the tasks they point at, whatever their status. */
+    public record Targets(List<AlertRows.Group> groups, List<io.rcagent.task.TaskView> tasks) {
+        public Targets {
+            groups = List.copyOf(groups);
+            tasks = List.copyOf(tasks);
+        }
+    }
+
     public record Item(
             String eventId,
             String alertId,

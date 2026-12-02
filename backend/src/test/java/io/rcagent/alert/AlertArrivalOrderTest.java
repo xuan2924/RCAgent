@@ -87,6 +87,10 @@ class AlertArrivalOrderTest {
             }
         }
 
+        public AlertPlan.Targets lockTaskTargets(AlertPlan plan) {
+            return new AlertPlan.Targets(new ArrayList<>(groups.values()), List.of());
+        }
+
         public void createTasks(AlertPlan plan) {
             tasks += plan.tasks().size();
             upsertGroups(plan.groups());
