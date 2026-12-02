@@ -16,14 +16,14 @@ public class ClickHouseMetrics implements MetricStore {
     public void append(List<MetricSample> samples) {
         if (samples.isEmpty()) return;
         try {
-            var statement=new StringBuilder("INSERT INTO metrics (eventId,timestampMillis,service,instance,name,kind,unit,labels,value) FORMAT JSONEachRow\n");
+            var rows=new ArrayList<String>(samples.size());
             for (var sample:samples) {
                 var row=Map.of("eventId",sample.eventId(),"timestampMillis",sample.timestamp().toEpochMilli(),"service",sample.service(),
                         "instance",sample.instance(),"name",sample.name(),"kind",sample.kind(),"unit",sample.unit(),
                         "labels",new TreeMap<>(sample.labels()),"value",sample.value());
-                statement.append(json.writeValueAsString(row)).append('\n');
+                rows.add(json.writeValueAsString(row));
             }
-            if (!transport.insert(statement.toString()).isBlank()) throw new BusinessException("METRIC_WRITE_FAILED","指标入库未确认，保留消息重试",HttpStatus.SERVICE_UNAVAILABLE);
+            transport.insertRows("metrics","eventId,timestampMillis,service,instance,name,kind,unit,labels,value",rows);
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw invalidResponse(); }
     }
     public List<MetricObservation> query(MetricQuery query) {

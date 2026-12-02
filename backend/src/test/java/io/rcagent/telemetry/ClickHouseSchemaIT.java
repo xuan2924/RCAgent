@@ -29,7 +29,7 @@ class ClickHouseSchemaIT {
     static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
     static final Instant T = Instant.now().truncatedTo(ChronoUnit.MINUTES).minus(Duration.ofMinutes(10));
     static GenericContainer<?> ch;
-    static ClickHouseHttp http;
+    static ClickHouseV2 http;
 
     @BeforeAll static void createSchemaOnEmptyVolume() throws Exception {
         ch = new GenericContainer<>(IMAGE).withEnv("CLICKHOUSE_PASSWORD", PASSWORD)
@@ -40,7 +40,7 @@ class ClickHouseSchemaIT {
             var result = ch.execInContainer("sh", "-c", "clickhouse-client --password \"$CLICKHOUSE_PASSWORD\" --multiquery < /tmp/ddl.sql");
             assertThat(result.getExitCode()).as(ddl + ": " + result.getStderr()).isZero();
         }
-        http = new ClickHouseHttp(new TelemetryProperties(URI.create("http://" + ch.getHost() + ":" + ch.getMappedPort(8123)),
+        http = new ClickHouseV2(new TelemetryProperties(URI.create("http://" + ch.getHost() + ":" + ch.getMappedPort(8123)),
             "default", PASSWORD), new StorageAdmission());
     }
 

@@ -44,12 +44,12 @@ class FrozenPairIT {
                 ch.copyFileToContainer(MountableFile.forHostPath(Path.of("../deploy/clickhouse",ddl).toAbsolutePath()),"/tmp/t.sql");
                 assertThat(ch.execInContainer("sh","-c","clickhouse-client --password \"$CLICKHOUSE_PASSWORD\" --multiquery < /tmp/t.sql").getExitCode()).isZero();
             }
-            var http=new ClickHouseHttp(new TelemetryProperties(URI.create("http://"+ch.getHost()+":"+ch.getMappedPort(8123)),"default",password),new StorageAdmission());
+            var http=new ClickHouseV2(new TelemetryProperties(URI.create("http://"+ch.getHost()+":"+ch.getMappedPort(8123)),"default",password),new StorageAdmission());
             try {
                 for(String table:List.of("logs","metrics","spans")) {
-                    int n=0; var insert=new StringBuilder("INSERT INTO "+table+" FORMAT JSONEachRow\n");
-                    for(var p:pairs) for(var row:p.path("world").path(table)){insert.append(JSON.writeValueAsString(row)).append('\n');n++;}
-                    if(n>0)http.insert(insert.toString());
+                    int n=0; var insert=new ArrayList<String>(); var cols=new java.util.LinkedHashSet<String>();
+                    for(var p:pairs) for(var row:p.path("world").path(table)){insert.add(JSON.writeValueAsString(row));row.fieldNames().forEachRemaining(cols::add);n++;}
+                    if(n>0)http.insertRows(table,String.join(",",cols),insert);
                     assertThat(http.query("SELECT count() FROM "+table+" FINAL",Map.of()).trim()).isEqualTo(Integer.toString(n));
                 }
                 var v=vf.getValidator();var l=new LogQueries(new ClickHouseLogs(http,JSON),v);var m=new MetricQueries(new ClickHouseMetrics(http,JSON),v);

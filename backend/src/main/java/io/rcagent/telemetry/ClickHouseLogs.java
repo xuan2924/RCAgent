@@ -19,10 +19,9 @@ public class ClickHouseLogs implements LogStore {
     public void append(List<LogEntry> entries) {
         if (entries.isEmpty()) return;
         try {
-            var statement=new StringBuilder("INSERT INTO logs (eventId,timestampMillis,service,instance,severity,message,traceId,spanId) FORMAT JSONEachRow\n");
-            for (var entry : entries) statement.append(json.writeValueAsString(Row.from(entry))).append('\n');
-            String response=transport.insert(statement.toString());
-            if (!response.isBlank()) throw new BusinessException("LOG_WRITE_FAILED","入库未确认，保留消息重试",HttpStatus.SERVICE_UNAVAILABLE);
+            var rows=new java.util.ArrayList<String>(entries.size());
+            for (var entry : entries) rows.add(json.writeValueAsString(Row.from(entry)));
+            transport.insertRows("logs","eventId,timestampMillis,service,instance,severity,message,traceId,spanId",rows);
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new BusinessException("LOG_ENCODING_FAILED","日志编码失败，未确认消费",HttpStatus.INTERNAL_SERVER_ERROR);
         }

@@ -44,7 +44,7 @@ class DiscoveryFanInTest {
                 } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new AssertionError(e); }
                 return "{\"service\":\"s-" + parameters.get("start") + "\"}";
             }
-            public String insert(String sql) { throw new AssertionError("unexpected write"); }
+            public void insertRows(String table, String columns, java.util.List<String> rows) { throw new AssertionError("unexpected write"); }
         };
         var redis = mock(StringRedisTemplate.class);
         @SuppressWarnings("unchecked") ValueOperations<String,String> values = mock(ValueOperations.class);
