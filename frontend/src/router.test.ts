@@ -15,6 +15,10 @@ it('serves the alias and domain maintenance page to an authenticated user', asyn
   vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{"username":"admin"}'))))
   await router.push('/aliases'); expect(router.currentRoute.value.path).toBe('/aliases')
 })
+it('serves the outbound delivery page to an authenticated user', async () => {
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{"username":"admin"}'))))
+  await router.push('/deliveries'); expect(router.currentRoute.value.path).toBe('/deliveries')
+})
 it('allows the authenticated administrator to read tasks and knowledge base', async () => {
   vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{"username":"admin"}'))))
   await router.push('/tasks'); expect(router.currentRoute.value.path).toBe('/tasks')

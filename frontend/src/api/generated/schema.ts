@@ -225,6 +225,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/outbound-events/dead": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["dead"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outbound-events/{eventId}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/service-aliases": {
         parameters: {
             query?: never;
@@ -967,6 +999,24 @@ export interface components {
         Observation: {
             description: string;
             evidenceIds: string[];
+        };
+        OutboundEventView: {
+            aggregateId?: string;
+            aggregateType?: string;
+            /** Format: int32 */
+            attempts?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            deliveredAt?: string;
+            /** Format: uuid */
+            eventId?: string;
+            eventType?: string;
+            lastError?: string;
+            /** Format: date-time */
+            nextAttemptAt?: string;
+            payload?: components["schemas"]["JsonNode"];
+            state?: string;
         };
         Recommendation: {
             action: string;
@@ -1846,6 +1896,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["MetricsQueryResolvedView"];
+                };
+            };
+        };
+    };
+    dead: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OutboundEventView"][];
+                };
+            };
+        };
+    };
+    retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OutboundEventView"];
                 };
             };
         };

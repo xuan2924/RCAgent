@@ -26,12 +26,13 @@
       j.attempts AS attempts,j.created_at AS "dispatchedAt",r.receipt AS receipt,j.lock_token AS "lockToken"
   </select>
   <!-- Append-only version: MAX(version)+1 is computed in the same statement; history is never updated. -->
-  <insert id="append">
+  <select id="append" resultType="int" flushCache="true">
     INSERT INTO recovery_verification(request_id,version,task_id,rule_key,window_start,window_end,verdict,reason,observations)
     SELECT #{requestId},COALESCE(MAX(version),0)+1,#{taskId},#{ruleKey},#{windowStart},#{windowEnd},
       #{verdict},#{reason},CAST(#{observations} AS jsonb)
     FROM recovery_verification WHERE request_id=#{requestId}
-  </insert>
+    RETURNING version
+  </select>
   <update id="finish">
     UPDATE recovery_verification_job SET attempts=attempts+1,lock_token=NULL,lock_until=NULL,
       last_verdict=#{verdict},next_check_at=clock_timestamp()+(#{intervalSeconds}*interval '1 second'),

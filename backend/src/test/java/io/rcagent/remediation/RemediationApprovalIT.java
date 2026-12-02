@@ -333,7 +333,7 @@ class RemediationApprovalIT {
         final AtomicInteger consumes = new AtomicInteger();
 
         CountingStore(RemediationRequestMapper mapper) {
-            super(mapper);
+            super(mapper, io.rcagent.outbox.OutboundEventRecorder.noop());
         }
 
         @Override

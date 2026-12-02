@@ -1,19 +1,27 @@
 package io.rcagent.remediation;
 
+import io.rcagent.outbox.OutboundEventRecorder;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 /** Short transactions around conditional SQL; approval waiting itself never holds a thread or transaction. */
 @Service
 public class RemediationRequestStore {
-    private final RemediationRequestMapper mapper;
+    static final String AGGREGATE_TYPE = "REMEDIATION_REQUEST";
 
-    public RemediationRequestStore(RemediationRequestMapper mapper) {
+    private final RemediationRequestMapper mapper;
+    private final OutboundEventRecorder events;
+
+    public RemediationRequestStore(RemediationRequestMapper mapper, OutboundEventRecorder events) {
         this.mapper = mapper;
+        this.events = events;
     }
 
     public Optional<UUID> publishedRun(UUID task) {
@@ -38,28 +46,71 @@ public class RemediationRequestStore {
             String fingerprint,
             String actor,
             int ttlSeconds) {
-        return mapper.insert(id, task, run, action, parameters, fingerprint, actor, ttlSeconds) == 1;
+        if (mapper.insert(id, task, run, action, parameters, fingerprint, actor, ttlSeconds) != 1) {
+            return false;
+        }
+        record(id, task, "REMEDIATION_REQUESTED");
+        return true;
     }
 
     @Transactional
     public int decide(UUID task, UUID id, String decision, String actor, String fingerprint) {
         String state = "APPROVE".equals(decision) ? "APPROVED" : "REJECTED";
-        return mapper.decide(task, id, state, actor, fingerprint);
+        int updated = mapper.decide(task, id, state, actor, fingerprint);
+        if (updated == 1) record(id, task, "REMEDIATION_" + state);
+        return updated;
     }
 
     @Transactional
     public int expireOverdue(UUID task, UUID id) {
-        return mapper.expireOverdue(task, id);
+        int updated = mapper.expireOverdue(task, id);
+        if (updated == 1) record(id, task, "REMEDIATION_EXPIRED");
+        return updated;
     }
 
     @Transactional
     public int consume(UUID task, UUID id, String fingerprint) {
-        return mapper.consume(task, id, fingerprint);
+        int updated = mapper.consume(task, id, fingerprint);
+        if (updated == 1) record(id, task, "REMEDIATION_CONSUMED");
+        return updated;
     }
 
     @Transactional
     public int complete(
             UUID task, UUID id, long version, String state, String receipt, String failure) {
-        return mapper.complete(task, id, version, state, receipt, failure);
+        int updated = mapper.complete(task, id, version, state, receipt, failure);
+        if (updated == 1) record(id, task, dispatchEventType(state));
+        return updated;
+    }
+
+    private void record(UUID id, UUID task, String eventType) {
+        RemediationRequestMapper.Row row =
+                mapper.find(task, id)
+                        .orElseThrow(
+                                () ->
+                                        new IllegalStateException(
+                                                "Remediation request disappeared inside its transaction"));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("taskId", row.taskId().toString());
+        payload.put("requestId", row.id().toString());
+        payload.put("runId", row.runId().toString());
+        payload.put("action", row.action());
+        payload.put("state", row.state());
+        payload.put("requestedBy", row.requestedBy());
+        payload.put("decidedBy", row.decidedBy());
+        payload.put("decidedAt", row.decidedAt() == null ? null : row.decidedAt().toString());
+        payload.put("deadlineAt", row.deadlineAt().toString());
+        payload.put("fingerprint", row.fingerprint());
+        payload.put("failure", row.failure());
+        payload.put("receipt", row.receipt());
+        events.record(AGGREGATE_TYPE, id.toString(), eventType, payload);
+    }
+
+    private static String dispatchEventType(String state) {
+        return switch (state) {
+            case "DISPATCHED" -> "REMEDIATION_DISPATCHED";
+            case "FAILED" -> "REMEDIATION_DISPATCH_FAILED";
+            default -> "REMEDIATION_DISPATCH_UNCERTAIN";
+        };
     }
 }

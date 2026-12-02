@@ -1045,6 +1045,49 @@
         "required" : [ "description", "evidenceIds" ],
         "type" : "object"
       },
+      "OutboundEventView" : {
+        "properties" : {
+          "aggregateId" : {
+            "type" : "string"
+          },
+          "aggregateType" : {
+            "type" : "string"
+          },
+          "attempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "deliveredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "eventId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "eventType" : {
+            "type" : "string"
+          },
+          "lastError" : {
+            "type" : "string"
+          },
+          "nextAttemptAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "payload" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "state" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "Recommendation" : {
         "properties" : {
           "action" : {
@@ -2863,6 +2906,64 @@
           }
         },
         "tags" : [ "metric-query-controller" ]
+      }
+    },
+    "/api/outbound-events/dead" : {
+      "get" : {
+        "operationId" : "dead",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/OutboundEventView"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "outbound-event-controller" ]
+      }
+    },
+    "/api/outbound-events/{eventId}/retry" : {
+      "post" : {
+        "operationId" : "retry",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "eventId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OutboundEventView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "outbound-event-controller" ]
       }
     },
     "/api/service-aliases" : {

@@ -6,6 +6,8 @@
 
 上下文采用明确字符预算与响应大小限制，达到限制时诚实失败而不是静默删除证据；字符预算不声称是精确 token 或费用上限。模型秘密来自环境，配置与事件不包含密钥、提示词对话或内部思考内容。票 12 先交付日志查询，额外信号、角色、审批和检查点按后续票扩展。
 
+报告发布同时在同一业务事务内写入一条 `REPORT_PUBLISHED` 出站事件，由独立投递器在事务外通知外部系统，详见 [0027](0027-transactional-outbox-for-outbound-events.md)。
+
 ## 修订（票 05：工作区降级为只读文本附件）
 
 原先隔离 Docker 工作区（`workspace` 工具、`WRITE`/`SHELL`、`docker.sock` 挂载）及其“材料证据”不再存在。系统不再执行任何脚本，也不再挂载 `docker.sock`。取而代之的是任务级只读文本附件：存于 PostgreSQL `task_attachment`（类型限 `text/*`、JSON、NDJSON，单个不超过 1 MiB，同任务文件名唯一），Agent 只能通过只读工具 `read_attachment` 有界读取（单次不超过 8000 字符并返回 `nextOffset`）。每次读取与其他工具结果一样保存为本运行证据（来源 `TASK_ATTACHMENT`，`hasObservations=false`，不计作遥测观测，报告的关键观测不能仅引用附件）。附件内容按不可信输入处理，并先脱敏再交给模型。本条仅修订与工作区相关的部分，运行证据隔离与报告发布规则不变。

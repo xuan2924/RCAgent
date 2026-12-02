@@ -39,7 +39,7 @@ class PgTaskEngineIT {
             return new SqlSessionTemplate(factory.getObject());
         }
         @Bean MyBatisTaskStore tasks(SqlSessionTemplate session) { return new MyBatisTaskStore(session.getMapper(TaskMapper.class),settings); }
-        @Bean MyBatisExecutionStore engine(SqlSessionTemplate session) { return new MyBatisExecutionStore(session.getMapper(TaskMapper.class),settings); }
+        @Bean MyBatisExecutionStore engine(SqlSessionTemplate session) { return new MyBatisExecutionStore(session.getMapper(TaskMapper.class),settings,io.rcagent.outbox.OutboundEventRecorder.noop()); }
     }
     AnnotationConfigApplicationContext ctx;
     JdbcTemplate db;

@@ -25,6 +25,7 @@ class MockSecurityTest {
     @Autowired MockMvc mvc;
     @MockitoBean ScenarioControl control;
     @MockitoBean EmissionLoop emissions;
+    @MockitoBean OutboundEventInbox outboundEvents;
     private static final String AUTH="Bearer test-control-token-not-a-real-secret";
     @org.junit.jupiter.api.AfterEach void noEmission() { verifyNoInteractions(emissions); }
     @Test void controlRequiresItsOwnCredentialAndNeverReturnsSecrets() throws Exception {
@@ -67,6 +68,35 @@ class MockSecurityTest {
                 .andExpect(jsonPath("$.status").value("APPLIED")).andExpect(jsonPath("$.replayed").value(false));
         verify(control).applyAction(any());
     }
+    @Test void eventReceiverRequiresTheControlCredentialAndEchoesTheEventId() throws Exception {
+        UUID eventId=UUID.randomUUID();
+        String body="{\"eventId\":\""+eventId+"\",\"eventType\":\"REPORT_PUBLISHED\","
+                +"\"aggregateType\":\"DIAGNOSIS_TASK\",\"aggregateId\":\"task\",\"payload\":{\"taskId\":\"task\"}}";
+        mvc.perform(post("/api/mock/events").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        when(outboundEvents.accept(any())).thenReturn(new OutboundEventInbox.EventReceipt(eventId,"ACCEPTED",false));
+        mvc.perform(post("/api/mock/events").header("Authorization",AUTH)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.eventId").value(eventId.toString()))
+                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.replayed").value(false));
+        verify(outboundEvents).accept(any());
+    }
+
+    @Test void eventReceiverAcceptsLargeReportBodiesButFixedControlCommandsStayBounded() throws Exception {
+        String events="{\"eventId\":\"00000000-0000-0000-0000-000000000001\",\"eventType\":\"REPORT_PUBLISHED\","
+                +"\"payload\":{\"note\":\""+"x".repeat(8000)+"\"}}";
+        when(outboundEvents.accept(any())).thenReturn(new OutboundEventInbox.EventReceipt(
+                UUID.fromString("00000000-0000-0000-0000-000000000001"),"ACCEPTED",false));
+        mvc.perform(post("/api/mock/events").header("Authorization",AUTH)
+                        .contentType(MediaType.APPLICATION_JSON).content(events))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/mock/phase").header("Authorization",AUTH)
+                        .contentType(MediaType.APPLICATION_JSON).content("x".repeat(4097)))
+                .andExpect(status().isPayloadTooLarge());
+    }
+
     @Test void staleSourceReturnsConflictRatherThanSuccessfulRecovery() throws Exception {
         when(control.change(any())).thenThrow(new ScenarioControl.Conflict("STALE_SOURCE_EPOCH"));
         mvc.perform(post("/api/mock/phase").header("Authorization",AUTH).contentType(MediaType.APPLICATION_JSON)

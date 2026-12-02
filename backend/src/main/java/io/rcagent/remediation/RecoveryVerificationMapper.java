@@ -39,6 +39,7 @@ public interface RecoveryVerificationMapper {
             @Param("leaseSeconds") int leaseSeconds,
             @Param("token") UUID token);
 
+    /** Inserts the next append-only version and returns it for the outbox payload. */
     int append(
             @Param("requestId") UUID requestId,
             @Param("taskId") UUID taskId,

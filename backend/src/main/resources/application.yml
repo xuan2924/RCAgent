@@ -76,6 +76,20 @@ rcagent:
     dispatch-token: ${ACTION_DISPATCH_TOKEN:}
     control-token: ${MOCK_CONTROL_TOKEN:}
     approval-ttl-seconds: ${REMEDIATION_APPROVAL_TTL_SECONDS:900}
+  outbound:
+    # Transactional outbox deliverer. Local deployments point at mock-source's idempotent event
+    # receiver; production points at ITSM or a dashboard. Empty URL disables delivery honestly.
+    webhook-url: ${RCAGENT_OUTBOUND_WEBHOOK_URL:}
+    webhook-token: ${OUTBOUND_DELIVERY_TOKEN:}
+    control-token: ${MOCK_CONTROL_TOKEN:}
+    max-attempts: ${RCAGENT_OUTBOUND_MAX_ATTEMPTS:8}
+    initial-backoff-millis: ${RCAGENT_OUTBOUND_INITIAL_BACKOFF_MS:500}
+    backoff-multiplier: ${RCAGENT_OUTBOUND_BACKOFF_MULTIPLIER:2.0}
+    max-backoff-millis: ${RCAGENT_OUTBOUND_MAX_BACKOFF_MS:60000}
+    poll-millis: ${RCAGENT_OUTBOUND_POLL_MILLIS:1000}
+    batch-size: ${RCAGENT_OUTBOUND_BATCH_SIZE:8}
+    lease-seconds: ${RCAGENT_OUTBOUND_LEASE_SECONDS:30}
+    request-timeout-seconds: ${RCAGENT_OUTBOUND_REQUEST_TIMEOUT_SECONDS:5}
   recovery:
     # Receipts are not recovery evidence: every re-check queries these declarative rules afresh.
     enabled: ${RCAGENT_RECOVERY_ENABLED:true}

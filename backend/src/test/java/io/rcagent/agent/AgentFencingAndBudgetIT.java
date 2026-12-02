@@ -105,7 +105,8 @@ class AgentFencingAndBudgetIT {
 
         @Bean
         MyBatisExecutionStore store(TaskMapper mapper) {
-            return new MyBatisExecutionStore(mapper, SchedulingProperties.defaults());
+            return new MyBatisExecutionStore(mapper, SchedulingProperties.defaults(),
+                    io.rcagent.outbox.OutboundEventRecorder.noop());
         }
     }
 

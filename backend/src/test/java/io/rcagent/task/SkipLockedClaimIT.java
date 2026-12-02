@@ -49,7 +49,7 @@ class SkipLockedClaimIT {
         factory.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"));
         var mapper = new SqlSessionTemplate(factory.getObject()).getMapper(TaskMapper.class);
         tasks = new MyBatisTaskStore(mapper, settings);
-        var proxy = new org.springframework.aop.framework.ProxyFactory(new MyBatisExecutionStore(mapper, settings));
+        var proxy = new org.springframework.aop.framework.ProxyFactory(new MyBatisExecutionStore(mapper, settings,io.rcagent.outbox.OutboundEventRecorder.noop()));
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(
                 new org.springframework.jdbc.datasource.DataSourceTransactionManager(ds),

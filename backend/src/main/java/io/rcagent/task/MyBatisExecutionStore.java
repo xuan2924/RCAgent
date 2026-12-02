@@ -1,6 +1,7 @@
 package io.rcagent.task;
 
 import io.rcagent.common.BusinessException;
+import io.rcagent.outbox.OutboundEventRecorder;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Repository;
@@ -12,10 +13,13 @@ import java.util.*;
 public class MyBatisExecutionStore implements ExecutionStore {
     private final TaskMapper mapper;
     private final SchedulingProperties config;
+    private final OutboundEventRecorder events;
 
-    public MyBatisExecutionStore(TaskMapper mapper, SchedulingProperties config) {
+    public MyBatisExecutionStore(
+            TaskMapper mapper, SchedulingProperties config, OutboundEventRecorder events) {
         this.mapper = mapper;
         this.config = config;
+        this.events = events;
     }
 
     /** Claims up to {@code limit} queued tasks with SKIP LOCKED; concurrent workers never receive the same row. */
@@ -40,7 +44,18 @@ public class MyBatisExecutionStore implements ExecutionStore {
             throw new IllegalArgumentException("Invalid terminal status");
         // Lock first; the following UPDATE evaluates wall-clock expiry after any lock wait.
         if (mapper.lockExecution(id, token).isEmpty()) return false;
-        return mapper.finish(id, token, status, failure) == 1;
+        if (mapper.finish(id, token, status, failure) != 1) return false;
+        if ("COMPLETED".equals(status)) {
+            // replay_safe=false can turn the requested completion into NEEDS_ATTENTION; only an
+            // actually published run may enqueue the outbound event.
+            TaskView finished = mapper.find(id).orElseThrow(MyBatisExecutionStore::vanished);
+            if ("COMPLETED".equals(finished.status())) events.reportPublished(id, token);
+        }
+        return true;
+    }
+
+    private static IllegalStateException vanished() {
+        return new IllegalStateException("Finished task disappeared inside its transaction");
     }
 
     public void cancel(UUID id) {

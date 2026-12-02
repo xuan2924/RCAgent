@@ -27,6 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         LogQueryController.class, MetricQueryController.class, TraceQueryController.class,
         CorrelationController.class, TopologyController.class,
         io.rcagent.remediation.RemediationApprovalController.class,
+        io.rcagent.outbox.OutboundEventController.class,
         io.rcagent.alert.AlertQueryController.class, io.rcagent.knowledge.KnowledgeController.class,
         io.rcagent.agent.ToolPolicyController.class, io.rcagent.agent.RecoveryController.class}, properties = {
         "rcagent.auth.accounts[0].username=admin", "rcagent.auth.accounts[0].role=ADMIN",
@@ -53,6 +54,7 @@ class OpenApiContractTest {
     @MockitoBean ServiceTopology serviceTopology;
     @MockitoBean io.rcagent.remediation.RemediationApprovalService remediationApprovalService;
     @MockitoBean io.rcagent.remediation.RecoveryVerificationService recoveryVerificationService;
+    @MockitoBean io.rcagent.outbox.OutboundEventService outboundEventService;
     @MockitoBean io.rcagent.alert.AlertQueries alertQueries;
     @MockitoBean io.rcagent.knowledge.KnowledgeService knowledgeService;
     @MockitoBean io.rcagent.agent.ToolPolicyService toolPolicyService;

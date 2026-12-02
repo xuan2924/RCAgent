@@ -28,3 +28,7 @@
 - **恢复校验规则（Recovery Verification Rule）**：一条声明式指标检查，包含指标名、类型、聚合、比较符、阈值与可选服务/实例/标签过滤；规则是配置数据，新增场景不改校验器代码。
 - **恢复校验版本（Verification Version）**：每次重查追加的一条不可变结论记录，主键 `(request_id, version)`；旧版本永久保留并可查询。
 - **入库水位门控（Watermark Gating）**：恢复校验窗口末端晚于指标入库水位时，结论必须为 `INSUFFICIENT_DATA`，不得判为恢复。
+- **出站事件（Outbound Event）**：与业务状态改变在同一事务内写入 `outbound_event` 的待发送记录。`event_id` 是稳定幂等身份，自动重试与人工重投都不改变它。
+- **出站投递器（Outbound Deliverer）**：按租约条件领取到期事件的独立后台 worker，在任何数据库事务之外调用外部 Webhook。只有回执同一 `event_id` 且状态为 `ACCEPTED` 才算送达。
+- **DEAD 出站事件**：自动重试达到尝试上限后的终态事件。不再自动重试，可经 API/界面查询并手动重投；重投只把同一行复活为 `PENDING`，不新建事件。
+- **指数退避（Exponential Backoff）**：确定性重试间隔，第 n 次失败后的间隔为初始间隔 × 倍率^(n−1)，受最大间隔封顶；不是无限重试策略。

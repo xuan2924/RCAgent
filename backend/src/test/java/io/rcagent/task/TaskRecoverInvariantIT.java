@@ -45,7 +45,7 @@ class TaskRecoverInvariantIT {
         factory.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"));
         var mapper = new SqlSessionTemplate(factory.getObject()).getMapper(TaskMapper.class);
         tasks = new MyBatisTaskStore(mapper, settings);
-        engine = new MyBatisExecutionStore(mapper, settings);
+        engine = new MyBatisExecutionStore(mapper, settings,io.rcagent.outbox.OutboundEventRecorder.noop());
     }
 
     @AfterEach

@@ -152,8 +152,10 @@ class RecoveryVerificationIT {
                 new ClassPathResource("mappers/RemediationRequestMapper.xml"),
                 new ClassPathResource("mappers/RecoveryVerificationMapper.xml"));
         var session = new SqlSessionTemplate(factory.getObject());
-        store = new RecoveryVerificationStore(session.getMapper(RecoveryVerificationMapper.class));
-        requests = new RemediationRequestStore(session.getMapper(RemediationRequestMapper.class));
+        store = new RecoveryVerificationStore(session.getMapper(RecoveryVerificationMapper.class),
+                io.rcagent.outbox.OutboundEventRecorder.noop());
+        requests = new RemediationRequestStore(session.getMapper(RemediationRequestMapper.class),
+                io.rcagent.outbox.OutboundEventRecorder.noop());
         metricStore = new ClickHouseMetrics(transport, json);
         watermark = new IngestionWatermark();
     }

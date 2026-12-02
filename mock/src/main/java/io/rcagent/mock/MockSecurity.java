@@ -35,7 +35,9 @@ public class MockSecurity {
         @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException,IOException {
             if ("POST".equals(request.getMethod())) {
                 long length=request.getContentLengthLong();
-                if (length<0 || length>4096) {
+                // Published reports can be larger than fixed control commands; stay bounded.
+                long limit=request.getRequestURI().startsWith("/api/mock/events") ? 262144 : 4096;
+                if (length<0 || length>limit) {
                     response.setStatus(length<0?411:413); response.setContentType("application/json");
                     response.getWriter().write("{\"code\":\"CONTROL_BODY_LIMIT\",\"message\":\"A fixed Content-Length of at most 4096 bytes is required\"}");
                     return;

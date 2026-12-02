@@ -47,7 +47,7 @@ class RuntimeConfigVersioningIT {
         var session = new SqlSessionTemplate(factory.getObject());
         var settings = SchedulingProperties.defaults();
         tasks = new MyBatisTaskStore(session.getMapper(TaskMapper.class), settings);
-        engine = new MyBatisExecutionStore(session.getMapper(TaskMapper.class), settings);
+        engine = new MyBatisExecutionStore(session.getMapper(TaskMapper.class), settings,io.rcagent.outbox.OutboundEventRecorder.noop());
         configs = new RuntimeConfigStore(session.getMapper(RuntimeConfigMapper.class));
     }
 

@@ -9,7 +9,7 @@
 - 校验规则是启动时校验的声明式配置（`rcagent.recovery.rules`）：指标名、`GAUGE`/`COUNTER`、聚合方式（`AVG`/`MIN`/`MAX`/`LAST`，`COUNTER` 仅原始值）、比较符与阈值、可选实例/标签过滤。新增场景只需增加规则，校验器不包含场景分支；重复键、非有限阈值、未成对标签、`COUNTER` 非 `RAW` 聚合等会在启动时明确拒绝。
 - `GAUGE` 规则按窗口聚合值比较；`COUNTER` 规则使用既有的重置感知增量分析，窗口内出现重置时该规则不能证明恢复（除非增量本身已违反阈值）。任何一条规则不满足即 `NOT_RECOVERED`；否则任何一条规则缺数据/重置即 `INSUFFICIENT_DATA`；全部满足才是 `SIMULATED_RECOVERED`。
 - 指标入库水位未覆盖窗口末端时（`INGESTION_LAGGING`），直接判定 `INSUFFICIENT_DATA`，不执行查询也不判为恢复。
-- 每次重查向 `recovery_verification` 追加一行，主键 `(request_id, version)`，版本号在同一条插入语句内取 `MAX(version)+1`；没有更新或删除路径，旧结论永久可查询。前端时间线按版本升序展示。
+- 每次重查向 `recovery_verification` 追加一行，主键 `(request_id, version)`，版本号在同一条插入语句内取 `MAX(version)+1`；没有更新或删除路径，旧结论永久可查询。前端时间线按版本升序展示。追加版本与对应 `RECOVERY_VERIFIED` 出站事件在同一事务内提交，见 [0027](0027-transactional-outbox-for-outbound-events.md)。
 - 单条回执或记录不可读只影响该任务：领取按 `request_id` 隔离，单条校验异常会记录为 `INSUFFICIENT_DATA` 并继续处理批次内其他申请；其中一条回执非法不影响其他申请的重查。
 - 调度在 `SIMULATED_RECOVERED` 或达到最大重查次数后终止；`NOT_RECOVERED`、`INSUFFICIENT_DATA` 按间隔继续重试，等待后续窗口追上或故障真正恢复。
 

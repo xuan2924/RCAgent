@@ -12,6 +12,7 @@ import java.util.UUID;
 public class MockRuntimeConfiguration {
     @Bean Clock sourceClock() { return Clock.systemUTC(); }
     @Bean ScenarioControl scenarioControl(Clock clock) { return new ScenarioControl(clock,UUID.randomUUID()); }
+    @Bean OutboundEventInbox outboundEventInbox() { return new OutboundEventInbox(); }
     @Bean ScenarioGenerator scenarioGenerator(Clock clock,ScenarioControl control) { return new ScenarioGenerator(clock,UUID::randomUUID,control.snapshot()); }
     @Bean TelemetryPublisher telemetryPublisher(MockProperties config) { return new OtlpHttpPublisher(config); }
     @Bean EmissionLoop emissionLoop(ScenarioControl control,ScenarioGenerator generator,TelemetryPublisher publisher,MockProperties config) {

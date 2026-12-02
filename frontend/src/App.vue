@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
-import { Activity, Bell, ClipboardList, FileSearch, ChartNoAxesCombined, Workflow, Network, BookOpen, Settings, Tags, LogOut } from 'lucide-vue-next'
+import { Activity, Bell, ClipboardList, FileSearch, ChartNoAxesCombined, Workflow, Network, BookOpen, Send, Settings, Tags, LogOut } from 'lucide-vue-next'
 import { errorText } from './api/client'
 import { useSession } from './stores/session'
 
@@ -33,6 +33,7 @@ async function logout() {
         <RouterLink to="/evidence"><Network :size="16" />关联与拓扑</RouterLink>
         <div class="h-px bg-border-subtle my-1.5 shrink-0" />
         <RouterLink to="/knowledge"><BookOpen :size="16" />知识库</RouterLink>
+        <RouterLink to="/deliveries"><Send :size="16" />出站投递</RouterLink>
         <RouterLink to="/configuration"><Settings :size="16" />诊断配置</RouterLink>
         <RouterLink to="/aliases"><Tags :size="16" />别名与业务域</RouterLink>
       </nav>

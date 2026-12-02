@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.outbox.OutboundEventMapper">
+  <insert id="insert">
+    INSERT INTO outbound_event(event_id,aggregate_type,aggregate_id,event_type,payload)
+    VALUES (#{eventId},#{aggregateType},#{aggregateId},#{eventType},CAST(#{payload} AS jsonb))
+  </insert>
+  <!-- Publication reads the completed run's report in the same statement/transaction. -->
+  <insert id="insertReportPublished">
+    INSERT INTO outbound_event(event_id,aggregate_type,aggregate_id,event_type,payload)
+    SELECT #{eventId},'DIAGNOSIS_TASK',t.id::text,'REPORT_PUBLISHED',
+      jsonb_build_object('taskId',t.id,'runId',t.completed_run,'service',t.service,
+        'report',r.content::jsonb)
+    FROM diagnosis_task t
+    JOIN agent_report r ON r.task_id=t.id AND r.run_id=t.completed_run
+    WHERE t.id=#{task} AND t.status='COMPLETED' AND t.completed_run=#{run}
+  </insert>
+  <!-- One conditional claim: lock a bounded due batch without holding a transaction across HTTP. -->
+  <select id="claimDue" resultType="io.rcagent.outbox.OutboundEventMapper$Claimed"
+      affectData="true" flushCache="true">
+    WITH picked AS (
+      SELECT event_id FROM outbound_event
+      WHERE state IN ('PENDING','DELIVERING')
+        AND next_attempt_at&lt;=clock_timestamp()
+        AND (lock_until IS NULL OR lock_until&lt;=clock_timestamp())
+      ORDER BY next_attempt_at,event_id
+      LIMIT #{limit}
+      FOR UPDATE SKIP LOCKED)
+    UPDATE outbound_event e
+    SET state='DELIVERING',lock_token=#{token},
+      lock_until=clock_timestamp()+(#{leaseSeconds}*interval '1 second')
+    FROM picked
+    WHERE e.event_id=picked.event_id
+    RETURNING e.event_id AS "eventId",e.aggregate_type AS "aggregateType",
+      e.aggregate_id AS "aggregateId",e.event_type AS "eventType",e.payload::text AS payload,
+      e.attempts AS attempts,e.created_at AS "createdAt",e.lock_token AS "lockToken"
+  </select>
+  <update id="delivered">
+    UPDATE outbound_event SET state='DELIVERED',attempts=attempts+1,delivered_at=clock_timestamp(),
+      last_error=NULL,lock_token=NULL,lock_until=NULL
+    WHERE event_id=#{eventId} AND state='DELIVERING' AND lock_token=#{token}
+  </update>
+  <update id="failed">
+    UPDATE outbound_event SET
+      state=CASE WHEN #{terminal} THEN 'DEAD' ELSE 'PENDING' END,
+      attempts=attempts+1,last_error=#{error,jdbcType=VARCHAR},
+      next_attempt_at=CASE WHEN #{terminal} THEN next_attempt_at
+        ELSE clock_timestamp()+(#{delayMillis}*interval '1 millisecond') END,
+      lock_token=NULL,lock_until=NULL
+    WHERE event_id=#{eventId} AND state='DELIVERING' AND lock_token=#{token}
+  </update>
+  <!-- Manual retry revives the same row, so event_id and receiver-side deduplication stay stable. -->
+  <update id="revive">
+    UPDATE outbound_event SET state='PENDING',attempts=0,next_attempt_at=clock_timestamp(),
+      last_error=NULL,lock_token=NULL,lock_until=NULL,delivered_at=NULL
+    WHERE event_id=#{eventId} AND state='DEAD'
+  </update>
+  <sql id="rowColumns">event_id AS "eventId",aggregate_type AS "aggregateType",
+    aggregate_id AS "aggregateId",event_type AS "eventType",payload::text AS payload,state,
+    attempts,next_attempt_at AS "nextAttemptAt",last_error AS "lastError",
+    created_at AS "createdAt",delivered_at AS "deliveredAt"</sql>
+  <select id="find" resultType="io.rcagent.outbox.OutboundEventMapper$Row">
+    SELECT <include refid="rowColumns"/> FROM outbound_event WHERE event_id=#{eventId}
+  </select>
+  <select id="dead" resultType="io.rcagent.outbox.OutboundEventMapper$Row">
+    SELECT <include refid="rowColumns"/> FROM outbound_event WHERE state='DEAD'
+    ORDER BY created_at DESC,event_id DESC LIMIT #{limit}
+  </select>
+</mapper>

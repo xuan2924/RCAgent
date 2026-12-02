@@ -65,7 +65,7 @@ class RecoveryVerificationPersistenceIT {
         var mapper =
                 new SqlSessionTemplate(factory.getObject())
                         .getMapper(RecoveryVerificationMapper.class);
-        store = new RecoveryVerificationStore(mapper);
+        store = new RecoveryVerificationStore(mapper, io.rcagent.outbox.OutboundEventRecorder.noop());
     }
 
     @AfterEach
@@ -100,7 +100,8 @@ class RecoveryVerificationPersistenceIT {
                                 "NOT_RECOVERED",
                                 "RULE_NOT_MET:pending",
                                 "{\"round\":2}"))
-                .isOne();
+                .as("appendVersion returns the appended version")
+                .isEqualTo(2);
 
         var history = store.history(task, request);
         assertThat(history).hasSize(2);

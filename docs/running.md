@@ -8,6 +8,7 @@
 - **Mock 模拟闭环**：`MOCK_CONTROL_TOKEN`（mock-source 控制凭证）。启用 mock profile 时设 `RCAGENT_ACTION_DISPATCH_URL=http://mock-source:8091/api/mock/actions`；`ACTION_DISPATCH_TOKEN` 留空时回退使用 `MOCK_CONTROL_TOKEN`，生产应改为独立凭证。
 - **处突审批期限**：`REMEDIATION_APPROVAL_TTL_SECONDS`（默认 900 秒）；审批过期后不能下发。
 - **恢复校验**：`RCAGENT_RECOVERY_ENABLED`（默认 `true`）、`RCAGENT_RECOVERY_OBSERVATION_SECONDS`（默认 60）、`RCAGENT_RECOVERY_INTERVAL_SECONDS`（默认 30）、`RCAGENT_RECOVERY_MAX_CHECKS`（默认 5）；声明式规则位于 `backend/src/main/resources/application.yml` 的 `rcagent.recovery.rules`，新增场景只增加规则。默认规则对应 mock 场景指标，接入真实服务时按同一 schema 替换。
+- **出站回调**：`RCAGENT_OUTBOUND_WEBHOOK_URL`（本地 mock profile 指向 `http://mock-source:8091/api/mock/events`，生产指向 ITSM 或大屏）、`OUTBOUND_DELIVERY_TOKEN`（留空时回退 `MOCK_CONTROL_TOKEN`）；`RCAGENT_OUTBOUND_MAX_ATTEMPTS`、`RCAGENT_OUTBOUND_INITIAL_BACKOFF_MS`、`RCAGENT_OUTBOUND_BACKOFF_MULTIPLIER`、`RCAGENT_OUTBOUND_MAX_BACKOFF_MS` 调整重试。未配置 URL 时事件保持 `PENDING`，业务完成不受影响。
 - **可选向量检索**：`RCAGENT_EMBEDDING_BASE_URL`、`RCAGENT_EMBEDDING_API_KEY`（留空则纯关键词检索仍正常可用）。保存或更新的知识由后台 worker 每批最多 64 条自动向量化，无需手动触发；`RCAGENT_KNOWLEDGE_INDEX_POLL_MILLIS`（默认 5000）调整轮询间隔。
 - **本机 HTTP 访问**：设 `COOKIE_SECURE=false`；生产反代 TLS 场景设 `COOKIE_SECURE=true`。
 
@@ -39,6 +40,7 @@ PostgreSQL 迁移要求 RCAgent 独占目标 schema。请为原型分配独立�
    - 任务 `COMPLETED` 后，用 `OPERATOR` 账号在详情页“处突审批”选择预定义动作并确认发起申请；再用另一位 `APPROVER` 账号核对 SHA-256 指纹后审批。审批通过会由 `ActionDispatcher` 调用配置的 mock-source action webhook。
    - 在页面查看 `DISPATCHED` / `FAILED` / `UNCERTAIN` 与外部回执。回执只表示动作被接收，不代表故障已恢复；`UNCERTAIN` 不会被自动重放。未配置下发端点时页面会明确提示且不能发起申请。
    - `DISPATCHED` 后在“恢复校验时间线”观察追加版本：校验器在独立观察窗口按 `rcagent.recovery.rules` 的声明式聚合阈值规则重查真实指标，结论为 `SIMULATED_RECOVERED` / `NOT_RECOVERED` / `INSUFFICIENT_DATA`。入库水位落后、缺样本或 `COUNTER` 重置都不会判为恢复；每次重查新增版本，旧版本仍可查看。可故意下发与真实场景不匹配的动作（例如慢下游场景选择 `EXPAND_DB_POOL`），确认回执为 `APPLIED` 但校验结论为 `NOT_RECOVERED`。
+   - 在“出站投递”页查看 `DEAD` 事件：诊断发布、审批状态变化与恢复校验结论各产生一条出站事件，事件在业务事务内写入、在事务外投递。可停掉 mock-source 观察指数退避与 `DEAD`，恢复后手动重投；接收方按 `event_id` 去重，重复投递不会产生第二条业务事实。
 4. **知识库与向量检索（可选）**：
    - 在已完结报告中把结论导入 `/knowledge`，测试关键词检索；配置 Embedding 端点后保存或更新条目，等待后台 worker 自动批量向量化（配置页显示总数/就绪/待索引与最近批次），再验证 RRF 混合检索；停用 Embedding 可验证关键词降级提示。Agent 的 `search_knowledge` 结果只是历史参考，不能单独支撑 `CANDIDATES` 或 `NO_ANOMALY_OBSERVED`。
 
@@ -55,6 +57,7 @@ PostgreSQL 迁移要求 RCAgent 独占目标 schema。请为原型分配独立�
   - 诊断提示 `AGENT_TOKEN_BUDGET` / `AGENT_COST_BUDGET`：本次运行达到 Token 或费用硬上限，查看运行指标中的 `budgetStop` 与 `estimatedCostUsd`，必要时调整 `RCAGENT_MODEL_MAX_*` 上限或排查异常轮次。
   - 处突申请提示 `ACTION_DISPATCH_NOT_CONFIGURED`：设置 `RCAGENT_ACTION_DISPATCH_URL` 与 `ACTION_DISPATCH_TOKEN`（本地 mock profile 指向 `http://mock-source:8091/api/mock/actions`）。
   - 审批提示 `FOUR_EYES_VIOLATION`：审批人不能是申请人，请换另一个 `APPROVER` 账号。
+  - 出站事件一直停留在 `PENDING`：确认 `RCAGENT_OUTBOUND_WEBHOOK_URL` 与令牌已注入；未配置端点时系统明确不发起投递。达到上限的 `DEAD` 事件可在“出站投递”页手动重投。
   - ClickHouse Init SQL（`deploy/clickhouse/`）只在空卷首次运行，不提供增量升级脚本；表结构变化后按下文“本地清卷重建”处理。
 
 ## 5. 本地清卷重建（库表基线切换后必做一次）

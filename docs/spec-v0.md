@@ -8,7 +8,7 @@
 |---|---|---|
 | 后端 | Java 21 + Spring Boot 3.5 + MyBatis + Flyway | 模块化单体：业务 API、调度状态机、Agent 运行时、ClickHouse 查询适配 |
 | 模型协议 | LangChain4j（DeepSeek / OpenAI 兼容） | 仅承担模型与工具协议交互，不持有任务生命周期 |
-| 业务库 | PostgreSQL 17 + pgvector | 任务队列、准入护栏、不可变告警输入快照、运行证据/账本/报告、工具策略、知识与向量、处突审批 |
+| 业务库 | PostgreSQL 17 + pgvector | 任务队列、准入护栏、不可变告警输入快照、运行证据/账本/报告、工具策略、知识与向量、处突审批、出站事件 |
 | 观测库 | ClickHouse（原生 HTTP `JSONEachRow`） | 不可变日志、指标样本与 Span 存储（30 天 TTL，`ReplacingMergeTree`，`logs` 跳表索引 + `metrics_1m` `GAUGE` 分钟物化视图） |
 | 消息队列 | Apache Kafka（KRaft 单节点） | 专注遥测数据面：解耦 OTLP 三信号入库（单 datapoint 校验与非法载荷隔离至 `.invalid` 死信主题） |
 | 短期协调与会话 | Redis | 会话存储、20s 目录防击穿缓存（Fail-open）、事务提交后 SSE 唤醒；知识热点查询向量改由 Caffeine 本地缓存 |
@@ -29,6 +29,7 @@ OTLP ─▶ Collector(尾部采样) ─┬─▶ Kafka ─▶ 批量消费者 �
   ─▶ OPERATOR 发起处突申请 ─▶ APPROVER 双人审批（指纹绑定 / CAS 一次性消费）
   ─▶ ActionDispatcher Webhook（本地 mock-source / 生产 ITSM）
   ─▶ 声明式恢复校验（独立观察窗口 / 追加版本结论）
+  ─▶ outbound_event 同事务入队 ─▶ 独立投递器（事务外退避重试 / DEAD 可人工重投）
 ```
 
 ## 3. 核心能力与硬性约束
@@ -55,3 +56,7 @@ OTLP ─▶ Collector(尾部采样) ─┬─▶ Kafka ─▶ 批量消费者 �
    - 对已发布报告，`OPERATOR` 发起预定义动作申请（`EXPAND_DB_POOL`、`ISOLATE_SLOW_DOWNSTREAM`、`ROLLBACK_BAD_DEPLOY`、`RELIEVE_CPU_THROTTLE` 或兜底 `RESTORE_MOCK_OUTPUT`），`APPROVER` 核对动作参数的 SHA-256 指纹后审批，审批人不能是申请人。审批是零线程持久化状态机，`APPROVED → CONSUMED` 条件更新保证同一审批只消费一次；`deadline_at` 过期后不能审批或下发（I7）。
    - 审批通过后 `ActionDispatcher` Webhook SPI 在事务外调用一次外部动作接收方：本地指向 `mock-source`，生产可替换为 ITSM。只有携带同一 `requestId` 且状态 `APPLIED` 的回执才记为 `DISPATCHED`；明确拒绝记为 `FAILED`；超时、5xx、回执缺失或不匹配记为 `UNCERTAIN`，不自动重放并保留为可查询终态。回执只代表动作被接收，不代表故障已恢复；核心代码不包含 Mock 服务名。
    - 回执后由声明式恢复校验独立判定：调度行按条件更新领取，校验器在独立观察窗口内按启动时校验的 ClickHouse 聚合阈值规则（`GAUGE` 聚合值、`COUNTER` 重置感知增量）批量重查真实指标，结论为 `SIMULATED_RECOVERED` / `NOT_RECOVERED` / `INSUFFICIENT_DATA`。新增场景只增加规则、不改校验器代码；入库水位落后（`INGESTION_LAGGING`）、缺样本或计数器重置一律不能判为恢复。每次重查向 `recovery_verification` 追加 `(request_id, version)` 版本记录，历史只增不改、可查询；单条坏回执或记录不阻塞其他校验；ClickHouse 查询不包裹事务。
+6. **出站可靠回调（Transactional Outbox）**：
+   - 诊断结论发布、处突审批状态变化与恢复校验版本追加，都在同一业务事务内写入一条 `outbound_event`：回滚不产生事件，提交恰好产生一条。每个事件携带稳定 `event_id`，自动重试与人工重投都不改变它，接收方据此去重。
+   - 独立投递器以条件更新加租约领取到期事件，在任何数据库事务之外调用配置的 Webhook（本地 mock-source，生产 ITSM 或大屏）；暂时失败按确定性指数退避重试，达到尝试上限进入可查询的 `DEAD` 终态，可经 API/界面手动重投并复用同一 `event_id`。
+   - Webhook URL 与令牌仅从环境注入的构造器绑定配置读取，日志与事件不包含密钥。未配置端点时事件保持 `PENDING`，业务事务不受影响，也不伪造送达。

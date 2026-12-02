@@ -50,7 +50,8 @@ class RecoveryTransitionsTest {
     MyBatisExecutionStore store(State state) {
         var mapper = mock(TaskMapper.class);
         when(mapper.recover()).thenAnswer(invocation -> state.recover(3));
-        return new MyBatisExecutionStore(mapper, SchedulingProperties.defaults());
+        return new MyBatisExecutionStore(mapper, SchedulingProperties.defaults(),
+                io.rcagent.outbox.OutboundEventRecorder.noop());
     }
 
     @Test

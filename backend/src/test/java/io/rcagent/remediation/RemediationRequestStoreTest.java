@@ -10,7 +10,7 @@ class RemediationRequestStoreTest {
     @Test
     void decisionsAreTranslationFromIntentToPersistedState() {
         var mapper = mock(RemediationRequestMapper.class);
-        var store = new RemediationRequestStore(mapper);
+        var store = new RemediationRequestStore(mapper, io.rcagent.outbox.OutboundEventRecorder.noop());
         var task = UUID.randomUUID();
         var id = UUID.randomUUID();
         var fingerprint = "a".repeat(64);
