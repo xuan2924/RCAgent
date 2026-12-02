@@ -30,8 +30,9 @@ public record ToolPolicy(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Ma
 
     public static ToolPolicy defaults() {
         Map<String, Decision> tools = new TreeMap<>();
+        var configurable = ToolDefinitions.configurableNames();
         ToolDefinitions.definitions().stream()
-                .filter(tool -> ToolDefinitions.configurableNames().contains(tool.name()))
+                .filter(tool -> configurable.contains(tool.name()))
                 .forEach(tool -> tools.put(tool.name(), tool.defaultPolicy()));
         return new ToolPolicy(tools);
     }
