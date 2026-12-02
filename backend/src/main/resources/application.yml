@@ -80,10 +80,6 @@ rcagent:
   model:
     api-key: ${RCAGENT_MODEL_API_KEY:}
     base-url: ${RCAGENT_MODEL_BASE_URL:https://api.deepseek.com}
-  workspace:
-    enabled: ${WORKSPACE_ENABLED:false}
-    daemon: ${WORKSPACE_DAEMON:unix:///var/run/docker.sock}
-    image: ${WORKSPACE_IMAGE:rcagent-workspace:v0}
   verification:
     observation-seconds: ${VERIFICATION_OBSERVATION_SECONDS:60}
     ingestion-grace-seconds: ${VERIFICATION_INGESTION_GRACE_SECONDS:20}

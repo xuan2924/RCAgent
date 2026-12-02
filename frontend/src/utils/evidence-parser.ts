@@ -131,7 +131,7 @@ const SOURCE_LABELS: Record<string, string> = {
   KNOWLEDGE: '知识库匹配',
   KNOWLEDGE_HYBRID: '知识库匹配',
   KNOWLEDGE_KEYWORD: '知识库匹配',
-  WORKSPACE: '工作区沙箱',
+  TASK_ATTACHMENT: '任务附件',
   ROLE_SUMMARIES: '子角色摘要',
 }
 

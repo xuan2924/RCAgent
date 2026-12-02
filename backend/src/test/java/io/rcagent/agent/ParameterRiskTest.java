@@ -33,9 +33,9 @@ class ParameterRiskTest {
     @Test void defaultCapabilitiesAreReadOnlyAndPolicyCannotExpandThem() {
         var policy=ToolPolicy.defaults();
         var allowed=ToolDefinitions.effectiveTools(policy,false);
-        assertThat(allowed).containsExactlyInAnyOrder("read_evidence","query_logs","aggregate_log_patterns","list_metrics","query_metrics","query_histogram_quantiles","compare_metric_baseline","search_traces","get_trace","query_topology");
+        assertThat(allowed).containsExactlyInAnyOrder("read_evidence","read_attachment","query_logs","aggregate_log_patterns","list_metrics","query_metrics","query_histogram_quantiles","compare_metric_baseline","search_traces","get_trace","query_topology");
         assertThat(AgentSettings.defaults().systemPrompt(allowed)).doesNotContain("delegate_roles","search_knowledge","审批");
         assertThat(ToolDefinitions.effectiveTools(policy,true)).contains("delegate_roles");
-        assertThat(ToolDefinitions.effectiveTools(new ToolPolicy(Map.of("workspace",ToolPolicy.Decision.AUTO,"query_logs",ToolPolicy.Decision.CONFIRM),120),false)).containsExactly("query_logs");
+        assertThat(ToolDefinitions.effectiveTools(new ToolPolicy(Map.of("read_attachment",ToolPolicy.Decision.DENY,"query_logs",ToolPolicy.Decision.CONFIRM),120),false)).containsExactly("query_logs");
     }
 }

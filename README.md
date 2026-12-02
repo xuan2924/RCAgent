@@ -1,6 +1,6 @@
 # RCAgent（脉策）
 
-面向日志、指标与调用链的多信号运维诊断原型：统一数据接入、不可变告警分批、PG 有界任务引擎、默认单角色只读 ReAct 取证（保留子角色与离线沙箱隔离开关），以及人工确认的模拟修复与独立观测恢复校验。
+面向日志、指标与调用链的多信号运维诊断原型：统一数据接入、不可变告警分批、PG 有界任务引擎、默认单角色只读 ReAct 取证（保留子角色开关，支持任务级只读文本附件），以及人工确认的模拟修复与独立观测恢复校验。
 
 ## 架构一览
 
@@ -39,7 +39,7 @@ docker compose --project-name rcagent --env-file .env -f compose.yml -f compose.
 3. **对照着读核心源码**：
    - [01：观测数据面与告警接入](docs/reading/01-telemetry-and-alerts.md)
    - [02：任务调度、Agent 运行时与 SSE](docs/reading/02-task-and-agent.md)
-   - [03：知识库、离线沙箱与模拟恢复](docs/reading/03-knowledge-workspace-remediation.md)
+   - [03：知识库、任务附件与模拟恢复](docs/reading/03-knowledge-workspace-remediation.md)
    - [04：前端页面架构与数据库设计](docs/reading/04-frontend-and-db.md)
 4. **查技术取舍与准备面试**：
    - [架构决策记录索引（ADR 0001–0020）](docs/adr/README.md)

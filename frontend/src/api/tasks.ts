@@ -33,6 +33,3 @@ export function canCancelTask(status: string): boolean { return isTaskActive(sta
 export function canDecideTaskApproval(status: string): boolean {
   return status === 'RUNNING' || status === 'WAITING_APPROVAL'
 }
-export function canCleanTaskWorkspace(status: string): boolean {
-  return status === 'COMPLETED' || status === 'FAILED' || status === 'CANCELLED' || status === 'NEEDS_ATTENTION'
-}
