@@ -13,6 +13,7 @@ export const router = createRouter({ history: createWebHistory(), routes: [
   { path: '/alerts', component: () => import('./views/AlertsView.vue') },
   { path: '/knowledge', component: () => import('./views/KnowledgeView.vue') },
   { path: '/configuration', component: () => import('./views/AgentConfigurationView.vue') },
+  { path: '/aliases', component: () => import('./views/AliasAdminView.vue') },
   { path: '/metrics', component: () => import('./views/MetricsView.vue') },
   { path: '/traces', component: () => import('./views/TracesView.vue') },
   { path: '/evidence', component: () => import('./views/EvidenceView.vue') },
