@@ -43,13 +43,12 @@ class BackendStorageBenchmarkIT {
         Files.createDirectories(out());String pw=UUID.randomUUID().toString();
         try(var ch=new GenericContainer<>(IMAGE).withEnv("CLICKHOUSE_PASSWORD",pw).withExposedPorts(8123)
                 .withCreateContainerCmdModifier(c->c.getHostConfig().withMemory(3L<<30).withNanoCPUs(2_000_000_000L))
-                .waitingFor(Wait.forHttp("/ping"));var redis=new GenericContainer<>("redis:7.4.2-alpine").withExposedPorts(6379)
-                .withEnv("REDISCLI_AUTH",pw).withCommand("sh","-c","exec redis-server --requirepass \"$REDISCLI_AUTH\"")) {
-            ch.start();redis.start();save("containers.json",Map.of("ch",ch.getContainerId(),"redis",redis.getContainerId(),"chImage",IMAGE,"redisImage","redis:7.4.2-alpine"));
+                .waitingFor(Wait.forHttp("/ping"))) {
+            ch.start();save("containers.json",Map.of("ch",ch.getContainerId(),"chImage",IMAGE));
             for(String ddl:List.of("001_logs.sql","002_metrics.sql","004_v1_indexes_and_rollups.sql")){
                 ch.copyFileToContainer(MountableFile.forHostPath(Path.of("../deploy/clickhouse",ddl).toAbsolutePath()),"/tmp/ddl.sql");
                 var r=ch.execInContainer("sh","-c","clickhouse-client --password \"$CLICKHOUSE_PASSWORD\" --multiquery < /tmp/ddl.sql");assertThat(r.getExitCode()).as(ddl).isZero();}
-            http=new ClickHouseHttp(new TelemetryProperties(URI.create("http://"+ch.getHost()+":"+ch.getMappedPort(8123)),"default",pw,"logs","metrics","spans"),new StorageAdmission());
+            http=new ClickHouseHttp(new TelemetryProperties(URI.create("http://"+ch.getHost()+":"+ch.getMappedPort(8123)),"default",pw),new StorageAdmission());
             try {
                 tagged=new Tagged();metrics=new ClickHouseMetrics(tagged,JSON);
                 http.insert("INSERT INTO metrics_1m_epoch VALUES ("+(START.toEpochMilli()-60000)+")");
@@ -65,7 +64,6 @@ class BackendStorageBenchmarkIT {
                 Files.writeString(out().resolve("query-log.jsonl"),q+"\n",StandardOpenOption.CREATE_NEW);
                 save("wall.json",wall);save("writes.json",writes);
                 save("environment.json",Map.of("windowStart",START.toString(),"chVersion",scalar("SELECT version()"),"physicalMetrics",scalar("SELECT count() FROM metrics"),"uniqueMetrics",scalar("SELECT count() FROM metrics FINAL"),"settings",scalar("SELECT name,value FROM system.settings WHERE name IN ('max_threads','use_skip_indexes_if_final','use_skip_indexes','optimize_move_to_prewhere_if_final','use_query_condition_cache') ORDER BY name")));
-                new RedisStorageProbe().measure(redis,pw,()->scalar("SELECT count() FROM logs FINAL"));
             }finally{http.close();}
         }
     }

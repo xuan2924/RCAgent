@@ -73,9 +73,6 @@ rcagent:
   agent:
     allow-delegation: false
     interactive-approval: false
-  ingestion-limits:
-    window-seconds: ${INGESTION_LIMIT_WINDOW_SECONDS:60}
-    requests-per-window: ${INGESTION_LIMIT_REQUESTS:120}
   remediation:
     mock-url: ${RCAGENT_MOCK_CONTROL_URL:}
     control-token: ${MOCK_CONTROL_TOKEN:}
@@ -111,9 +108,6 @@ rcagent:
     clickhouse-url: ${CLICKHOUSE_URL:http://localhost:8123/}
     username: ${CLICKHOUSE_USER:rcagent}
     password: ${CLICKHOUSE_PASSWORD:}
-    log-topic: rcagent.logs.v1
-    metric-topic: rcagent.metrics.v1
-    span-topic: rcagent.spans.v1
   otlp:
     log-topic: rcagent.otlp.logs.v1
     metric-topic: rcagent.otlp.metrics.v1

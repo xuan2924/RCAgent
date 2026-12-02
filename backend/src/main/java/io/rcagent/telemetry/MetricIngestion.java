@@ -8,12 +8,8 @@ import java.util.List;
 
 @Service
 public class MetricIngestion {
-    private final MetricPublisher publisher;
     private final Validator validator;
-    public MetricIngestion(MetricPublisher publisher,Validator validator) { this.publisher=publisher; this.validator=validator; }
-    public IngestionReceipt accept(List<MetricSample> samples) {
-        validate(samples); publisher.publish(List.copyOf(samples)); return IngestionReceipt.kafka(samples.size());
-    }
+    public MetricIngestion(Validator validator) { this.validator=validator; }
     static boolean safeLabels(java.util.Map<String,String> labels) {
         return labels.size()<=16 && labels.entrySet().stream().allMatch(e -> e.getKey().length()<=64
                 && e.getValue().length()<=256 && !java.util.Set.of("trace_id","span_id","request_id","user_id")

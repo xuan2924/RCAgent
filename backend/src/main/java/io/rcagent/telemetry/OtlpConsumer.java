@@ -24,7 +24,8 @@ public class OtlpConsumer {
     }
     @KafkaListener(topics="${rcagent.otlp.log-topic}",groupId="rcagent-otlp-logs-v1",containerFactory="otlpContainerFactory",concurrency="2")
     public void logs(List<ConsumerRecord<String,byte[]>> records) {
-        batches.consumeBinary(records,config.logTopic(),decoder::logs,entries -> { if (!entries.isEmpty()) logs.validate(entries); },logStore::append);
+        batches.consumeBinary(records,config.logTopic(),(payload,rejections) -> decoder.logs(payload,
+                (index,error) -> rejections.add(new KafkaBatches.Rejection(index,error.code()))),logStore::append);
     }
     @KafkaListener(topics="${rcagent.otlp.metric-topic}",groupId="rcagent-otlp-metrics-v1",containerFactory="otlpContainerFactory",concurrency="2")
     public void metrics(List<ConsumerRecord<String,byte[]>> records) {
@@ -33,6 +34,7 @@ public class OtlpConsumer {
     }
     @KafkaListener(topics="${rcagent.otlp.span-topic}",groupId="rcagent-otlp-spans-v1",containerFactory="otlpContainerFactory",concurrency="2")
     public void spans(List<ConsumerRecord<String,byte[]>> records) {
-        batches.consumeBinary(records,config.spanTopic(),decoder::spans,entries -> { if (!entries.isEmpty()) spans.validate(entries); },spanStore::append);
+        batches.consumeBinary(records,config.spanTopic(),(payload,rejections) -> decoder.spans(payload,
+                (index,error) -> rejections.add(new KafkaBatches.Rejection(index,error.code()))),spanStore::append);
     }
 }
