@@ -17,8 +17,8 @@ public class AlertConfiguration {
     }
 
     @Bean
-    AlertNormalizer alertNormalizer(ObjectMapper json, AlertProperties config) {
-        return new AlertNormalizer(json, config.source());
+    AlertNormalizer alertNormalizer(ObjectMapper json, AlertProperties config, io.rcagent.alias.ServiceAliasService aliases) {
+        return new AlertNormalizer(json, config.source(), name -> aliases.resolve(name, null).service());
     }
 
     @Bean

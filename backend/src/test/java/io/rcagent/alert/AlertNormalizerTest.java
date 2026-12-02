@@ -124,6 +124,15 @@ class AlertNormalizerTest {
     }
 
     @Test
+    void chineseCiNameIsResolvedToTheCanonicalServiceBeforeValidation() {
+        var aliased = new AlertNormalizer(new ObjectMapper(), "primary", name -> "订单服务".equals(name) ? "orders" : name);
+        var notice = aliased.normalize(webhook(Map.of("service_name", "订单服务", "alertname", "连接池耗尽"), Map.of(), null)).notices().getFirst();
+        assertThat(notice.scope().service()).isEqualTo("orders");
+        var unknown = aliased.normalize(webhook(Map.of("service_name", "未登记服务"), Map.of(), null)).notices().getFirst();
+        assertThat(unknown.scope().service()).isNull();
+    }
+
+    @Test
     void preservesTruncationAndRejectsInconsistentGroupsBeforePersistence() {
         var item = webhook(Map.of("service_name", "orders"), Map.of(), null).alerts().getFirst();
         var batch =

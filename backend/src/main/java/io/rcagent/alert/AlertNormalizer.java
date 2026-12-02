@@ -44,11 +44,19 @@ public final class AlertNormalizer {
     private final ObjectMapper json;
     private final String source;
 
+    private final java.util.function.Function<String, String> resolver;
+
     public AlertNormalizer(ObjectMapper json, String source) {
+        this(json, source, name -> name);
+    }
+
+    /** The resolver maps an upstream CI name to the canonical service; it must not run inside a transaction. */
+    public AlertNormalizer(ObjectMapper json, String source, java.util.function.Function<String, String> resolver) {
         if (source == null || !source.matches("[a-zA-Z0-9._:-]{1,64}"))
             throw new IllegalArgumentException("Invalid alert source identifier");
         this.json = json;
         this.source = source;
+        this.resolver = java.util.Objects.requireNonNull(resolver);
     }
 
     public Batch normalize(AlertWebhook webhook) {
@@ -112,10 +120,11 @@ public final class AlertNormalizer {
                 new ArrayList<>(notices.values()), repeats);
     }
 
-    private static String service(Map<String, String> labels) {
+    private String service(Map<String, String> labels) {
         String standard = labels.get("service_name"), legacy = labels.get("service");
         if (standard != null && legacy != null && !standard.equals(legacy)) return null;
         String service = standard != null ? standard : legacy;
+        if (service != null) service = resolver.apply(service);
         return service != null && service.matches("[a-zA-Z0-9._:-]{1,128}") ? service : null;
     }
 
