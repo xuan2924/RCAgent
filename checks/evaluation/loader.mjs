@@ -22,7 +22,7 @@ export function rebaseBundle(bundle, anchorEpochMs = Date.now() - 300_000) {
   }
   const window = {start:new Date(anchorEpochMs + start).toISOString(), end:new Date(anchorEpochMs + end).toISOString()}
   const logs = bundle.logs.map(r => ({eventId:r.eventId,timestampMillis:millis(r.offsetMs),service:r.service,instance:r.instance,severity:r.severity,message:r.message,traceId:r.traceId??null,spanId:r.spanId??null}))
-  const metrics = bundle.metrics.map(r => ({eventId:r.eventId,timestampMillis:millis(r.offsetMs),service:r.service,instance:r.instance,name:r.name,kind:r.kind,unit:r.unit,labelsJson:sortedJson(r.labels),value:r.value}))
+  const metrics = bundle.metrics.map(r => ({eventId:r.eventId,timestampMillis:millis(r.offsetMs),service:r.service,instance:r.instance,name:r.name,kind:r.kind,unit:r.unit,labels:Object.fromEntries(Object.entries(r.labels??{}).map(([k,v])=>[k,String(v)])),value:r.value}))
   const spans = bundle.spans.map(r => {
     if (!Number.isSafeInteger(r.durationMs) || r.durationMs < 0 || r.offsetMs + r.durationMs > end) throw new Error('Invalid span duration')
     const nanos = BigInt(millis(r.offsetMs)) * 1_000_000n
