@@ -22,9 +22,10 @@ public class SecurityConfig {
         return org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl.fromHierarchy(
                 "ROLE_ADMIN > ROLE_APPROVER\nROLE_APPROVER > ROLE_OPERATOR\nROLE_OPERATOR > ROLE_VIEWER");
     }
-    @Bean UserDetailsService users(AuthProperties config) {
-        return new InMemoryUserDetailsManager(User.withUsername(config.username()).password(config.passwordHash()).roles("ADMIN").build());
+    @Bean AuthBackend authBackend(AuthProperties config) {
+        return "oidc".equals(config.provider()) ? new OidcAuthBackend() : new LocalAccountBackend(config);
     }
+    @Bean UserDetailsService users(AuthBackend backend) { return backend.userDetailsService(); }
     @Bean SecurityFilterChain security(HttpSecurity http, ObjectMapper json) throws Exception {
         return http.authorizeHttpRequests(a -> a.requestMatchers("/api/session/csrf", "/api/session/login", "/error").permitAll()
                         .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/api/telemetry/kafka-health").hasRole("ADMIN")
