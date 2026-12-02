@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError } from './client'
+import { api, ApiError, setUnauthorizedHandler } from './client'
 
 afterEach(() => vi.unstubAllGlobals())
 describe('API boundary', () => {
@@ -22,6 +22,17 @@ describe('API boundary', () => {
   it('preserves wrong-password feedback instead of treating it as an expired session', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"code":"INVALID_CREDENTIALS","message":"用户名或密码错误"}', { status: 401 })))
     await expect(api('/session/login')).rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS', message: '用户名或密码错误' })
+  })
+  it('notifies the session-expiry handler once per protected 401 but not for a wrong-password login', async () => {
+    const expired = vi.fn()
+    setUnauthorizedHandler(expired)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 401 })))
+    await expect(api('/tasks')).rejects.toMatchObject({ status: 401 })
+    expect(expired).toHaveBeenCalledTimes(1)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"code":"INVALID_CREDENTIALS","message":"x"}', { status: 401 })))
+    await expect(api('/session/login')).rejects.toMatchObject({ status: 401 })
+    expect(expired).toHaveBeenCalledTimes(1)
+    setUnauthorizedHandler(null)
   })
   it('preserves typed API errors', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"code":"INVALID_WINDOW","message":"时间范围无效"}', { status: 400 })))

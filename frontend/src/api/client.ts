@@ -2,6 +2,10 @@ export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message) }
 }
 
+let unauthorizedHandler: (() => void) | null = null
+/** Session expiry hook: the app registers cleanup (clear session, stop polling/SSE, go to login). */
+export function setUnauthorizedHandler(handler: (() => void) | null) { unauthorizedHandler = handler }
+
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)
   if (options.method && !['GET', 'HEAD'].includes(options.method)) {
@@ -13,7 +17,11 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   catch { throw new ApiError(0, 'NETWORK', '无法连接服务，请检查网络后重试') }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
-    if (response.status === 401) throw new ApiError(401, body.code ?? 'UNAUTHENTICATED', body.message ?? '请先登录或重新登录')
+    if (response.status === 401) {
+      // A wrong password is feedback for the login form, not an expired session.
+      if (body.code !== 'INVALID_CREDENTIALS') unauthorizedHandler?.()
+      throw new ApiError(401, body.code ?? 'UNAUTHENTICATED', body.message ?? '请先登录或重新登录')
+    }
     throw new ApiError(response.status, body.code ?? 'REQUEST_FAILED', body.message ?? '请求失败，请刷新后重试')
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
