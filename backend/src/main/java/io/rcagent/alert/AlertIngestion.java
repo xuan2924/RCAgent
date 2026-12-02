@@ -64,7 +64,7 @@ public class AlertIngestion {
             return plan.withQueueFull();
         } catch (DataAccessException | TransactionException uncertain) {
             LOG.warn("Alert task creation uncertain ({}), archive is committed", uncertain.getClass().getSimpleName());
-            return plan.withQueueFull();
+            return plan.withoutTasks(AlertTaskPolicy.Action.TASK_CREATE_FAILED);
         }
     }
 }

@@ -39,9 +39,14 @@ public record AlertPlan(
 
     /** Receipt for a plan whose task transaction was refused for quota: archived, no task. */
     public Receipt withQueueFull() {
+        return withoutTasks(AlertTaskPolicy.Action.QUEUE_FULL);
+    }
+
+    /** Receipt for a plan whose task transaction did not commit: archived, no task, with the reason. */
+    public Receipt withoutTasks(AlertTaskPolicy.Action reason) {
         var mapped = receipt.items().stream()
                 .map(i -> i.action() == AlertTaskPolicy.Action.CREATE || i.taskId() != null
-                        ? new Item(i.eventId(), i.alertId(), i.groupId(), AlertTaskPolicy.Action.QUEUE_FULL, i.disposition(), null)
+                        ? new Item(i.eventId(), i.alertId(), i.groupId(), reason, i.disposition(), null)
                         : i)
                 .toList();
         return new Receipt(receipt.confirmation(), receipt.received(), receipt.duplicateEvents(), 0, mapped);

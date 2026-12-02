@@ -146,6 +146,17 @@ class AlertIngestionTest {
         assertThat(store.tasks).isEmpty();
     }
 
+    @Test
+    void databaseFailureInTheTaskTransactionIsNotReportedAsQuotaFull() {
+        var store = new MemoryStore();
+        store.taskFailure = true;
+        var receipt = service(store, new SerializedTransactions()).accept(notification(false));
+        assertThat(receipt.createdTasks()).isZero();
+        assertThat(receipt.items().getFirst().action()).isEqualTo(AlertTaskPolicy.Action.TASK_CREATE_FAILED);
+        assertThat(store.alerts).hasSize(1);
+        assertThat(store.events).hasSize(1);
+    }
+
     private static final class SerializedTransactions implements TransactionOperations {
         @Override
         public synchronized <T> T execute(TransactionCallback<T> callback) {
@@ -159,6 +170,7 @@ class AlertIngestionTest {
         final Set<String> events = new HashSet<>(), contexts = new HashSet<>();
         final Map<UUID, TaskView> tasks = new HashMap<>();
         boolean quotaFull;
+        boolean taskFailure;
 
         public AlertPlan.Snapshot lockSnapshot(AlertNormalizer.Batch batch) {
             return new AlertPlan.Snapshot(
@@ -175,6 +187,7 @@ class AlertIngestionTest {
 
         public void createTasks(AlertPlan plan) {
             if (quotaFull) throw new BusinessException("ALERT_QUEUE_FULL", "full", org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
+            if (taskFailure) throw new DataAccessResourceFailureException("db down");
             plan.alerts().forEach(alert -> alerts.put(alert.id(), alert));
             plan.groups().forEach(group -> groups.put(group.id(), group));
             plan.contexts()
