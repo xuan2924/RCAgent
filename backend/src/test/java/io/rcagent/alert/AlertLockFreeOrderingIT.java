@@ -39,11 +39,11 @@ class AlertLockFreeOrderingIT {
         var starts = NOW.minusSeconds(1500 - round * 60L);
         var list = new ArrayList<AlertWebhook.Alert>();
         for (int i = 0; i < ALERTS; i++) {
-            list.add(new AlertWebhook.Alert("firing", Map.of("alertname", "alert-" + i, "service_name", "orders"),
+            list.add(new AlertWebhook.Alert("firing", Map.of("alertname", "alert-" + i, "service_name", "svc-" + i),
                     Map.of("summary", "s"), starts, null, null));
         }
         if (reversed) Collections.reverse(list);
-        return new AlertWebhook("4", "group", "firing", "rcagent", Map.of("service_name", "orders"), 0L, list);
+        return new AlertWebhook("4", "group", "firing", "rcagent", Map.of(), 0L, list);
     }
 
     @Test
