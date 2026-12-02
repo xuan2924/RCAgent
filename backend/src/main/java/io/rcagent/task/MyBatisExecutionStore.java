@@ -20,7 +20,6 @@ public class MyBatisExecutionStore implements ExecutionStore {
 
     @Transactional
     public Optional<RunIdentity> claimNext() {
-        mapper.lockAdmission();
         mapper.expireQueued();
         if (mapper.activeRuns()>=config.maxActiveRuns()) return Optional.empty();
         UUID token=UUID.randomUUID();
@@ -64,7 +63,6 @@ public class MyBatisExecutionStore implements ExecutionStore {
 
     @Transactional
     public int recover() {
-        mapper.lockAdmission();
         // Local worker slots can stay occupied for minutes; expire queued rows even then.
         mapper.expireQueued();
         return mapper.recover(config.maxAttempts(), config.timeoutSeconds());

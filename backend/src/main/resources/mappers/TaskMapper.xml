@@ -32,7 +32,7 @@
     </foreach>
   </insert>
   <select id="lockAdmission" resultType="boolean" useCache="false" flushCache="true">
-    SELECT singleton FROM diagnosis_admission_guard WHERE singleton FOR UPDATE
+    SELECT true FROM (SELECT pg_advisory_xact_lock(hashtext('diagnosis_admission'))) AS admission
   </select>
   <select id="countOpen" resultType="int">
     SELECT count(*) FROM diagnosis_task WHERE source_type=#{source} AND status IN ('QUEUED','RUNNING','WAITING_APPROVAL')

@@ -52,10 +52,6 @@ CREATE TRIGGER diagnosis_task_queued_notify_insert AFTER INSERT ON diagnosis_tas
 CREATE TRIGGER diagnosis_task_queued_notify_update AFTER UPDATE OF status ON diagnosis_task
     FOR EACH ROW WHEN (NEW.status = 'QUEUED' AND OLD.status IS DISTINCT FROM 'QUEUED') EXECUTE FUNCTION notify_task_queued();
 
--- [legacy: 09] global admission lock
-CREATE TABLE diagnosis_admission_guard (singleton boolean PRIMARY KEY CHECK (singleton));
-INSERT INTO diagnosis_admission_guard VALUES (true);
-
 -- [reserved: 09] versioned runtime parameters (no free-form prompt)
 CREATE TABLE runtime_config (
     version bigint PRIMARY KEY CHECK (version > 0),
