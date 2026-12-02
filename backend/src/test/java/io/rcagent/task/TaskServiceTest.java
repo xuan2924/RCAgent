@@ -11,7 +11,10 @@ import java.util.*;
 
 class TaskServiceTest {
     private final TaskStore store = new MemoryStore();
-    private final TaskService service = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class));
+    private static io.rcagent.alias.ServiceAliasService passThroughAliases() {
+        return new io.rcagent.alias.ServiceAliasService(org.mockito.Mockito.mock(io.rcagent.alias.AliasStore.class));
+    }
+    private final TaskService service = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), passThroughAliases());
     private final Instant start = Instant.parse("2026-01-01T00:00:00Z");
 
     @Test
@@ -65,6 +68,20 @@ class TaskServiceTest {
         assertThat(service.create(new TaskRequest("timeout","orders",start,same.end(),"second"),"admin").id()).isNotEqualTo(original.id());
     }
 
+    @Test void replayingTheSameRequestIdWithADifferentDomainIsAnIdempotencyConflict() {
+        var original = service.create(new TaskRequest("timeout", "orders", start, start.plusSeconds(60), "req-dom", "shop"), "admin");
+
+        assertThat(service.create(new TaskRequest("timeout", "orders", start, start.plusSeconds(60), "req-dom", "shop"), "admin"))
+                .isEqualTo(original);
+        assertThatThrownBy(() -> service.create(new TaskRequest("timeout", "orders", start, start.plusSeconds(60), "req-dom", "finance"), "admin"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.code()).isEqualTo("TASK_IDEMPOTENCY_CONFLICT");
+                    assertThat(e.status().value()).isEqualTo(409);
+                });
+        assertThatThrownBy(() -> service.create(new TaskRequest("timeout", "orders", start, start.plusSeconds(60), "req-dom"), "admin"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("TASK_IDEMPOTENCY_CONFLICT"));
+    }
+
     @Test void losingInsertRechecksCommittedReceiptOutsideFailedWrite() {
         var racing = new MemoryStore() {
             public TaskView insertManual(TaskView task,String key,String digest) {
@@ -73,7 +90,7 @@ class TaskServiceTest {
                 throw new org.springframework.dao.DuplicateKeyException("lost unique race");
             }
         };
-        var result = new TaskService(racing,org.mockito.Mockito.mock(ExecutionStore.class))
+        var result = new TaskService(racing,org.mockito.Mockito.mock(ExecutionStore.class),passThroughAliases())
                 .create(new TaskRequest("timeout","orders",start,start.plusSeconds(60),"req"),"admin");
         assertThat(racing.rows.values()).containsExactly(result);
     }

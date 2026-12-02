@@ -50,7 +50,7 @@ class PgTaskEngineIT {
         var ds=ctx.getBean(HikariDataSource.class);
         Flyway.configure().dataSource(ds).load().migrate(); db=new JdbcTemplate(ds);
         db.execute("TRUNCATE diagnosis_task,alert_record,alert_event,alert_group CASCADE");
-        engine=ctx.getBean(MyBatisExecutionStore.class); tasks=new TaskService(ctx.getBean(MyBatisTaskStore.class),engine);
+        engine=ctx.getBean(MyBatisExecutionStore.class); tasks=new TaskService(ctx.getBean(MyBatisTaskStore.class),engine,new io.rcagent.alias.ServiceAliasService(org.mockito.Mockito.mock(io.rcagent.alias.AliasStore.class)));
     }
     @AfterEach void close() { ctx.close(); }
     TaskView manual(String key) { return tasks.create(new TaskRequest("symptom","orders",Instant.EPOCH,Instant.EPOCH.plusSeconds(60),key),"admin"); }
