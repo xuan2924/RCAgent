@@ -40,6 +40,18 @@ CREATE UNIQUE INDEX diagnosis_task_manual_request_uq ON diagnosis_task(created_b
 CREATE INDEX diagnosis_task_queued ON diagnosis_task(created_at ASC, id ASC) WHERE status='QUEUED';
 CREATE INDEX diagnosis_task_active_source ON diagnosis_task(source_type) WHERE status IN ('QUEUED','RUNNING','WAITING_APPROVAL');
 
+-- Wake idle workers as soon as a task becomes claimable (new row, or requeued by recovery).
+CREATE FUNCTION notify_task_queued() RETURNS trigger AS $$
+BEGIN
+    PERFORM pg_notify('task_queued', NEW.id::text);
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER diagnosis_task_queued_notify_insert AFTER INSERT ON diagnosis_task
+    FOR EACH ROW WHEN (NEW.status = 'QUEUED') EXECUTE FUNCTION notify_task_queued();
+CREATE TRIGGER diagnosis_task_queued_notify_update AFTER UPDATE OF status ON diagnosis_task
+    FOR EACH ROW WHEN (NEW.status = 'QUEUED' AND OLD.status IS DISTINCT FROM 'QUEUED') EXECUTE FUNCTION notify_task_queued();
+
 -- [legacy: 09] global admission lock
 CREATE TABLE diagnosis_admission_guard (singleton boolean PRIMARY KEY CHECK (singleton));
 INSERT INTO diagnosis_admission_guard VALUES (true);
