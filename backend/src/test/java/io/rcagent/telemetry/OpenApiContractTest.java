@@ -20,7 +20,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = {ObservationDiscoveryController.class, io.rcagent.attachment.AttachmentController.class}, properties = {
+@WebMvcTest(controllers = {ObservationDiscoveryController.class, io.rcagent.attachment.AttachmentController.class, io.rcagent.agent.AgentController.class}, properties = {
         "rcagent.auth.accounts[0].username=admin", "rcagent.auth.accounts[0].role=ADMIN",
         "rcagent.auth.accounts[0].password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
 @Import(SecurityConfig.class)
@@ -31,6 +31,11 @@ class OpenApiContractTest {
     @MockitoBean ObservationDiscovery discovery;
     @MockitoBean io.rcagent.attachment.AttachmentService attachmentService;
     @MockitoBean io.rcagent.task.TaskService taskService;
+    @MockitoBean io.rcagent.agent.AgentConfigurationService agentConfiguration;
+    @MockitoBean io.rcagent.agent.AgentMapper agentMapper;
+    @MockitoBean io.rcagent.agent.AgentEventStreams agentStreams;
+    @MockitoBean io.rcagent.agent.ChildExecutions agentChildren;
+    @MockitoBean io.rcagent.agent.InvocationLedger agentLedger;
 
     @Test void apiDocsRequireAdministrator() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());

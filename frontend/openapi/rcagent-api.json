@@ -1,6 +1,47 @@
 {
   "components" : {
     "schemas" : {
+      "AgentLimits" : {
+        "properties" : {
+          "contextCharacters" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "responseCharacters" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rounds" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "toolCalls" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "AgentSettings" : {
+        "properties" : {
+          "limits" : {
+            "$ref" : "#/components/schemas/AgentLimits"
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "prompt" : {
+            "type" : "string"
+          },
+          "roles" : {
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/RoleSettings"
+            },
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      },
       "AttachmentView" : {
         "properties" : {
           "byteLength" : {
@@ -28,6 +69,161 @@
         "required" : [ "byteLength", "filename", "id", "mediaType", "uploadedAt", "uploadedBy" ],
         "type" : "object"
       },
+      "DiagnosticReport" : {
+        "properties" : {
+          "affectedServices" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "causes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Hypothesis"
+            },
+            "type" : "array"
+          },
+          "missingData" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "observations" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Observation"
+            },
+            "type" : "array"
+          },
+          "recommendations" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Recommendation"
+            },
+            "type" : "array"
+          },
+          "relatedTraces" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RelatedTrace"
+            },
+            "type" : "array"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "suspectedSources" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SuspectedSource"
+            },
+            "type" : "array"
+          },
+          "uncertainties" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "verdict" : {
+            "enum" : [ "CANDIDATES", "NO_ANOMALY_OBSERVED", "INSUFFICIENT_EVIDENCE" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "Event" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "invocationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "id", "runId", "summary", "type" ],
+        "type" : "object"
+      },
+      "Evidence" : {
+        "properties" : {
+          "content" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "hasObservations" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "invocationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "scope" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "source" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "Hypothesis" : {
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "evidenceIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "Invocations" : {
+        "properties" : {
+          "knownUsage" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Row"
+            },
+            "type" : "array"
+          },
+          "total" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "JsonNode" : { },
       "MetricDescriptor" : {
         "properties" : {
           "kind" : {
@@ -74,6 +270,165 @@
         },
         "type" : "object"
       },
+      "Observation" : {
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "evidenceIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "Recommendation" : {
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "commandExamples" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "preconditions" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "risk" : {
+            "type" : "string"
+          },
+          "rollback" : {
+            "type" : "string"
+          },
+          "steps" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "target" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RelatedTrace" : {
+        "properties" : {
+          "evidenceIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ReportView" : {
+        "properties" : {
+          "report" : {
+            "$ref" : "#/components/schemas/DiagnosticReport"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RoleSettings" : {
+        "properties" : {
+          "limits" : {
+            "$ref" : "#/components/schemas/AgentLimits"
+          },
+          "prompt" : {
+            "type" : "string"
+          },
+          "tools" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array",
+            "uniqueItems" : true
+          }
+        },
+        "type" : "object"
+      },
+      "Row" : {
+        "properties" : {
+          "actorRole" : {
+            "type" : "string"
+          },
+          "childId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "finishReason" : {
+            "type" : "string"
+          },
+          "finishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "inputTokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "invocationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "latencyMs" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "mode" : {
+            "type" : "string"
+          },
+          "outputTokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "roundNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "taskId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "totalTokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "ServicesResult" : {
         "properties" : {
           "end" : {
@@ -96,6 +451,41 @@
         },
         "required" : [ "end", "services", "start", "truncated" ],
         "type" : "object"
+      },
+      "SseEmitter" : {
+        "properties" : {
+          "timeout" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "SuspectedSource" : {
+        "properties" : {
+          "evidenceIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "service" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "View" : {
+        "properties" : {
+          "keyConfigured" : {
+            "type" : "boolean"
+          },
+          "settings" : {
+            "$ref" : "#/components/schemas/AgentSettings"
+          }
+        },
+        "type" : "object"
       }
     }
   },
@@ -105,6 +495,263 @@
   },
   "openapi" : "3.1.0",
   "paths" : {
+    "/api/configuration/agent" : {
+      "get" : {
+        "operationId" : "configuration",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/View"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "agent-controller" ]
+      },
+      "put" : {
+        "operationId" : "configure",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AgentSettings"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/View"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "agent-controller" ]
+      }
+    },
+    "/api/tasks/{id}/children" : {
+      "get" : {
+        "operationId" : "children",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/View"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "agent-controller" ]
+      }
+    },
+    "/api/tasks/{id}/events" : {
+      "get" : {
+        "operationId" : "events",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "after",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/Event"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "agent-controller" ]
+      }
+    },
+    "/api/tasks/{id}/evidence" : {
+      "get" : {
+        "operationId" : "evidence",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "run",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/Evidence"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "agent-controller" ]
+      }
+    },
+    "/api/tasks/{id}/invocations" : {
+      "get" : {
+        "operationId" : "invocations",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "run",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Invocations"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "agent-controller" ]
+      }
+    },
+    "/api/tasks/{id}/report" : {
+      "get" : {
+        "operationId" : "report",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReportView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "agent-controller" ]
+      }
+    },
+    "/api/tasks/{id}/stream" : {
+      "get" : {
+        "operationId" : "stream",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Last-Event-ID",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "after",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SseEmitter"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "agent-controller" ]
+      }
+    },
     "/api/tasks/{task}/attachments" : {
       "get" : {
         "operationId" : "list",
