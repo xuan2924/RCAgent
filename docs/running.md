@@ -41,7 +41,9 @@ PostgreSQL 迁移要求 RCAgent 独占目标 schema。请为原型分配独立�
    - 在页面查看 `DISPATCHED` / `FAILED` / `UNCERTAIN` 与外部回执。回执只表示动作被接收，不代表故障已恢复；`UNCERTAIN` 不会被自动重放。未配置下发端点时页面会明确提示且不能发起申请。
    - `DISPATCHED` 后在“恢复校验时间线”观察追加版本：校验器在独立观察窗口按 `rcagent.recovery.rules` 的声明式聚合阈值规则重查真实指标，结论为 `SIMULATED_RECOVERED` / `NOT_RECOVERED` / `INSUFFICIENT_DATA`。入库水位落后、缺样本或 `COUNTER` 重置都不会判为恢复；每次重查新增版本，旧版本仍可查看。可故意下发与真实场景不匹配的动作（例如慢下游场景选择 `EXPAND_DB_POOL`），确认回执为 `APPLIED` 但校验结论为 `NOT_RECOVERED`。
    - 在“出站投递”页查看 `DEAD` 事件：诊断发布、审批状态变化与恢复校验结论各产生一条出站事件，事件在业务事务内写入、在事务外投递。可停掉 mock-source 观察指数退避与 `DEAD`，恢复后手动重投；接收方按 `event_id` 去重，重复投递不会产生第二条业务事实。
-4. **知识库与向量检索（可选）**：
+4. **报告准度反馈**：
+   - 在已完结任务报告页提交准度反馈：是否准确、实际根因与备注。接口为 `GET/POST /api/tasks/{task}/report/feedback`，仅已发布报告可写；同一账号对同一运行的重复提交覆盖原反馈，报告正文不变。
+5. **知识库与向量检索（可选）**：
    - 在已完结报告中把结论导入 `/knowledge`，测试关键词检索；配置 Embedding 端点后保存或更新条目，等待后台 worker 自动批量向量化（配置页显示总数/就绪/待索引与最近批次），再验证 RRF 混合检索；停用 Embedding 可验证关键词降级提示。Agent 的 `search_knowledge` 结果只是历史参考，不能单独支撑 `CANDIDATES` 或 `NO_ANOMALY_OBSERVED`。
 
 ## 4. 数据、凭证与排障提示
@@ -50,7 +52,7 @@ PostgreSQL 迁移要求 RCAgent 独占目标 schema。请为原型分配独立�
 - **无服务单测命令**：
   - 后端：`mvn -f backend/pom.xml test`
   - Mock：`mvn -f mock/pom.xml test`
-  - 前端（`frontend/` 下）：`npm run typecheck && npm run check:styles && npm test && npm run build`
+  - 前端（`frontend/` 下）：`npm run typecheck && npm run check:styles && npm test && npm run check:api-types && npm run build`
 - **常见排查**：
   - 登录后 401/403：核对本机 HTTP 时 `COOKIE_SECURE=false` 且浏览器通过 `127.0.0.1:8080` 同源访问。
   - 诊断提示 `DIAGNOSTICS_NOT_CONFIGURED`：确认启动环境中已注入 `RCAGENT_MODEL_API_KEY`。
