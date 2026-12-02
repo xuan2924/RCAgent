@@ -66,6 +66,36 @@ class RunEvidenceTest {
     }
 
     @Test
+    void knowledgeOnlyReportsCannotConcludeCandidatesOrNoAnomalyObserved() {
+        UUID knowledge = UUID.randomUUID();
+        var ledger = new RunEvidence(UUID.randomUUID(), UUID.randomUUID());
+        ledger.saved(knowledge, new DiagnosticTools.Result("KNOWLEDGE",
+                "{\"mode\":\"KEYWORD\",\"matches\":[{\"title\":\"历史手册\"}]}", false, Set.of()));
+        assertThat(ledger.hasCurrentRunObservationQuery()).isFalse();
+
+        var candidates = new DiagnosticReport(DiagnosticReport.Verdict.CANDIDATES, "历史案例",
+                List.of(), List.of(new DiagnosticReport.Hypothesis("手册提示连接池问题", List.of(knowledge))),
+                List.of(), List.of("覆盖未知"), List.of(), List.of());
+        assertThatThrownBy(() -> ledger.validate(candidates))
+                .extracting("code").isEqualTo("REPORT_SUPPORT_MISSING");
+
+        var noAnomaly = new DiagnosticReport(DiagnosticReport.Verdict.NO_ANOMALY_OBSERVED, "手册正常",
+                List.of(), List.of(),
+                List.of(new DiagnosticReport.Observation("历史手册没有异常描述", List.of(knowledge))),
+                List.of(), List.of(), List.of());
+        assertThatThrownBy(() -> ledger.validate(noAnomaly))
+                .extracting("code").isEqualTo("REPORT_SUPPORT_MISSING");
+
+        // Historical references are never promoted to observation entries, even when evidence is insufficient.
+        var insufficient = new DiagnosticReport(DiagnosticReport.Verdict.INSUFFICIENT_EVIDENCE, "只能参考历史",
+                List.of(), List.of(),
+                List.of(new DiagnosticReport.Observation("历史手册仅供参考", List.of(knowledge))),
+                List.of("没有当前观测"), List.of(), List.of());
+        assertThatThrownBy(() -> ledger.validate(insufficient))
+                .extracting("code").isEqualTo("REPORT_OBSERVATION_REFERENCE_INVALID");
+    }
+
+    @Test
     void savedEvidenceIsUsableButAnotherLeaseAttemptIsNot() {
         UUID task = UUID.randomUUID(), run = UUID.randomUUID(), evidence = UUID.randomUUID();
         var ledger = new RunEvidence(task, run);

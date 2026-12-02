@@ -43,7 +43,7 @@ class ToolPolicyTest {
     }
 
     @Test
-    void effectiveToolsKeepHiddenKnowledgeAndApplyDenyPolicy() {
+    void effectiveToolsExposeKnowledgeReferenceAndApplyDenyPolicy() {
         var policy = ToolPolicy.defaults();
         assertThat(ToolDefinitions.effectiveTools(policy))
                 .containsExactlyInAnyOrder(
@@ -58,7 +58,12 @@ class ToolPolicyTest {
                         "search_traces",
                         "get_trace",
                         "query_topology",
-                        "submit_report")
+                        "search_knowledge",
+                        "submit_report");
+        assertThat(ToolDefinitions.require("search_knowledge").evidenceKind())
+                .isEqualTo(ToolDefinitions.EvidenceKind.REFERENCE);
+        assertThat(ToolDefinitions.effectiveTools(
+                        new ToolPolicy(Map.of("search_knowledge", ToolPolicy.Decision.DENY))))
                 .doesNotContain("search_knowledge");
         assertThat(
                         ToolDefinitions.effectiveTools(

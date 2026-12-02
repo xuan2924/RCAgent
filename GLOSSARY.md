@@ -12,6 +12,10 @@
 - **运行（Run）**：一次 `lease_token` 领取对应的诊断执行。运行内写入以租约令牌与 `RUNNING` 状态为条件；租约中断后的重试开启全新运行，不复用旧运行的查询证据或对话。
 - **阶段一预取（Phase 1 Prefetch）**：诊断开始时确定性并行执行的日志、指标目录与调用链三类只读查询；结果带工具调用身份保存为本运行证据，计入“至少一次真实观测查询”，但不代表数据完整。
 - **报告提交（submit_report）**：模型提交结构化诊断报告的原生工具。报告不接受自由文本提取；结构或引用校验失败以结构化工具反馈返回，模型可在剩余预算内修正。
+- **知识参考（Knowledge Reference）**：管理员确认保存的历史知识条目及检索结果。证据类型固定为 `REFERENCE`，不是当前任务遥测观测，不计入“至少一次真实观测查询”，也不能单独支撑 `CANDIDATES` 或 `NO_ANOMALY_OBSERVED` 结论。
+- **知识索引批次（Knowledge Index Batch）**：后台 `KnowledgeIndexWorker` 每批最多 64 条，把“当前配置版本下缺少该条目版本向量”的知识条目自动向量化；没有手动逐条触发或请求状态账本，失败在进程内指数退避重试。
+- **检索降级（Retrieval Degradation）**：Embedding 未配置、provider 变化、索引未就绪、供应商失败/繁忙或查询超时时，检索退回纯关键词路径，并在结果的 `mode`、`indexCoverage`、`degradedReason` 中如实披露；数据库、取消与租约错误不降级为空结果。
+- **RRF 融合（Reciprocal Rank Fusion）**：按 `(entryId, entryVersion)` 把关键词与向量两路排名以 `1/(60+rank)` 相加；融合分不是余弦相似度、诊断置信度或当前观测。
 - **证据（Evidence）**：每次运行（以 `lease_token` 标识的 `runId`）内通过真实查询或工具保存、带有来源与观测范围的可引用材料；报告只能引用本运行已保存证据，任一外借引用即整份拒绝。
 - **模型主备回退（Model Failover）**：主模型连接错误、超时、408/429/5xx 重试耗尽或熔断打开时切换到配置的备用模型；`agent_model_invocation.model` 记录每次调用实际应答的模型。语义 4xx 不重试也不触发回退。
 - **模型硬预算（Model Hard Caps）**：每次运行的 Token 与估算费用上限。达到上限后不再发起新的模型调用，只允许触发上限的那一轮已提交的合法报告落库，否则以可查询的 `AGENT_TOKEN_BUDGET`/`AGENT_COST_BUDGET` 结束；缺失 usage 按有界上下文与响应估算，绝不按零成本计。

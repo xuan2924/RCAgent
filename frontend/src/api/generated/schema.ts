@@ -161,54 +161,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/knowledge/embedding/index-next": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["index"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/knowledge/embedding/requests/{requestId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["request"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/knowledge/embedding/retry-failed": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["retry"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/knowledge/reports/{task}": {
         parameters: {
             query?: never;
@@ -762,32 +714,25 @@ export interface components {
             id?: string;
             name?: string;
         };
-        EmbeddingConfirmation: {
-            confirmed: boolean;
-            /** Format: int64 */
-            version: number;
-        };
         EmbeddingCounts: {
             /** Format: int64 */
-            failed: number;
+            pending?: number;
             /** Format: int64 */
-            indexing: number;
+            ready?: number;
             /** Format: int64 */
-            pending: number;
-            /** Format: int64 */
-            ready: number;
+            total?: number;
         };
-        EmbeddingIndexRequest: {
-            confirmed: boolean;
-            /** Format: uuid */
-            requestId: string;
-            /** Format: int64 */
-            version: number;
-        };
-        EmbeddingIndexResult: {
-            /** Format: uuid */
-            entryId: string | null;
-            state: string;
+        EmbeddingIndexer: {
+            /** Format: int32 */
+            lastBatchSize?: number;
+            lastErrorCode?: string;
+            /** Format: int32 */
+            lastFailed?: number;
+            /** Format: int32 */
+            lastPublished?: number;
+            /** Format: date-time */
+            lastRunAt?: string;
+            running?: boolean;
         };
         EmbeddingSettings: {
             /** Format: int32 */
@@ -801,22 +746,22 @@ export interface components {
             version: number;
         };
         EmbeddingStatus: {
-            counts: components["schemas"]["EmbeddingCounts"];
-            executionState: string;
-            keyConfigured: boolean;
-            providerMatches: boolean;
-            settings: components["schemas"]["EmbeddingSettings"];
+            counts?: components["schemas"]["EmbeddingCounts"];
+            indexer?: components["schemas"]["EmbeddingIndexer"];
+            keyConfigured?: boolean;
+            providerMatches?: boolean;
+            settings?: components["schemas"]["EmbeddingSettings"];
         };
         EmbeddingUpdate: {
-            confirmed: boolean;
+            confirmed?: boolean;
             /** Format: int32 */
-            dimensions: number;
-            enabled: boolean;
+            dimensions?: number;
+            enabled?: boolean;
             /** Format: double */
-            minimumScore: number;
-            model: string;
+            minimumScore?: number;
+            model?: string;
             /** Format: int64 */
-            version: number;
+            version?: number;
         };
         Event: {
             /** Format: date-time */
@@ -1728,74 +1673,6 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["EmbeddingStatus"];
                 };
-            };
-        };
-    };
-    index: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmbeddingIndexRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["EmbeddingIndexResult"];
-                };
-            };
-        };
-    };
-    request: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                requestId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["EmbeddingIndexResult"];
-                };
-            };
-        };
-    };
-    retry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmbeddingConfirmation"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

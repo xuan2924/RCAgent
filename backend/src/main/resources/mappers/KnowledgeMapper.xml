@@ -7,16 +7,12 @@
     WHERE POSITION(LOWER(#{query}) IN LOWER(title || E'\n' || content || E'\n' || source))&gt;0
     ORDER BY updated_at DESC,id DESC LIMIT #{limit} OFFSET #{offset}
   </select>
-  <select id="nextPending" resultType="io.rcagent.knowledge.KnowledgeMapper$Version">
-    SELECT e.id,e.version FROM knowledge_entry e
+  <!-- Pending = no vector for this entry version under the current configuration version. -->
+  <select id="pendingBatch" resultType="io.rcagent.knowledge.KnowledgeMapper$Row">
+    SELECT <include refid="columns"/> FROM knowledge_entry e
     WHERE NOT EXISTS (SELECT 1 FROM knowledge_vector v WHERE v.configuration_version=#{version}
                       AND v.entry_id=e.id AND v.entry_version=e.version)
-      AND NOT EXISTS (SELECT 1 FROM embedding_request r WHERE r.configuration_version=#{version}
-                      AND r.entry_id=e.id AND r.entry_version=e.version AND r.state='FAILED' AND NOT r.retry_released)
-    ORDER BY e.updated_at,e.id LIMIT 1
-  </select>
-  <select id="versions" resultType="io.rcagent.knowledge.KnowledgeMapper$Version">
-    SELECT id,version FROM knowledge_entry ORDER BY updated_at,id
+    ORDER BY e.updated_at,e.id LIMIT #{limit}
   </select>
   <select id="lockEntry" resultType="io.rcagent.knowledge.KnowledgeMapper$Row">
     SELECT <include refid="columns"/> FROM knowledge_entry WHERE id=#{id} FOR UPDATE
@@ -25,16 +21,17 @@
     SELECT <include refid="columns"/> FROM knowledge_entry WHERE id IN
     <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
   </select>
+  <!-- ILIKE on the pg_trgm-indexed title/content expression; weights title above body/source. -->
   <select id="lexicalCandidates" resultType="io.rcagent.knowledge.KnowledgeMapper$Row">
     SELECT <include refid="columns"/> FROM knowledge_entry
-    WHERE <foreach collection="terms" item="term" separator=" OR ">
-      POSITION(#{term} IN LOWER(title || E'\n' || content || E'\n' || source)) &gt; 0
+    WHERE <foreach collection="patterns" item="pattern" separator=" OR ">
+      (title || ' ' || content) ILIKE #{pattern} ESCAPE '\' OR source ILIKE #{pattern} ESCAPE '\'
     </foreach>
     ORDER BY (
-      <foreach collection="terms" item="term" separator=" + ">
-        CASE WHEN POSITION(#{term} IN LOWER(title)) &gt; 0 THEN 3 ELSE 0 END
-        + CASE WHEN POSITION(#{term} IN LOWER(content)) &gt; 0 THEN 1 ELSE 0 END
-        + CASE WHEN POSITION(#{term} IN LOWER(source)) &gt; 0 THEN 1 ELSE 0 END
+      <foreach collection="patterns" item="pattern" separator=" + ">
+        CASE WHEN title ILIKE #{pattern} ESCAPE '\' THEN 3 ELSE 0 END
+        + CASE WHEN content ILIKE #{pattern} ESCAPE '\' THEN 1 ELSE 0 END
+        + CASE WHEN source ILIKE #{pattern} ESCAPE '\' THEN 1 ELSE 0 END
       </foreach>
     ) DESC,updated_at DESC,id LIMIT 20
   </select>

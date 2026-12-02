@@ -1,3 +1,5 @@
+> 已被 [0025](0025-background-knowledge-index-and-hybrid-search.md) 取代：现行方案改为后台批量索引、固定 1536 维 HNSW 与 pg_trgm 混合检索。
+
 # 向量空间按配置版本失效，待索引不冒充空结果
 
 ## V0 收官修订（替代下文的全库阻断与向量租约方案）

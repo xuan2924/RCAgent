@@ -4,34 +4,6 @@
   <select id="lockConfiguration" resultType="int">
     SELECT id FROM embedding_configuration WHERE id=1 FOR UPDATE
   </select>
-  <sql id="requestColumns">
-    request_id,configuration_version AS version,state,entry_id,entry_version,
-    started_at + interval '60 seconds' &lt;= clock_timestamp() AS expired
-  </sql>
-  <select id="request" resultType="io.rcagent.knowledge.EmbeddingMapper$Request">
-    SELECT <include refid="requestColumns"/> FROM embedding_request WHERE request_id=#{requestId}
-  </select>
-  <select id="lockRequest" resultType="io.rcagent.knowledge.EmbeddingMapper$Request">
-    SELECT <include refid="requestColumns"/> FROM embedding_request WHERE request_id=#{requestId} FOR UPDATE
-  </select>
-  <select id="activeRequest" resultType="io.rcagent.knowledge.EmbeddingMapper$Request">
-    SELECT <include refid="requestColumns"/> FROM embedding_request WHERE state='RUNNING' LIMIT 1
-  </select>
-  <insert id="insertRequest">
-    INSERT INTO embedding_request(request_id,configuration_version,entry_id,entry_version,state,actor)
-    VALUES(#{requestId},#{version},#{job.entryId,jdbcType=OTHER},#{job.entryVersion,jdbcType=BIGINT},'RUNNING',#{actor})
-  </insert>
-  <update id="finishRequest">
-    UPDATE embedding_request SET state=#{state},error_code=#{error,jdbcType=VARCHAR},finished_at=clock_timestamp()
-    WHERE request_id=#{requestId} AND state='RUNNING'
-  </update>
-  <update id="releaseFailed">
-    UPDATE embedding_request SET retry_released=true WHERE configuration_version=#{version} AND state='FAILED' AND NOT retry_released
-  </update>
-  <update id="recoverRequests">
-    UPDATE embedding_request SET state='UNCERTAIN',error_code='EMBEDDING_TIMEOUT',finished_at=clock_timestamp()
-    WHERE state='RUNNING' AND started_at + interval '60 seconds' &lt;= clock_timestamp()
-  </update>
   <select id="settings" resultType="io.rcagent.knowledge.EmbeddingSettings">
     SELECT version,enabled,model,dimensions,minimum_score,provider_identity FROM embedding_configuration WHERE id=1
   </select>
@@ -48,8 +20,10 @@
   <insert id="audit">
     INSERT INTO embedding_audit(configuration_version,action,actor) VALUES(#{version},#{action},#{actor})
   </insert>
-  <select id="published" resultType="io.rcagent.knowledge.EmbeddingMapper$Scored">
-    SELECT entry_id,entry_version,0.0 AS score FROM knowledge_vector WHERE configuration_version=#{version}
+  <select id="totalEntries" resultType="long">SELECT COUNT(*) FROM knowledge_entry</select>
+  <select id="readyEntries" resultType="long">
+    SELECT COUNT(*) FROM knowledge_entry e JOIN knowledge_vector v ON v.entry_id=e.id
+    WHERE v.entry_version=e.version AND v.configuration_version=#{version}
   </select>
   <insert id="publish">
     INSERT INTO knowledge_vector(entry_id,entry_version,configuration_version,embedding)
@@ -57,13 +31,15 @@
     ON CONFLICT(entry_id) DO UPDATE SET entry_version=EXCLUDED.entry_version,
       configuration_version=EXCLUDED.configuration_version,embedding=EXCLUDED.embedding,updated_at=clock_timestamp()
   </insert>
+  <!-- HNSW ordering is on the indexed embedding expression; the version filter never mixes spaces. -->
   <select id="nearest" resultType="io.rcagent.knowledge.EmbeddingMapper$Scored" timeout="5">
-    WITH eligible AS MATERIALIZED (
-      SELECT entry_id,entry_version,embedding FROM knowledge_vector
-      WHERE configuration_version=#{version} AND vector_dims(embedding)=#{dimensions}
-    )
-    SELECT entry_id,entry_version,1-(embedding &lt;=&gt; CAST(#{vector} AS vector)) AS score FROM eligible
-    WHERE 1-(embedding &lt;=&gt; CAST(#{vector} AS vector)) &gt;= #{minimum}
-    ORDER BY score DESC,entry_id LIMIT #{limit}
+    SELECT entry_id,entry_version,score FROM (
+      SELECT entry_id,entry_version,1-(embedding &lt;=&gt; CAST(#{vector} AS vector)) AS score
+      FROM knowledge_vector
+      WHERE configuration_version=#{version}
+      ORDER BY embedding &lt;=&gt; CAST(#{vector} AS vector)
+      LIMIT #{limit}
+    ) ordered
+    WHERE score &gt;= #{minimum}
   </select>
 </mapper>
