@@ -89,6 +89,15 @@ class OpenApiContractTest {
         assertThat(required).containsExactlyInAnyOrder("services", "truncated", "start", "end");
     }
 
+    @Test void apiDocsCoverSessionAndKafkaHealthEndpoints() throws Exception {
+        String body = mvc.perform(get("/v3/api-docs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JsonNode doc = json.readTree(body);
+
+        assertThat(doc.at("/paths/~1api~1session~1csrf/get").isObject()).as("CSRF bootstrap endpoint is documented").isTrue();
+        assertThat(doc.at("/paths/~1api~1telemetry~1kafka-health/get").isObject()).as("Kafka health endpoint is documented").isTrue();
+    }
+
     /** 前端类型生成的唯一输入；契约变更后用 -Dopenapi.update=true 重新生成并提交。 */
     static final java.nio.file.Path COMMITTED_SPEC = java.nio.file.Path.of("..", "frontend", "openapi", "rcagent-api.json");
 
