@@ -1,6 +1,8 @@
 package io.rcagent.task;
 
 import com.zaxxer.hikari.HikariDataSource;
+import io.rcagent.agent.AgentRecoveryMapper;
+import io.rcagent.agent.TaskRecoveryService;
 import io.rcagent.common.mybatis.UuidTypeHandler;
 import java.time.Instant;
 import java.util.UUID;
@@ -24,13 +26,14 @@ class RuntimeConfigPinningIT {
     static final PostgreSQLContainer<?> pg =
             new PostgreSQLContainer<>(DockerImageName.parse("pgvector/pgvector:0.8.0-pg17").asCompatibleSubstituteFor("postgres"));
     // Deliberately different from the seeded v1 (60/600/3): reading SchedulingProperties must be detectable.
-    static final SchedulingProperties settings = new SchedulingProperties(300, 300, 3, 600, 2, 8, 56, 30, 10, true);
+    static final SchedulingProperties settings = new SchedulingProperties(300, 3, 600, 2, 8, 56, 30, 10, true);
 
     HikariDataSource ds;
     JdbcTemplate db;
     MyBatisTaskStore tasks;
     MyBatisExecutionStore engine;
     RuntimeConfigStore configs;
+    TaskRecoveryService recovery;
 
     @BeforeEach
     void setup() throws Exception {
@@ -45,7 +48,8 @@ class RuntimeConfigPinningIT {
         var factory = new SqlSessionFactoryBean();
         factory.setDataSource(ds);
         factory.setTypeHandlers(new UuidTypeHandler());
-        factory.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"), new ClassPathResource("mappers/RuntimeConfigMapper.xml"));
+        factory.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"), new ClassPathResource("mappers/RuntimeConfigMapper.xml"),
+                new ClassPathResource("mappers/AgentRecoveryMapper.xml"));
         var session = new SqlSessionTemplate(factory.getObject());
         var mapper = session.getMapper(TaskMapper.class);
         tasks = new MyBatisTaskStore(mapper, settings);
@@ -56,6 +60,7 @@ class RuntimeConfigPinningIT {
                 new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
         engine = (MyBatisExecutionStore) proxy.getProxy();
         configs = new RuntimeConfigStore(session.getMapper(RuntimeConfigMapper.class));
+        recovery = new TaskRecoveryService(session.getMapper(AgentRecoveryMapper.class));
     }
 
     @AfterEach
@@ -89,5 +94,15 @@ class RuntimeConfigPinningIT {
 
         var next = claimOne("after");
         assertThat(configs.forTask(next.taskId()).version()).isEqualTo(2);
+    }
+
+    @Test
+    void recoveryViewReportsTheSamePinnedValuesUsedForClaiming() {
+        var run = claimOne("recovery-view");
+        configs.publish(new RuntimeParameters(30, 60, 1), "admin");
+
+        var view = recovery.view(run.taskId());
+        assertThat(view.maxAttempts()).as("pinned v1 attempts, not the node default or v2").isEqualTo(3);
+        assertThat(view.attemptTimeoutSeconds()).as("pinned v1 timeout, not v2").isEqualTo(600);
     }
 }

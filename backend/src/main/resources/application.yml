@@ -52,11 +52,11 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       enable-auto-commit: false
       auto-offset-reset: earliest
-      max-poll-records: 1
+      max-poll-records: 100
       properties:
         max.poll.interval.ms: 900000
     listener:
-      ack-mode: record
+      ack-mode: batch
   session:
     redis:
       namespace: rcagent:session
@@ -186,7 +186,6 @@ rcagent:
     metric-topic: rcagent.otlp.metrics.v1
     span-topic: rcagent.otlp.spans.v1
   scheduling:
-    lease-seconds: 60
     timeout-seconds: 600
     max-attempts: 3
     queue-timeout-seconds: 600

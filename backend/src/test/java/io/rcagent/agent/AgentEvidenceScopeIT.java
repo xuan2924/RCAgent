@@ -98,7 +98,8 @@ class AgentEvidenceScopeIT {
                                             "CLICKHOUSE_QUERY_TOPOLOGY",
                                             clippedTopology,
                                             true,
-                                            Set.of("orders", "db"))));
+                                            Set.of("orders", "db")),
+                                    null));
             var persistedClipped = evidenceMapper.evidenceList(task, run).getFirst();
             assertThat(persistedClipped.id()).isEqualTo(clipped);
             assertThat(persistedClipped.content()).isEqualTo(clippedTopology);
@@ -127,7 +128,8 @@ class AgentEvidenceScopeIT {
                                             "KNOWLEDGE",
                                             "{\"mode\":\"KEYWORD\",\"matches\":[{\"title\":\"历史手册\"}]}",
                                             false,
-                                            Set.of())));
+                                            Set.of()),
+                                    null));
             var knowledgeRow = evidenceMapper.evidenceList(task, run).stream()
                     .filter(row -> row.id().equals(knowledge))
                     .findFirst()
@@ -164,7 +166,8 @@ class AgentEvidenceScopeIT {
                                             "CLICKHOUSE_LOGS",
                                             "{\"rows\":[{\"body\":\"timeout\"}]}",
                                             true,
-                                            Set.of("orders"))));
+                                            Set.of("orders")),
+                                    null));
             assertThat(foreign).isNotNull();
             var mixedReport =
                     new DiagnosticReport(

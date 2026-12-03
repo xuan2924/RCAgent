@@ -191,11 +191,6 @@ function parseEvidenceJson(content: string): unknown | null {
   try { return JSON.parse(content) } catch { return null }
 }
 
-/** Single production whitelist validator for evidence navigation payloads. */
-export function evidenceNavigation(content: string): { path: string; query: Record<string, string> } | null {
-  return extractNav(asObj(parseEvidenceJson(content)))
-}
-
 export function parseEvidenceItem(item: Evidence): ParsedEvidence {
   const parsed = parseEvidenceJson(item.content)
   const obj = asObj(parsed)

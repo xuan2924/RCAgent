@@ -149,13 +149,13 @@ class AgentFencingAndBudgetIT {
                         List.of(),
                         List.of());
 
-        journal.modelStart(model, task, run, "ROOT", null, 1, "CHAT");
+        journal.modelStart(model, task, run, 1, "CHAT");
         db.update("UPDATE diagnosis_task SET lease_token=? WHERE id=?", fresh, task);
 
         assertLeaseLost(() -> journal.event(task, run, "TOOL_STARTED", "stale"));
         assertLeaseLost(() -> journal.evidence(task, run, result, tool));
         assertLeaseLost(() -> journal.report(task, run, report));
-        assertLeaseLost(() -> journal.modelStart(UUID.randomUUID(), task, run, "ROOT", null, 2, "CHAT"));
+        assertLeaseLost(() -> journal.modelStart(UUID.randomUUID(), task, run, 2, "CHAT"));
         assertLeaseLost(() -> journal.modelFinish(model, "COMPLETED", null, 3));
 
         assertThat(count("agent_event")).isZero();
@@ -171,7 +171,7 @@ class AgentFencingAndBudgetIT {
     void ledgerRecordsTheModelThatActuallyAnsweredEachInvocation() {
         UUID task = UUID.randomUUID(), run = UUID.randomUUID(), invocation = UUID.randomUUID();
         runningTask(task, run);
-        journal.modelStart(invocation, task, run, "ROOT", null, 1, "CHAT");
+        journal.modelStart(invocation, task, run, 1, "CHAT");
         journal.modelFinish(
                 invocation,
                 "COMPLETED",

@@ -65,9 +65,9 @@ public class MyBatisAgentJournal implements AgentJournal {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void modelStart(UUID id, UUID task, UUID run, String role, UUID child, int round, String mode) {
+    public void modelStart(UUID id, UUID task, UUID run, int round, String mode) {
         requireNotInterrupted();
-        if (ledger.start(id, task, run, role, child, round, mode, scheduling.timeoutSeconds()) != 1)
+        if (ledger.start(id, task, run, round, mode, scheduling.timeoutSeconds()) != 1)
             throw lost();
     }
 

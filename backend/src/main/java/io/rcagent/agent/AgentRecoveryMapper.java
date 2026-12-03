@@ -13,7 +13,9 @@ public interface AgentRecoveryMapper {
             int attempts,
             boolean replaySafe,
             String status,
-            String failure) {}
+            String failure,
+            int maxAttempts,
+            int timeoutSeconds) {}
 
     Optional<Recovery> recovery(@Param("task") UUID task);
 }

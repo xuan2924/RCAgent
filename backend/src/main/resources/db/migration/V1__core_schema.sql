@@ -1,6 +1,5 @@
 -- RCAgent core schema baseline. Replaces historical V1..V24 (one-time cutover, no coexistence).
 -- Tables marked [reserved: NN] exist for later tickets; behaviour lands only with that ticket.
--- Tables marked [legacy: NN] are still referenced by code and are removed together with it.
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
@@ -30,14 +29,14 @@ CREATE TABLE diagnosis_task (
     config_version bigint,
     priority smallint NOT NULL DEFAULT 3 CHECK (priority BETWEEN 1 AND 5),
     CONSTRAINT valid_window CHECK (window_end > window_start AND window_end <= window_start + interval '24 hours'),
-    CONSTRAINT task_status CHECK (status IN ('QUEUED','RUNNING','CANCELLED','FAILED','COMPLETED','WAITING_APPROVAL','NEEDS_ATTENTION')),
+    CONSTRAINT task_status CHECK (status IN ('QUEUED','RUNNING','CANCELLED','FAILED','COMPLETED','NEEDS_ATTENTION')),
     CONSTRAINT task_source_type CHECK (source_type IN ('MANUAL','ALERT'))
 );
 CREATE INDEX diagnosis_task_created ON diagnosis_task(created_at DESC, id DESC);
-CREATE INDEX diagnosis_task_recovery ON diagnosis_task(lease_until) WHERE status IN ('RUNNING','WAITING_APPROVAL');
+CREATE INDEX diagnosis_task_recovery ON diagnosis_task(lease_until) WHERE status='RUNNING';
 CREATE UNIQUE INDEX diagnosis_task_manual_request_uq ON diagnosis_task(created_by, request_id) WHERE request_id IS NOT NULL;
 CREATE INDEX diagnosis_task_queued ON diagnosis_task(priority ASC, created_at ASC, id ASC) WHERE status='QUEUED';
-CREATE INDEX diagnosis_task_active_source ON diagnosis_task(source_type) WHERE status IN ('QUEUED','RUNNING','WAITING_APPROVAL');
+CREATE INDEX diagnosis_task_active_source ON diagnosis_task(source_type) WHERE status IN ('QUEUED','RUNNING');
 
 -- Wake idle workers as soon as a task becomes claimable (new row, or requeued by recovery).
 CREATE FUNCTION notify_task_queued() RETURNS trigger AS $$
@@ -172,37 +171,6 @@ CREATE TABLE agent_configuration (
     id integer PRIMARY KEY CHECK (id=1),
     content text NOT NULL
 );
--- [legacy: 12] multi-role delegation
-CREATE TABLE agent_child (
-    id uuid PRIMARY KEY,
-    task_id uuid NOT NULL REFERENCES diagnosis_task(id),
-    run_id uuid NOT NULL,
-    role varchar(16) NOT NULL CHECK (role IN ('LOGS','METRICS','TRACES')),
-    goal text NOT NULL,
-    status varchar(16) NOT NULL CHECK (status IN ('RUNNING','COMPLETED','FAILED')),
-    report text,
-    failure varchar(128),
-    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-    completed_at timestamptz,
-    UNIQUE(task_id, run_id, role)
-);
-CREATE INDEX agent_child_task ON agent_child(task_id, created_at);
--- [legacy: 12] in-run tool approval
-CREATE TABLE tool_approval (
-    id uuid PRIMARY KEY,
-    task_id uuid NOT NULL REFERENCES diagnosis_task(id),
-    run_id uuid NOT NULL,
-    tool varchar(128) NOT NULL,
-    parameters text NOT NULL,
-    fingerprint varchar(64) NOT NULL,
-    state varchar(16) NOT NULL CHECK (state IN ('PENDING','APPROVED','REJECTED','CONSUMED','EXPIRED')),
-    requested_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-    expires_at timestamptz NOT NULL,
-    decided_by varchar(128),
-    decided_at timestamptz,
-    consumed_at timestamptz
-);
-CREATE INDEX approval_task_run ON tool_approval(task_id, run_id, state);
 CREATE TABLE tool_policy (
     id integer PRIMARY KEY CHECK (id=1),
     content text NOT NULL
@@ -211,8 +179,6 @@ CREATE TABLE agent_model_invocation (
     invocation_id uuid PRIMARY KEY,
     task_id uuid NOT NULL REFERENCES diagnosis_task(id),
     run_id uuid NOT NULL,
-    actor_role varchar(32) NOT NULL,
-    child_id uuid,
     round_no int NOT NULL,
     mode varchar(24) NOT NULL CHECK (mode IN ('CHAT','REPORT_ONLY')),
     state varchar(24) NOT NULL CHECK (state IN ('STARTED','COMPLETED','FAILED','USAGE_UNKNOWN')),
@@ -323,65 +289,7 @@ CREATE TABLE embedding_audit (
     actor text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
--- [legacy: 16] manual per-entry generation ledger
-CREATE TABLE embedding_request (
-    request_id uuid PRIMARY KEY,
-    configuration_version bigint NOT NULL,
-    state varchar(32) NOT NULL CHECK (state IN ('RUNNING','READY','FAILED','STALE','NO_PENDING','UNCERTAIN')),
-    entry_id uuid,
-    entry_version bigint,
-    actor text NOT NULL,
-    error_code varchar(64),
-    retry_released boolean NOT NULL DEFAULT false,
-    started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-    finished_at timestamptz
-);
-CREATE UNIQUE INDEX embedding_request_one_running ON embedding_request ((state)) WHERE state = 'RUNNING';
-CREATE INDEX embedding_request_failed_candidate ON embedding_request(configuration_version, entry_id, entry_version)
-    WHERE state='FAILED' AND NOT retry_released;
-
 -- ===== Remediation =====
--- [legacy: 17] simulated remediation; Mock-only CHECKs removed, action/target are validated by the application.
-CREATE TABLE simulated_remediation (
-    id uuid PRIMARY KEY,
-    task_id uuid NOT NULL REFERENCES diagnosis_task(id),
-    run_id uuid NOT NULL,
-    action varchar(32) NOT NULL,
-    target varchar(128) NOT NULL,
-    source_epoch uuid NOT NULL,
-    expected_revision bigint NOT NULL CHECK (expected_revision>=0),
-    state varchar(16) NOT NULL CHECK (state IN ('EXECUTING','APPLIED','REJECTED','UNCERTAIN')),
-    actor varchar(128) NOT NULL,
-    confirmed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-    deadline_at timestamptz NOT NULL DEFAULT clock_timestamp()+interval '30 seconds',
-    completed_at timestamptz,
-    receipt text,
-    failure varchar(64)
-);
-CREATE INDEX simulated_remediation_task ON simulated_remediation(task_id, confirmed_at DESC);
-CREATE UNIQUE INDEX simulated_remediation_source ON simulated_remediation(source_epoch, expected_revision)
-    WHERE state IN ('EXECUTING','APPLIED','UNCERTAIN');
--- [legacy: 18] single-verdict verification
-CREATE TABLE simulated_verification (
-    action_id uuid PRIMARY KEY REFERENCES simulated_remediation(id),
-    task_id uuid NOT NULL REFERENCES diagnosis_task(id),
-    source_epoch uuid NOT NULL,
-    revision bigint NOT NULL,
-    window_start timestamptz NOT NULL,
-    window_end timestamptz NOT NULL,
-    evaluate_after timestamptz NOT NULL,
-    criteria text NOT NULL,
-    state varchar(16) NOT NULL DEFAULT 'WAITING' CHECK (state IN ('WAITING','CHECKING','COMPLETE')),
-    claim_token uuid,
-    claim_until timestamptz,
-    verdict varchar(32) CHECK (verdict IN ('SIMULATED_RECOVERED','NOT_RECOVERED','INSUFFICIENT_DATA')),
-    reason varchar(100),
-    observations text,
-    checked_at timestamptz,
-    CHECK (window_start < window_end AND window_end <= evaluate_after)
-);
-CREATE INDEX simulated_verification_pending ON simulated_verification(state, evaluate_after);
-
 -- [reserved: 17] asynchronous two-person approval, fingerprint-bound, one-shot CAS consume
 CREATE TABLE remediation_request (
     id uuid PRIMARY KEY,

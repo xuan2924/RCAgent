@@ -106,7 +106,7 @@ final class ProtocolReplay {
             saved.add(new Saved(result.source(),result.scope(),hash(result.content()),result.hasObservations())); return id;
         }
         public java.util.List<AgentJournal.AlertContext> alertContext(UUID t) { return java.util.List.of(); }
-        public void modelStart(UUID id,UUID t,UUID r,String role,UUID child,int round,String mode) {
+        public void modelStart(UUID id,UUID t,UUID r,int round,String mode) {
             checkActive(t,r); assertThat(started.put(id,new Receipt(round,mode,"STARTED",null))).isNull();
         }
         public void modelFinish(UUID id,String state,DiagnosticModel.Usage usage,long latency) {

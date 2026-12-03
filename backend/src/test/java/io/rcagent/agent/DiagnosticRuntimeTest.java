@@ -1011,7 +1011,7 @@ class DiagnosticRuntimeTest {
 
     private static class Journal implements AgentJournal {
         String roundState; UUID roundId; DiagnosticModel.Usage lastUsage; String lastModel;
-        public void modelStart(UUID id,UUID task,UUID run,String role,UUID child,int round,String mode) { roundId=id; roundState="STARTED"; }
+        public void modelStart(UUID id,UUID task,UUID run,int round,String mode) { roundId=id; roundState="STARTED"; }
         public void modelFinish(UUID id,String state,DiagnosticModel.Usage usage,long ms) { assertThat(id).isEqualTo(roundId); roundState=state; lastUsage=usage; }
         public void modelFinish(UUID id,String state,DiagnosticModel.Usage usage,long ms,String model) { lastModel=model; modelFinish(id,state,usage,ms); }
         List<AgentJournal.AlertContext> alerts = List.of();

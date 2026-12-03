@@ -110,7 +110,7 @@ class FaultMatrixIT {
                 var parked=new CountDownLatch(1);var resume=new CountDownLatch(1);
                 try(var pool=new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(1))) {
                     var stale=pool.submit(()->{parked.countDown();if(!resume.await(15,TimeUnit.SECONDS))throw new AssertionError("worker not resumed");
-                        lost(()->commit(()->journal.evidence(task,run,evidence)));lost(()->draft(old));return finish(old);});
+                        lost(()->commit(()->journal.evidence(task,run,evidence,null)));lost(()->draft(old));return finish(old);});
                     try {
                         assertThat(parked.await(5,TimeUnit.SECONDS)).isTrue();
                         db.update("UPDATE diagnosis_task SET lease_until=clock_timestamp()+interval '2 seconds' WHERE id=? AND lease_token=?",task,run);
@@ -124,7 +124,7 @@ class FaultMatrixIT {
             case HIDDEN_DRAFT -> {draft(old);expire(old);commit(worker::recover);assertThat(db.queryForObject("SELECT count(*) FROM agent_report WHERE task_id=?",Integer.class,task)).isOne();assertThat(reports.finalReport(task)).isEmpty();assertThat(db.queryForObject("SELECT completed_run FROM diagnosis_task WHERE id=?",UUID.class,task)).isNull();record("HIDDEN_DRAFT",task,run,1);}
             case CANCEL_COMPLETE -> {draft(old);var results=race(()->{try{worker.cancel(task);return true;}catch(BusinessException e){assertThat(e.code()).isEqualTo("TASK_TERMINAL");return false;}},()->finish(old));
                 assertThat(results).containsExactlyInAnyOrder(true,false);boolean published=results.getLast();assertThat(reports.finalReport(task).isPresent()).isEqualTo(published);String state=service.get(task).status();assertThat(state).isEqualTo(published?"COMPLETED":"CANCELLED");assertThat(finish(old)).isFalse();record(state,task,run,published?1:0); }
-            case LATE_USAGE -> {UUID id=UUID.randomUUID();tx.executeWithoutResult(t->journal.modelStart(id,task,run,"ROOT",null,1,"CHAT"));expire(old);commit(worker::recover);
+            case LATE_USAGE -> {UUID id=UUID.randomUUID();tx.executeWithoutResult(t->journal.modelStart(id,task,run,1,"CHAT"));expire(old);commit(worker::recover);
                 var usage=iteration%2==0?new DiagnosticModel.Usage(2,3,5,"STOP"):null;String state=usage==null?"USAGE_UNKNOWN":"COMPLETED";
                 lost(()->tx.executeWithoutResult(t->journal.modelFinish(id,state,usage,3)));
                 var receipt=ledger.list(task,run).getFirst();assertThat(receipt.state()).as("late ledger write fenced").isEqualTo("STARTED");assertThat(receipt.totalTokens()).isNull();

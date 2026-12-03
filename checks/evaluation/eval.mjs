@@ -206,7 +206,7 @@ export async function runEvaluation(config, env) {
     finally { if (state.phase !== 'NORMAL') await change('NORMAL') }
   }
   return { results, summary: summarize(results),
-    notice: 'Root matching is a bilingual keyword heuristic, not proof of causality. Strong references require saved ClickHouse observations. Rounds include parent and child model calls. No automatic approvals.' }
+    notice: 'Root matching is a bilingual keyword heuristic, not proof of causality. Strong references require saved ClickHouse observations. Rounds count single-agent model calls; in-run approvals do not exist.' }
 }
 async function main() {
   const config = settings(process.env)

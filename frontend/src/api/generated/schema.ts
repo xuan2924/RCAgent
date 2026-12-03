@@ -273,6 +273,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["session"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/session/csrf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["csrf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks": {
         parameters: {
             query?: never;
@@ -296,7 +328,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get"];
+        get: operations["get_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -507,6 +539,22 @@ export interface paths {
         get: operations["list_2"];
         put?: never;
         post: operations["submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/telemetry/kafka-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -728,6 +776,10 @@ export interface components {
         CreateRequest: {
             id: string;
             name: string;
+        };
+        CsrfView: {
+            headerName?: string;
+            token?: string;
         };
         DiagnosticReport: {
             affectedServices: string[];
@@ -1002,6 +1054,20 @@ export interface components {
             payload?: components["schemas"]["JsonNode"];
             state?: string;
         };
+        Partition: {
+            /** Format: int64 */
+            committed?: number;
+            /** Format: int64 */
+            earliest?: number;
+            invalid?: boolean;
+            /** Format: int64 */
+            lag?: number;
+            /** Format: int64 */
+            latest?: number;
+            /** Format: int32 */
+            partition?: number;
+            topic?: string;
+        };
         Recommendation: {
             action: string;
             commandExamples: string[];
@@ -1120,9 +1186,6 @@ export interface components {
             service: string;
         };
         Row: {
-            actorRole?: string;
-            /** Format: uuid */
-            childId?: string;
             finishReason?: string;
             /** Format: date-time */
             finishedAt?: string;
@@ -1210,6 +1273,14 @@ export interface components {
             /** Format: date-time */
             start: string;
             truncated: boolean;
+        };
+        SessionView: {
+            roles?: string[];
+            username?: string;
+        };
+        Snapshot: {
+            consistency?: string;
+            partitions?: components["schemas"]["Partition"][];
         };
         SseEmitter: {
             /** Format: int64 */
@@ -2015,6 +2086,46 @@ export interface operations {
             };
         };
     };
+    session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SessionView"];
+                };
+            };
+        };
+    };
+    csrf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CsrfView"];
+                };
+            };
+        };
+    };
     list_1: {
         parameters: {
             query?: {
@@ -2062,7 +2173,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    get_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -2459,6 +2570,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ReportFeedbackView"];
+                };
+            };
+        };
+    };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Snapshot"];
                 };
             };
         };

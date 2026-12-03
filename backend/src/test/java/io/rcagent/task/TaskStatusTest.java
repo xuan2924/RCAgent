@@ -18,7 +18,6 @@ class TaskStatusTest {
     void runningRetainsLeaseAndCanCancel() {
         assertThat(TaskStatus.RUNNING.canHoldLease()).isTrue();
         assertThat(TaskStatus.RUNNING.canCancel()).isTrue();
-        assertThat(TaskStatus.fromWire("WAITING_APPROVAL")).isEqualTo(TaskStatus.UNKNOWN);
     }
 
     @Test

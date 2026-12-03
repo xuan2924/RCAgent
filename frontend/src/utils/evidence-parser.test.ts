@@ -1,6 +1,19 @@
 import { expect, it } from 'vitest'
 import { parseEvidenceItem } from './evidence-parser'
 
+it('allows only internal observed-evidence navigation and never propagates credentials', () => {
+  const evidence = (content: unknown) => parseEvidenceItem({
+    id: 'ev', runId: 'r', source: 'CLICKHOUSE_LOGS', hasObservations: true, createdAt: 'now',
+    content: JSON.stringify(content),
+  })
+  expect(evidence({ navigation: { path: 'https://untrusted.invalid', query: {} } }).navigation).toBeNull()
+  expect(evidence({ navigation: { path: '/traces', query: { start: 'start', end: 'end', traceId: 'trace', token: 'secret' } } }).navigation)
+    .toEqual({ path: '/traces', query: { start: 'start', end: 'end', traceId: 'trace' } })
+  expect(parseEvidenceItem({
+    id: 'ev', runId: 'r', source: 'CLICKHOUSE_LOGS', hasObservations: true, createdAt: 'now', content: 'not-json',
+  }).navigation).toBeNull()
+})
+
 it('preserves current and preceding baseline windows and drill-down labels', () => {
   const scope = {service:'orders', queryStart:'2026-01-01T01:00:00Z',queryEnd:'2026-01-01T02:00:00Z',baselineStart:'2026-01-01T00:00:00Z',baselineEnd:'2026-01-01T01:00:00Z',viewTruncated:true}
   const parsed = parseEvidenceItem({id:'ev',runId:'r',source:'CLICKHOUSE_METRIC_BASELINE',hasObservations:true,createdAt:'now',scope,

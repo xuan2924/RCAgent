@@ -21,7 +21,7 @@ public interface AgentJournal {
 
     List<AlertContext> alertContext(UUID task);
 
-    void modelStart(UUID id, UUID task, UUID run, String role, UUID child, int round, String mode);
+    void modelStart(UUID id, UUID task, UUID run, int round, String mode);
 
     void modelFinish(UUID id, String state, DiagnosticModel.Usage usage, long ms);
 
@@ -39,10 +39,6 @@ public interface AgentJournal {
 
     /** Saves evidence tied to the tool invocation that produced it. */
     UUID evidence(UUID taskId, UUID runId, DiagnosticTools.Result result, UUID invocation);
-
-    default UUID evidence(UUID taskId, UUID runId, DiagnosticTools.Result result) {
-        return evidence(taskId, runId, result, null);
-    }
 
     void report(UUID taskId, UUID runId, DiagnosticReport report);
 }

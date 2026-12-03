@@ -116,12 +116,12 @@ it('shows readable failure explanation and next steps on FAILED without polling 
   vi.mocked(tasks.get).mockResolvedValue({
     id: 'task-1', status: 'FAILED', service: 'orders',
     symptom: 'timeout', start: '2026-01-01T00:00:00Z', end: '2026-01-01T01:00:00Z',
-    createdBy: 'admin', createdAt: 'now', failure: 'AGENT_BUDGET_EXHAUSTED',
+    createdBy: 'admin', createdAt: 'now', failure: 'AGENT_ROUND_BUDGET',
   })
   const wrapper = await render()
   await flushPromises()
   expect(wrapper.text()).toContain('诊断任务执行失败')
-  expect(wrapper.text()).toContain('AGENT_BUDGET_EXHAUSTED')
+  expect(wrapper.text()).toContain('AGENT_ROUND_BUDGET')
   expect(wrapper.text()).not.toContain('观测预检')
 
   const callsAfterMount = vi.mocked(tasks.get).mock.calls.length

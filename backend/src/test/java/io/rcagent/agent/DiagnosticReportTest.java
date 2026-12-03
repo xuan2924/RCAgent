@@ -49,7 +49,8 @@ class DiagnosticReportTest {
                 observations,
                 missing,
                 List.of("相关不等于因果"),
-                List.of(new DiagnosticReport.Recommendation("检查连接池配置", "不要直接重启服务")));
+                List.of(new DiagnosticReport.Recommendation(
+                        "检查连接池配置", "不要直接重启服务", null, null, null, null, null)));
     }
 
     private DiagnosticReport candidate(UUID id) {
@@ -135,7 +136,7 @@ class DiagnosticReportTest {
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> new DiagnosticReport.Hypothesis("推测", List.of()))
                 .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> new DiagnosticReport.Recommendation("操作", " "))
+        assertThatThrownBy(() -> new DiagnosticReport.Recommendation("操作", " ", null, null, null, null, null))
                 .isInstanceOf(BusinessException.class);
     }
 

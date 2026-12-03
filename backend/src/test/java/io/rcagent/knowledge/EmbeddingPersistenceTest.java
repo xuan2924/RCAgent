@@ -60,13 +60,12 @@ class EmbeddingPersistenceTest {
             .doesNotContain("%pool%");
         assertThat(HybridKnowledgeSearch.patterns(List.of("a%b_c\\d"))).containsExactly("%a\\%b\\_c\\\\d%");
     }
-    @Test void baselineRetainsFixedVectorSpaceHnswAndLegacyLedgerTable() throws Exception {
+    @Test void baselineRetainsFixedVectorSpaceHnswWithoutTheLegacyLedgerTable() throws Exception {
         String migration = resource("db/migration/V1__core_schema.sql");
         assertThat(migration).contains("AFTER UPDATE OR DELETE ON knowledge_entry",
             "DELETE FROM knowledge_vector WHERE entry_id = OLD.id", "embedding vector(1536) NOT NULL",
-            "USING hnsw (embedding vector_cosine_ops)", "gin_trgm_ops",
-            // Legacy table remains in the immutable V1 baseline but is no longer used by application SQL.
-            "CREATE TABLE embedding_request");
-        assertThat(migration).doesNotContain("'INDEXING'", "'PROCESSING'", "VALUES(NEW.id");
+            "USING hnsw (embedding vector_cosine_ops)", "gin_trgm_ops");
+        assertThat(migration).doesNotContain("'INDEXING'", "'PROCESSING'", "VALUES(NEW.id",
+            "embedding_request", "retry_released");
     }
 }

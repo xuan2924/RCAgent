@@ -17,7 +17,6 @@ public class MockController {
     @GetMapping("/state") public ScenarioControl.State state() { return control.snapshot(); }
     @GetMapping("/delivery") public EmissionLoop.Status delivery() { return emissions.status(); }
     @PostMapping("/phase") public ScenarioControl.Receipt phase(@Valid @RequestBody ScenarioControl.Change command) { return control.change(command); }
-    @PostMapping("/remediate") public ScenarioControl.Receipt remediate(@Valid @RequestBody ScenarioControl.Remediation command) { return control.remediate(command); }
     @PostMapping("/actions") public ScenarioControl.ActionReceipt action(@Valid @RequestBody ScenarioControl.ActionCommand command) { return control.applyAction(command); }
     @PostMapping("/events") public OutboundEventInbox.EventReceipt event(@Valid @RequestBody OutboundEventInbox.EventCommand command) { return outboundEvents.accept(command); }
     @ExceptionHandler({org.springframework.web.bind.MethodArgumentNotValidException.class,org.springframework.http.converter.HttpMessageNotReadableException.class})

@@ -51,20 +51,20 @@ class ScenarioControlTest {
     }
     @Test void targetedRemediationResolvesOnlyMatchingFaultWhileWrongActionLeavesFaultActive() {
         control.change(command(0,ScenarioControl.Phase.DOWNSTREAM_SLOW_CASCADE));
-        var wrong=new ScenarioControl.Remediation(UUID.randomUUID(),epoch,1L,ScenarioControl.RemediationAction.EXPAND_DB_POOL);
-        var wrongReceipt=control.remediate(wrong);
+        var wrong=new ScenarioControl.ActionCommand(UUID.randomUUID(),ScenarioControl.RemediationAction.EXPAND_DB_POOL,"a".repeat(64),"mock-orders",java.util.Map.of());
+        var wrongReceipt=control.applyAction(wrong);
         assertThat(wrongReceipt.changed()).isTrue();
-        assertThat(wrongReceipt.appliedState().revision()).isEqualTo(2);
+        assertThat(wrongReceipt.revision()).isEqualTo(2);
         // Control plane applied the action, but the underlying downstream fault persists for independent verification to catch.
-        assertThat(wrongReceipt.appliedState().phase()).isEqualTo(ScenarioControl.Phase.DOWNSTREAM_SLOW_CASCADE);
-        var replayedWrong=control.remediate(wrong);
+        assertThat(wrongReceipt.phase()).isEqualTo(ScenarioControl.Phase.DOWNSTREAM_SLOW_CASCADE);
+        var replayedWrong=control.applyAction(wrong);
         assertThat(replayedWrong.replayed()).isTrue();
         assertThat(control.snapshot().revision()).isEqualTo(2);
 
-        var right=new ScenarioControl.Remediation(UUID.randomUUID(),epoch,2L,ScenarioControl.RemediationAction.ISOLATE_SLOW_DOWNSTREAM);
-        var rightReceipt=control.remediate(right);
-        assertThat(rightReceipt.appliedState().revision()).isEqualTo(3);
-        assertThat(rightReceipt.appliedState().phase()).isEqualTo(ScenarioControl.Phase.NORMAL);
+        var right=new ScenarioControl.ActionCommand(UUID.randomUUID(),ScenarioControl.RemediationAction.ISOLATE_SLOW_DOWNSTREAM,"a".repeat(64),"mock-orders",java.util.Map.of());
+        var rightReceipt=control.applyAction(right);
+        assertThat(rightReceipt.revision()).isEqualTo(3);
+        assertThat(rightReceipt.phase()).isEqualTo(ScenarioControl.Phase.NORMAL);
     }
     @Test void actionWebhookAppliesAtCurrentRevisionAndReplaysByIdempotencyKey() {
         control.change(command(0,ScenarioControl.Phase.POOL_TIMEOUT));

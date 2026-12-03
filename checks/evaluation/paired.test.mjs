@@ -28,9 +28,9 @@ test('new mechanisms require specific observations, never the generic deadline s
 })
 test('runner loads one world per case and repeats each strategy three times with identical input',async()=>{
   let loads=0;const seen=[];const fake=async task=>{seen.push(task);return {runId:'r',report:null,evidence:[],invocations:{rows:[],total:0,knownUsage:0},state:'FAILED'}}
-  const run=await paired({mode:'all',ids:['19af'],prepare:async()=>{loads++},live:{'single-agent':fake,'multi-role':fake}})
-  assert.equal(loads,1);assert.equal(seen.length,6);assert.equal(new Set(seen.map(t=>JSON.stringify(t))).size,1);assert.equal(run.rows.length,9);assert.equal(run.summary.independentHoldoutCases,1)
-  assert.equal(run.rows.filter(r=>r.strategy!=='rule'&&!r.metrics.pass).length,6)
+  const run=await paired({mode:'all',ids:['19af'],prepare:async()=>{loads++},live:{'single-agent':fake}})
+  assert.equal(loads,1);assert.equal(seen.length,3);assert.equal(new Set(seen.map(t=>JSON.stringify(t))).size,1);assert.equal(run.rows.length,6);assert.equal(run.summary.independentHoldoutCases,1)
+  assert.equal(run.rows.filter(r=>r.strategy!=='rule'&&!r.metrics.pass).length,3)
 })
 test('live trial reads the published run ledger rather than inferring usage from rounds',async()=>{
   const paths=[];const api=async(path,body)=>{paths.push(path);if(body){assert.ok(body.requestId);return {id:'t'}}if(path.endsWith('/report'))return {state:'PUBLISHED',runId:'r',report:{}};if(path.includes('/invocations?'))return {knownUsage:0,total:1,rows:[{runId:'r',state:'USAGE_UNKNOWN'}]};if(path.includes('/evidence?'))return [];return {status:'COMPLETED'}}

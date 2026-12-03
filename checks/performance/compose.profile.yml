@@ -14,7 +14,6 @@ services:
       RCAGENT_MODEL_API_KEY: ${PERF_STUB_TOKEN:?dedicated synthetic token required}
       RCAGENT_EMBEDDING_API_KEY: ''
       RCAGENT_EMBEDDING_BASE_URL: ''
-      RCAGENT_SCHEDULING_POLL_MS: ${PERF_POLL_MS:-350}
     depends_on:
       perf-model: {condition: service_started}
   perf-model:

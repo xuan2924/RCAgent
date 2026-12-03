@@ -7,17 +7,17 @@ import org.apache.ibatis.annotations.*;
 /** Audit-only operations: a receipt cannot publish a report, evidence or change a lease. */
 @Mapper
 public interface InvocationLedger {
-    record Row(UUID invocationId,UUID taskId,UUID runId,String actorRole,UUID childId,int roundNo,String mode,String state,
+    record Row(UUID invocationId,UUID taskId,UUID runId,int roundNo,String mode,String state,
                String model,Integer inputTokens,Integer outputTokens,Integer totalTokens,String finishReason,Long latencyMs,Instant startedAt,Instant finishedAt) {}
     @Insert("""
-        INSERT INTO agent_model_invocation(invocation_id,task_id,run_id,actor_role,child_id,round_no,mode,state,started_at)
-        SELECT #{id},#{task},#{run},#{role},#{child},#{round},#{mode},'STARTED',clock_timestamp()
+        INSERT INTO agent_model_invocation(invocation_id,task_id,run_id,round_no,mode,state,started_at)
+        SELECT #{id},#{task},#{run},#{round},#{mode},'STARTED',clock_timestamp()
         WHERE EXISTS (
           SELECT 1 FROM diagnosis_task WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING'
             AND lease_until>clock_timestamp()
             AND started_at>clock_timestamp() - (#{timeout} * interval '1 second'))
         """)
-    int start(UUID id,UUID task,UUID run,String role,UUID child,int round,String mode,int timeout);
+    int start(UUID id,UUID task,UUID run,int round,String mode,int timeout);
     @Update("""
         UPDATE agent_model_invocation SET state=#{state}, model=left(#{model,jdbcType=VARCHAR},128), input_tokens=#{usage.inputTokens},output_tokens=#{usage.outputTokens},total_tokens=#{usage.totalTokens},finish_reason=left(#{usage.finishReason},64),latency_ms=#{ms},finished_at=clock_timestamp()
         WHERE invocation_id=#{id} AND state='STARTED'
@@ -36,6 +36,6 @@ public interface InvocationLedger {
           AND started_at>clock_timestamp() - (#{timeout} * interval '1 second')
         """)
     int manifest(UUID task,UUID run,String manifest,int timeout);
-    @Select("SELECT invocation_id,task_id,run_id,actor_role,child_id,round_no,mode,state,model,input_tokens,output_tokens,total_tokens,finish_reason,latency_ms,started_at,finished_at FROM agent_model_invocation WHERE task_id=#{task} AND run_id=#{run} ORDER BY started_at,invocation_id")
+    @Select("SELECT invocation_id,task_id,run_id,round_no,mode,state,model,input_tokens,output_tokens,total_tokens,finish_reason,latency_ms,started_at,finished_at FROM agent_model_invocation WHERE task_id=#{task} AND run_id=#{run} ORDER BY started_at,invocation_id")
     List<Row> list(UUID task,UUID run);
 }

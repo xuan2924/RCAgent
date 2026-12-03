@@ -115,14 +115,6 @@ public record DiagnosticReport(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> commandExamples,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> preconditions,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String rollback) {
-        /**
-         * Legacy persisted reports remain readable; new runtime publication requires structured
-         * fields.
-         */
-        public Recommendation(String action, String risk) {
-            this(action, risk, null, null, null, null, null);
-        }
-
         public Recommendation {
             action = text(action);
             risk = text(risk);

@@ -167,8 +167,8 @@ class AgentPersistenceTest {
         var leases = mock(AgentLeaseMapper.class);
         var ledger = mock(InvocationLedger.class);
         var journal = journal(events, evidence, reports, leases, ledger);
-        when(ledger.start(any(), any(), any(), any(), any(), anyInt(), any(), anyInt())).thenReturn(0);
-        assertThatThrownBy(() -> journal.modelStart(invocation, task, run, "ROOT", null, 1, "CHAT"))
+        when(ledger.start(any(), any(), any(), anyInt(), any(), anyInt())).thenReturn(0);
+        assertThatThrownBy(() -> journal.modelStart(invocation, task, run, 1, "CHAT"))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("LEASE_LOST"));
         when(ledger.finish(eq(invocation), any(), any(), anyLong(), anyInt(), any())).thenReturn(0);
         when(leases.activeForInvocation(invocation, 600)).thenReturn(Optional.empty());

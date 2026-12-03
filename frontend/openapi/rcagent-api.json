@@ -345,6 +345,17 @@
         "required" : [ "id", "name" ],
         "type" : "object"
       },
+      "CsrfView" : {
+        "properties" : {
+          "headerName" : {
+            "type" : "string"
+          },
+          "token" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "DiagnosticReport" : {
         "properties" : {
           "affectedServices" : {
@@ -1088,6 +1099,37 @@
         },
         "type" : "object"
       },
+      "Partition" : {
+        "properties" : {
+          "committed" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "earliest" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "invalid" : {
+            "type" : "boolean"
+          },
+          "lag" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "latest" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "partition" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "topic" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "Recommendation" : {
         "properties" : {
           "action" : {
@@ -1411,13 +1453,6 @@
       },
       "Row" : {
         "properties" : {
-          "actorRole" : {
-            "type" : "string"
-          },
-          "childId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
           "finishReason" : {
             "type" : "string"
           },
@@ -1669,6 +1704,34 @@
           }
         },
         "required" : [ "end", "services", "start", "truncated" ],
+        "type" : "object"
+      },
+      "SessionView" : {
+        "properties" : {
+          "roles" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "Snapshot" : {
+        "properties" : {
+          "consistency" : {
+            "type" : "string"
+          },
+          "partitions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Partition"
+            },
+            "type" : "array"
+          }
+        },
         "type" : "object"
       },
       "SseEmitter" : {
@@ -3053,6 +3116,42 @@
         "tags" : [ "service-alias-controller" ]
       }
     },
+    "/api/session" : {
+      "get" : {
+        "operationId" : "session",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "session-controller" ]
+      }
+    },
+    "/api/session/csrf" : {
+      "get" : {
+        "operationId" : "csrf",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CsrfView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "session-controller" ]
+      }
+    },
     "/api/tasks" : {
       "get" : {
         "operationId" : "list_1",
@@ -3120,7 +3219,7 @@
     },
     "/api/tasks/{id}" : {
       "get" : {
-        "operationId" : "get",
+        "operationId" : "get_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3677,6 +3776,24 @@
           }
         },
         "tags" : [ "report-feedback-controller" ]
+      }
+    },
+    "/api/telemetry/kafka-health" : {
+      "get" : {
+        "operationId" : "get",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Snapshot"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "kafka-telemetry-health-controller" ]
       }
     },
     "/api/telemetry/metrics" : {

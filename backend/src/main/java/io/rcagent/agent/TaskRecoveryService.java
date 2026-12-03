@@ -1,7 +1,6 @@
 package io.rcagent.agent;
 
 import io.rcagent.common.BusinessException;
-import io.rcagent.task.SchedulingProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import org.springframework.http.HttpStatus;
@@ -26,11 +25,9 @@ public class TaskRecoveryService {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String reason) {}
 
     private final AgentRecoveryMapper mapper;
-    private final SchedulingProperties scheduling;
 
-    public TaskRecoveryService(AgentRecoveryMapper mapper, SchedulingProperties scheduling) {
+    public TaskRecoveryService(AgentRecoveryMapper mapper) {
         this.mapper = mapper;
-        this.scheduling = scheduling;
     }
 
     public View view(UUID task) {
@@ -43,8 +40,8 @@ public class TaskRecoveryService {
         return new View(
                 row.attempts(),
                 Math.max(0, row.attempts() - 1),
-                scheduling.maxAttempts(),
-                scheduling.timeoutSeconds(),
+                row.maxAttempts(),
+                row.timeoutSeconds(),
                 row.replaySafe(),
                 row.status(),
                 row.failure());

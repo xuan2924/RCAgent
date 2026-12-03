@@ -26,7 +26,7 @@ class SkipLockedClaimIT {
     @Container
     static final PostgreSQLContainer<?> pg =
             new PostgreSQLContainer<>(DockerImageName.parse("pgvector/pgvector:0.8.0-pg17").asCompatibleSubstituteFor("postgres"));
-    static final SchedulingProperties settings = new SchedulingProperties(60,600,3,600,100,8,56,30,10,true);
+    static final SchedulingProperties settings = new SchedulingProperties(600,3,600,100,8,56,30,10,true);
 
     HikariDataSource ds;
     JdbcTemplate db;

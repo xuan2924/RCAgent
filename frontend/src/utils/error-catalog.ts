@@ -35,11 +35,6 @@ const FAILURE_CATALOG: Record<string, FriendlyErrorGuide> = {
     title: '模型输出格式异常：未能生成合法的结构化诊断报告',
     explanation: '模型最终输出未通过服务端结构化报告 Schema 校验。',
   },
-  AGENT_BUDGET_EXHAUSTED: {
-    title: '诊断任务执行失败：推理预算已耗尽',
-    explanation: 'Agent 已达到单次运行允许的最大模型轮次或工具调用上限，未能完成报告发布。',
-    actionHint: '可在「诊断配置」适当调高轮次/调用预算，或缩小诊断时间窗口后重新发起任务。',
-  },
   AGENT_ROUND_BUDGET: {
     title: '诊断任务执行失败：已达最大推理轮次上限',
     explanation: '在设定的最大对话轮次内未能收敛出可发布的根因报告。',
@@ -65,7 +60,7 @@ const FAILURE_CATALOG: Record<string, FriendlyErrorGuide> = {
   },
   AGENT_TOOL_DENIED: {
     title: '诊断任务执行失败：请求了未授权或禁用的工具',
-    explanation: '当前工具策略或角色权限不允许调用该工具。',
+    explanation: '当前工具策略不允许调用该工具。',
   },
   AGENT_SCOPE_DENIED: {
     title: '诊断任务执行失败：跨服务查询超出当前观测边界',
@@ -78,10 +73,6 @@ const FAILURE_CATALOG: Record<string, FriendlyErrorGuide> = {
   LEASE_LOST: {
     title: '诊断运行已失去执行租约',
     explanation: '当前工作线程租约超时或已被其他运行实例接管。',
-  },
-  CHECKPOINT_INVALID: {
-    title: '安全检查点恢复受阻：检查点校验未通过',
-    explanation: '为防止重复执行副作用，系统已停止自动重放，请人工核对时间轴。',
   },
 }
 
@@ -118,7 +109,7 @@ export function describeTaskFailure(
     return {
       title: '任务需人工核对（存在不确定副作用，已禁止自动重放）',
       code: trimmedCode,
-      hint: '请核对时间轴与隔离工作区操作记录，确认实际影响后再决定是否重新发起诊断。',
+      hint: '请核对时间轴与证据记录，确认实际影响后再决定是否重新发起诊断。',
     }
   }
   if (status === 'CANCELLED') {

@@ -154,7 +154,7 @@ public final class DiagnosticRuntime implements DiagnosticExecutor {
             journal.event(taskId, runId, "MODEL_ROUND", "模型调用");
             DiagnosticModel.Turn turn;
             UUID invocation = UUID.randomUUID();
-            journal.modelStart(invocation, taskId, runId, "ROOT", null, round + 1, reportOnly ? "REPORT_ONLY" : "CHAT");
+            journal.modelStart(invocation, taskId, runId, round + 1, reportOnly ? "REPORT_ONLY" : "CHAT");
             long began = System.nanoTime();
             try {
                 turn = reportOnly ? model.reportOnly(List.copyOf(messages), limits) : model.chat(List.copyOf(messages), limits);

@@ -67,7 +67,13 @@ class FlywayMigrationIT {
                 .contains("domain", "service_alias", "task_attachment", "runtime_config", "report_feedback",
                     "remediation_request", "recovery_verification", "outbound_event")
                 .doesNotContain("task_outbox", "workspace_network", "spring_session", "spring_session_attributes",
-                    "workspace_operation", "workspace_session", "workspace_material");
+                    "workspace_operation", "workspace_session", "workspace_material",
+                    "agent_child", "tool_approval", "embedding_request", "simulated_remediation", "simulated_verification");
+            assertThat(strings(db, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='task_status'"))
+                .noneMatch(definition -> definition.contains("WAITING_APPROVAL"));
+            assertThat(strings(db, "SELECT attname FROM pg_attribute "
+                + "WHERE attrelid='agent_model_invocation'::regclass AND attnum>0"))
+                .doesNotContain("actor_role", "child_id");
             assertThat(strings(db, "SELECT format_type(atttypid,atttypmod) FROM pg_attribute "
                 + "WHERE attrelid='agent_event'::regclass AND attname='xid'")).containsExactly("xid8");
             assertThat(strings(db, "SELECT format_type(atttypid,atttypmod) FROM pg_attribute "

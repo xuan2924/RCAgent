@@ -12,7 +12,7 @@ import {diagnose,project} from './rule-baseline.mjs'
 import {settings,session,cancelAndConfirm} from './eval.mjs'
 const scorerDigest=createHash('sha256').update((await readFile(new URL('./scorer.mjs',import.meta.url),'utf8')).replaceAll('\r\n','\n')).digest('hex')
 if(scorerDigest!=='5b1f7d191c2d819794d0b8ce4c5a6a51b79fcdfe4743c4501ccb04cb3b2d65c0')throw Error('Scorer differs from pre-run lock')
-const modes=['rule','single-agent','multi-role'], pending='NOT_RUN_PENDING_LIVE_MODEL'
+const modes=['rule','single-agent'], pending='NOT_RUN_PENDING_LIVE_MODEL'
 const truth={};for(const file of ['truth','holdout'])Object.assign(truth,JSON.parse(await readFile(new URL(`./frozen/judge/${file}.json`,import.meta.url))))
 const sum=(rows,fn)=>rows.reduce((n,r)=>n+fn(r),0)
 export function summarize(rows){return {trials:rows.length,passed:sum(rows,r=>+r.metrics.pass),independentHoldoutCases:new Set(rows.filter(r=>r.set==='holdout').map(r=>r.id)).size}}
@@ -49,11 +49,11 @@ export function liveRunner(api,timeoutSeconds){return async task=>{
   return {runId,report:pub.state==='PUBLISHED'?pub.report:null,state:view.status,evidence,invocations,latencyMs}
 }}
 export async function liveOptions(mode,env){
-  if(!['all','single-agent','multi-role'].includes(mode)||env.EVAL_AUTHORIZED!=='yes'||env.EVAL_FROZEN_ISOLATED!=='yes'||!env.EVAL_ADMIN_PASSWORD||!env.EVAL_MODEL_VERSION)throw Error('Explicit isolation, pinned model and credentials required')
-  const selected=mode==='all'?modes.slice(1):[mode],live={};let reference,firstUrl
-  for(const s of selected){const raw=env[s==='single-agent'?'EVAL_SINGLE_URL':'EVAL_MULTI_URL'];if(!raw)throw Error('Dedicated deployment endpoint required');const config=settings({...env,EVAL_URL:raw});if(firstUrl===config.url)throw Error('Modes need separate deployments');firstUrl=config.url
+  if(!['all','single-agent'].includes(mode)||env.EVAL_AUTHORIZED!=='yes'||env.EVAL_FROZEN_ISOLATED!=='yes'||!env.EVAL_ADMIN_PASSWORD||!env.EVAL_MODEL_VERSION)throw Error('Explicit isolation, pinned model and credentials required')
+  const selected=mode==='all'?modes.slice(1):[mode],live={};let reference
+  for(const s of selected){const raw=env.EVAL_SINGLE_URL;if(!raw)throw Error('Dedicated deployment endpoint required');const config=settings({...env,EVAL_URL:raw})
     const api=await session(config,env),cfg=await api('/api/configuration/agent'),policy=await api('/api/configuration/tool-policy');if(!cfg.keyConfigured||cfg.settings.model!==env.EVAL_MODEL_VERSION)throw Error('Model unavailable or unpinned')
-    const compare={settings:cfg.settings,policy};if(reference&&!isDeepStrictEqual(reference,compare))throw Error('Configuration mismatch: budget, roles, tools, prompt or model');reference=compare
+    const compare={settings:cfg.settings,policy};if(reference&&!isDeepStrictEqual(reference,compare))throw Error('Configuration mismatch: budget, tools, prompt or model');reference=compare
     live[s]=liveRunner(api,config.timeoutSeconds)
   }
   return {model:env.EVAL_MODEL_VERSION,live,prepare:(bundle,anchorEpochMs)=>loadFrozen(bundle,{database:env.EVAL_CH_DATABASE,origin:env.EVAL_CH_URL,anchorEpochMs,env})}
