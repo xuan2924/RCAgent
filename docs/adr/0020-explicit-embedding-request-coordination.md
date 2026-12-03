@@ -1,8 +1,8 @@
-> 已被 [0025](0025-background-knowledge-index-and-hybrid-search.md) 取代：`embedding_request` 执行账本与手动请求协调已删除，表仅作历史结构保留。
+> **已被 ADR 0025 取代，以下为历史设计。** `embedding_request` 执行账本与手动请求协调已删除，该表也已从现行 V1 schema 移除；现行方案见 [0025](0025-background-knowledge-index-and-hybrid-search.md)。
 
 # 向量生成按显式请求身份协调，未知副作用不自动重放
 
-## 现行方案（V0 收官版）
+## 0025 之前的方案（历史）
 
 删除早期的 Redis 锁、本地生成信号量以及 `knowledge_vector` 的状态/租约列，收敛为以 `embedding_request` 作为唯一执行与幂等账本：记录目标条目/配置版本、actor、错误码与起止时间；保留历史 `requestId`，并用部分唯一索引确保全局最多一个 `RUNNING` 请求（状态集合：`RUNNING`、`READY`、`FAILED`、`STALE`、`NO_PENDING`、`UNCERTAIN`）。
 

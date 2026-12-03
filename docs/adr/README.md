@@ -1,11 +1,11 @@
 # 架构决策记录（ADR）索引
 
-共 27 份设计决策记录，按主题分组方便结合源码与面试追问查阅。
+共 27 份设计决策记录，按主题分组，便于结合源码查阅。
 
 ## 任务调度与数据架构
 - [0001：以 PostgreSQL 租约令牌隔离失效 Worker](0001-task-lease-fencing.md) — 为什么不用 Redis 锁或 Kafka offset 作为唯一执行权。
 - [0002：业务持久化统一采用 MyBatis](0002-mybatis-persistence.md) — 替换早期 `JdbcClient`，用显式参数化 SQL 表达租约条件更新。
-- [0003：日志以不可变事件身份进入 ClickHouse](0003-log-ingestion-storage.md) — `ReplacingMergeTree` + `FINAL` 与原生 HTTP 批量入库。
+- [0003：日志以不可变事件身份进入 ClickHouse](0003-log-ingestion-storage.md) — `ReplacingMergeTree` + `FINAL` 与 client-v2 流式 `JSONEachRow`、LZ4 压缩批量写入。
 
 ## 观测信号与采样
 - [0004：指标序列保持类型、单位与标签身份](0004-metric-series-semantics.md) — `GAUGE` / `COUNTER` 语义边界与 `[1970, 2106)` 时间窗约定。

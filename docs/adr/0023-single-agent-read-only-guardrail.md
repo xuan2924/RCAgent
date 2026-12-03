@@ -6,4 +6,4 @@
 
 每次工具执行前由 `ReadOnlyGuardrail` 做无状态校验：策略为 `DENY` 时拒绝；任何观测查询窗超过一小时、`query_logs` 的 `offset > 1000`、`aggregate_log_patterns` 未明确指定 `WARN`/`ERROR`/`FATAL` 时，返回结构化的 `executed:false`、工具名与改写提示，不执行查询、不写业务库、不保存证据。护栏不持有审批表、不等待、不消费一次性授权。工具执行仍要求当前租约 `active.run()` 有效，`read_evidence` 与 `read_attachment` 保持运行时本地处理。
 
-原有的轮次/工具/字符预算、报告发布与 `AGENT_NO_QUERY`（每次运行至少执行一次真实观测查询）保持不变。运行中审批删除后，DB 基线中的 `tool_approval` 与 `agent_child` 表保留为未使用历史结构，不读取、不写入，也不通过迁移删除。处突动作的人工确认属于独立的双人审批流（票 17，见 [0018](0018-durable-simulated-action-intent.md)），其参数指纹与一次性消费语义不受本决策影响。
+原有的轮次/工具/字符预算、报告发布与 `AGENT_NO_QUERY`（每次运行至少执行一次真实观测查询）保持不变。运行中审批删除时，DB 基线中的 `tool_approval` 与 `agent_child` 表一度保留为未使用历史结构；票 32 已将它们连同其他死表从 V1 基线删除，现行代码与契约不再引用。处突动作的人工确认属于独立的双人审批流（票 17，见 [0018](0018-durable-simulated-action-intent.md)），其参数指纹与一次性消费语义不受本决策影响。

@@ -29,5 +29,5 @@ docker compose --project-name rcagent --env-file .env -f compose.yml -f compose.
 
 1. **定位与术语**：[精简功能规格](docs/spec-v0.md) · [领域术语表](GLOSSARY.md)
 2. **启动、验证与门栏**：[运行指南](docs/running.md)
-3. **技术取舍**：[架构决策记录索引](docs/adr/README.md)（0001–0022）
-4. **历史材料**：阶段演进、评测证据与面试手册不再保留在工作树，需要时从 git 历史检索（例如 `git log -- docs/evolution`）。
+3. **技术取舍**：[架构决策记录索引](docs/adr/README.md)（0001–0027）
+4. **历史材料**：阶段演进与评测证据不再保留在工作树，需要时从 git 历史检索（例如 `git log -- docs/evolution`）。

@@ -1,4 +1,4 @@
-> **票 12 注记**：诊断运行中的审批轮询已删除（`ApprovalGate`、`WAITING_APPROVAL` 与审批端点不再存在）。参数指纹与一次性消费语义保留在处突审批流（票 17，见 [0018](0018-durable-simulated-action-intent.md)）。以下内容仅保留决策历史。
+> **票 12 注记**：诊断运行中的审批轮询已删除，`ApprovalGate`、`WAITING_APPROVAL` 状态与审批端点已从现行代码及 V1 schema 中移除；任务不再进入该状态。参数指纹与一次性消费语义保留在处突审批流（票 17，见 [0018](0018-durable-simulated-action-intent.md)）。以下内容仅保留决策历史。
 
 # 审批绑定运行与参数，一次性消费
 

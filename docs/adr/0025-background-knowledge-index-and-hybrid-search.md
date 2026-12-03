@@ -8,7 +8,7 @@ V0 收官前的知识检索采用管理员逐条 `index-next` 与 `embedding_req
 
 ## 决策
 
-- **后台批量索引**：`KnowledgeIndexWorker` 使用专用单线程调度器，每批最多 64 条，自动处理“当前配置版本下缺少该条目版本向量”的条目。待索引只是 `knowledge_vector` 中当前 `(entry_id, entry_version, configuration_version)` 的缺失，不引入第二份执行状态。删除 `index-next`、请求状态查询与手动恢复端点；`embedding_request` 表仅作为未使用的历史结构保留在不可变的 V1 基线中，应用 SQL 不再读写它。
+- **后台批量索引**：`KnowledgeIndexWorker` 使用专用单线程调度器，每批最多 64 条，自动处理“当前配置版本下缺少该条目版本向量”的条目。待索引只是 `knowledge_vector` 中当前 `(entry_id, entry_version, configuration_version)` 的缺失，不引入第二份执行状态。删除 `index-next`、请求状态查询与手动恢复端点；`embedding_request` 表已从 V1 基线删除，应用 SQL 不再读写它。
 - **发布围栏**：worker 在事务外调用 Embedding HTTP，发布事务按“配置行 → 知识条目行 → 向量行”加锁，复核配置版本、provider 身份与条目版本后才写入。配置变更持有同一配置行锁；条目更新/删除触发器删除旧向量。多实例可能重复推理，但条件发布保证幂等，旧版本结果不会落库。
 - **重试**：进程内按条目版本记录失败次数与下次尝试时间，指数退避（5 秒起、上限 5 分钟）；重启后待索引条目自然重试。失败不写入检索结果，也不伪造向量。
 - **固定向量空间**：`knowledge_vector.embedding` 固定为 `vector(1536)` 并建立 HNSW 余弦索引，应用层拒绝其他维度。配置空间变更（模型或 provider 身份）在同一事务显式清空全部旧向量并递增配置版本，由 worker 重建；仅修改阈值/开关时把现有向量迁移到新配置版本。检索只查询当前配置版本的向量，查询期间检测到配置版本变化即丢弃向量候选，绝不混用不同空间。

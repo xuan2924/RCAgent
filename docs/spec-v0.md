@@ -9,7 +9,7 @@
 | 后端 | Java 21 + Spring Boot 3.5 + MyBatis + Flyway | 模块化单体：业务 API、调度状态机、Agent 运行时、ClickHouse 查询适配 |
 | 模型协议 | LangChain4j（DeepSeek / OpenAI 兼容） | 仅承担模型与工具协议交互，不持有任务生命周期 |
 | 业务库 | PostgreSQL 17 + pgvector | 任务队列、准入护栏、不可变告警输入快照、运行证据/账本/报告、报告准度反馈、工具策略、知识与向量、处突审批、出站事件 |
-| 观测库 | ClickHouse（原生 HTTP `JSONEachRow`） | 不可变日志、指标样本与 Span 存储（30 天 TTL，`ReplacingMergeTree`，`logs` 跳表索引 + `metrics_1m` `GAUGE` 分钟物化视图） |
+| 观测库 | ClickHouse（client-v2 流式 `JSONEachRow` + LZ4） | 不可变日志、指标样本与 Span 存储（30 天 TTL，`ReplacingMergeTree`，`logs` 跳表索引 + `metrics_1m` `GAUGE` 分钟物化视图） |
 | 消息队列 | Apache Kafka（KRaft 单节点） | 专注遥测数据面：解耦 OTLP 三信号入库（单 datapoint 校验与非法载荷隔离至 `.invalid` 死信主题） |
 | 短期协调与会话 | Redis | 会话存储、20s 目录防击穿缓存（Fail-open）、事务提交后 SSE 唤醒；知识热点查询向量改由 Caffeine 本地缓存 |
 | 采集与告警 | OTel Collector + Prometheus + Alertmanager | OTLP 尾部采样、错误率规则计算、告警分组与 Webhook 推送 |
@@ -50,7 +50,7 @@ OTLP ─▶ Collector(尾部采样) ─┬─▶ Kafka ─▶ 批量消费者 �
    - 已发布报告支持人工准度反馈：`OPERATOR` 在报告页提交“是否准确、实际根因、备注”；反馈与任务和 `run_id` 绑定并记录提交人与时间，同一提交人对同一运行的重复提交覆盖原记录，不修改报告正文。未发布报告提交反馈返回 `REPORT_NOT_PUBLISHED`。
    - 任务附件：用户在任务页上传只读文本附件（`text/*`、JSON、NDJSON，单个 ≤ 1 MiB，同任务文件名唯一）存于 PostgreSQL `task_attachment`；Agent 仅可通过只读工具 `read_attachment` 有界读取（单次 ≤ 8000 字符，返回 `nextOffset`），每次读取保存为本运行证据（来源 `TASK_ATTACHMENT`，不计作遥测观测）。系统不执行任何脚本，不挂载 `docker.sock`。
 4. **知识库与混合检索**：
-   - 诊断报告不自动入库，需管理员显式确认保存；保存或更新的知识条目由后台 `KnowledgeIndexWorker` 每批最多 64 条自动向量化，不提供手动逐条索引、请求状态或恢复账本（`embedding_request` 仅作为未使用的历史表保留）。向量固定为 `vector(1536)` + HNSW；切换模型或 provider 身份时同事务显式清空旧向量并由 worker 重建，仅修改阈值/开关时平滑迁移配置版本；检索只读当前配置版本，查询期间检测到版本变化即丢弃向量候选，绝不混用空间。
+   - 诊断报告不自动入库，需管理员显式确认保存；保存或更新的知识条目由后台 `KnowledgeIndexWorker` 每批最多 64 条自动向量化，不提供手动逐条索引、请求状态或恢复账本。向量固定为 `vector(1536)` + HNSW；切换模型或 provider 身份时同事务显式清空旧向量并由 worker 重建，仅修改阈值/开关时平滑迁移配置版本；检索只读当前配置版本，查询期间检测到版本变化即丢弃向量候选，绝不混用空间。
    - 检索采用 pg_trgm 中文关键词（`ILIKE` 子串，标题权重 3、正文/来源各 1）与 pgvector 余弦相似度两路召回，内存 RRF(k=60) 融合；统计使用 SQL `COUNT(*)`，热点查询向量使用 Caffeine 短 TTL 缓存。Embedding 未配置、索引未就绪、供应商失败或 2.5 秒查询超时自动降级为纯关键词检索，响应返回 `mode`、`indexCoverage` 与 `degradedReason`。
 5. **处突审批与动作下发**：
    - 预设故障/对照基准覆盖 5 类场景：`POOL_TIMEOUT`、`DOWNSTREAM_SLOW_CASCADE`、`ERROR_SPIKE_BAD_DEPLOY`、`CPU_THROTTLE_PRESSURE` 与 `HEALTHY_NOISE_TRAFFIC`；慢故障类场景输出同症表层日志，需结合调用链与指标下钻鉴别根因。

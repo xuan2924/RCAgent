@@ -64,7 +64,7 @@ PostgreSQL 迁移要求 RCAgent 独占目标 schema。请为原型分配独立�
 
 ## 5. 本地清卷重建（库表基线切换后必做一次）
 
-PostgreSQL 迁移由合并后的基线 `V1__core_schema.sql` 与后续增量 `V2__model_invocation_model.sql`、`V3__recovery_verification_schedule.sql` 组成，ClickHouse DDL 也已重写（按天分区、`metrics` 原生 `Map` 标签、`spans` Projection、小时观测目录）。旧卷上的 Flyway 历史（V1–V24）与旧表结构**不能**直接沿用，需要一次性清空本项目的 PG 与 ClickHouse 卷后重建：
+PostgreSQL 迁移由合并后的基线 `V1__core_schema.sql` 与后续增量 `V2__model_invocation_model.sql`、`V3__recovery_verification_schedule.sql` 组成，ClickHouse DDL 也已重写（按天分区、`metrics` 原生 `Map` 标签、`spans` Projection、小时观测目录）。票 32 修改了 V1 基线（删除死表、`WAITING_APPROVAL` 状态与调用角色列），任何按旧 V1 初始化过的卷都会因 Flyway checksum 不匹配而启动失败；旧卷上的 Flyway 历史（V1–V24）与旧表结构同样**不能**直接沿用。需要一次性清空本项目的 PG 与 ClickHouse 卷后重建：
 
 1. 停止本项目容器（保留卷，不加 `-v`）：
    `docker compose --project-name rcagent --env-file .env down`
