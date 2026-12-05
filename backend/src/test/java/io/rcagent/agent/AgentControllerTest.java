@@ -26,7 +26,7 @@ import java.util.*;
 @Import(SecurityConfig.class)
 class AgentControllerTest {
     @Autowired MockMvc mvc;
-    @MockitoBean AgentConfigurationService configuration;
+    @MockitoBean AgentSettingsService configuration;
     @MockitoBean TaskService tasks;
     @MockitoBean AgentWorkspaceQueries queries;
     @MockitoBean AgentEventStreams streams;
@@ -46,7 +46,7 @@ class AgentControllerTest {
     @Test
     void exposesOnlySecretConfiguredFlagAndValidatesLimits() throws Exception {
         when(configuration.view())
-                .thenReturn(new AgentConfigurationService.View(AgentSettings.defaults(), true));
+                .thenReturn(new AgentSettingsService.View(AgentSettings.defaults(), true));
         mvc.perform(get("/api/configuration/agent").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.keyConfigured").value(true))

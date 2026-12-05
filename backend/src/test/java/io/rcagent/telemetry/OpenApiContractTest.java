@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         io.rcagent.remediation.RemediationApprovalController.class,
         io.rcagent.outbox.OutboundEventController.class,
         io.rcagent.alert.AlertQueryController.class, io.rcagent.knowledge.KnowledgeController.class,
-        io.rcagent.agent.ToolPolicyController.class, io.rcagent.agent.RecoveryController.class,
+        io.rcagent.agent.ToolPolicyController.class, io.rcagent.agent.TaskAttemptsController.class,
         io.rcagent.auth.SessionController.class, io.rcagent.telemetry.KafkaTelemetryHealthController.class}, properties = {
         "rcagent.auth.accounts[0].username=admin", "rcagent.auth.accounts[0].role=ADMIN",
         "rcagent.auth.accounts[0].password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
@@ -42,7 +42,7 @@ class OpenApiContractTest {
     @MockitoBean io.rcagent.alias.ServiceAliasService aliases;
     @MockitoBean io.rcagent.attachment.AttachmentService attachmentService;
     @MockitoBean io.rcagent.task.TaskService taskService;
-    @MockitoBean io.rcagent.agent.AgentConfigurationService agentConfiguration;
+    @MockitoBean io.rcagent.agent.AgentSettingsService agentSettings;
     @MockitoBean io.rcagent.agent.AgentWorkspaceQueries agentQueries;
     @MockitoBean io.rcagent.agent.AgentEventStreams agentStreams;
     @MockitoBean io.rcagent.agent.ReportFeedbackService reportFeedback;
@@ -59,7 +59,7 @@ class OpenApiContractTest {
     @MockitoBean io.rcagent.alert.AlertQueries alertQueries;
     @MockitoBean io.rcagent.knowledge.KnowledgeService knowledgeService;
     @MockitoBean io.rcagent.agent.ToolPolicyService toolPolicyService;
-    @MockitoBean io.rcagent.agent.TaskRecoveryService taskRecoveryService;
+    @MockitoBean io.rcagent.agent.TaskAttemptsService taskAttemptsService;
     @MockitoBean KafkaTelemetryHealth kafkaTelemetryHealth;
 
     @Test void apiDocsRequireAdministrator() throws Exception {

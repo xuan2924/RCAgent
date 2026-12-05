@@ -1,5 +1,7 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.model.DiagnosticModel;
+import io.rcagent.agent.tools.DiagnosticTools;
 import io.rcagent.task.TaskView;
 
 import java.util.List;

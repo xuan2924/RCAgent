@@ -22,7 +22,7 @@
   <sql id="pinnedLease">(SELECT (content->>'leaseSeconds')::int FROM runtime_config WHERE version=${t}.config_version)</sql>
   <sql id="pinnedTimeout">(SELECT (content->>'timeoutSeconds')::int FROM runtime_config WHERE version=${t}.config_version)</sql>
   <sql id="pinnedAttempts">(SELECT (content->>'maxAttempts')::int FROM runtime_config WHERE version=${t}.config_version)</sql>
-  <select id="findManual" resultType="io.rcagent.task.MyBatisTaskStore$ManualReceipt">
+  <select id="findManual" resultType="io.rcagent.task.TaskReceipt">
     SELECT id,request_digest AS digest FROM diagnosis_task WHERE created_by=#{actor} AND request_id=#{requestId}
   </select>
   <insert id="insertManual">
@@ -90,26 +90,26 @@
   </select>
   <update id="heartbeat">
     UPDATE diagnosis_task SET lease_until=clock_timestamp() + (<include refid="pinnedLease"><property name="t" value="diagnosis_task"/></include> * interval '1 second')
-    WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING' AND lease_until&gt;clock_timestamp()
+    WHERE id=#{id} AND lease_token=#{runId} AND status='RUNNING' AND lease_until&gt;clock_timestamp()
       AND started_at&gt;clock_timestamp() - (<include refid="pinnedTimeout"><property name="t" value="diagnosis_task"/></include> * interval '1 second')
   </update>
   <select id="lockExecution" resultType="java.util.UUID">
-    SELECT id FROM diagnosis_task WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING' FOR UPDATE
+    SELECT id FROM diagnosis_task WHERE id=#{id} AND lease_token=#{runId} AND status='RUNNING' FOR UPDATE
   </select>
   <!-- I2: a run may publish COMPLETED only when this run already saved a report. -->
   <update id="finish">
     UPDATE diagnosis_task SET status=CASE WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' ELSE #{status} END,
       failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' ELSE #{failure,jdbcType=VARCHAR} END,
-      completed_run=CASE WHEN replay_safe AND #{status}='COMPLETED' THEN #{token} ELSE NULL END,lease_token=NULL,lease_until=NULL
-    WHERE id=#{id} AND lease_token=#{token} AND status='RUNNING'
+      completed_run=CASE WHEN replay_safe AND #{status}='COMPLETED' THEN #{runId} ELSE NULL END,lease_token=NULL,lease_until=NULL
+    WHERE id=#{id} AND lease_token=#{runId} AND status='RUNNING'
       AND (#{status}&lt;&gt;'COMPLETED' OR EXISTS (
-        SELECT 1 FROM agent_report r WHERE r.task_id=diagnosis_task.id AND r.run_id=#{token}))
+        SELECT 1 FROM agent_report r WHERE r.task_id=diagnosis_task.id AND r.run_id=#{runId}))
       AND lease_until&gt;clock_timestamp()
       AND started_at&gt;clock_timestamp() - (<include refid="pinnedTimeout"><property name="t" value="diagnosis_task"/></include> * interval '1 second')
   </update>
   <select id="renewActive" resultType="java.util.UUID" affectData="true" flushCache="true">
     UPDATE diagnosis_task SET lease_until=clock_timestamp() + (<include refid="pinnedLease"><property name="t" value="diagnosis_task"/></include> * interval '1 second')
-    WHERE id IN (SELECT id FROM diagnosis_task WHERE lease_token IN <foreach collection="tokens" item="token" open="(" separator="," close=")">#{token}</foreach> ORDER BY id FOR UPDATE)
+    WHERE id IN (SELECT id FROM diagnosis_task WHERE lease_token IN <foreach collection="runIds" item="runId" open="(" separator="," close=")">#{runId}</foreach> ORDER BY id FOR UPDATE)
       AND status='RUNNING' AND lease_until&gt;clock_timestamp() AND started_at&gt;clock_timestamp() - (<include refid="pinnedTimeout"><property name="t" value="diagnosis_task"/></include> * interval '1 second')
     RETURNING lease_token
   </select>

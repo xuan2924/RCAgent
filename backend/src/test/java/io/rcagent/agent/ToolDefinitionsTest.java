@@ -1,5 +1,6 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.tools.ToolDefinitions;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;

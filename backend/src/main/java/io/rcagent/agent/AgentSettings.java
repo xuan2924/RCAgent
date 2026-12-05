@@ -1,5 +1,7 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.tools.ToolDefinitions;
+import io.rcagent.agent.tools.ToolPolicy;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /** Public non-secret settings, snapshotted once per run. Endpoint is deployment-owned. */

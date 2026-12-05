@@ -1,5 +1,7 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.model.ModelCaps;
+import io.rcagent.agent.model.ModelProperties;
 import static org.assertj.core.api.Assertions.*;
 
 import org.junit.jupiter.api.Test;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Enforces the AGENTS.md subject format: <type>: <中文描述>
+# Enforces the commit subject format: <type>: <中文描述>
 set -euo pipefail
 subject="$(head -n 1 "$1")"
 case "$subject" in

@@ -1,5 +1,6 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.store.ReportFeedbackMapper;
 import com.zaxxer.hikari.HikariDataSource;
 import io.rcagent.common.BusinessException;
 import io.rcagent.common.mybatis.UuidTypeHandler;

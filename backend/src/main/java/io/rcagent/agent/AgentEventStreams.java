@@ -1,5 +1,6 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.store.AgentEventMapper;
 import io.rcagent.common.BusinessException;
 
 import jakarta.annotation.PreDestroy;

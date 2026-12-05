@@ -1,5 +1,6 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.store.AgentEventMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.zaxxer.hikari.HikariDataSource;

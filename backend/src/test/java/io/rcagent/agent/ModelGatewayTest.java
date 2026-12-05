@@ -1,5 +1,9 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.model.ModelGateway;
+import io.rcagent.agent.model.RestModelTransport;
+import io.rcagent.agent.model.ModelEndpoint;
+import io.rcagent.agent.model.ModelProperties;
 import static org.assertj.core.api.Assertions.*;
 
 import ch.qos.logback.classic.Logger;

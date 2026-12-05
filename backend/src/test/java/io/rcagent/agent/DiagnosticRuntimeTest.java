@@ -1,5 +1,12 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.model.DiagnosticModel;
+import io.rcagent.agent.model.ModelCaps;
+import io.rcagent.agent.tools.DiagnosticTools;
+import io.rcagent.agent.tools.ToolDefinitions;
+import io.rcagent.agent.tools.ToolPolicy;
+import io.rcagent.agent.tools.ToolAuthorization;
+import io.rcagent.agent.tools.ReadOnlyGuardrail;
 import static org.assertj.core.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -388,7 +395,7 @@ class DiagnosticRuntimeTest {
                     return new DiagnosticTools.Result(
                             "CLICKHOUSE_LOGS", "{\"rows\":[{\"msg\":\"ok\"}]}", true, Set.of("orders"));
                 };
-        runtime(model, tools, AgentLimits.defaults(), new ReadOnlyGuardrail(ToolPolicy.defaults(), json))
+        runtime(model, tools, AgentLimits.defaults(), new ReadOnlyGuardrail(ToolPolicy.defaults()))
                 .execute(task, run);
         assertThat(executed).containsExactly("safe_alt");
         assertThat(journal.events)
@@ -421,7 +428,7 @@ class DiagnosticRuntimeTest {
                                                 model,
                                                 neverExecutes,
                                                 AgentLimits.defaults(),
-                                                new ReadOnlyGuardrail(ToolPolicy.defaults(), json))
+                                                new ReadOnlyGuardrail(ToolPolicy.defaults()))
                                         .execute(task, run))
                 .isInstanceOf(BusinessException.class)
                 .extracting("code")
@@ -724,7 +731,7 @@ class DiagnosticRuntimeTest {
             return new DiagnosticModel.Turn(null, List.of(reportCall(journal.evidenceId)));
         };
         runtime(model, tools(), AgentLimits.defaults(),
-                new ReadOnlyGuardrail(new ToolPolicy(Map.of("query_logs", ToolPolicy.Decision.AUTO)), json))
+                new ReadOnlyGuardrail(new ToolPolicy(Map.of("query_logs", ToolPolicy.Decision.AUTO))))
                 .execute(task, run);
         assertThat(journal.saved).isNotNull();
         assertThat(journal.evidenceWrites).isEqualTo(1);

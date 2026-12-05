@@ -4,7 +4,7 @@ import dev.langchain4j.model.openai.OpenAiEmbeddingModel;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
-import io.rcagent.agent.BoundedModelHttp;
+import io.rcagent.common.BoundedModelHttp;
 import io.rcagent.common.BusinessException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;

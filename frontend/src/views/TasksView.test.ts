@@ -100,7 +100,7 @@ it('uses limit+1 probing so an exact 20-item final page does not link to an empt
     service: 'orders',
     start: '2026-01-01T00:00:00Z',
     end: '2026-01-01T01:00:00Z',
-    status: 'COMPLETED',
+    status: 'COMPLETED' as const,
     createdBy: 'admin',
     createdAt: '2026-01-01T01:00:00Z',
     failure: null,

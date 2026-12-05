@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="io.rcagent.agent.ReportFeedbackMapper">
+<mapper namespace="io.rcagent.agent.store.ReportFeedbackMapper">
   <!-- Publication gate and (run, submitter) upsert in one statement: a draft run yields no source row. -->
-  <select id="upsert" resultType="io.rcagent.agent.ReportFeedbackMapper$Row">
+  <select id="upsert" resultType="io.rcagent.agent.store.ReportFeedbackMapper$Row">
     WITH published AS (
       SELECT report.run_id, report.task_id
       FROM agent_report report
@@ -27,7 +27,7 @@
     FROM saved
   </select>
 
-  <select id="publishedFeedback" resultType="io.rcagent.agent.ReportFeedbackMapper$Row">
+  <select id="publishedFeedback" resultType="io.rcagent.agent.store.ReportFeedbackMapper$Row">
     SELECT feedback.id, feedback.run_id AS runId, feedback.task_id AS taskId, feedback.accurate,
            feedback.actual_root_cause AS actualRootCause, feedback.note,
            feedback.submitted_by AS submittedBy, feedback.submitted_at AS submittedAt,

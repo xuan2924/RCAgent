@@ -1,5 +1,6 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.store.AgentEventMapper;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 

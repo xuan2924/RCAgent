@@ -1,5 +1,10 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.model.DiagnosticModel;
+import io.rcagent.agent.tools.DiagnosticTools;
+import io.rcagent.agent.tools.ToolDefinitions;
+import io.rcagent.agent.tools.ToolPolicy;
+import io.rcagent.agent.tools.ReadOnlyGuardrail;
 import com.fasterxml.jackson.databind.*;
 import io.rcagent.common.ObservationRedaction;
 import io.rcagent.task.TaskView;
@@ -74,7 +79,7 @@ final class ProtocolReplay {
         };
         var policy=ToolPolicy.defaults(); var allowed=ToolDefinitions.effectiveTools(policy);
         var limits=new AgentLimits(trace.rounds().size(),8,60000,16000); var budget=new RunBudget(limits);
-        new DiagnosticRuntime(model,tools,journal,JSON,limits,AgentSettings.defaults().systemPrompt(allowed),new ReadOnlyGuardrail(policy,JSON))
+        new DiagnosticRuntime(model,tools,journal,JSON,limits,AgentSettings.defaults().systemPrompt(allowed),new ReadOnlyGuardrail(policy))
                 .execute(task,run,new AnalysisContext(new RunEvidence(task,run),budget,allowed));
         assertThat(rounds.hasNext()).isFalse(); assertThat(pending).isEmpty();
         assertThat(journal.started).isEmpty();

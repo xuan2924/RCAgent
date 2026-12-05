@@ -2,17 +2,17 @@ import { api, json } from './client'
 import type { components } from './generated/schema'
 export type AgentLimits = components['schemas']['AgentLimits']
 export type AgentSettings = components['schemas']['AgentSettings']
-export type AgentConfiguration = components['schemas']['View']
-export type RunEvent = components['schemas']['Event']
-export type Evidence = components['schemas']['Evidence']
+export type AgentSettingsView = components['schemas']['AgentSettingsView']
+export type RunEvent = components['schemas']['AgentRunEvent']
+export type Evidence = components['schemas']['AgentRunEvidence']
 export type Recommendation = components['schemas']['Recommendation']
 export type Report = components['schemas']['DiagnosticReport']
 export type ReportView = components['schemas']['ReportView']
-export type Recovery = components['schemas']['TaskRecoveryView']
+export type TaskAttempts = components['schemas']['TaskAttemptsView']
 export const agent = {
-  recovery: (id: string, signal?: AbortSignal) => api<Recovery>(`/tasks/${encodeURIComponent(id)}/recovery`, { signal }),
-  configuration: (signal?: AbortSignal) => api<AgentConfiguration>('/configuration/agent', { signal }),
-  configure: (settings: AgentSettings) => api<AgentConfiguration>('/configuration/agent', { ...json(settings), method: 'PUT' }),
+  attempts: (id: string, signal?: AbortSignal) => api<TaskAttempts>(`/tasks/${encodeURIComponent(id)}/attempts`, { signal }),
+  configuration: (signal?: AbortSignal) => api<AgentSettingsView>('/configuration/agent', { signal }),
+  configure: (settings: AgentSettings) => api<AgentSettingsView>('/configuration/agent', { ...json(settings), method: 'PUT' }),
   report: (id: string, signal?: AbortSignal) => api<ReportView>(`/tasks/${encodeURIComponent(id)}/report`, { signal }),
   evidence: (id: string, run: string, signal?: AbortSignal) => api<Evidence[]>(`/tasks/${encodeURIComponent(id)}/evidence?run=${encodeURIComponent(run)}`, { signal }),
   events: (id: string, after = '0', signal?: AbortSignal) => api<RunEvent[]>(`/tasks/${encodeURIComponent(id)}/events?after=${encodeURIComponent(after)}`, { signal }),

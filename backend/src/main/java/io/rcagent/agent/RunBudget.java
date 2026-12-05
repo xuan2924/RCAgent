@@ -1,5 +1,7 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.model.DiagnosticModel;
+import io.rcagent.agent.model.ModelCaps;
 import io.rcagent.common.BusinessException;
 
 import org.springframework.http.HttpStatus;

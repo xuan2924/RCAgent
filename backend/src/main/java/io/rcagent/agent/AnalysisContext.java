@@ -1,5 +1,6 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.tools.ToolDefinitions;
 import java.util.Set;
 
 /** Per-run permissions and context; evidence and budget belong to the current lease attempt. */

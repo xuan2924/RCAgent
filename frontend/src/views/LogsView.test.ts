@@ -5,11 +5,11 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import LogsView from './LogsView.vue'
 import { queryLogs } from '../api/logs'
 import { discoverServices } from '../api/discovery'
-import { localInputTime } from '../observation-navigation'
+import { localInputTime } from '../composables/observation-navigation'
 const noAlias = { input: 'orders', service: 'orders', domain: null, aliased: false }
 
-vi.mock('../observation-navigation', async importOriginal => {
-  const actual = await importOriginal<typeof import('../observation-navigation')>()
+vi.mock('../composables/observation-navigation', async importOriginal => {
+  const actual = await importOriginal<typeof import('../composables/observation-navigation')>()
   return { ...actual, localInputTime: vi.fn(actual.localInputTime) }
 })
 vi.mock('../api/logs', () => ({ queryLogs: vi.fn() }))

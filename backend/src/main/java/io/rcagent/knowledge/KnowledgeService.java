@@ -1,6 +1,6 @@
 package io.rcagent.knowledge;
 
-import io.rcagent.agent.AgentReportMapper;
+import io.rcagent.agent.store.AgentReportMapper;
 import io.rcagent.common.*;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.*;

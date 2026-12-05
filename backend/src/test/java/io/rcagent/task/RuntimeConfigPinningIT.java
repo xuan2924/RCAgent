@@ -1,8 +1,8 @@
 package io.rcagent.task;
 
 import com.zaxxer.hikari.HikariDataSource;
-import io.rcagent.agent.AgentRecoveryMapper;
-import io.rcagent.agent.TaskRecoveryService;
+import io.rcagent.agent.store.AgentAttemptsMapper;
+import io.rcagent.agent.TaskAttemptsService;
 import io.rcagent.common.mybatis.UuidTypeHandler;
 import java.time.Instant;
 import java.util.UUID;
@@ -33,7 +33,7 @@ class RuntimeConfigPinningIT {
     MyBatisTaskStore tasks;
     MyBatisExecutionStore engine;
     RuntimeConfigStore configs;
-    TaskRecoveryService recovery;
+    TaskAttemptsService attempts;
 
     @BeforeEach
     void setup() throws Exception {
@@ -49,7 +49,7 @@ class RuntimeConfigPinningIT {
         factory.setDataSource(ds);
         factory.setTypeHandlers(new UuidTypeHandler());
         factory.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"), new ClassPathResource("mappers/RuntimeConfigMapper.xml"),
-                new ClassPathResource("mappers/AgentRecoveryMapper.xml"));
+                new ClassPathResource("mappers/AgentAttemptsMapper.xml"));
         var session = new SqlSessionTemplate(factory.getObject());
         var mapper = session.getMapper(TaskMapper.class);
         tasks = new MyBatisTaskStore(mapper, settings);
@@ -60,7 +60,7 @@ class RuntimeConfigPinningIT {
                 new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
         engine = (MyBatisExecutionStore) proxy.getProxy();
         configs = new RuntimeConfigStore(session.getMapper(RuntimeConfigMapper.class));
-        recovery = new TaskRecoveryService(session.getMapper(AgentRecoveryMapper.class));
+        attempts = new TaskAttemptsService(session.getMapper(AgentAttemptsMapper.class));
     }
 
     @AfterEach
@@ -97,11 +97,11 @@ class RuntimeConfigPinningIT {
     }
 
     @Test
-    void recoveryViewReportsTheSamePinnedValuesUsedForClaiming() {
-        var run = claimOne("recovery-view");
+    void attemptViewReportsTheSamePinnedValuesUsedForClaiming() {
+        var run = claimOne("attempt-view");
         configs.publish(new RuntimeParameters(30, 60, 1), "admin");
 
-        var view = recovery.view(run.taskId());
+        var view = attempts.view(run.taskId());
         assertThat(view.maxAttempts()).as("pinned v1 attempts, not the node default or v2").isEqualTo(3);
         assertThat(view.attemptTimeoutSeconds()).as("pinned v1 timeout, not v2").isEqualTo(600);
     }

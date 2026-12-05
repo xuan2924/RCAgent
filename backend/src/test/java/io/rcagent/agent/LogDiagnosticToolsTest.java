@@ -1,5 +1,7 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.model.DiagnosticModel;
+import io.rcagent.agent.tools.LogDiagnosticTools;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 

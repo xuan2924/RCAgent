@@ -1,36 +1,34 @@
 package io.rcagent.task;
 
+import io.rcagent.alias.ServiceAliasService;
 import io.rcagent.common.BusinessException;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.dao.DataIntegrityViolationException;
-import java.nio.charset.StandardCharsets;
-import java.security.*;
 
-import java.time.*;
-import java.util.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
 
 @Service
 public class TaskService {
     private final MyBatisTaskStore store;
     private final ExecutionStore execution;
     private final ApplicationEventPublisher events;
+    private final ServiceAliasService aliases;
 
-    private final io.rcagent.alias.ServiceAliasService aliases;
-
-    public TaskService(MyBatisTaskStore store, ExecutionStore execution, io.rcagent.alias.ServiceAliasService aliases) {
-        this(store, execution, aliases, event -> {});
-    }
-
-    @Autowired
     public TaskService(
             MyBatisTaskStore store,
             ExecutionStore execution,
-            io.rcagent.alias.ServiceAliasService aliases,
+            ServiceAliasService aliases,
             ApplicationEventPublisher events) {
         this.store = store;
         this.execution = execution;
@@ -46,7 +44,7 @@ public class TaskService {
     }
 
     /** Task plus how the requested service name was resolved; the original input is not persisted on the task. */
-    public record CreatedTask(TaskView task, io.rcagent.alias.ServiceAliasService.Resolution resolution) {}
+    public record CreatedTask(TaskView task, ServiceAliasService.Resolution resolution) {}
 
     public CreatedTask createResolved(TaskRequest request, String administrator) {
         validateWindow(request);
@@ -70,7 +68,8 @@ public class TaskService {
         }
     }
 
-    private TaskView create(TaskRequest request, String administrator, io.rcagent.alias.ServiceAliasService.Resolution resolution) {
+    private TaskView create(
+            TaskRequest request, String administrator, ServiceAliasService.Resolution resolution) {
         String digest = digest(request);
         var receipt = store.findManual(administrator, request.requestId());
         if (receipt.isPresent()) return replay(receipt.get(), digest);
@@ -94,20 +93,29 @@ public class TaskService {
         }
     }
 
-    private TaskView replay(MyBatisTaskStore.ManualReceipt receipt, String digest) {
-        requireSameIntent(receipt,digest);
+    private TaskView replay(TaskReceipt receipt, String digest) {
+        receipt.requireSameIntent(digest);
         return get(receipt.id());
-    }
-    static void requireSameIntent(MyBatisTaskStore.ManualReceipt receipt,String digest) {
-        if (!digest.equals(receipt.digest())) throw new BusinessException("TASK_IDEMPOTENCY_CONFLICT", "该请求标识已用于其他建单参数", HttpStatus.CONFLICT);
     }
 
     private static String digest(TaskRequest request) {
         // All fields before symptom cannot contain newlines; free-form symptom is last. Absent domain is the empty string.
-        String payload = String.join("\n", request.start().toString(), request.end().toString(), request.service(),
-                request.domain() == null ? "" : request.domain(), request.symptom());
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8))); }
-        catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+        String payload =
+                String.join(
+                        "\n",
+                        request.start().toString(),
+                        request.end().toString(),
+                        request.service(),
+                        request.domain() == null ? "" : request.domain(),
+                        request.symptom());
+        try {
+            return HexFormat.of()
+                    .formatHex(
+                            MessageDigest.getInstance("SHA-256")
+                                    .digest(payload.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     public TaskView get(UUID id) {

@@ -22,16 +22,16 @@ public class TaskExecution {
         this.executor = executor;
     }
 
-    public void executeClaimed(UUID id, UUID token) {
+    public void executeClaimed(UUID taskId, UUID runId) {
         var handle = new ActiveExecution(Thread.currentThread());
-        active.put(token, handle);
-        activeByTask.put(id, handle);
+        active.put(runId, handle);
+        activeByTask.put(taskId, handle);
         try {
             String failure = null;
             try {
-                executor.execute(id, token);
+                executor.execute(taskId, runId);
             } catch (Exception e) {
-                LOG.warn("Task {} execution failed ({})", id, e.getClass().getSimpleName());
+                LOG.warn("Task {} execution failed ({})", taskId, e.getClass().getSimpleName());
                 failure =
                         e instanceof BusinessException business
                                 ? business.code()
@@ -39,18 +39,18 @@ public class TaskExecution {
             }
             // Persistence failures leave the lease recoverable; they are not diagnosis failures.
             if (failure == null) {
-                if (!store.finish(id, token, TaskStatus.COMPLETED.name(), null)) {
+                if (!store.finish(taskId, runId, TaskStatus.COMPLETED.name(), null)) {
                     // I2: completion requires a report for this run. Without one the task must not
                     // silently become COMPLETED; a live lease still lets us record the honest failure.
-                    store.finish(id, token, TaskStatus.FAILED.name(), "REPORT_MISSING");
+                    store.finish(taskId, runId, TaskStatus.FAILED.name(), "REPORT_MISSING");
                 }
             } else {
-                store.finish(id, token, TaskStatus.FAILED.name(), failure);
+                store.finish(taskId, runId, TaskStatus.FAILED.name(), failure);
             }
         } finally {
             handle.close();
-            active.remove(token);
-            activeByTask.remove(id, handle);
+            active.remove(runId);
+            activeByTask.remove(taskId, handle);
         }
     }
 
@@ -72,14 +72,14 @@ public class TaskExecution {
         }
     }
 
-    public Set<UUID> activeTokens() {
+    public Set<UUID> activeRunIds() {
         return Set.copyOf(active.keySet());
     }
 
-    public void interruptLostLeases(Set<UUID> checked, Set<UUID> renewed) {
-        for (UUID token : checked) {
-            if (!renewed.contains(token)) {
-                ActiveExecution handle = active.get(token);
+    public void interruptLostLeases(Set<UUID> checkedRunIds, Set<UUID> renewedRunIds) {
+        for (UUID runId : checkedRunIds) {
+            if (!renewedRunIds.contains(runId)) {
+                ActiveExecution handle = active.get(runId);
                 if (handle != null) handle.interrupt();
             }
         }

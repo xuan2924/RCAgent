@@ -1,5 +1,14 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.model.DiagnosticModel;
+import io.rcagent.agent.tools.DiagnosticTools;
+import io.rcagent.agent.store.AgentEventMapper;
+import io.rcagent.agent.store.AgentEvidenceMapper;
+import io.rcagent.agent.store.AgentLeaseMapper;
+import io.rcagent.agent.store.AgentAttemptsMapper;
+import io.rcagent.agent.store.AgentReportMapper;
+import io.rcagent.agent.store.InvocationLedger;
+import io.rcagent.agent.store.MyBatisAgentJournal;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
@@ -71,7 +80,7 @@ class AgentFencingAndBudgetIT {
                     new ClassPathResource("mappers/TaskMapper.xml"),
                     new ClassPathResource("mappers/AgentEventMapper.xml"),
                     new ClassPathResource("mappers/AgentEvidenceMapper.xml"),
-                    new ClassPathResource("mappers/AgentRecoveryMapper.xml"),
+                    new ClassPathResource("mappers/AgentAttemptsMapper.xml"),
                     new ClassPathResource("mappers/AgentReportMapper.xml"),
                     new ClassPathResource("mappers/AgentLeaseMapper.xml"));
             return new SqlSessionTemplate(factory.getObject());

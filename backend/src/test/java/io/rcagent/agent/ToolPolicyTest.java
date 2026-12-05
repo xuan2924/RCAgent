@@ -1,5 +1,7 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.tools.ToolDefinitions;
+import io.rcagent.agent.tools.ToolPolicy;
 import static org.assertj.core.api.Assertions.*;
 
 import org.junit.jupiter.api.Test;

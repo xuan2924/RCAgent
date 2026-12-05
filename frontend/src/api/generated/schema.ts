@@ -449,7 +449,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tasks/{task}/recovery": {
+    "/api/tasks/{task}/attempts": {
         parameters: {
             query?: never;
             header?: never;
@@ -655,10 +655,39 @@ export interface components {
             /** Format: int32 */
             toolCalls: number;
         };
+        AgentRunEvent: {
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            /** Format: uuid */
+            invocationId?: string;
+            /** Format: uuid */
+            runId: string;
+            summary: string;
+            type: string;
+        };
+        AgentRunEvidence: {
+            content: string;
+            /** Format: date-time */
+            createdAt: string;
+            hasObservations: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            invocationId?: string;
+            /** Format: uuid */
+            runId: string;
+            scope?: components["schemas"]["JsonNode"];
+            source: string;
+        };
         AgentSettings: {
             limits: components["schemas"]["AgentLimits"];
             model: string;
             prompt: string;
+        };
+        AgentSettingsView: {
+            keyConfigured: boolean;
+            settings: components["schemas"]["AgentSettings"];
         };
         AlertDetail: {
             alert: components["schemas"]["AlertView"];
@@ -847,31 +876,6 @@ export interface components {
             /** Format: int64 */
             version?: number;
         };
-        Event: {
-            /** Format: date-time */
-            createdAt: string;
-            id: string;
-            /** Format: uuid */
-            invocationId?: string;
-            /** Format: uuid */
-            runId: string;
-            summary: string;
-            type: string;
-        };
-        Evidence: {
-            content: string;
-            /** Format: date-time */
-            createdAt: string;
-            hasObservations: boolean;
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            invocationId?: string;
-            /** Format: uuid */
-            runId: string;
-            scope?: components["schemas"]["JsonNode"];
-            source: string;
-        };
         Field: {
             /** @description 空值或协议噪声字段 */
             empty: boolean;
@@ -957,7 +961,7 @@ export interface components {
             hasMore: boolean;
             /** Format: int32 */
             nextOffset: number | null;
-            resolution: components["schemas"]["Resolution"];
+            resolution: components["schemas"]["ServiceAliasResolution"];
             rows: components["schemas"]["LogView"][];
             /** @enum {string} */
             state: "NO_DATA" | "READY";
@@ -1015,7 +1019,7 @@ export interface components {
             bucketSeconds: number;
             /** Format: date-time */
             end: string;
-            resolution: components["schemas"]["Resolution"];
+            resolution: components["schemas"]["ServiceAliasResolution"];
             series: components["schemas"]["MetricSeries"][];
             /** Format: date-time */
             start: string;
@@ -1027,7 +1031,7 @@ export interface components {
             /** Format: date-time */
             end: string;
             metrics: components["schemas"]["MetricDescriptor"][];
-            resolution: components["schemas"]["Resolution"];
+            resolution: components["schemas"]["ServiceAliasResolution"];
             /** Format: date-time */
             start: string;
             truncated: boolean;
@@ -1179,12 +1183,6 @@ export interface components {
             /** @enum {string} */
             state: "PUBLISHED" | "NOT_PUBLISHED";
         };
-        Resolution: {
-            aliased: boolean;
-            domain: string | null;
-            input: string;
-            service: string;
-        };
         Row: {
             finishReason?: string;
             /** Format: date-time */
@@ -1222,6 +1220,12 @@ export interface components {
             canonicalService: string;
             domainId: string;
             sourceSystem: string;
+        };
+        ServiceAliasResolution: {
+            aliased: boolean;
+            domain: string | null;
+            input: string;
+            service: string;
         };
         ServiceEdge: {
             /** Format: int32 */
@@ -1290,6 +1294,19 @@ export interface components {
             evidenceIds: string[];
             service: string;
         };
+        TaskAttemptsView: {
+            /** Format: int32 */
+            attemptTimeoutSeconds: number;
+            /** Format: int32 */
+            attempts: number;
+            /** Format: int32 */
+            maxAttempts: number;
+            reason: string | null;
+            replaySafe: boolean;
+            /** Format: int32 */
+            retries: number;
+            status: string;
+        };
         TaskCreatedView: {
             /** Format: date-time */
             createdAt: string;
@@ -1299,25 +1316,13 @@ export interface components {
             failure?: string;
             /** Format: uuid */
             id: string;
-            resolution: components["schemas"]["Resolution"];
+            resolution: components["schemas"]["ServiceAliasResolution"];
             service: string;
             /** Format: date-time */
             start: string;
-            status: string;
+            /** @enum {string} */
+            status: "QUEUED" | "RUNNING" | "NEEDS_ATTENTION" | "COMPLETED" | "FAILED" | "CANCELLED" | "UNKNOWN";
             symptom: string;
-        };
-        TaskRecoveryView: {
-            /** Format: int32 */
-            attemptTimeoutSeconds: number;
-            /** Format: int32 */
-            attempts: number;
-            /** Format: int32 */
-            maxAttempts: number;
-            reason: string | null;
-            /** Format: int32 */
-            recoveries: number;
-            replaySafe: boolean;
-            status: string;
         };
         TaskRequest: {
             domain?: string;
@@ -1341,7 +1346,8 @@ export interface components {
             service: string;
             /** Format: date-time */
             start: string;
-            status: string;
+            /** @enum {string} */
+            status: "QUEUED" | "RUNNING" | "NEEDS_ATTENTION" | "COMPLETED" | "FAILED" | "CANCELLED" | "UNKNOWN";
             symptom: string;
         };
         ToolPolicy: {
@@ -1425,7 +1431,7 @@ export interface components {
         TracesSearchResolvedView: {
             /** Format: date-time */
             end: string;
-            resolution: components["schemas"]["Resolution"];
+            resolution: components["schemas"]["ServiceAliasResolution"];
             source: string;
             /** Format: date-time */
             start: string;
@@ -1437,10 +1443,6 @@ export interface components {
         };
         UpdateRequest: {
             name: string;
-        };
-        View: {
-            keyConfigured: boolean;
-            settings: components["schemas"]["AgentSettings"];
         };
     };
     responses: never;
@@ -1538,7 +1540,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["View"];
+                    "*/*": components["schemas"]["AgentSettingsView"];
                 };
             };
         };
@@ -1562,7 +1564,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["View"];
+                    "*/*": components["schemas"]["AgentSettingsView"];
                 };
             };
         };
@@ -2234,7 +2236,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["Event"][];
+                    "*/*": components["schemas"]["AgentRunEvent"][];
                 };
             };
         };
@@ -2258,7 +2260,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["Evidence"][];
+                    "*/*": components["schemas"]["AgentRunEvidence"][];
                 };
             };
         };
@@ -2401,7 +2403,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["TaskRecoveryView"];
+                    "*/*": components["schemas"]["TaskAttemptsView"];
                 };
             };
         };

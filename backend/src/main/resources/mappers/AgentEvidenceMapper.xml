@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="io.rcagent.agent.AgentEvidenceMapper">
+<mapper namespace="io.rcagent.agent.store.AgentEvidenceMapper">
   <!-- Single-statement lease fence: a stale worker inserts zero rows and the transaction rolls back. -->
   <insert id="evidence">
     INSERT INTO agent_evidence(id,task_id,run_id,source,content,has_observations,invocation_id,scope_json)
     SELECT #{id},#{task},#{run},#{source},#{content},#{observed},#{invocation},#{scope}
-    WHERE <include refid="io.rcagent.agent.AgentEventMapper.liveLease"/>
+    WHERE <include refid="io.rcagent.agent.store.AgentEventMapper.liveLease"/>
   </insert>
-  <select id="evidenceList" resultType="io.rcagent.agent.AgentEvidenceMapper$Evidence">
+  <select id="evidenceList" resultType="io.rcagent.agent.store.AgentEvidenceMapper$Evidence">
     SELECT id,run_id,source,content,has_observations,created_at,invocation_id,scope_json FROM agent_evidence
     WHERE task_id=#{task} AND run_id=#{run} ORDER BY created_at,id LIMIT 128
   </select>

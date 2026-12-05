@@ -1,5 +1,6 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.model.DiagnosticModel;
 import static io.rcagent.agent.AgentSupport.failure;
 
 import com.fasterxml.jackson.databind.ObjectMapper;

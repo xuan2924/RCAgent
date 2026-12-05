@@ -1,5 +1,6 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.tools.ToolPolicy;
 import org.springframework.web.bind.annotation.*;
 
 /** Deployment-owned tool policy; reads are open to viewers, writes are administrator-only. */

@@ -1,6 +1,6 @@
 package io.rcagent.knowledge;
 
-import io.rcagent.agent.AgentReportMapper;
+import io.rcagent.agent.store.AgentReportMapper;
 import io.rcagent.common.BusinessException;
 import io.rcagent.common.mybatis.UuidTypeHandler;
 import java.time.Instant;

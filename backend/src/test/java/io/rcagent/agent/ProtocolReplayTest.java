@@ -1,6 +1,13 @@
 package io.rcagent.agent;
 
-import io.rcagent.attachment.AttachmentDiagnosticTools;
+import io.rcagent.agent.model.ModelGateway;
+import io.rcagent.agent.model.ModelProperties;
+import io.rcagent.agent.tools.ToolPolicy;
+import io.rcagent.agent.tools.LogDiagnosticTools;
+import io.rcagent.agent.tools.MultiSignalDiagnosticTools;
+import io.rcagent.agent.tools.KnowledgeDiagnosticTools;
+import io.rcagent.agent.store.InvocationLedger;
+import io.rcagent.agent.tools.AttachmentDiagnosticTools;
 import io.rcagent.common.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -46,12 +53,12 @@ class ProtocolReplayTest {
     }
 
     @Test void unconfiguredProductionFactoryCannotSelectAReplay() {
-        var configuration=mock(AgentConfigurationService.class); when(configuration.settings()).thenReturn(AgentSettings.defaults());
+        var configuration=mock(AgentSettingsService.class); when(configuration.settings()).thenReturn(AgentSettings.defaults());
         var policies=mock(ToolPolicyService.class); when(policies.settings()).thenReturn(ToolPolicy.defaults());
         var ledger=mock(InvocationLedger.class); var attachments=mock(AttachmentDiagnosticTools.class);
         var properties=ModelProperties.of("https://model.invalid","");
         var gateway=new ModelGateway(properties,(endpoint,request)->{throw new AssertionError("no model call without a key");});
-        var executor=new AgentRuntimeConfiguration().diagnosticExecutor(configuration,properties,gateway,
+        var executor=new AgentWiring().diagnosticExecutor(configuration,properties,gateway,
                 mock(LogDiagnosticTools.class),mock(MultiSignalDiagnosticTools.class),mock(KnowledgeDiagnosticTools.class),mock(AgentJournal.class),ProtocolReplay.JSON,
                 policies,ledger,attachments,io.rcagent.task.SchedulingProperties.defaults());
         assertThatThrownBy(()->executor.execute(UUID.randomUUID(),UUID.randomUUID())).isInstanceOf(BusinessException.class).extracting("code").isEqualTo("DIAGNOSTICS_NOT_CONFIGURED");

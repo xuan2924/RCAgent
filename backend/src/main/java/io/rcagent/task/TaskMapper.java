@@ -9,7 +9,7 @@ import java.util.*;
 public interface TaskMapper {
     Optional<UUID> completedRun(@Param("id") UUID id);
 
-    Optional<MyBatisTaskStore.ManualReceipt> findManual(@Param("actor") String actor, @Param("requestId") String requestId);
+    Optional<TaskReceipt> findManual(@Param("actor") String actor, @Param("requestId") String requestId);
     int insertManual(@Param("input") TaskInputSnapshot input, @Param("requestId") String requestId, @Param("digest") String digest, @Param("queueSeconds") int queueSeconds);
 
     int insertMany(@Param("tasks") List<TaskInputSnapshot> tasks,@Param("queueSeconds") int queueSeconds);
@@ -29,17 +29,17 @@ public interface TaskMapper {
 
     List<RunIdentity> claimBatch(@Param("limit") int limit);
 
-    int heartbeat(@Param("id") UUID id, @Param("token") UUID token);
+    int heartbeat(@Param("id") UUID taskId, @Param("runId") UUID runId);
 
-    Optional<UUID> lockExecution(@Param("id") UUID id, @Param("token") UUID token);
+    Optional<UUID> lockExecution(@Param("id") UUID taskId, @Param("runId") UUID runId);
 
     int finish(
-            @Param("id") UUID id,
-            @Param("token") UUID token,
+            @Param("id") UUID taskId,
+            @Param("runId") UUID runId,
             @Param("status") String status,
             @Param("failure") String failure);
 
-    List<UUID> renewActive(@Param("tokens") Set<UUID> tokens);
+    List<UUID> renewActive(@Param("runIds") Set<UUID> runIds);
 
     int cancel(@Param("id") UUID id);
 

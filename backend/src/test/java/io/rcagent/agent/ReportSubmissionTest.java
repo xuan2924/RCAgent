@@ -1,5 +1,6 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.tools.DiagnosticTools;
 import static org.assertj.core.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;

@@ -1,5 +1,7 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.tools.ToolArguments;
+import io.rcagent.agent.tools.ObservationWindow;
 import static org.assertj.core.api.Assertions.*;
 
 import io.rcagent.common.BusinessException;

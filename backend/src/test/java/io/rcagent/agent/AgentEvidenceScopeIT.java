@@ -1,5 +1,13 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.tools.DiagnosticTools;
+import io.rcagent.agent.store.AgentEventMapper;
+import io.rcagent.agent.store.AgentEvidenceMapper;
+import io.rcagent.agent.store.AgentLeaseMapper;
+import io.rcagent.agent.store.AgentAttemptsMapper;
+import io.rcagent.agent.store.AgentReportMapper;
+import io.rcagent.agent.store.InvocationLedger;
+import io.rcagent.agent.store.MyBatisAgentJournal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -62,7 +70,7 @@ class AgentEvidenceScopeIT {
                     new ClassPathResource("mappers/AgentEvidenceMapper.xml"),
                     new ClassPathResource("mappers/AgentReportMapper.xml"),
                     new ClassPathResource("mappers/AgentLeaseMapper.xml"),
-                    new ClassPathResource("mappers/AgentRecoveryMapper.xml"));
+                    new ClassPathResource("mappers/AgentAttemptsMapper.xml"));
             var session = new SqlSessionTemplate(factory.getObject());
             var evidenceMapper = session.getMapper(AgentEvidenceMapper.class);
             var journal =

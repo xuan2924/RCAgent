@@ -4,7 +4,12 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.rcagent.agent.store.AgentEventMapper;
+import io.rcagent.agent.store.AgentEvidenceMapper;
+import io.rcagent.agent.store.AgentReportMapper;
+import io.rcagent.agent.store.InvocationLedger;
 import io.rcagent.common.BusinessException;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -16,12 +21,13 @@ import java.util.UUID;
 /** Read-side application service for task workspaces; controllers stay free of mapper row types. */
 @Service
 public class AgentWorkspaceQueries {
+    @Schema(name = "AgentRunEvent")
     public record Event(
-            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) String id,
-            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) UUID runId,
-            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) String type,
-            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) String summary,
-            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) Instant createdAt,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String id,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID runId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String type,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String summary,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
             UUID invocationId) {
         static Event of(AgentEventMapper.Event value) {
             return new Event(
@@ -34,13 +40,14 @@ public class AgentWorkspaceQueries {
         }
     }
 
+    @Schema(name = "AgentRunEvidence")
     public record Evidence(
-            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) UUID id,
-            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) UUID runId,
-            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) String source,
-            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) String content,
-            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) boolean hasObservations,
-            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) Instant createdAt,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID runId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String source,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String content,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasObservations,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
             UUID invocationId,
             JsonNode scope) {}
 

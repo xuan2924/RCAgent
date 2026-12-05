@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="io.rcagent.agent.AgentEventMapper">
+<mapper namespace="io.rcagent.agent.store.AgentEventMapper">
   <!-- Shared by every run-scoped write: zero rows means the lease was lost. -->
   <sql id="liveLease">EXISTS (
       SELECT 1 FROM diagnosis_task
@@ -18,13 +18,13 @@
     SELECT #{task},#{run},#{type},#{summary},#{invocation}
     WHERE <include refid="liveLease"/>
   </insert>
-  <select id="eventsById" resultType="io.rcagent.agent.AgentEventMapper$Event">
+  <select id="eventsById" resultType="io.rcagent.agent.store.AgentEventMapper$Event">
     SELECT id,run_id,type,summary,created_at,invocation_id,0::bigint AS xid FROM agent_event WHERE task_id=#{task} AND id&gt;#{after} ORDER BY id LIMIT 100
   </select>
   <select id="xidOf" resultType="java.lang.Long">
     SELECT xid::text::bigint FROM agent_event WHERE task_id=#{task} AND id=#{id}
   </select>
-  <select id="events" resultType="io.rcagent.agent.AgentEventMapper$Event">
+  <select id="events" resultType="io.rcagent.agent.store.AgentEventMapper$Event">
     SELECT id,run_id,type,summary,created_at,invocation_id,xid::text::bigint AS xid FROM agent_event
     WHERE task_id=#{task}
       AND (xid,id) &gt; (CAST(CAST(#{xid} AS text) AS xid8),#{id})

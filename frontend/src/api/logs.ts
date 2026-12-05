@@ -3,7 +3,7 @@ import { validateOptionalTraceId } from './trace-id'
 import type { components } from './generated/schema'
 
 type Schemas = components['schemas']
-export type ServiceResolution = Schemas['Resolution']
+export type ServiceResolution = Schemas['ServiceAliasResolution']
 export type LogField = Schemas['Field']
 /** 后端 LogView DTO：message 为原始存储文本，body/attributes/protocol 由后端解析。 */
 export type LogView = Schemas['LogView']

@@ -12,13 +12,13 @@ import java.util.*;
 @RestController
 @RequestMapping("/api")
 public class AgentController {
-    private final AgentConfigurationService configuration;
+    private final AgentSettingsService configuration;
     private final TaskService tasks;
     private final AgentWorkspaceQueries queries;
     private final AgentEventStreams streams;
 
     public AgentController(
-            AgentConfigurationService configuration,
+            AgentSettingsService configuration,
             TaskService tasks,
             AgentWorkspaceQueries queries,
             AgentEventStreams streams) {
@@ -35,12 +35,12 @@ public class AgentController {
     }
 
     @GetMapping("/configuration/agent")
-    public AgentConfigurationService.View configuration() {
+    public AgentSettingsService.View configuration() {
         return configuration.view();
     }
 
     @PutMapping("/configuration/agent")
-    public AgentConfigurationService.View configure(@RequestBody AgentSettings settings) {
+    public AgentSettingsService.View configure(@RequestBody AgentSettings settings) {
         return configuration.update(settings);
     }
 

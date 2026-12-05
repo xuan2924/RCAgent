@@ -1,5 +1,16 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.model.DiagnosticModel;
+import io.rcagent.agent.model.DeepSeekDiagnosticModel;
+import io.rcagent.agent.model.ModelGateway;
+import io.rcagent.agent.model.RestModelTransport;
+import io.rcagent.agent.model.ModelProperties;
+import io.rcagent.agent.tools.DiagnosticTools;
+import io.rcagent.agent.tools.ToolPolicy;
+import io.rcagent.agent.tools.ToolAuthorization;
+import io.rcagent.agent.tools.ReadOnlyGuardrail;
+import io.rcagent.agent.tools.LogDiagnosticTools;
+import io.rcagent.agent.tools.MultiSignalDiagnosticTools;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.rcagent.common.BusinessException;
@@ -76,7 +87,7 @@ class FrozenPairIT {
         var j=new Journal(task.path("service").asText(),task.path("symptom").asText(),Instant.parse(task.path("start").asText()),Instant.parse(task.path("end").asText()));
         var modelProperties=ModelProperties.of("https://api.deepseek.com",key);
         var model=new DeepSeekDiagnosticModel(modelProperties,SETTINGS,TOOLS,new ModelGateway(modelProperties,new RestModelTransport(modelProperties)),JSON);
-        var gate=new ReadOnlyGuardrail(ToolPolicy.defaults(),JSON);var ctx=new AnalysisContext(new RunEvidence(j.task.id(),j.run),new RunBudget(LIMITS),TOOLS);
+        var gate=new ReadOnlyGuardrail(ToolPolicy.defaults());var ctx=new AnalysisContext(new RunEvidence(j.task.id(),j.run),new RunBudget(LIMITS),TOOLS);
         var prefix="io.rcagent.agent."+(arm.equals("baseline")?"StudyOld":"");
         var settings=Class.forName(prefix+"AgentSettings").getConstructor(String.class,String.class,AgentLimits.class).newInstance(SETTINGS.model(),SETTINGS.prompt(),LIMITS);
         String prompt=(String)settings.getClass().getMethod("systemPrompt",Set.class).invoke(settings,TOOLS);

@@ -24,12 +24,12 @@ public class LeaseMaintenance {
 
     /** Driven by TaskWorker's dedicated heartbeat thread, never by the shared scheduler. */
     public void maintain() {
-        var tokens = execution.activeTokens();
-        if (!tokens.isEmpty()) {
+        var runIds = execution.activeRunIds();
+        if (!runIds.isEmpty()) {
             var renewed =
                     new HashSet<>(
-                            mapper.renewActive(tokens));
-            execution.interruptLostLeases(tokens, renewed);
+                            mapper.renewActive(runIds));
+            execution.interruptLostLeases(runIds, renewed);
         }
         store.recover();
     }

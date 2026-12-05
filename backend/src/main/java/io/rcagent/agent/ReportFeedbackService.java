@@ -1,5 +1,6 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.store.ReportFeedbackMapper;
 import io.rcagent.common.BusinessException;
 import io.swagger.v3.oas.annotations.media.Schema;
 

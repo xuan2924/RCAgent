@@ -3,7 +3,7 @@ import { createPinia } from 'pinia'
 import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query'
 import { router } from './router'
 import App from './App.vue'
-import { installSessionExpiry } from './session-expiry'
+import { installSessionExpiry } from './composables/session-expiry'
 import { useSession } from './stores/session'
 import './style.css'
 const app = createApp(App)

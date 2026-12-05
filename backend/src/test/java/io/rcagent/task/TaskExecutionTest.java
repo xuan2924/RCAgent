@@ -78,7 +78,7 @@ class TaskExecutionTest {
                 new TaskExecution(
                         leases,
                         (id, token) -> {
-                            if (id.equals(first)) previous.set(execution.get().activeTokens());
+                            if (id.equals(first)) previous.set(execution.get().activeRunIds());
                             else {
                                 execution.get().interruptLostLeases(previous.get(), Set.of());
                                 assertThat(Thread.currentThread().isInterrupted()).isFalse();
@@ -87,7 +87,7 @@ class TaskExecutionTest {
         execution.set(worker);
         worker.executeClaimed(first,UUID.randomUUID());
         worker.executeClaimed(second,UUID.randomUUID()); // Same thread, different token after first completion.
-        assertThat(worker.activeTokens()).isEmpty();
+        assertThat(worker.activeRunIds()).isEmpty();
     }
 
     @Test
@@ -105,7 +105,7 @@ class TaskExecutionTest {
         assertThatThrownBy(() -> worker.executeClaimed(UUID.randomUUID(),leases.token))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(leases.state).isEqualTo("RUNNING");
-        assertThat(worker.activeTokens()).isEmpty();
+        assertThat(worker.activeRunIds()).isEmpty();
     }
 
     static class LeaseFake implements ExecutionStore {

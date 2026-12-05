@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class ServiceAliasService {
     /** Original input plus its resolution; domain is null when the input was not an alias. */
+    @Schema(name = "ServiceAliasResolution")
     public record Resolution(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String input,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String service,

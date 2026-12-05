@@ -12,7 +12,13 @@ public record TaskCreatedView(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String service,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant start,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant end,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String status,
+        @Schema(
+                        requiredMode = Schema.RequiredMode.REQUIRED,
+                        allowableValues = {
+                            "QUEUED", "RUNNING", "NEEDS_ATTENTION", "COMPLETED", "FAILED",
+                            "CANCELLED", "UNKNOWN"
+                        })
+                String status,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String createdBy,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
         String failure,

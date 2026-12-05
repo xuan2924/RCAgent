@@ -1,5 +1,8 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.model.DiagnosticModel;
+import io.rcagent.agent.tools.ToolPolicy;
+import io.rcagent.agent.tools.ReadOnlyGuardrail;
 import static org.assertj.core.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -29,7 +32,7 @@ class ReadOnlyGuardrailTest {
                     null);
 
     void check(String name, String args) {
-        new ReadOnlyGuardrail(ToolPolicy.defaults(), json)
+        new ReadOnlyGuardrail(ToolPolicy.defaults())
                 .authorize(scope, run, new DiagnosticModel.Call("c", name, args), () -> {});
     }
 
@@ -105,7 +108,7 @@ class ReadOnlyGuardrailTest {
     void policyDenyStillWinsAndInvalidParametersStayRecoverable() {
         var guardrail =
                 new ReadOnlyGuardrail(
-                        new ToolPolicy(Map.of("query_logs", ToolPolicy.Decision.DENY)), json);
+                        new ToolPolicy(Map.of("query_logs", ToolPolicy.Decision.DENY)));
         assertThatThrownBy(
                         () ->
                                 guardrail.authorize(
@@ -124,7 +127,7 @@ class ReadOnlyGuardrailTest {
     void failsClosedWhenTheLeaseCheckFails() {
         assertThatThrownBy(
                         () ->
-                                new ReadOnlyGuardrail(ToolPolicy.defaults(), json)
+                                new ReadOnlyGuardrail(ToolPolicy.defaults())
                                         .authorize(
                                                 scope,
                                                 run,

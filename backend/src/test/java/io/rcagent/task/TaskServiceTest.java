@@ -14,7 +14,7 @@ class TaskServiceTest {
     private static io.rcagent.alias.ServiceAliasService passThroughAliases() {
         return new io.rcagent.alias.ServiceAliasService(org.mockito.Mockito.mock(io.rcagent.alias.AliasStore.class));
     }
-    private final TaskService service = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), passThroughAliases());
+    private final TaskService service = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), passThroughAliases(), event -> {});
     private final Instant start = Instant.parse("2026-01-01T00:00:00Z");
 
     @Test
@@ -102,7 +102,7 @@ class TaskServiceTest {
                 throw new org.springframework.dao.DuplicateKeyException("lost unique race");
             }
         };
-        var result = new TaskService(racing,org.mockito.Mockito.mock(ExecutionStore.class),passThroughAliases())
+        var result = new TaskService(racing,org.mockito.Mockito.mock(ExecutionStore.class),passThroughAliases(), event -> {})
                 .create(new TaskRequest("timeout","orders",start,start.plusSeconds(60),"req"),"admin");
         assertThat(racing.rows.values()).containsExactly(result);
     }
@@ -111,7 +111,7 @@ class TaskServiceTest {
         var aliases = org.mockito.Mockito.mock(io.rcagent.alias.ServiceAliasService.class);
         org.mockito.Mockito.when(aliases.resolve("order-svc-prom", null)).thenReturn(
                 new io.rcagent.alias.ServiceAliasService.Resolution("order-svc-prom", "orders", "shop", true));
-        var tasks = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), aliases);
+        var tasks = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), aliases, event -> {});
 
         var result = tasks.create(new TaskRequest("timeout", "order-svc-prom", start, start.plusSeconds(60), "req"), "admin");
 
@@ -123,7 +123,7 @@ class TaskServiceTest {
         var aliases = org.mockito.Mockito.mock(io.rcagent.alias.ServiceAliasService.class);
         org.mockito.Mockito.when(aliases.resolve("order-svc-prom", null)).thenReturn(
                 new io.rcagent.alias.ServiceAliasService.Resolution("order-svc-prom", "orders", "shop", true));
-        var tasks = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), aliases);
+        var tasks = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), aliases, event -> {});
 
         var created = tasks.createResolved(new TaskRequest("timeout", "order-svc-prom", start, start.plusSeconds(60), "req-resolved"), "admin");
 
@@ -137,7 +137,7 @@ class TaskServiceTest {
         var aliases = org.mockito.Mockito.mock(io.rcagent.alias.ServiceAliasService.class);
         org.mockito.Mockito.when(aliases.resolve("order-svc-prom", "finance")).thenThrow(
                 new BusinessException("CROSS_DOMAIN_DENIED", "别名不属于所请求的业务域", org.springframework.http.HttpStatus.FORBIDDEN));
-        var tasks = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), aliases);
+        var tasks = new TaskService(store, org.mockito.Mockito.mock(ExecutionStore.class), aliases, event -> {});
 
         assertThatThrownBy(() -> tasks.create(new TaskRequest("timeout", "order-svc-prom", start, start.plusSeconds(60), "req-x", "finance"), "admin"))
                 .isInstanceOfSatisfying(BusinessException.class, e -> {
@@ -149,11 +149,11 @@ class TaskServiceTest {
 
     static class MemoryStore extends MyBatisTaskStore {
         MemoryStore() { super(null, SchedulingProperties.defaults()); }
-        final Map<List<String>,ManualReceipt> receipts = new HashMap<>();
-        public Optional<ManualReceipt> findManual(String actor,String key) { return Optional.ofNullable(receipts.get(List.of(actor,key))); }
+        final Map<List<String>,TaskReceipt> receipts = new HashMap<>();
+        public Optional<TaskReceipt> findManual(String actor,String key) { return Optional.ofNullable(receipts.get(List.of(actor,key))); }
         public TaskView insertManual(TaskView task,String key,String digest) {
             insert(task);
-            receipts.put(List.of(task.createdBy(),key),new ManualReceipt(task.id(),digest));
+            receipts.put(List.of(task.createdBy(),key),new TaskReceipt(task.id(),digest));
             return task;
         }
         final Map<UUID, TaskView> rows = new LinkedHashMap<>();

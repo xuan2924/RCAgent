@@ -1,5 +1,13 @@
 package io.rcagent.agent;
 
+import io.rcagent.agent.tools.DiagnosticTools;
+import io.rcagent.agent.store.AgentEventMapper;
+import io.rcagent.agent.store.AgentEvidenceMapper;
+import io.rcagent.agent.store.AgentLeaseMapper;
+import io.rcagent.agent.store.AgentAttemptsMapper;
+import io.rcagent.agent.store.AgentReportMapper;
+import io.rcagent.agent.store.InvocationLedger;
+import io.rcagent.agent.store.MyBatisAgentJournal;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -26,7 +34,7 @@ class AgentPersistenceTest {
                         "mappers/AgentEvidenceMapper.xml",
                         "mappers/AgentLeaseMapper.xml",
                         "mappers/AgentEventMapper.xml",
-                        "mappers/AgentRecoveryMapper.xml",
+                        "mappers/AgentAttemptsMapper.xml",
                         "mappers/AgentReportMapper.xml",
                         "mappers/TaskMapper.xml")) {
             try (var input = getClass().getClassLoader().getResourceAsStream(resource)) {
@@ -49,10 +57,10 @@ class AgentPersistenceTest {
         params.put("scope", "{}");
         for (String statement :
                 List.of(
-                        "io.rcagent.agent.AgentEventMapper.event",
-                        "io.rcagent.agent.AgentEventMapper.toolEvent",
-                        "io.rcagent.agent.AgentEvidenceMapper.evidence",
-                        "io.rcagent.agent.AgentReportMapper.report")) {
+                        "io.rcagent.agent.store.AgentEventMapper.event",
+                        "io.rcagent.agent.store.AgentEventMapper.toolEvent",
+                        "io.rcagent.agent.store.AgentEvidenceMapper.evidence",
+                        "io.rcagent.agent.store.AgentReportMapper.report")) {
             String sql = configuration.getMappedStatement(statement).getBoundSql(params).getSql();
             assertThat(sql.replaceAll("\\s+", " "))
                     .as(statement)
@@ -60,7 +68,7 @@ class AgentPersistenceTest {
         }
         String active =
                 configuration
-                        .getMappedStatement("io.rcagent.agent.AgentLeaseMapper.active")
+                        .getMappedStatement("io.rcagent.agent.store.AgentLeaseMapper.active")
                         .getBoundSql(params)
                         .getSql();
         assertThat(active)
@@ -68,13 +76,13 @@ class AgentPersistenceTest {
                 .doesNotContain("FOR UPDATE");
         String completed =
                 configuration
-                        .getMappedStatement("io.rcagent.agent.AgentReportMapper.completedRun")
+                        .getMappedStatement("io.rcagent.agent.store.AgentReportMapper.completedRun")
                         .getBoundSql(params)
                         .getSql();
         assertThat(completed).contains("completed_run", "status='COMPLETED'").doesNotContain("JOIN");
         String report =
                 configuration
-                        .getMappedStatement("io.rcagent.agent.AgentReportMapper.reportForRun")
+                        .getMappedStatement("io.rcagent.agent.store.AgentReportMapper.reportForRun")
                         .getBoundSql(params)
                         .getSql();
         assertThat(report).contains("task_id=? AND run_id=?").doesNotContain("JOIN");
@@ -107,16 +115,16 @@ class AgentPersistenceTest {
                 .doesNotContain("resume_from", "checkpoint_used");
         String evidenceList =
                 configuration
-                        .getMappedStatement("io.rcagent.agent.AgentEvidenceMapper.evidenceList")
+                        .getMappedStatement("io.rcagent.agent.store.AgentEvidenceMapper.evidenceList")
                         .getBoundSql(params)
                         .getSql();
         assertThat(evidenceList).contains("LIMIT 128");
-        String recovery =
+        String attempts =
                 configuration
-                        .getMappedStatement("io.rcagent.agent.AgentRecoveryMapper.recovery")
+                        .getMappedStatement("io.rcagent.agent.store.AgentAttemptsMapper.attempts")
                         .getBoundSql(params)
                         .getSql();
-        assertThat(recovery)
+        assertThat(attempts)
                 .contains("attempts", "replay_safe", "status", "failure")
                 .doesNotContain("resume_from", "checkpoint_used");
     }

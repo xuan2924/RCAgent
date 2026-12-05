@@ -16,7 +16,7 @@ import ServiceDiscoveryBar from '../components/ServiceDiscoveryBar.vue'
 import ObservabilityToolbar from '../components/ObservabilityToolbar.vue'
 import SlideDrawer from '../components/SlideDrawer.vue'
 import JsonTreeViewer from '../components/JsonTreeViewer.vue'
-import { useServiceDiscovery } from '../discovery'
+import { useServiceDiscovery } from '../composables/discovery'
 import { formatCompactDateTime, shortId } from '../utils/format'
 import { noticeBox, emptyState, fieldInput, detailsBox, summaryTrigger, inlineLink } from '../components/ui/recipes'
 

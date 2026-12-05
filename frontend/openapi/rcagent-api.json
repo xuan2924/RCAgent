@@ -23,6 +23,67 @@
         "required" : [ "contextCharacters", "responseCharacters", "rounds", "toolCalls" ],
         "type" : "object"
       },
+      "AgentRunEvent" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "invocationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "id", "runId", "summary", "type" ],
+        "type" : "object"
+      },
+      "AgentRunEvidence" : {
+        "properties" : {
+          "content" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "hasObservations" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "invocationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "scope" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "source" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "content", "createdAt", "hasObservations", "id", "runId", "source" ],
+        "type" : "object"
+      },
       "AgentSettings" : {
         "properties" : {
           "limits" : {
@@ -36,6 +97,18 @@
           }
         },
         "required" : [ "limits", "model", "prompt" ],
+        "type" : "object"
+      },
+      "AgentSettingsView" : {
+        "properties" : {
+          "keyConfigured" : {
+            "type" : "boolean"
+          },
+          "settings" : {
+            "$ref" : "#/components/schemas/AgentSettings"
+          }
+        },
+        "required" : [ "keyConfigured", "settings" ],
         "type" : "object"
       },
       "AlertDetail" : {
@@ -545,67 +618,6 @@
         },
         "type" : "object"
       },
-      "Event" : {
-        "properties" : {
-          "createdAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "id" : {
-            "type" : "string"
-          },
-          "invocationId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "runId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "summary" : {
-            "type" : "string"
-          },
-          "type" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "createdAt", "id", "runId", "summary", "type" ],
-        "type" : "object"
-      },
-      "Evidence" : {
-        "properties" : {
-          "content" : {
-            "type" : "string"
-          },
-          "createdAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "hasObservations" : {
-            "type" : "boolean"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "invocationId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "runId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "scope" : {
-            "$ref" : "#/components/schemas/JsonNode"
-          },
-          "source" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "content", "createdAt", "hasObservations", "id", "runId", "source" ],
-        "type" : "object"
-      },
       "Field" : {
         "properties" : {
           "empty" : {
@@ -836,7 +848,7 @@
             "type" : [ "integer", "null" ]
           },
           "resolution" : {
-            "$ref" : "#/components/schemas/Resolution"
+            "$ref" : "#/components/schemas/ServiceAliasResolution"
           },
           "rows" : {
             "items" : {
@@ -991,7 +1003,7 @@
             "type" : "string"
           },
           "resolution" : {
-            "$ref" : "#/components/schemas/Resolution"
+            "$ref" : "#/components/schemas/ServiceAliasResolution"
           },
           "series" : {
             "items" : {
@@ -1027,7 +1039,7 @@
             "type" : "array"
           },
           "resolution" : {
-            "$ref" : "#/components/schemas/Resolution"
+            "$ref" : "#/components/schemas/ServiceAliasResolution"
           },
           "start" : {
             "format" : "date-time",
@@ -1433,24 +1445,6 @@
         "required" : [ "runId", "state" ],
         "type" : "object"
       },
-      "Resolution" : {
-        "properties" : {
-          "aliased" : {
-            "type" : "boolean"
-          },
-          "domain" : {
-            "type" : [ "string", "null" ]
-          },
-          "input" : {
-            "type" : "string"
-          },
-          "service" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "aliased", "domain", "input", "service" ],
-        "type" : "object"
-      },
       "Row" : {
         "properties" : {
           "finishReason" : {
@@ -1549,6 +1543,24 @@
           }
         },
         "required" : [ "alias", "canonicalService", "domainId", "sourceSystem" ],
+        "type" : "object"
+      },
+      "ServiceAliasResolution" : {
+        "properties" : {
+          "aliased" : {
+            "type" : "boolean"
+          },
+          "domain" : {
+            "type" : [ "string", "null" ]
+          },
+          "input" : {
+            "type" : "string"
+          },
+          "service" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "aliased", "domain", "input", "service" ],
         "type" : "object"
       },
       "ServiceEdge" : {
@@ -1759,6 +1771,37 @@
         "required" : [ "evidenceIds", "service" ],
         "type" : "object"
       },
+      "TaskAttemptsView" : {
+        "properties" : {
+          "attemptTimeoutSeconds" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "attempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "maxAttempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "replaySafe" : {
+            "type" : "boolean"
+          },
+          "retries" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "attemptTimeoutSeconds", "attempts", "maxAttempts", "reason", "replaySafe", "retries", "status" ],
+        "type" : "object"
+      },
       "TaskCreatedView" : {
         "properties" : {
           "createdAt" : {
@@ -1780,7 +1823,7 @@
             "type" : "string"
           },
           "resolution" : {
-            "$ref" : "#/components/schemas/Resolution"
+            "$ref" : "#/components/schemas/ServiceAliasResolution"
           },
           "service" : {
             "type" : "string"
@@ -1790,6 +1833,7 @@
             "type" : "string"
           },
           "status" : {
+            "enum" : [ "QUEUED", "RUNNING", "NEEDS_ATTENTION", "COMPLETED", "FAILED", "CANCELLED", "UNKNOWN" ],
             "type" : "string"
           },
           "symptom" : {
@@ -1797,37 +1841,6 @@
           }
         },
         "required" : [ "createdAt", "createdBy", "end", "id", "resolution", "service", "start", "status", "symptom" ],
-        "type" : "object"
-      },
-      "TaskRecoveryView" : {
-        "properties" : {
-          "attemptTimeoutSeconds" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "attempts" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "maxAttempts" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "reason" : {
-            "type" : [ "string", "null" ]
-          },
-          "recoveries" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "replaySafe" : {
-            "type" : "boolean"
-          },
-          "status" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "attemptTimeoutSeconds", "attempts", "maxAttempts", "reason", "recoveries", "replaySafe", "status" ],
         "type" : "object"
       },
       "TaskRequest" : {
@@ -1891,6 +1904,7 @@
             "type" : "string"
           },
           "status" : {
+            "enum" : [ "QUEUED", "RUNNING", "NEEDS_ATTENTION", "COMPLETED", "FAILED", "CANCELLED", "UNKNOWN" ],
             "type" : "string"
           },
           "symptom" : {
@@ -2134,7 +2148,7 @@
             "type" : "string"
           },
           "resolution" : {
-            "$ref" : "#/components/schemas/Resolution"
+            "$ref" : "#/components/schemas/ServiceAliasResolution"
           },
           "source" : {
             "type" : "string"
@@ -2172,18 +2186,6 @@
           }
         },
         "required" : [ "name" ],
-        "type" : "object"
-      },
-      "View" : {
-        "properties" : {
-          "keyConfigured" : {
-            "type" : "boolean"
-          },
-          "settings" : {
-            "$ref" : "#/components/schemas/AgentSettings"
-          }
-        },
-        "required" : [ "keyConfigured", "settings" ],
         "type" : "object"
       }
     }
@@ -2320,7 +2322,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/View"
+                  "$ref" : "#/components/schemas/AgentSettingsView"
                 }
               }
             },
@@ -2346,7 +2348,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/View"
+                  "$ref" : "#/components/schemas/AgentSettingsView"
                 }
               }
             },
@@ -3291,7 +3293,7 @@
               "*/*" : {
                 "schema" : {
                   "items" : {
-                    "$ref" : "#/components/schemas/Event"
+                    "$ref" : "#/components/schemas/AgentRunEvent"
                   },
                   "type" : "array"
                 }
@@ -3329,7 +3331,7 @@
               "*/*" : {
                 "schema" : {
                   "items" : {
-                    "$ref" : "#/components/schemas/Evidence"
+                    "$ref" : "#/components/schemas/AgentRunEvidence"
                   },
                   "type" : "array"
                 }
@@ -3511,7 +3513,7 @@
         "tags" : [ "attachment-controller" ]
       }
     },
-    "/api/tasks/{task}/recovery" : {
+    "/api/tasks/{task}/attempts" : {
       "get" : {
         "operationId" : "view",
         "parameters" : [ {
@@ -3528,14 +3530,14 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/TaskRecoveryView"
+                  "$ref" : "#/components/schemas/TaskAttemptsView"
                 }
               }
             },
             "description" : "OK"
           }
         },
-        "tags" : [ "recovery-controller" ]
+        "tags" : [ "task-attempts-controller" ]
       }
     },
     "/api/tasks/{task}/remediation-requests" : {

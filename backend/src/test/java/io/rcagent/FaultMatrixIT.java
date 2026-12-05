@@ -1,5 +1,14 @@
 package io.rcagent;
 
+import io.rcagent.agent.model.DiagnosticModel;
+import io.rcagent.agent.tools.DiagnosticTools;
+import io.rcagent.agent.store.AgentEventMapper;
+import io.rcagent.agent.store.AgentEvidenceMapper;
+import io.rcagent.agent.store.AgentLeaseMapper;
+import io.rcagent.agent.store.AgentAttemptsMapper;
+import io.rcagent.agent.store.AgentReportMapper;
+import io.rcagent.agent.store.InvocationLedger;
+import io.rcagent.agent.store.MyBatisAgentJournal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zaxxer.hikari.HikariDataSource;
 import io.rcagent.agent.*;
@@ -81,9 +90,9 @@ class FaultMatrixIT {
     void setup(HikariDataSource ds) throws Exception {
         Flyway.configure().dataSource(ds).load().migrate();db=new JdbcTemplate(ds);tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
         var cfg=new org.apache.ibatis.session.Configuration();cfg.setMapUnderscoreToCamelCase(true);cfg.addMapper(InvocationLedger.class);
-        var f=new SqlSessionFactoryBean();f.setDataSource(ds);f.setConfiguration(cfg);f.setTypeHandlers(new UuidTypeHandler());f.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"),new ClassPathResource("mappers/AgentEventMapper.xml"),new ClassPathResource("mappers/AgentEvidenceMapper.xml"),new ClassPathResource("mappers/AgentRecoveryMapper.xml"),new ClassPathResource("mappers/AgentReportMapper.xml"),new ClassPathResource("mappers/AgentLeaseMapper.xml"),new ClassPathResource("mappers/AlertMapper.xml"));
+        var f=new SqlSessionFactoryBean();f.setDataSource(ds);f.setConfiguration(cfg);f.setTypeHandlers(new UuidTypeHandler());f.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"),new ClassPathResource("mappers/AgentEventMapper.xml"),new ClassPathResource("mappers/AgentEvidenceMapper.xml"),new ClassPathResource("mappers/AgentAttemptsMapper.xml"),new ClassPathResource("mappers/AgentReportMapper.xml"),new ClassPathResource("mappers/AgentLeaseMapper.xml"),new ClassPathResource("mappers/AlertMapper.xml"));
         var session=new SqlSessionTemplate(f.getObject());var tasks=session.getMapper(TaskMapper.class); events=session.getMapper(AgentEventMapper.class);evidenceMapper=session.getMapper(AgentEvidenceMapper.class);reports=session.getMapper(AgentReportMapper.class);var leases=session.getMapper(AgentLeaseMapper.class);ledger=session.getMapper(InvocationLedger.class);alerts=session.getMapper(AlertMapper.class);
-        var config=SchedulingProperties.defaults();var store=new MyBatisTaskStore(tasks,config);worker=new MyBatisExecutionStore(tasks,config,io.rcagent.outbox.OutboundEventRecorder.noop());service=new TaskService(store,worker,new io.rcagent.alias.ServiceAliasService(org.mockito.Mockito.mock(io.rcagent.alias.AliasStore.class)));
+        var config=SchedulingProperties.defaults();var store=new MyBatisTaskStore(tasks,config);worker=new MyBatisExecutionStore(tasks,config,io.rcagent.outbox.OutboundEventRecorder.noop());service=new TaskService(store,worker,new io.rcagent.alias.ServiceAliasService(org.mockito.Mockito.mock(io.rcagent.alias.AliasStore.class)), event -> {});
         journal=new MyBatisAgentJournal(events,evidenceMapper,reports,leases,tasks,config,json,event->{},alerts,ledger);intake=new AlertIngestion(new AlertNormalizer(json,"matrix"),new AlertPlanner(new AlertTaskPolicy(),Duration.ofMinutes(1),UUID::randomUUID),new MyBatisAlertStore(alerts,store),tx,Clock.systemUTC());
     }
     <T>T commit(Supplier<T> s){return tx.execute(t->s.get());}
