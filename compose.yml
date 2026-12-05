@@ -1,4 +1,11 @@
 name: rcagent
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   redis:
     image: redis:7.4.2-alpine
@@ -15,6 +22,8 @@ services:
       retries: 20
     mem_limit: 128m
     cpus: 0.25
+    restart: unless-stopped
+    logging: *default-logging
   postgres:
     image: pgvector/pgvector:0.8.0-pg17
     environment:
@@ -30,6 +39,8 @@ services:
       retries: 20
     mem_limit: 1g
     cpus: 1
+    restart: unless-stopped
+    logging: *default-logging
   # One-shot ownership of the volume root only; never rewrites existing broker data.
   kafka-volume-init:
     image: apache/kafka:4.0.0
@@ -66,12 +77,15 @@ services:
     volumes:
       - kafka-data:/tmp/kraft-combined-logs
     healthcheck:
-      test: [CMD-SHELL, "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null"]
+      # The CLI is another JVM: do not let it inherit the broker's heap reservation.
+      test: [CMD-SHELL, "KAFKA_HEAP_OPTS='-Xms16m -Xmx64m' /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null"]
       interval: 10s
       timeout: 8s
       retries: 20
     mem_limit: 1g
     cpus: 1
+    restart: unless-stopped
+    logging: *default-logging
   clickhouse:
     image: clickhouse/clickhouse-server:25.3.3.42
     environment:
@@ -89,6 +103,8 @@ services:
       retries: 20
     mem_limit: 2g
     cpus: 2
+    restart: unless-stopped
+    logging: *default-logging
   backend:
     build: ./backend
     environment:
@@ -159,6 +175,13 @@ services:
       CLICKHOUSE_URL: http://clickhouse:8123/
       CLICKHOUSE_USER: rcagent
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD}
+    healthcheck:
+      # Liveness probe only: the port is open and the app accepts connections.
+      test: [CMD-SHELL, "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
     depends_on:
       redis:
         condition: service_healthy
@@ -171,6 +194,8 @@ services:
     networks: [default, alerting]
     mem_limit: 768m
     cpus: 1
+    restart: unless-stopped
+    logging: *default-logging
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.165.0
     profiles: [observability, mock]
@@ -195,9 +220,11 @@ services:
       kafka:
         condition: service_healthy
       backend:
-        condition: service_started
+        condition: service_healthy
     mem_limit: 512m
     cpus: 0.5
+    restart: unless-stopped
+    logging: *default-logging
   prometheus:
     image: prom/prometheus:v3.16.0
     profiles: [observability, mock]
@@ -218,6 +245,8 @@ services:
     networks: [default, alerting]
     mem_limit: 512m
     cpus: 0.5
+    restart: unless-stopped
+    logging: *default-logging
   alertmanager:
     image: prom/alertmanager:v0.35.0
     profiles: [observability, mock]
@@ -235,9 +264,11 @@ services:
     networks: [alerting]
     depends_on:
       backend:
-        condition: service_started
+        condition: service_healthy
     mem_limit: 256m
     cpus: 0.25
+    restart: unless-stopped
+    logging: *default-logging
   mock-source:
     build: ./mock
     profiles: [mock]
@@ -254,14 +285,19 @@ services:
         condition: service_started
     mem_limit: 384m
     cpus: 0.5
+    restart: unless-stopped
+    logging: *default-logging
   frontend:
     build: ./frontend
     ports:
       - "127.0.0.1:${HTTP_PORT:-8080}:8080"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     mem_limit: 128m
     cpus: 0.5
+    restart: unless-stopped
+    logging: *default-logging
 volumes:
   postgres-data:
   kafka-data:
@@ -271,6 +307,9 @@ volumes:
 networks:
   alerting:
     internal: true
+# File-backed secrets are used where the image or application can read a file. Credentials that
+# upstream images or the app only accept as environment variables stay in `environment` for this
+# local stack; they are still excluded from git.
 secrets:
   redis_password:
     environment: REDIS_PASSWORD

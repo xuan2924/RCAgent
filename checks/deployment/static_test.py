@@ -66,6 +66,19 @@ class DeploymentContractTest(unittest.TestCase):
         self.assertNotIn('workspace-image', services)
         self.assertIn('USER 10001:10001', (ROOT / 'backend/Dockerfile').read_text(encoding='utf-8'))
 
+    def test_long_running_services_restart_log_and_probe(self):
+        result = self.render()
+        self.assertEqual(result.returncode, 0, 'Compose parsing failed; raw config suppressed')
+        services = json.loads(result.stdout)['services']
+        names = ('redis', 'postgres', 'kafka', 'clickhouse', 'backend', 'otel-collector',
+                 'prometheus', 'alertmanager', 'mock-source', 'frontend')
+        for name in names:
+            self.assertEqual(services[name].get('restart'), 'unless-stopped', name)
+            self.assertEqual(services[name].get('logging', {}).get('driver'), 'json-file', name)
+        self.assertIn('healthcheck', services['backend'])
+        kafka_probe = ' '.join(services['kafka']['healthcheck']['test'])
+        self.assertIn('KAFKA_HEAP_OPTS', kafka_probe)
+
 
 if __name__ == '__main__':
     unittest.main()

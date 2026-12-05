@@ -11,7 +11,15 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 secret_file="${PERF_ENV_FILE:-$root/.env.perf-$run}"
 [[ -f "$secret_file" && "$(basename -- "$secret_file")" == ".env.perf-$run" ]] || { echo 'Use the dedicated .env.perf-<PERF_RUN> file' >&2; exit 2; }
 marker="$root/checks/performance/.runs/$run"
+require_perf_jar() {
+  [[ -f "$root/backend/target/rcagent-0.1.0.jar" ]] ||
+    { echo 'Build backend/target/rcagent-0.1.0.jar first: mvn -B -f backend/pom.xml -Dmaven.test.skip=true package' >&2; exit 2; }
+}
 compose=(env -u DATABASE_PASSWORD -u CLICKHOUSE_PASSWORD -u REDIS_PASSWORD -u ADMIN_USERNAME -u ADMIN_PASSWORD_HASH
+  -u VIEWER_USERNAME -u VIEWER_PASSWORD_HASH -u OPERATOR_USERNAME -u OPERATOR_PASSWORD_HASH
+  -u APPROVER_USERNAME -u APPROVER_PASSWORD_HASH -u ACTION_DISPATCH_TOKEN -u OUTBOUND_DELIVERY_TOKEN
+  -u RCAGENT_ACTION_DISPATCH_URL -u RCAGENT_OUTBOUND_WEBHOOK_URL
+  -u RCAGENT_MODEL_BACKUP_API_KEY -u RCAGENT_MODEL_BACKUP_BASE_URL -u RCAGENT_MODEL_BACKUP_MODEL
   -u INGESTION_TOKEN -u INGESTION_PREVIOUS_TOKEN -u ALERT_WEBHOOK_TOKEN -u ALERT_WEBHOOK_PREVIOUS_TOKEN
   -u MOCK_CONTROL_TOKEN -u RCAGENT_EMBEDDING_API_KEY -u RCAGENT_EMBEDDING_BASE_URL -u RCAGENT_MODEL_BASE_URL -u RCAGENT_MODEL_API_KEY
   -u COMPOSE_PROFILES -u COMPOSE_FILE docker compose --project-directory "$root" -f "$root/compose.yml" -f "$root/compose.low-resource.yml")
@@ -28,6 +36,7 @@ case "$action" in
   check) "${compose[@]}" config --quiet ;;
   up)
     [[ "${PERF_AUTHORIZED:-}" == yes ]] || { echo 'Explicit PERF_AUTHORIZED=yes required to start dedicated services' >&2; exit 2; }
+    [[ ${PERF_STUB:-no} != yes ]] || require_perf_jar
     [[ ! -e "$marker" ]] || { echo 'Run marker already exists; clean the previous run first' >&2; exit 2; }
     if ! containers="$(docker ps -aq --filter "label=com.docker.compose.project=$project")"; then
       echo 'Cannot inspect project containers; refusing startup' >&2; exit 2
@@ -58,6 +67,7 @@ case "$action" in
     ;;
   refresh)
     [[ ${PERF_STUB:-no} == yes && ${PERF_AUTHORIZED:-no} == yes && -f "$marker" && $(head -1 "$marker") == "$project" ]] || exit 2
+    require_perf_jar
     "${compose[@]}" up -d --no-build --no-deps backend
     ;;
   down)
@@ -70,5 +80,5 @@ case "$action" in
     rm -- "$marker"
     echo "Cleaned only $project containers, volumes and project-local build images"
     ;;
-  *) echo 'Usage: environment.sh check|up|down' >&2; exit 2 ;;
+  *) echo 'Usage: environment.sh check|up|refresh|down' >&2; exit 2 ;;
 esac

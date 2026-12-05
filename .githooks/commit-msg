@@ -5,7 +5,7 @@ subject="$(head -n 1 "$1")"
 case "$subject" in
   'Merge '*|'Revert '*|'fixup! '*|'squash! '*) exit 0 ;;
 esac
-if [[ ! $subject =~ ^(feat|fix|docs|refactor|test|chore):[[:space:]]+[^[:space:]].*$ ]]; then
+if [[ ! $subject =~ ^(feat|fix|docs|refactor|test|chore):[[:space:]]+.*[一-龥] ]]; then
   echo "commit-msg: 标题须为 '<type>: <中文描述>'，type 取 feat|fix|docs|refactor|test|chore" >&2
   exit 1
 fi

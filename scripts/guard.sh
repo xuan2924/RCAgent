@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Repository guard. The rules live only here; hooks, verify.sh and merge-ticket.sh all call this script.
+# Repository guard. The rules live only here; hooks and verify.sh call this script.
 #
-# Modes (GUARD_BASE defaults to implement/rcagent-core-rebuild):
+# Modes (GUARD_BASE defaults to master):
 #   guard.sh               lines added since merge-base(GUARD_BASE, HEAD), uncommitted tracked changes included
 #   guard.sh --rev <ref>   lines added on <ref> since merge-base(GUARD_BASE, <ref>), read from git objects only
 #   guard.sh --staged      lines added in the index relative to HEAD
@@ -42,7 +42,7 @@ esac
 
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo 'guard: not inside a git work tree' >&2; exit 2; }
 cd "$root"
-base="${GUARD_BASE:-implement/rcagent-core-rebuild}"
+base="${GUARD_BASE:-master}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 

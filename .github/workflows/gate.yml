@@ -1,21 +1,36 @@
 name: gate
+
 on:
   push:
+    branches: [master]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch integration branch
-        run: git fetch --no-tags origin +refs/heads/implement/rcagent-core-rebuild:refs/remotes/origin/implement/rcagent-core-rebuild
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch base branch history
+        run: git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+          cache: maven
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '22.17.0'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install GNU awk
@@ -25,4 +40,31 @@ jobs:
       - name: Verify
         run: bash scripts/verify.sh
         env:
-          GUARD_BASE: origin/implement/rcagent-core-rebuild
+          GUARD_BASE: origin/master
+
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: checks/collector/go.mod
+          cache-dependency-path: checks/collector/go.sum
+      - name: Collector tail-sampling tests
+        working-directory: checks/collector
+        run: go test -count=1 ./...
+      - name: Prometheus rule tests
+        run: docker run --rm --entrypoint /bin/promtool -v "$PWD:/repo:ro" -w /repo/checks/prometheus prom/prometheus:v3.16.0 test rules rules.test.yml
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build container images
+        run: docker compose --env-file .env.example --profile mock build backend frontend mock-source

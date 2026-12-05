@@ -1,6 +1,6 @@
 # Collector 固定样本单元检查
 
-需要 Go 1.26+；依赖固定在 go.mod/go.sum。Go 仅用于验证已选 Collector 的原生组件，生产后端仍为 Java，没有 Go Worker 或测试服务器。
+需要 Go 1.26+；依赖固定在 go.mod/go.sum。Go 仅用于验证已选 Collector 的原生组件，生产后端仍为 Java，没有 Go Worker 或测试服务器。CI 的 `gate` 工作流会执行 `go test -count=1 ./...`。
 
 ```sh
 go test -count=1 ./...

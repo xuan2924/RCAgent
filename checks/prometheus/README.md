@@ -1,6 +1,6 @@
 # 官方告警规则检查
 
-使用与部署相同的 Prometheus3.16.0 `promtool`、Alertmanager0.35.0 `amtool`；它们在此只执行规则/配置检查，不启动监听服务或发送告警。
+使用与部署相同的 Prometheus3.16.0 `promtool`、Alertmanager0.35.0 `amtool`；它们在此只执行规则/配置检查，不启动监听服务或发送告警。CI 的 `gate` 工作流会用 `prom/prometheus:v3.16.0` 容器执行 `promtool test rules`；下面的手动命令用于本地调试。
 
 从仓库根目录执行（工具应在PATH，Windows可使用对应exe绝对路径）：
 

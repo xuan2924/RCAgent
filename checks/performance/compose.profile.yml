@@ -1,7 +1,7 @@
 # Applied ONLY by environment.sh after explicit disposable project ownership checks.
 services:
   backend:
-    image: maven:3.9.15-eclipse-temurin-21
+    image: maven:3.9.9-eclipse-temurin-21
     user: '10001:10001'
     entrypoint: [java, -jar, /perf/app.jar]
     volumes:
@@ -17,7 +17,7 @@ services:
     depends_on:
       perf-model: {condition: service_started}
   perf-model:
-    image: maven:3.9.15-eclipse-temurin-21
+    image: maven:3.9.9-eclipse-temurin-21
     entrypoint: [java, -Xmx64m, /perf/PerfModel.java]
     volumes:
       - ./checks/performance/PerfModel.java:/perf/PerfModel.java:ro

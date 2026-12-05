@@ -1,5 +1,7 @@
 # Local core-stack budget: 3520 MiB steady; 3584 MiB with the one-shot init.
-# With the optional collector: 3904 MiB steady; NOT a production capacity claim.
+# With the optional collector: 3904 MiB steady. The observability profile adds collector 384,
+# Prometheus 512 and Alertmanager 256 (core total 4672 MiB); the mock profile enables the same
+# services and adds mock-source 384 (5056 MiB). These are local budgets, NOT a production capacity claim.
 # Use: docker compose --project-name rcagent --env-file <private-env> \
 #        -f compose.yml -f compose.low-resource.yml up -d --build
 # Supply REDIS_PASSWORD securely if the older private env lacks it. Never dump config.
@@ -14,9 +16,6 @@ services:
     mem_limit: 640m
     environment:
       KAFKA_HEAP_OPTS: -Xms192m -Xmx320m
-    healthcheck:
-      # The CLI is another JVM: do not inherit the broker's heap reservation.
-      test: [CMD-SHELL, "KAFKA_HEAP_OPTS='-Xms16m -Xmx64m' /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null"]
   clickhouse:
     # 1024m is experimental, not a safe default: prior idle usage was ~1 GiB.
     # For a more conservative tier use 2048m (core total 4032 MiB).

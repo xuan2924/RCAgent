@@ -29,7 +29,9 @@ class ApplicationWiringTest {
             "ALERT_SOURCE_ID=wiring-source",
             "RCAGENT_MODEL_API_KEY=", "RCAGENT_EMBEDDING_API_KEY=",
             "CLICKHOUSE_URL=http://clickhouse.invalid:8123/", "KAFKA_BOOTSTRAP_SERVERS=kafka.invalid:9092",
-            "RCAGENT_EMBEDDING_BASE_URL=https://embedding.invalid/v1", "RCAGENT_EMBEDDING_SPACE_ID=wiring-space");
+            "RCAGENT_EMBEDDING_BASE_URL=https://embedding.invalid/v1")
+        // Canonical system properties outrank ambient environment variables in Spring's precedence.
+        .withSystemProperties("rcagent.embedding.space-id=wiring-space");
 
     @Test void actualApplicationScansBindsAndSelectsSecurityChainsWithoutExternalIo() {
         application.run(context -> {
