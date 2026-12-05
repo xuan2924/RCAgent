@@ -3,7 +3,7 @@ package io.rcagent.alert;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.rcagent.common.BearerBodyBoundary;
-import io.rcagent.telemetry.IngestionProperties;
+import io.rcagent.telemetry.ingest.IngestionProperties;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.*;

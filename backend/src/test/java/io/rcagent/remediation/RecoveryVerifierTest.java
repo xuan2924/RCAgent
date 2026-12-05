@@ -4,14 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import io.rcagent.telemetry.IngestionWatermark;
-import io.rcagent.telemetry.MetricAggregation;
-import io.rcagent.telemetry.MetricIdentity;
-import io.rcagent.telemetry.MetricKind;
-import io.rcagent.telemetry.MetricObservation;
-import io.rcagent.telemetry.MetricQueries;
-import io.rcagent.telemetry.MetricQuery;
-import io.rcagent.telemetry.MetricStore;
+import io.rcagent.telemetry.ingest.IngestionWatermark;
+import io.rcagent.telemetry.metrics.MetricAggregation;
+import io.rcagent.telemetry.metrics.MetricIdentity;
+import io.rcagent.telemetry.metrics.MetricKind;
+import io.rcagent.telemetry.metrics.MetricObservation;
+import io.rcagent.telemetry.metrics.MetricQueries;
+import io.rcagent.telemetry.metrics.MetricQuery;
+import io.rcagent.telemetry.metrics.MetricStore;
 
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
@@ -235,7 +235,7 @@ class RecoveryVerifierTest {
         }
 
         @Override
-        public void append(List<io.rcagent.telemetry.MetricSample> samples) {
+        public void append(List<io.rcagent.telemetry.metrics.MetricSample> samples) {
             throw new UnsupportedOperationException();
         }
 

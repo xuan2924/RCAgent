@@ -24,7 +24,7 @@ class RuntimeCapabilitiesTest {
                 .extracting(java.lang.reflect.Method::getName)
                 .doesNotContain("resume");
         assertThat(
-                        io.rcagent.telemetry.MetricStore.class
+                        io.rcagent.telemetry.metrics.MetricStore.class
                                 .getMethod("queryBatch", java.util.List.class)
                                 .isDefault())
                 .isFalse();

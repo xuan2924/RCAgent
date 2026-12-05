@@ -5,11 +5,11 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.rcagent.common.BusinessException;
-import io.rcagent.telemetry.IngestionWatermark;
-import io.rcagent.telemetry.MetricAggregation;
-import io.rcagent.telemetry.MetricKind;
-import io.rcagent.telemetry.MetricQueries;
-import io.rcagent.telemetry.MetricQuery;
+import io.rcagent.telemetry.ingest.IngestionWatermark;
+import io.rcagent.telemetry.metrics.MetricAggregation;
+import io.rcagent.telemetry.metrics.MetricKind;
+import io.rcagent.telemetry.metrics.MetricQueries;
+import io.rcagent.telemetry.metrics.MetricQuery;
 
 import org.springframework.stereotype.Component;
 

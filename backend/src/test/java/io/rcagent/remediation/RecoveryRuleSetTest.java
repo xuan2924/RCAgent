@@ -3,8 +3,8 @@ package io.rcagent.remediation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.rcagent.telemetry.MetricAggregation;
-import io.rcagent.telemetry.MetricKind;
+import io.rcagent.telemetry.metrics.MetricAggregation;
+import io.rcagent.telemetry.metrics.MetricKind;
 
 import org.junit.jupiter.api.Test;
 

@@ -1,7 +1,7 @@
 package io.rcagent.remediation;
 
-import io.rcagent.telemetry.MetricAggregation;
-import io.rcagent.telemetry.MetricKind;
+import io.rcagent.telemetry.metrics.MetricAggregation;
+import io.rcagent.telemetry.metrics.MetricKind;
 
 import org.springframework.stereotype.Component;
 

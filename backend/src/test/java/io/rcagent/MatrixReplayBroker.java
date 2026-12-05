@@ -1,7 +1,9 @@
 package io.rcagent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.rcagent.telemetry.*;
+import io.rcagent.telemetry.logs.ClickHouseLogs;
+import io.rcagent.telemetry.storage.ClickHouseTransport;
+import io.rcagent.telemetry.logs.LogEntry;
 import org.apache.kafka.clients.consumer.*;
 import org.apache.kafka.clients.producer.*;
 import org.apache.kafka.common.TopicPartition;

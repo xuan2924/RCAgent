@@ -11,13 +11,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 
-@WebMvcTest(controllers = {TaskController.class, SessionController.class, io.rcagent.telemetry.KafkaTelemetryHealthController.class}, properties = {
+@WebMvcTest(controllers = {TaskController.class, SessionController.class, io.rcagent.telemetry.ingest.KafkaTelemetryHealthController.class}, properties = {
     "rcagent.auth.accounts[0].username=admin", "rcagent.auth.accounts[0].role=ADMIN", "rcagent.auth.accounts[0].password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
 @Import(SecurityConfig.class)
 class RoleAccessTest {
     @Autowired MockMvc mvc;
     @MockitoBean TaskService tasks;
-    @MockitoBean io.rcagent.telemetry.KafkaTelemetryHealth health;
+    @MockitoBean io.rcagent.telemetry.ingest.KafkaTelemetryHealth health;
 
     @Test void everyRoleCanReadItsOwnSessionAndRoles() throws Exception {
         for (String role : new String[] {"VIEWER", "OPERATOR", "APPROVER", "ADMIN"})

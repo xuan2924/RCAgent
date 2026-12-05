@@ -6,15 +6,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zaxxer.hikari.HikariDataSource;
 
 import io.rcagent.common.mybatis.UuidTypeHandler;
-import io.rcagent.telemetry.ClickHouseMetrics;
-import io.rcagent.telemetry.ClickHouseV2;
-import io.rcagent.telemetry.IngestionWatermark;
-import io.rcagent.telemetry.MetricAggregation;
-import io.rcagent.telemetry.MetricKind;
-import io.rcagent.telemetry.MetricQueries;
-import io.rcagent.telemetry.MetricSample;
-import io.rcagent.telemetry.StorageAdmission;
-import io.rcagent.telemetry.TelemetryProperties;
+import io.rcagent.telemetry.metrics.ClickHouseMetrics;
+import io.rcagent.telemetry.storage.ClickHouseV2;
+import io.rcagent.telemetry.ingest.IngestionWatermark;
+import io.rcagent.telemetry.metrics.MetricAggregation;
+import io.rcagent.telemetry.metrics.MetricKind;
+import io.rcagent.telemetry.metrics.MetricQueries;
+import io.rcagent.telemetry.metrics.MetricSample;
+import io.rcagent.telemetry.storage.StorageAdmission;
+import io.rcagent.telemetry.storage.TelemetryProperties;
 
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
