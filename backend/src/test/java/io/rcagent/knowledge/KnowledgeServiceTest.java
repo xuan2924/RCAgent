@@ -1,6 +1,5 @@
 package io.rcagent.knowledge;
 
-import io.rcagent.agent.store.AgentReportMapper;
 import io.rcagent.common.BusinessException;
 import io.rcagent.common.mybatis.UuidTypeHandler;
 import java.time.Instant;
@@ -13,17 +12,16 @@ import static org.mockito.Mockito.*;
 
 class KnowledgeServiceTest {
     final KnowledgeMapper mapper = mock(KnowledgeMapper.class);
-    final AgentReportMapper reports = mock(AgentReportMapper.class);
-    final KnowledgeService service = new KnowledgeService(mapper, reports);
+    final KnowledgeService service = new KnowledgeService(mapper);
     final UUID id = UUID.randomUUID();
     KnowledgeMapper.Row row(long version) { return new KnowledgeMapper.Row(id, "手册", "连接池检查步骤", "runbook", version, null, null, "admin", "admin", Instant.EPOCH, Instant.EPOCH); }
-    @Test void confirmationIsRequiredForAllMutationsAndReportsAreNotAutomaticallyImported() {
+    @Test void confirmationIsRequiredForAllMutations() {
         var unconfirmed = new KnowledgeService.Write("title", "content", "source", 1L, false);
         assertThatThrownBy(() -> service.create(unconfirmed, "admin")).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.update(id, unconfirmed, "admin")).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.delete(id, new KnowledgeService.Confirmation(1, false), "admin")).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.fromReport(id, new KnowledgeService.ReportImport("report", UUID.randomUUID(), false), "admin")).isInstanceOf(BusinessException.class);
-        verifyNoInteractions(mapper, reports);
+        assertThatThrownBy(() -> service.importReport(id, UUID.randomUUID(), "report", "content", false, "admin")).isInstanceOf(BusinessException.class);
+        verifyNoInteractions(mapper);
     }
     @Test void updatesAndDeletesAreVersionConditionalAndAuditedOnlyAfterSuccess() {
         var write = new KnowledgeService.Write("手册", "新内容", "runbook", 1L, true);
@@ -36,20 +34,6 @@ class KnowledgeServiceTest {
         when(mapper.delete(id, 2)).thenReturn(1);
         service.delete(id, new KnowledgeService.Confirmation(2, true), "admin");
         verify(mapper).audit(id, 2, "DELETE", "admin", "runbook");
-    }
-    @Test void reportImportRequiresThePublishedRunThatTheAdministratorConfirmed() {
-        UUID run = UUID.randomUUID();
-        when(reports.finalReport(id)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.fromReport(id, new KnowledgeService.ReportImport("report", run, true), "admin"))
-            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("REPORT_NOT_PUBLISHED");
-        when(reports.finalReport(id)).thenReturn(Optional.of(new AgentReportMapper.PublishedReport(run, "published content")));
-        assertThatThrownBy(() -> service.fromReport(id, new KnowledgeService.ReportImport("report", UUID.randomUUID(), true), "admin"))
-            .isInstanceOf(BusinessException.class).extracting("code").isEqualTo("REPORT_RUN_CHANGED");
-        verifyNoInteractions(mapper);
-        when(mapper.find(any())).thenAnswer(call -> Optional.of(new KnowledgeMapper.Row(call.getArgument(0), "report", "published content", "source", 1, id, run, "admin", "admin", Instant.EPOCH, Instant.EPOCH)));
-        service.fromReport(id, new KnowledgeService.ReportImport("report", run, true), "admin");
-        verify(mapper).insert(any(), eq("report"), eq("published content"), eq("diagnostic-report:" + id + ":" + run), eq(id), eq(run), eq("admin"));
-        verify(mapper).audit(any(), eq(1L), eq("REPORT_IMPORT"), eq("admin"), eq("diagnostic-report:" + id + ":" + run));
     }
     @Test void managementUsesSeparatePagination() {
         service.list("pool", 20);

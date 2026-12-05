@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 
 @Repository
-public class MyBatisTaskStore {
+public class MyBatisTaskStore implements TaskAdmission {
     private final TaskMapper mapper;
 
     private final SchedulingProperties config;

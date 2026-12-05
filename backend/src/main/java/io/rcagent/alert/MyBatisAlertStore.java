@@ -1,6 +1,6 @@
 package io.rcagent.alert;
 
-import io.rcagent.task.MyBatisTaskStore;
+import io.rcagent.task.TaskAdmission;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
@@ -13,9 +13,9 @@ import java.util.stream.Collectors;
 @Transactional(propagation = Propagation.MANDATORY)
 public class MyBatisAlertStore implements AlertStore {
     private final AlertMapper mapper;
-    private final MyBatisTaskStore tasks;
+    private final TaskAdmission tasks;
 
-    public MyBatisAlertStore(AlertMapper mapper, MyBatisTaskStore tasks) {
+    public MyBatisAlertStore(AlertMapper mapper, TaskAdmission tasks) {
         this.mapper = mapper;
         this.tasks = tasks;
     }

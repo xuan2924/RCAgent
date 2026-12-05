@@ -15,5 +15,4 @@ public class KnowledgeController {
     @PutMapping("/{id}") public KnowledgeEntry update(@PathVariable UUID id, @RequestBody KnowledgeService.Write input, Principal actor) { return service.update(id, input, actor.getName()); }
     @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID id, @RequestBody KnowledgeService.Confirmation input, Principal actor) { service.delete(id, input, actor.getName()); }
-    @PostMapping("/reports/{task}") public KnowledgeEntry report(@PathVariable UUID task, @RequestBody KnowledgeService.ReportImport input, Principal actor) { return service.fromReport(task, input, actor.getName()); }
 }

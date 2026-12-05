@@ -199,7 +199,7 @@ class AgentPersistenceTest {
                 SchedulingProperties.defaults(),
                 new ObjectMapper(),
                 publisher,
-                mock(io.rcagent.alert.AlertMapper.class),
+                new io.rcagent.alert.AlertContextQueries(mock(io.rcagent.alert.AlertMapper.class)),
                 mock(InvocationLedger.class));
     }
 
@@ -218,7 +218,7 @@ class AgentPersistenceTest {
                 SchedulingProperties.defaults(),
                 new ObjectMapper(),
                 event -> {},
-                mock(io.rcagent.alert.AlertMapper.class),
+                new io.rcagent.alert.AlertContextQueries(mock(io.rcagent.alert.AlertMapper.class)),
                 ledger);
     }
 }

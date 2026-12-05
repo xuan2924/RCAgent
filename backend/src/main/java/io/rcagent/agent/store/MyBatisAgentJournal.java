@@ -35,7 +35,7 @@ public class MyBatisAgentJournal implements AgentJournal {
     private final SchedulingProperties scheduling;
     private final ObjectMapper json;
     private final ApplicationEventPublisher events;
-    private final io.rcagent.alert.AlertMapper alerts;
+    private final io.rcagent.alert.AlertContextQueries alerts;
     private final InvocationLedger ledger;
 
     @Autowired
@@ -43,7 +43,7 @@ public class MyBatisAgentJournal implements AgentJournal {
             AgentReportMapper reportMapper, AgentLeaseMapper leaseMapper,
             TaskMapper tasks, SchedulingProperties scheduling,
             ObjectMapper json, ApplicationEventPublisher events,
-            io.rcagent.alert.AlertMapper alerts, InvocationLedger ledger) {
+            io.rcagent.alert.AlertContextQueries alerts, InvocationLedger ledger) {
         this.eventMapper = eventMapper;
         this.evidenceMapper = evidenceMapper;
         this.reportMapper = reportMapper;
@@ -57,7 +57,7 @@ public class MyBatisAgentJournal implements AgentJournal {
     }
 
     public List<AgentJournal.AlertContext> alertContext(UUID task) {
-        return alerts.taskContext(task).stream()
+        return alerts.forTask(task).stream()
                 .map(row -> new AgentJournal.AlertContext(row.eventId(), row.alertId(), row.source(), row.startsAt(),
                         row.receivedAt(), row.name(), row.statusAtIntake(), row.summary(), row.upstreamTruncated()))
                 .toList();

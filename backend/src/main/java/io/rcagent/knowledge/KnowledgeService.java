@@ -1,6 +1,5 @@
 package io.rcagent.knowledge;
 
-import io.rcagent.agent.store.AgentReportMapper;
 import io.rcagent.common.*;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.*;
@@ -22,19 +21,13 @@ public class KnowledgeService {
     public record Confirmation(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long version,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean confirmed) {}
-    @Schema(name = "KnowledgeReportImport")
-    public record ReportImport(
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String title,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID runId,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean confirmed) {}
     @Schema(name = "KnowledgePage")
     public record Page(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<KnowledgeEntry> entries,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer nextOffset,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasMore) {}
     private final KnowledgeMapper mapper;
-    private final AgentReportMapper reports;
-    public KnowledgeService(KnowledgeMapper mapper, AgentReportMapper reports) { this.mapper = mapper; this.reports = reports; }
+    public KnowledgeService(KnowledgeMapper mapper) { this.mapper = mapper; }
     public Page list(String query, int offset) {
         if (offset < 0 || offset > 10000) throw invalid();
         var rows = mapper.listEntries(query(query, true), offset, 21);
@@ -48,12 +41,15 @@ public class KnowledgeService {
         return insert(text(input.title(), 200), text(input.content(), 20000), text(input.source(), 1000), null, null, actor);
     }
     @Transactional
-    public KnowledgeEntry fromReport(UUID task, ReportImport input, String actor) {
-        confirmed(input.confirmed());
-        var report = reports.finalReport(task).orElseThrow(() -> new BusinessException("REPORT_NOT_PUBLISHED", "没有已发布报告可入库", HttpStatus.CONFLICT));
-        if (!report.runId().equals(input.runId())) throw new BusinessException("REPORT_RUN_CHANGED", "请重新核对要入库的报告运行", HttpStatus.CONFLICT);
+    public KnowledgeEntry importReport(UUID task, UUID runId, String title, String content, boolean confirmed, String actor) {
+        requireConfirmation(confirmed);
         // Published report fields were sanitized before persistence; its immutable origin remains separate from editable source text.
-        return insert(text(input.title(), 200), text(report.content(), 20000), "diagnostic-report:" + task + ":" + report.runId(), task, report.runId(), actor);
+        return insert(text(title, 200), text(content, 20000), "diagnostic-report:" + task + ":" + runId, task, runId, actor);
+    }
+
+    /** Callers that compose this service with other reads check confirmation before doing any lookup. */
+    public static void requireConfirmation(boolean confirmed) {
+        confirmed(confirmed);
     }
     @Transactional
     public KnowledgeEntry update(UUID id, Write input, String actor) {

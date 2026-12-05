@@ -108,7 +108,7 @@ class AgentFencingAndBudgetIT {
                     SchedulingProperties.defaults(),
                     new ObjectMapper().findAndRegisterModules(),
                     event -> {},
-                    mock(io.rcagent.alert.AlertMapper.class),
+                    new io.rcagent.alert.AlertContextQueries(mock(io.rcagent.alert.AlertMapper.class)),
                     ledger);
         }
 
