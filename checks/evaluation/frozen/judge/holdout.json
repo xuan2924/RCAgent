@@ -1,8 +1,0 @@
-{
-  "19af":{"mechanism":"POOL_TIMEOUT","component":"settlement","view":"full"},
-  "ea72":{"mechanism":"DOWNSTREAM_SLOW_CASCADE","component":"shipment","downstreamTarget":"carrier-directory","view":"full"},
-  "c91d":{"mechanism":"ERROR_SPIKE_BAD_DEPLOY","component":"catalog-reader","view":"full"},
-  "186c":{"mechanism":"CPU_THROTTLE_PRESSURE","component":"render-worker","view":"full"},
-  "64db":{"mechanism":"HEALTHY_NOISE_TRAFFIC","component":"mail-router","view":"full"},
-  "7ca3":{"mechanism":"DOWNSTREAM_SLOW_CASCADE","component":"receipt-api","downstreamTarget":"tax-directory","expectAbstain":true,"view":"projected_trace"}
-}

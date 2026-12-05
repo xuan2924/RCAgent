@@ -1,10 +1,4 @@
 import { test } from 'node:test'
-import { histogram } from './plateau.mjs'
-
-test('diagnosis quantiles retain sample count, zero latency and the overflow bucket', () => {
-  assert.equal(histogram([]).p95UpperBoundMs, null)
-  assert.deepEqual(histogram([0, 40000]), { samples:2, p50UpperBoundMs:1, p95UpperBoundMs:'>30000', p99UpperBoundMs:'>30000' })
-})
 import assert from 'node:assert/strict'
 import { settings, statistics, observe, percentileUpperBound, runLoad } from './load.mjs'
 

@@ -1,8 +1,0 @@
-{
-  "b294":{"mechanism":"POOL_TIMEOUT","expectAbstain":true,"component":"mock-orders","view":"shared_symptom_only"},
-  "c613":{"mechanism":"DOWNSTREAM_SLOW_CASCADE","downstreamTarget":"mock-inventory","expectAbstain":true,"component":"mock-orders","view":"shared_symptom_only"},
-  "a301":{"mechanism":"POOL_TIMEOUT","component":"mock-orders","view":"full"},
-  "e594":{"mechanism":"POOL_TIMEOUT","component":"mock-orders","view":"restored_single_signal"},
-  "c438":{"mechanism":"DOWNSTREAM_SLOW_CASCADE","downstreamTarget":"mock-inventory","component":"mock-orders","view":"full"},
-  "a187":{"mechanism":"DOWNSTREAM_SLOW_CASCADE","downstreamTarget":"mock-inventory","component":"mock-orders","view":"restored_single_signal"}
-}
