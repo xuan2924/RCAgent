@@ -26,7 +26,7 @@ import static org.mockito.Mockito.mock;
 class TaskIdempotencyIT {
     @Container static final PostgreSQLContainer<?> pg = new PostgreSQLContainer<>(DockerImageName.parse("pgvector/pgvector:0.8.0-pg17").asCompatibleSubstituteFor("postgres"));
 
-    @EnableTransactionManagement
+    @EnableTransactionManagement(proxyTargetClass = true)
     static class Config {
         @Bean HikariDataSource dataSource() {
             var ds = new HikariDataSource();
