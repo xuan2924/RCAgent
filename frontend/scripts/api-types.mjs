@@ -6,7 +6,7 @@ import openapiTS, { astToString } from 'openapi-typescript'
 
 const frontend = fileURLToPath(new URL('../', import.meta.url))
 export const DEFAULT_SPEC = resolve(frontend, 'openapi/rcagent-api.json')
-export const DEFAULT_TYPES = resolve(frontend, 'src/api/generated/schema.ts')
+export const DEFAULT_TYPES = resolve(frontend, 'src/shared/api/generated/schema.ts')
 
 const HEADER = '// 由 npm run generate:api-types 从 openapi/rcagent-api.json 生成，请勿手工修改。\n\n'
 

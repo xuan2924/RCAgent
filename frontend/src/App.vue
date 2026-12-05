@@ -3,8 +3,8 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import { Activity, Bell, ClipboardList, FileSearch, ChartNoAxesCombined, Workflow, Network, BookOpen, Send, Settings, Tags, LogOut } from 'lucide-vue-next'
-import { errorText } from './api/client'
-import { useSession } from './stores/session'
+import { errorText } from './shared/api/client'
+import { useSession } from './features/session/store'
 
 const session = useSession(), router = useRouter(), client = useQueryClient(), error = ref('')
 async function logout() {
