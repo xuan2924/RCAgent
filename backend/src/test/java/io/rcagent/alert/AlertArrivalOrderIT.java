@@ -28,7 +28,7 @@ import static io.rcagent.alert.AlertArrivalOrderTest.*;
  *
  * <p>Compared: alert/event status and times, created/last received time. `deliveries` counts received deliveries
  * (a repeat adds to it). Task links (task_id) are compared only for repeats and reorders of independent firings;
- * merged versus split batches link differently by design (ADR 0010): a firing and a resolved in one request is
+ * merged versus split batches link differently by design: a firing and a resolved in one request is
  * archived only, while a firing arriving first in its own request opens a task.
  */
 @Testcontainers
@@ -172,7 +172,7 @@ class AlertArrivalOrderIT {
             assertThat(archived(e.db())).isEqualTo(state);
             assertThat(deliveries(e.db())).isEqualTo(counts);
         }
-        // task_id is intentionally not compared here (ADR 0010).
+        // task_id is intentionally not compared here.
     }
 
     @Test

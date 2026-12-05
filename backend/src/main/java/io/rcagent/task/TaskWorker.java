@@ -19,7 +19,7 @@ import org.springframework.context.SmartLifecycle;
  * Claims queued tasks in batches (FOR UPDATE SKIP LOCKED), wakes on LISTEN/NOTIFY instead of waiting for
  * the poll interval, runs every task on its own virtual thread, and renews leases from a separate
  * thread so a blocked executor can never starve the heartbeat. The lease token stays the only execution
- * authority (ADR 0001): this class never decides ownership, the store's conditional updates do.
+ * authority: this class never decides ownership, the store's conditional updates do.
  */
 public class TaskWorker implements SmartLifecycle {
     static final String CHANNEL = "task_queued";

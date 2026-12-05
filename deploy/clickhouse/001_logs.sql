@@ -1,4 +1,4 @@
--- Clean-volume DDL: docker-entrypoint-initdb.d runs only on an empty volume (see docs/running.md for rebuild).
+-- Clean-volume DDL: docker-entrypoint-initdb.d runs only on an empty volume; recreate the volume to re-run.
 -- Daily partitions, 30-day TTL.
 CREATE DATABASE IF NOT EXISTS rcagent;
 CREATE TABLE IF NOT EXISTS rcagent.logs (

@@ -101,7 +101,7 @@ class FaultMatrixIT {
             case CHECKPOINT_RECLAIM -> {
                 UUID original=commit(()->journal.evidence(task,run,evidence,UUID.randomUUID()));String digest=db.queryForObject("SELECT input_digest FROM diagnosis_task WHERE id=?",String.class,task);
                 expire(old);commit(worker::recover);var next=claim();
-                // ADR 0024: a retry starts a fresh run. Old query results are never adopted.
+                // A retry starts a fresh run. Old query results are never adopted.
                 var fresh=evidenceMapper.evidenceList(task,next.runId());
                 assertThat(fresh).isEmpty();
                 assertThat(evidenceMapper.evidenceList(task,run)).extracting(AgentEvidenceMapper.Evidence::id).containsExactly(original);

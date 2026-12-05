@@ -18,7 +18,7 @@ import java.util.*;
  * `deliveries` counts received deliveries: it is order/split independent, and a repeat adds to it.
  *
  * <p>Task links (task_id) are compared only for repeats and reorders of independent firings. Merged versus
- * split batches legitimately link differently (ADR 0010): a firing and a resolved arriving in one request is
+ * split batches legitimately link differently: a firing and a resolved arriving in one request is
  * only archived, while a firing arriving first in its own request opens a task. The same holds for a
  * firing/resolved pair of one alert whose arrival order is swapped, so those orders are compared on archived
  * state only. This test models the store in memory and proves nothing about PostgreSQL locking.
@@ -213,7 +213,7 @@ class AlertArrivalOrderTest {
             assertThat(db.alerts.values()).extracting(AlertRows.Archive::status).containsExactlyInAnyOrder("FIRING", "FIRING", "RESOLVED");
             assertThat(deliveries(db).values()).containsOnly(1L);
             // Task links are not compared here: whether the firing of a (T0) arrived before its resolution decides
-            // if a task is opened (ADR 0010). Only the invariants that hold for every order are checked.
+            // if a task is opened. Only the invariants that hold for every order are checked.
             db.contexts.forEach((task, linked) -> {
                 assertThat(linked).hasSizeLessThanOrEqualTo(8);
                 assertThat(linked).allMatch(e -> db.events.get(e).status().equals("FIRING"));
@@ -278,7 +278,7 @@ class AlertArrivalOrderTest {
         ingestion.accept(hook(all.subList(3, 6)));
 
         // Task ids are deliberately not compared: a firing and a resolved in one request is archived only, while
-        // a firing arriving alone first opens a task and later events cannot join it (ADR 0010).
+        // a firing arriving alone first opens a task and later events cannot join it.
         for (var db : List.of(merged, halves)) {
             assertThat(alertState(db)).isEqualTo(alertState(split));
             assertThat(eventState(db)).isEqualTo(eventState(split));

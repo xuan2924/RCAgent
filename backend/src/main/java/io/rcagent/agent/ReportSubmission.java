@@ -14,9 +14,8 @@ import java.util.Objects;
 /**
  * Decodes structured {@code submit_report} arguments and owns the report repair protocol: strict
  * structure, run-owned evidence validation, structured rejection feedback and the remaining-budget
- * decision. Ticket 24's earlier text-extraction {@code ReportParser} was superseded by ticket 13 /
- * ADR 0024, so there is no free-text extraction or regex repair here; malformed structure is
- * feedback with {@code AGENT_REPORT_INVALID} while report-content validation keeps its own codes.
+ * decision. There is no free-text extraction or regex repair here; malformed structure is feedback
+ * with {@code AGENT_REPORT_INVALID} while report-content validation keeps its own codes.
  */
 final class ReportSubmission {
     private final ObjectMapper json;
