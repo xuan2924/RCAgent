@@ -6,8 +6,9 @@ import java.util.*;
 
 @Mapper
 public interface AlertMapper {
+    /** {@code disposition} is TRIGGER for the frozen intake events and MERGED_IN_COOLDOWN for later storm matches. */
     record Context(String eventId, String alertId, String source, String startsAt, String receivedAt, String name,
-                   String statusAtIntake, String summary, long upstreamTruncated) {}
+                   String statusAtIntake, String summary, long upstreamTruncated, String disposition) {}
     List<Context> taskContext(UUID task);
 
     String lockTimeout();

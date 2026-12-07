@@ -36,6 +36,7 @@ class AlertStormMergeIT {
 
     static HikariDataSource ds;
     static JdbcTemplate db;
+    static AlertMapper mapper;
     static MyBatisAlertStore store;
 
     /** Clock the test advances between requests. */
@@ -62,7 +63,8 @@ class AlertStormMergeIT {
         factory.setConfiguration(config);
         factory.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"), new ClassPathResource("mappers/AlertMapper.xml"));
         var session = new SqlSessionTemplate(factory.getObject());
-        store = new MyBatisAlertStore(session.getMapper(AlertMapper.class),
+        mapper = session.getMapper(AlertMapper.class);
+        store = new MyBatisAlertStore(mapper,
                 new MyBatisTaskStore(session.getMapper(TaskMapper.class), SchedulingProperties.defaults()));
         db = new JdbcTemplate(ds);
     }
@@ -113,6 +115,32 @@ class AlertStormMergeIT {
         clock.now = NOW.plusSeconds(30);
         intake.accept(storm("ErrorRate"));
         assertOneTaskOwnsEveryEvent(2);
+    }
+
+    @Test
+    void alertsMergedDuringCooldownAreReadableAndTheFrozenSnapshotStaysUntouched() {
+        var clock = new StepClock();
+        var intake = ingestion(clock);
+        intake.accept(storm("PoolWaiting"));
+        UUID task = db.queryForObject("SELECT id FROM diagnosis_task", UUID.class);
+        String snapshot = db.queryForObject("SELECT input_snapshot FROM diagnosis_task WHERE id=?", String.class, task);
+        clock.now = NOW.plusSeconds(30);
+        intake.accept(storm("ErrorRate"));
+        clock.now = NOW.plusSeconds(60);
+        intake.accept(storm("Latency"));
+
+        var context = new AlertContextQueries(mapper).forTask(task);
+
+        assertThat(context).extracting(AlertContextQueries.Context::name)
+                .containsExactly("PoolWaiting", "ErrorRate", "Latency");
+        assertThat(context).extracting(AlertContextQueries.Context::summary)
+                .containsExactly("PoolWaiting", "ErrorRate", "Latency");
+        assertThat(context).extracting(AlertContextQueries.Context::disposition)
+                .containsExactly("TRIGGER", "MERGED_IN_COOLDOWN", "MERGED_IN_COOLDOWN");
+        assertThat(db.queryForObject("SELECT input_snapshot FROM diagnosis_task WHERE id=?", String.class, task))
+                .as("the intake snapshot is immutable").isEqualTo(snapshot);
+        assertThat(db.queryForObject("SELECT jsonb_array_length(input_snapshot::jsonb->'events') FROM diagnosis_task WHERE id=?",
+                Integer.class, task)).isEqualTo(1);
     }
 
     @Test

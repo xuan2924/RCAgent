@@ -29,13 +29,40 @@
   <select id="lockTimeout" resultType="java.lang.String" flushCache="true" useCache="false">
     SELECT set_config('lock_timeout','2s',true)
   </select>
+  <!-- Trigger events come from the immutable snapshot; storm alerts merged inside the cooldown come from
+       task_alert_context. Dedupe by event id so a linked trigger is never reported twice. -->
   <select id="taskContext" resultType="io.rcagent.alert.AlertMapper$Context">
-    SELECT e->>'eventId' AS event_id,e->>'alertId' AS alert_id,e->>'source' AS source,e->>'startsAt' AS starts_at,
-           e->>'receivedAt' AS received_at,e->>'name' AS name,e->>'statusAtIntake' AS status_at_intake,
-           COALESCE(e->'annotations'->>'summary',e->'annotations'->>'description') AS summary,
-           (e->>'upstreamTruncated')::bigint AS upstream_truncated
-    FROM diagnosis_task t CROSS JOIN LATERAL jsonb_array_elements(t.input_snapshot::jsonb->'events') WITH ORDINALITY AS src(e,ordinal)
-    WHERE t.id=#{task} ORDER BY ordinal
+    WITH snapshot AS (
+      SELECT e->>'eventId' AS event_id,e->>'alertId' AS alert_id,e->>'source' AS source,e->>'startsAt' AS starts_at,
+             e->>'receivedAt' AS received_at,e->>'name' AS name,e->>'statusAtIntake' AS status_at_intake,
+             COALESCE(e->'annotations'->>'summary',e->'annotations'->>'description') AS summary,
+             (e->>'upstreamTruncated')::bigint AS upstream_truncated,ordinal AS position
+      FROM diagnosis_task t CROSS JOIN LATERAL jsonb_array_elements(t.input_snapshot::jsonb->'events') WITH ORDINALITY AS src(e,ordinal)
+      WHERE t.id=#{task}
+    ),
+    merged AS (
+      SELECT e.id AS event_id,e.alert_id,a.source,
+             to_char(to_timestamp((e.starts_at_nanos / 1000000000.0)::double precision) AT TIME ZONE 'UTC',
+                     'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS starts_at,
+             to_char(e.first_received_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS received_at,
+             a.name,e.status AS status_at_intake,
+             COALESCE(e.annotations::jsonb->>'summary',e.annotations::jsonb->>'description') AS summary,
+             e.truncated_alerts AS upstream_truncated,
+             row_number() OVER (ORDER BY c.linked_at,e.id) AS position
+      FROM task_alert_context c
+      JOIN alert_event e ON e.id=c.event_id
+      JOIN alert_record a ON a.id=e.alert_id
+      WHERE c.task_id=#{task} AND NOT EXISTS (SELECT 1 FROM snapshot s WHERE s.event_id=c.event_id)
+    )
+    SELECT event_id,alert_id,source,starts_at,received_at,name,status_at_intake,summary,upstream_truncated,disposition
+    FROM (
+      SELECT event_id,alert_id,source,starts_at,received_at,name,status_at_intake,summary,upstream_truncated,
+             'TRIGGER' AS disposition,0 AS source_order,position FROM snapshot
+      UNION ALL
+      SELECT event_id,alert_id,source,starts_at,received_at,name,status_at_intake,summary,upstream_truncated,
+             'MERGED_IN_COOLDOWN' AS disposition,1 AS source_order,position FROM merged
+    ) ordered
+    ORDER BY source_order,position
   </select>
   <select id="archives" resultMap="archive">
     SELECT id,source,service,name,labels,status,starts_at_nanos,ends_at_nanos,task_id,created_at,last_received_at

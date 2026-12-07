@@ -84,10 +84,11 @@ class AlertMapperTest {
     }
 
     @Test
-    void runtimeReadsFrozenEventsWithoutConsultingLiveAlertState() throws Exception {
+    void runtimeReadsFrozenTriggerEventsAndCooldownMergesWithoutRereadingAlertState() throws Exception {
         try (var session=session()) {
             var sql=session.getConfiguration().getMappedStatement("io.rcagent.alert.AlertMapper.taskContext").getBoundSql(UUID.randomUUID()).getSql();
-            assertThat(sql).contains("input_snapshot", "statusAtIntake", "ORDER BY ordinal").doesNotContain("alert_record", "LIMIT 9");
+            assertThat(sql).contains("input_snapshot", "statusAtIntake", "TRIGGER", "MERGED_IN_COOLDOWN",
+                    "task_alert_context", "NOT EXISTS").doesNotContain("LIMIT 9");
         }
     }
 
