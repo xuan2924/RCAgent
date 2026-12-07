@@ -42,8 +42,6 @@ class DomainStoreIT {
         assertThat(store.find("shop").orElseThrow().name()).isEqualTo("Online Shop");
 
         jdbc.update("INSERT INTO service_alias(alias,source_system,canonical_service,domain_id,updated_by) VALUES ('a','zabbix','orders','shop','admin')");
-        assertThat(store.hasAliases("shop")).isTrue();
-        assertThat(store.hasAliases("finance")).isFalse();
         assertThatThrownBy(() -> store.delete("shop")).isInstanceOf(DataIntegrityViolationException.class);
 
         assertThat(store.delete("finance")).isEqualTo(1);

@@ -16,8 +16,10 @@ public class ServiceAliasController {
     }
 
     @GetMapping
-    public List<ServiceAlias> list(@RequestParam(required = false) String domainId) {
-        return aliases.list(domainId);
+    public List<ServiceAlias> list(
+            @RequestParam(required = false) String domainId,
+            @RequestParam(required = false) String sourceSystem) {
+        return aliases.list(domainId, sourceSystem);
     }
 
     @PostMapping
@@ -35,7 +37,10 @@ public class ServiceAliasController {
     /** Alias is a query parameter because aliases from external systems may contain '/'. */
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@RequestParam String alias) {
-        aliases.delete(alias);
+    public void delete(
+            @RequestParam String alias,
+            @RequestParam(required = false) String sourceSystem,
+            @RequestParam(required = false) String domainId) {
+        aliases.delete(alias, sourceSystem, domainId);
     }
 }

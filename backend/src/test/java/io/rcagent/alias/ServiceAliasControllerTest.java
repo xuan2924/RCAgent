@@ -61,7 +61,7 @@ class ServiceAliasControllerTest {
     }
 
     @Test void administratorListsAliasesFilteredByDomain() throws Exception {
-        org.mockito.Mockito.when(aliases.list("shop")).thenReturn(java.util.List.of(
+        org.mockito.Mockito.when(aliases.list("shop", null)).thenReturn(java.util.List.of(
                 new ServiceAlias("order-svc-prom", "prometheus", "orders", "shop")));
 
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/service-aliases")
@@ -84,9 +84,10 @@ class ServiceAliasControllerTest {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/service-aliases")
                         .param("alias", "a/b").with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isNoContent());
-        verify(aliases).delete("a/b");
+        verify(aliases).delete("a/b", null, null);
 
-        doThrow(new BusinessException("ALIAS_NOT_FOUND", "别名不存在", HttpStatus.NOT_FOUND)).when(aliases).delete("gone");
+        doThrow(new BusinessException("ALIAS_NOT_FOUND", "别名不存在", HttpStatus.NOT_FOUND))
+                .when(aliases).delete("gone", null, null);
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/service-aliases")
                         .param("alias", "gone").with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isNotFound())

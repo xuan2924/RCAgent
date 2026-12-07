@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.rcagent.alias.ServiceAliasService;
 import io.rcagent.auth.SecurityConfig;
 import io.rcagent.common.ApiErrors;
 import java.time.Duration;
@@ -51,6 +52,13 @@ class CorrelationControllerBulkheadTest {
     @Autowired MockMvc mvc;
     @Autowired ReadBulkheads bulkheads;
     @MockitoBean SignalCorrelation correlation;
+    @MockitoBean ServiceAliasService aliases;
+
+    @org.junit.jupiter.api.BeforeEach
+    void defaultResolution() {
+        org.mockito.Mockito.when(aliases.resolve("orders", null))
+                .thenReturn(new ServiceAliasService.Resolution("orders", "orders", null, false));
+    }
 
     private final ExecutorService pool = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(4));
     private final CountDownLatch started = new CountDownLatch(1);
@@ -78,6 +86,21 @@ class CorrelationControllerBulkheadTest {
         verify(correlation).query(any());
         release.countDown();
         held.get(2, TimeUnit.SECONDS);
+    }
+
+    @Test void aliasAndDomainAreResolvedBeforeTheCorrelationQuery() throws Exception {
+        org.mockito.Mockito.when(aliases.resolve("order-svc-prom", "shop"))
+                .thenReturn(new ServiceAliasService.Resolution("order-svc-prom", "orders", "shop", true));
+        when(correlation.query(any())).thenReturn(emptyResult());
+
+        mvc.perform(get("/api/correlation").param("service", "order-svc-prom").param("domain", "shop")
+                        .param("start", START.toString()).param("end", END.toString())
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk());
+
+        var captor = org.mockito.ArgumentCaptor.forClass(CorrelationQuery.class);
+        verify(correlation).query(captor.capture());
+        assertThat(captor.getValue().service()).isEqualTo("orders");
     }
 
     @Test void correlationRowsAreParsedLogViewsAndUnrequestedSectionsAreOmitted() throws Exception {

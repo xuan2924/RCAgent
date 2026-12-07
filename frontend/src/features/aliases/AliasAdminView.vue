@@ -23,7 +23,7 @@ const addAlias = useMutation({
   onSuccess: async () => { alias.value = ''; sourceSystem.value = ''; canonicalService.value = ''; await refresh() },
   onError: fail,
 })
-const removeAlias = useMutation({ mutationFn: (name: string) => aliases.remove(name), onSuccess: refresh, onError: fail })
+const removeAlias = useMutation({ mutationFn: (row: { alias: string; sourceSystem: string; domainId: string }) => aliases.remove(row), onSuccess: refresh, onError: fail })
 const addDomain = useMutation({
   mutationFn: () => domains.create({ id: domainKey.value.trim(), name: domainName.value.trim() }),
   onSuccess: async () => { domainKey.value = ''; domainName.value = ''; await refresh() },
@@ -64,12 +64,12 @@ function domainLabel(id: string) { return domainList.data.value?.find(d => d.id 
       <p v-else-if="aliasList.isPending.value" class="m-0 text-xs text-secondary" role="status">正在读取服务别名…</p>
       <p v-else-if="!aliasList.data.value?.length" class="m-0 text-xs text-tertiary">暂无服务别名</p>
       <ul v-else class="list-none p-0 m-0 flex flex-col gap-1.5">
-        <li v-for="a in aliasList.data.value" :key="a.alias" class="px-3 py-1.5 bg-muted border border-border-subtle rounded text-xs flex items-center justify-between gap-2">
+        <li v-for="a in aliasList.data.value" :key="`${a.sourceSystem}:${a.domainId}:${a.alias}`" class="px-3 py-1.5 bg-muted border border-border-subtle rounded text-xs flex items-center justify-between gap-2">
           <span class="min-w-0 truncate" :title="`${a.alias} → ${a.canonicalService}`">
             <span class="font-mono">{{ a.alias }}</span> → <span class="font-mono font-medium">{{ a.canonicalService }}</span>
             <span class="text-tertiary"> · {{ a.sourceSystem }} · {{ domainLabel(a.domainId) }}</span>
           </span>
-          <Button variant="outline" type="button" :aria-label="`删除别名 ${a.alias}`" @click="error = ''; removeAlias.mutate(a.alias)">删除</Button>
+          <Button variant="outline" type="button" :aria-label="`删除别名 ${a.alias}（${a.sourceSystem} / ${a.domainId}）`" @click="error = ''; removeAlias.mutate(a)">删除</Button>
         </li>
       </ul>
       <form class="flex flex-wrap items-end gap-2" aria-label="添加别名" @submit.prevent="submitAlias">

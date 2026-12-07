@@ -2455,6 +2455,13 @@
           }
         }, {
           "in" : "query",
+          "name" : "domain",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
           "name" : "status",
           "required" : false,
           "schema" : {
@@ -2684,6 +2691,13 @@
           "in" : "query",
           "name" : "service",
           "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "domain",
+          "required" : false,
           "schema" : {
             "type" : "string"
           }
@@ -3337,6 +3351,20 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "sourceSystem",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "domainId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "204" : {
@@ -3350,6 +3378,13 @@
         "parameters" : [ {
           "in" : "query",
           "name" : "domainId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sourceSystem",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -4324,6 +4359,13 @@
           "in" : "query",
           "name" : "service",
           "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "domain",
+          "required" : false,
           "schema" : {
             "type" : "string"
           }

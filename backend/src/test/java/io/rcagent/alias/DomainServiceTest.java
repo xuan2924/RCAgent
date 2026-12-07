@@ -18,10 +18,15 @@ class DomainServiceTest {
         final Map<String, Domain> rows = new HashMap<>();
         boolean aliasesReference;
         @Override public Optional<Domain> find(String id) { return Optional.ofNullable(rows.get(id)); }
-        @Override public void insert(Domain row) { rows.put(row.id(), row); }
+        @Override public void insert(Domain row) {
+            if (rows.containsKey(row.id())) throw new org.springframework.dao.DataIntegrityViolationException("duplicate");
+            rows.put(row.id(), row);
+        }
         @Override public int update(Domain row) { return rows.replace(row.id(), row) == null ? 0 : 1; }
-        @Override public int delete(String id) { return rows.remove(id) == null ? 0 : 1; }
-        @Override public boolean hasAliases(String id) { return aliasesReference; }
+        @Override public int delete(String id) {
+            if (aliasesReference) throw new org.springframework.dao.DataIntegrityViolationException("foreign key");
+            return rows.remove(id) == null ? 0 : 1;
+        }
         @Override public List<Domain> list() {
             return rows.values().stream().sorted(Comparator.comparing(Domain::id)).toList();
         }

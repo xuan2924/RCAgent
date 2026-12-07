@@ -15,7 +15,8 @@ export const aliases = {
   },
   create: (row: ServiceAliasRow) => api<void>('/service-aliases', json(row)),
   update: (row: ServiceAliasRow) => api<void>('/service-aliases', put(row)),
-  remove: (alias: string) => api<void>(`/service-aliases?${queryParams({ alias })}`, { method: 'DELETE' }),
+  remove: (row: Pick<ServiceAliasRow, 'alias' | 'sourceSystem' | 'domainId'>) =>
+    api<void>(`/service-aliases?${queryParams({ alias: row.alias, sourceSystem: row.sourceSystem, domainId: row.domainId })}`, { method: 'DELETE' }),
 }
 
 export const domains = {

@@ -1623,6 +1623,7 @@ export interface operations {
         parameters: {
             query?: {
                 service?: string;
+                domain?: string;
                 status?: "FIRING" | "RESOLVED";
                 before?: string;
                 limit?: number;
@@ -1807,6 +1808,7 @@ export interface operations {
         parameters: {
             query: {
                 service: string;
+                domain?: string;
                 instance?: string;
                 traceId?: string;
                 start: string;
@@ -2198,6 +2200,7 @@ export interface operations {
         parameters: {
             query?: {
                 domainId?: string;
+                sourceSystem?: string;
             };
             header?: never;
             path?: never;
@@ -2264,6 +2267,8 @@ export interface operations {
         parameters: {
             query: {
                 alias: string;
+                sourceSystem?: string;
+                domainId?: string;
             };
             header?: never;
             path?: never;
@@ -2877,6 +2882,7 @@ export interface operations {
         parameters: {
             query: {
                 service: string;
+                domain?: string;
                 instance?: string;
                 start: string;
                 end: string;

@@ -39,11 +39,11 @@ describe('alias and domain admin api', () => {
     }
   })
 
-  it('deletes an alias by query parameter so slashes survive', async () => {
+  it('deletes one scoped alias by query parameters so slashes survive', async () => {
     const calls = stubFetch()
-    await aliases.remove('a/b')
+    await aliases.remove({ ...row, alias: 'a/b' })
     const del = calls.find(c => c.init.method === 'DELETE')!
-    expect(del.url).toBe('/api/service-aliases?alias=a%2Fb')
+    expect(del.url).toBe('/api/service-aliases?alias=a%2Fb&sourceSystem=prometheus&domainId=shop')
     expect(new Headers(del.init.headers).get('X-CSRF-TOKEN')).toBe('tok')
   })
 

@@ -20,7 +20,5 @@ public class MyBatisDomainStore implements DomainStore {
 
     @Override public int delete(String id) { return mapper.delete(id); }
 
-    @Override public boolean hasAliases(String id) { return mapper.hasAliases(id); }
-
     @Override public List<Domain> list() { return mapper.list(); }
 }

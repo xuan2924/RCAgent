@@ -19,10 +19,7 @@
   <delete id="delete">
     DELETE FROM domain WHERE id=#{id}
   </delete>
-  <select id="hasAliases" resultType="boolean">
-    SELECT EXISTS (SELECT 1 FROM service_alias WHERE domain_id=#{id})
-  </select>
   <select id="list" resultMap="domain">
-    SELECT id,name FROM domain ORDER BY id
+    SELECT id,name FROM domain ORDER BY id LIMIT 200
   </select>
 </mapper>

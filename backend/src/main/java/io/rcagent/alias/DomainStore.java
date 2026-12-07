@@ -15,8 +15,6 @@ public interface DomainStore {
     /** Returns the number of rows removed (0 when the domain does not exist). */
     int delete(String id);
 
-    boolean hasAliases(String id);
-
     /** Domains ordered by id. */
     List<Domain> list();
 }

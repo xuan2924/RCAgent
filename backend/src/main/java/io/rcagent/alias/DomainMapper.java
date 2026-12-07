@@ -16,7 +16,5 @@ public interface DomainMapper {
 
     int delete(@Param("id") String id);
 
-    boolean hasAliases(@Param("id") String id);
-
     List<Domain> list();
 }
