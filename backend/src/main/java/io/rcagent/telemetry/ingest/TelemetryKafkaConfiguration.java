@@ -27,10 +27,13 @@ public class TelemetryKafkaConfiguration {
     private static org.apache.kafka.clients.admin.NewTopic topic(String name,int partitions) {
         return TopicBuilder.name(name).partitions(partitions).replicas(1).config("retention.ms","604800000").build();
     }
-    @Bean ConcurrentKafkaListenerContainerFactory<String,byte[]> otlpContainerFactory(KafkaProperties properties) {
+    @Bean ConcurrentKafkaListenerContainerFactory<String,byte[]> otlpContainerFactory(KafkaProperties properties,OtlpRebalanceListener rebalance) {
         var options=properties.buildConsumerProperties(null);
         options.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG,org.apache.kafka.common.serialization.ByteArrayDeserializer.class);
-        return factory(options);
+        ConcurrentKafkaListenerContainerFactory<String,byte[]> factory=factory(options);
+        // Rebalance transitions are part of the watermark contract, not an afterthought in each listener.
+        factory.getContainerProperties().setConsumerRebalanceListener(rebalance);
+        return factory;
     }
     private <V> ConcurrentKafkaListenerContainerFactory<String,V> factory(java.util.Map<String,Object> options) {
         options.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG,100);

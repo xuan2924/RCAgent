@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.rcagent.common.BusinessException;
 import io.rcagent.task.TaskView;
 import io.rcagent.telemetry.ingest.IngestionWatermark;
+import io.rcagent.telemetry.ingest.InMemoryIngestionWatermark;
 import io.rcagent.telemetry.logs.LogEntry;
 import io.rcagent.telemetry.logs.LogQueries;
 import io.rcagent.telemetry.logs.LogQuery;
@@ -22,7 +23,7 @@ import java.util.*;
 
 class LogDiagnosticToolsTest {
     private final LogQueries logs = mock(LogQueries.class);
-    private final IngestionWatermark watermark = new IngestionWatermark();
+    private final IngestionWatermark watermark = new InMemoryIngestionWatermark();
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
     private final LogDiagnosticTools tools = new LogDiagnosticTools(logs, watermark, json);
     private final TaskView task =

@@ -47,7 +47,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         io.rcagent.agent.ToolPolicyController.class, io.rcagent.agent.TaskAttemptsController.class,
         io.rcagent.agent.ReportKnowledgeController.class,
         io.rcagent.task.RuntimeConfigController.class,
-        io.rcagent.auth.SessionController.class, io.rcagent.telemetry.ingest.KafkaTelemetryHealthController.class}, properties = {
+        io.rcagent.auth.SessionController.class, io.rcagent.telemetry.ingest.KafkaTelemetryHealthController.class,
+        io.rcagent.telemetry.changes.ChangeEventWebhookController.class,
+        io.rcagent.telemetry.changes.ChangeEventQueryController.class}, properties = {
         "rcagent.auth.accounts[0].username=admin", "rcagent.auth.accounts[0].role=ADMIN",
         "rcagent.auth.accounts[0].password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
 @Import({SecurityConfig.class, ReadBulkheads.class})
@@ -80,6 +82,7 @@ class OpenApiContractTest {
     @MockitoBean io.rcagent.agent.ToolPolicyService toolPolicyService;
     @MockitoBean io.rcagent.agent.TaskAttemptsService taskAttemptsService;
     @MockitoBean KafkaTelemetryHealth kafkaTelemetryHealth;
+    @MockitoBean io.rcagent.telemetry.changes.ChangeEventService changeEventService;
 
     @Test void apiDocsRequireAdministrator() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());
@@ -105,7 +108,7 @@ class OpenApiContractTest {
         assertThat(schema.at("/properties/end/format").asText()).isEqualTo("date-time");
         List<String> required = new ArrayList<>();
         schema.path("required").forEach(n -> required.add(n.asText()));
-        assertThat(required).containsExactlyInAnyOrder("services", "truncated", "start", "end");
+        assertThat(required).containsExactlyInAnyOrder("services", "truncated", "start", "end", "nextCursor");
     }
 
     @Test void apiDocsCoverSessionAndKafkaHealthEndpoints() throws Exception {
@@ -115,6 +118,8 @@ class OpenApiContractTest {
 
         assertThat(doc.at("/paths/~1api~1session~1csrf/get").isObject()).as("CSRF bootstrap endpoint is documented").isTrue();
         assertThat(doc.at("/paths/~1api~1telemetry~1kafka-health/get").isObject()).as("Kafka health endpoint is documented").isTrue();
+        assertThat(doc.at("/paths/~1api~1telemetry~1changes/get").isObject()).as("change timeline is documented").isTrue();
+        assertThat(doc.at("/paths/~1api~1changes~1webhook/post").isObject()).as("change webhook is documented").isTrue();
     }
 
     /** 前端类型生成的唯一输入；契约变更后用 -Dopenapi.update=true 重新生成并提交。 */

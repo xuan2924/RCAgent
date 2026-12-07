@@ -12,12 +12,14 @@ CREATE TABLE IF NOT EXISTS rcagent.metrics_1m (
     samples AggregateFunction(uniqExact, UUID)
 ) ENGINE=AggregatingMergeTree
 PARTITION BY toYYYYMMDD(fromUnixTimestamp64Milli(minuteMillis))
-ORDER BY (service,name,kind,unit,instance,labelsJson,minuteMillis)
+-- Minute leads inside (service,name,kind), so a time window prunes granules before instance/labels expansion.
+ORDER BY (service,name,kind,minuteMillis,instance,labelsJson)
 TTL toDateTime(fromUnixTimestamp64Milli(minuteMillis)) + INTERVAL 30 DAY DELETE;
 
 -- Queries use raw history before this boundary. No unsafe POPULATE race or partial historical rollup.
 CREATE TABLE IF NOT EXISTS rcagent.metrics_1m_epoch (startMillis Int64)
 ENGINE=MergeTree ORDER BY tuple();
+-- Counters are rolled up too: LAST is reset-agnostic and uses the newest sample per minute.
 CREATE MATERIALIZED VIEW IF NOT EXISTS rcagent.metrics_1m_mv TO rcagent.metrics_1m AS
 SELECT intDiv(timestampMillis,60000)*60000 AS minuteMillis,
        service,instance,name,kind,unit,toJSONString(labels) AS labelsJson,
@@ -25,7 +27,7 @@ SELECT intDiv(timestampMillis,60000)*60000 AS minuteMillis,
        avgState(value) AS average,
        argMaxState(value,tuple(timestampMillis,eventId)) AS latest,
        uniqExactState(eventId) AS samples
-FROM rcagent.metrics WHERE kind='GAUGE'
+FROM rcagent.metrics
 GROUP BY service,instance,name,kind,unit,labelsJson,minuteMillis;
 INSERT INTO rcagent.metrics_1m_epoch
 SELECT (intDiv(toUnixTimestamp64Milli(now64(3)),60000)+1)*60000

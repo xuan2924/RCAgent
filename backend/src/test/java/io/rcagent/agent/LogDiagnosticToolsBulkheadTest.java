@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.rcagent.common.BusinessException;
 import io.rcagent.task.TaskView;
 import io.rcagent.telemetry.ingest.IngestionWatermark;
+import io.rcagent.telemetry.ingest.InMemoryIngestionWatermark;
 import io.rcagent.telemetry.logs.LogQueries;
 import io.rcagent.telemetry.read.ReadBulkheads;
 import java.time.Duration;
@@ -32,7 +33,7 @@ class LogDiagnosticToolsBulkheadTest {
     private final LogQueries logs = mock(LogQueries.class);
     private final ReadBulkheads bulkheads = new ReadBulkheads(1, 1, Duration.ofMillis(50));
     private final LogDiagnosticTools tools =
-            new LogDiagnosticTools(logs, new IngestionWatermark(), new ObjectMapper().findAndRegisterModules(), bulkheads);
+            new LogDiagnosticTools(logs, new InMemoryIngestionWatermark(), new ObjectMapper().findAndRegisterModules(), bulkheads);
     private final ExecutorService pool = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(4));
     private final CountDownLatch started = new CountDownLatch(1);
     private final CountDownLatch release = new CountDownLatch(1);

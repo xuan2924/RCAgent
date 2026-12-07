@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.rcagent.telemetry.changes.ChangeEventMapper">
+  <resultMap id="row" type="io.rcagent.telemetry.changes.ChangeEventMapper$Row">
+    <constructor>
+      <idArg column="id" javaType="java.util.UUID"/>
+      <arg column="service" javaType="java.lang.String"/>
+      <arg column="environment" javaType="java.lang.String"/>
+      <arg column="change_type" javaType="java.lang.String"/>
+      <arg column="title" javaType="java.lang.String"/>
+      <arg column="summary" javaType="java.lang.String"/>
+      <arg column="version_before" javaType="java.lang.String"/>
+      <arg column="version_after" javaType="java.lang.String"/>
+      <arg column="actor" javaType="java.lang.String"/>
+      <arg column="source" javaType="java.lang.String"/>
+      <arg column="occurred_at" javaType="java.time.Instant"/>
+      <arg column="metadata" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+  <insert id="insert">
+    INSERT INTO change_event(id,service,environment,change_type,title,summary,version_before,version_after,actor,source,occurred_at,metadata)
+    VALUES (#{id},#{service},#{environment},#{changeType},#{title},#{summary},#{versionBefore},#{versionAfter},#{actor},#{source},#{occurredAt},CAST(#{metadata} AS jsonb))
+    ON CONFLICT (id) DO NOTHING
+  </insert>
+  <select id="query" resultMap="row">
+    SELECT id,service,environment,change_type,title,summary,version_before,version_after,actor,source,occurred_at,
+           metadata::text AS metadata
+    FROM change_event
+    WHERE occurred_at&gt;=#{start} AND occurred_at&lt;#{end}
+    <if test="service != null">AND service=#{service}</if>
+    <if test="type != null">AND change_type=#{type}</if>
+    ORDER BY occurred_at DESC,id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+</mapper>

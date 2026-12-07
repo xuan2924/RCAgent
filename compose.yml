@@ -278,6 +278,7 @@ services:
       MOCK_CONTROL_TOKEN: ${MOCK_CONTROL_TOKEN:-}
       MOCK_INTERVAL_MILLIS: ${MOCK_INTERVAL_MILLIS:-1000}
       MOCK_MAX_ATTEMPTS: ${MOCK_MAX_ATTEMPTS:-3}
+      MOCK_CHANGE_WEBHOOK_URL: http://backend:8080/api/changes/webhook
     ports:
       - "127.0.0.1:${MOCK_CONTROL_PORT:-8091}:8091"
     depends_on:

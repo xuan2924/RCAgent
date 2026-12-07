@@ -11,7 +11,7 @@ vi.mock('../../shared/observability/discovery', async importOriginal => ({
 }))
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
+  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', nextCursor: null })
 })
 function render() {
   return mount(TaskForm, { global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { mutations: { retry: false } } }) }]] } })
@@ -60,7 +60,7 @@ it('rejects missing or reversed time windows before submitting', async () => {
 })
 
 it('prefills initial service, symptom, and UTC window and allows picking a discovered service', async () => {
-  vi.mocked(discoverServices).mockResolvedValue({ services: ['auth-api'], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
+  vi.mocked(discoverServices).mockResolvedValue({ services: ['auth-api'], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', nextCursor: null })
   vi.mocked(tasks.create).mockResolvedValue({ id: 'task-2' } as Awaited<ReturnType<typeof tasks.create>>)
   const wrapper = mount(TaskForm, {
     props: {

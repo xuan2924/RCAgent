@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.rcagent.telemetry.ingest.IngestionWatermark;
+import io.rcagent.telemetry.ingest.InMemoryIngestionWatermark;
 import io.rcagent.telemetry.metrics.MetricAggregation;
 import io.rcagent.telemetry.metrics.MetricIdentity;
 import io.rcagent.telemetry.metrics.MetricKind;
@@ -30,7 +31,7 @@ class RecoveryVerifierTest {
     static final Instant END = Instant.parse("2026-01-01T00:10:00Z");
     static final Instant START = END.minusSeconds(60);
     private final ValidatorFactory validators = Validation.buildDefaultValidatorFactory();
-    private final IngestionWatermark watermark = new IngestionWatermark();
+    private final IngestionWatermark watermark = new InMemoryIngestionWatermark();
     private final FakeStore store = new FakeStore();
     private final RecoveryVerifier verifier =
             new RecoveryVerifier(
@@ -232,11 +233,6 @@ class RecoveryVerifierTest {
 
         void add(MetricObservation observation) {
             observations.add(observation);
-        }
-
-        @Override
-        public void append(List<io.rcagent.telemetry.metrics.MetricSample> samples) {
-            throw new UnsupportedOperationException();
         }
 
         @Override

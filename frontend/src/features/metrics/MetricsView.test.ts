@@ -16,8 +16,8 @@ vi.mock('../../shared/observability/discovery', async importOriginal => ({
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
-  vi.mocked(discoverMetrics).mockResolvedValue({ metrics: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', resolution: noAlias })
+  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', nextCursor: null })
+  vi.mocked(discoverMetrics).mockResolvedValue({ metrics: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', nextCursor: null, resolution: noAlias })
 })
 
 const empty: MetricsQueryResult = { resolution: noAlias, series: [], truncated: false, state: 'NO_DATA', start: '2026-01-01T00:00:00Z', end: '2026-01-01T01:00:00Z', aggregation: 'RAW', bucketSeconds: 60 }
@@ -78,14 +78,14 @@ it('discovers service metrics and applies metric name and kind on chip click', a
     services: ['inventory-svc'],
     truncated: false,
     start: '2026-01-01T00:00:00.000Z',
-    end: '2026-01-01T01:00:00.000Z',
+    end: '2026-01-01T01:00:00.000Z', nextCursor: null,
   })
   vi.mocked(discoverMetrics).mockResolvedValue({
     resolution: noAlias,
     metrics: [{ name: 'http_requests_total', kind: 'COUNTER', unit: '1', labelKeys: ['code'], labelsTruncated: false }],
     truncated: false,
     start: '2026-01-01T00:00:00.000Z',
-    end: '2026-01-01T01:00:00.000Z',
+    end: '2026-01-01T01:00:00.000Z', nextCursor: null,
   })
   vi.mocked(queryMetrics).mockResolvedValue(empty)
 
@@ -117,7 +117,7 @@ it('shows honest empty metric discovery state without fake presets', async () =>
     services: ['empty-svc'],
     truncated: false,
     start: '2026-01-01T00:00:00.000Z',
-    end: '2026-01-01T01:00:00.000Z',
+    end: '2026-01-01T01:00:00.000Z', nextCursor: null,
   })
   const wrapper = mount(MetricsView, { global: { stubs: { MetricChart: true }, plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
   await flushPromises()

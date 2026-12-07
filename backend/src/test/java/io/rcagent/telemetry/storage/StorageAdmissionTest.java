@@ -4,15 +4,21 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class StorageAdmissionTest {
-    @Test void saturatedQueriesCannotConsumeTheIngestionBudget() {
-        var admission=new StorageAdmission();
-        try (var first=admission.acquire(StorageAdmission.Access.READ);
-             var second=admission.acquire(StorageAdmission.Access.READ);
-             var third=admission.acquire(StorageAdmission.Access.READ);
-             var fourth=admission.acquire(StorageAdmission.Access.READ)) {
-            assertThatThrownBy(() -> admission.acquire(StorageAdmission.Access.READ)).isInstanceOf(io.rcagent.common.BusinessException.class);
-            try (var write=admission.acquire(StorageAdmission.Access.WRITE)) { assertThat(write).isNotNull(); }
+    @Test void writeBudgetIsBoundedAndReleased() {
+        var admission=new StorageAdmission(2);
+        try (var first=admission.acquireWrite(); var second=admission.acquireWrite()) {
+            assertThatThrownBy(admission::acquireWrite).isInstanceOf(io.rcagent.common.BusinessException.class);
         }
-        try (var restored=admission.acquire(StorageAdmission.Access.READ)) { assertThat(restored).isNotNull(); }
+        try (var restored=admission.acquireWrite()) { assertThat(restored).isNotNull(); }
+    }
+
+    @Test void defaultBudgetCoversEveryOtlpConsumerThread() {
+        var admission=new StorageAdmission();
+        var permits=new java.util.ArrayList<StorageAdmission.Permit>();
+        try {
+            for(int i=0;i<6;i++) permits.add(admission.acquireWrite());
+        } finally {
+            permits.forEach(StorageAdmission.Permit::close);
+        }
     }
 }

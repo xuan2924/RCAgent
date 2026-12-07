@@ -26,6 +26,7 @@ class MockSecurityTest {
     @MockitoBean ScenarioControl control;
     @MockitoBean EmissionLoop emissions;
     @MockitoBean OutboundEventInbox outboundEvents;
+    @MockitoBean ChangeEventPublisher changeEventPublisher;
     private static final String AUTH="Bearer test-control-token-not-a-real-secret";
     @org.junit.jupiter.api.AfterEach void noEmission() { verifyNoInteractions(emissions); }
     @Test void controlRequiresItsOwnCredentialAndNeverReturnsSecrets() throws Exception {

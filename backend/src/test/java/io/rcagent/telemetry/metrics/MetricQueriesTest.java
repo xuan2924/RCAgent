@@ -43,6 +43,7 @@ class MetricQueriesTest {
         var sameMillisecond=start.plusSeconds(10);
         when(store.query(any())).thenReturn(List.of(new MetricObservation(sameMillisecond,id,5.0,1),new MetricObservation(sameMillisecond,id,7.0,1),
                 new MetricObservation(start.plusSeconds(20),id,10.0,1)));
+        when(store.counterChanges(any())).thenAnswer(invocation -> MetricAnalysis.counterChanges(store.query(invocation.getArgument(0)), ((MetricQuery)invocation.getArgument(0)).limit()));
         var changes=new MetricQueries(store,validators.getValidator()).counterChanges(query(MetricKind.COUNTER,MetricAggregation.RAW));
         assertThat(changes).hasSize(1);
         assertThat(changes.getFirst().samples()).isEqualTo(2);
@@ -50,6 +51,19 @@ class MetricQueriesTest {
         assertThat(changes.getFirst().increase()).isEqualTo(3.0);
         assertThat(changes.getFirst().rate()).isEqualTo(0.3);
     }
+    @Test void baselineOffsetComparesTheSameWindowOneDayEarlier() {
+        var store=mock(MetricStore.class);
+        when(store.counterChanges(any())).thenReturn(List.of());
+        var service=new MetricQueries(store,validators.getValidator());
+        var query=query(MetricKind.COUNTER,MetricAggregation.RAW);
+        service.compareBaseline(query,java.time.Duration.ofHours(24));
+        var queries=org.mockito.ArgumentCaptor.forClass(MetricQuery.class);
+        verify(store,times(2)).counterChanges(queries.capture());
+        var baseline=queries.getAllValues().get(1);
+        assertThat(baseline.start()).isEqualTo(query.start().minus(java.time.Duration.ofHours(24)));
+        assertThat(baseline.end()).isEqualTo(query.end().minus(java.time.Duration.ofHours(24)));
+    }
+
     private MetricQuery query(MetricKind kind,MetricAggregation aggregation) {
         return new MetricQuery("orders","latency",kind,null,start,start.plusSeconds(120),aggregation,60,100);
     }

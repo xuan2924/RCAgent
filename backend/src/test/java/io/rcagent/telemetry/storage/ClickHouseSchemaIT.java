@@ -26,6 +26,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -78,6 +79,88 @@ class ClickHouseSchemaIT {
         assertThat(scalar("SELECT count() FROM system.tables WHERE database='rcagent' AND name IN ('observation_catalog_1h','observation_catalog_1h_logs_mv',"
             + "'observation_catalog_1h_metrics_mv','observation_catalog_1h_spans_mv','metrics_1m','metrics_1m_mv')"))
             .isEqualTo("6");
+        assertThat(scalar("SELECT create_table_query FROM system.tables WHERE database='rcagent' AND name='logs'"))
+            .contains("bodyLower").contains("tokenbf_v1").contains("attributesJson");
+        assertThat(scalar("SELECT sorting_key FROM system.tables WHERE database='rcagent' AND name='metrics_1m'"))
+            .startsWith("service, name, kind, minuteMillis");
+    }
+
+    @Test void logsSplitBodyAndAttributesWhileTraceIdQueriesCrossServices() {
+        var logs = new ClickHouseLogs(http, JSON);
+        String trace = UUID.randomUUID().toString().replace("-", "");
+        var first = new LogEntry(UUID.randomUUID(), T, "logs-split-a", "i-1", "ERROR", "payment failed for order 42", trace, null);
+        var second = new LogEntry(UUID.randomUUID(), T.plusMillis(1), "logs-split-b", "i-2", "ERROR", "upstream timeout", trace, null);
+        logs.append(List.of(first, second));
+        var cross = logs.query(new LogQuery(null, null, T.minusSeconds(60), T.plusSeconds(60), null, trace, 10, 0));
+        assertThat(cross).extracting(LogEntry::service).containsExactlyInAnyOrder("logs-split-a", "logs-split-b");
+        assertThat(logs.query(new LogQuery("logs-split-a", null, T.minusSeconds(60), T.plusSeconds(60), "attributes", null, 10, 0))).isEmpty();
+        assertThat(logs.query(new LogQuery("logs-split-a", null, T.minusSeconds(60), T.plusSeconds(60), "payment", null, 10, 0))).hasSize(1);
+    }
+
+    @Test void logPatternsMaskHighCardinalityValuesBeforeGrouping() {
+        var logs = new ClickHouseLogs(http, JSON);
+        String uuid = UUID.randomUUID().toString();
+        logs.append(List.of(new LogEntry(UUID.randomUUID(), T, "logs-pattern", "i-1", "ERROR",
+                "order " + uuid + " from 10.1.2.3 at 2026-01-01T00:00:00Z failed", null, null)));
+        var patterns = logs.patterns(new LogQuery("logs-pattern", null, T.minusSeconds(60), T.plusSeconds(60), null, null, 10, 0));
+        assertThat(patterns).hasSize(1);
+        assertThat(patterns.getFirst().pattern()).contains("<uuid>", "<ip>").doesNotContain(uuid);
+    }
+
+    @Test void traceSearchFiltersErrorSlowAndOperationServerSide() {
+        var spans = new ClickHouseSpans(http, JSON, VALIDATOR);
+        String errorTrace = UUID.randomUUID().toString().replace("-", "");
+        String healthyTrace = UUID.randomUUID().toString().replace("-", "");
+        spans.append(List.of(
+                new TraceSpan(errorTrace, "00000000000000c1", null, "schema-trace-filter", "i-1", "checkout", SpanKind.SERVER,
+                        T, T.plusMillis(500), SpanStatus.ERROR, "timeout", Map.of()),
+                new TraceSpan(healthyTrace, "00000000000000c2", null, "schema-trace-filter", "i-1", "health", SpanKind.SERVER,
+                        T, T.plusMillis(10), SpanStatus.OK, "", Map.of())));
+        var window = new TraceSearch("schema-trace-filter", null, T.minusSeconds(60), T.plusSeconds(60), null, 10);
+        assertThat(spans.search(window)).extracting(TraceMatch::traceId).containsExactlyInAnyOrder(errorTrace, healthyTrace);
+        assertThat(spans.search(new TraceSearch("schema-trace-filter", null, T.minusSeconds(60), T.plusSeconds(60), null, 10,
+                SpanStatus.ERROR, null, null))).extracting(TraceMatch::traceId).containsExactly(errorTrace);
+        assertThat(spans.search(new TraceSearch("schema-trace-filter", null, T.minusSeconds(60), T.plusSeconds(60), null, 10,
+                null, 200, null))).extracting(TraceMatch::traceId).containsExactly(errorTrace);
+        assertThat(spans.search(new TraceSearch("schema-trace-filter", null, T.minusSeconds(60), T.plusSeconds(60), null, 10,
+                null, null, "health"))).extracting(TraceMatch::traceId).containsExactly(healthyTrace);
+    }
+
+    @Test void counterAnalysisBreaksTheRawRowCeilingAndMultiLabelCrossInstanceAggregationWorks() {
+        var store = new ClickHouseMetrics(http, JSON);
+        var queries = new io.rcagent.telemetry.metrics.MetricQueries(store, VALIDATOR);
+        Instant base = T.minusSeconds(100);
+        var counters = new ArrayList<MetricSample>();
+        for (int i = 0; i <= 2500; i++) {
+            counters.add(new MetricSample(UUID.randomUUID(), base.plusMillis(i * 10L), "metrics-pushdown", "i-1",
+                    "requests_total", MetricKind.COUNTER, "1", Map.of(), (double) i));
+        }
+        store.append(counters);
+        var changes = queries.counterChanges(new MetricQuery("metrics-pushdown", "requests_total", MetricKind.COUNTER,
+                "i-1", base, base.plusSeconds(30), MetricAggregation.RAW, 60, 2000));
+        assertThat(changes).singleElement().satisfies(change -> {
+            assertThat(change.samples()).isEqualTo(2501);
+            assertThat(change.increase()).isEqualTo(2500.0);
+        });
+
+        Instant windowStart = T.minusSeconds(60);
+        var gauge = new ArrayList<MetricSample>();
+        for (var instance : List.of("i-1", "i-2")) {
+            gauge.add(new MetricSample(UUID.randomUUID(), T, "metrics-labels", instance, "load", MetricKind.GAUGE, "1",
+                    Map.of("route", "/orders", "state", "used"), instance.equals("i-1") ? 10.0 : 20.0));
+        }
+        store.append(gauge);
+        var summed = queries.query(new MetricQuery("metrics-labels", "load", MetricKind.GAUGE, null,
+                windowStart, T.plusSeconds(60), MetricAggregation.SUM, 60, 100, null, null,
+                Map.of("route", "/orders", "state", "used"), true));
+        assertThat(summed.series()).singleElement().satisfies(series -> {
+            assertThat(series.identity().instance()).isEqualTo("*");
+            assertThat(series.points().getFirst().value()).isEqualTo(30.0);
+        });
+        var idle = queries.query(new MetricQuery("metrics-labels", "load", MetricKind.GAUGE, null,
+                windowStart, T.plusSeconds(60), MetricAggregation.SUM, 60, 100, null, null,
+                Map.of("route", "/orders", "state", "idle"), true));
+        assertThat(idle.state()).isEqualTo("NO_DATA");
     }
 
     @Test void logWrittenThroughAdapterIsReadBack() {

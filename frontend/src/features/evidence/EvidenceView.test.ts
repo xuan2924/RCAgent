@@ -16,8 +16,8 @@ vi.mock('../../shared/observability/discovery', async importOriginal => ({
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
-  vi.mocked(discoverMetrics).mockResolvedValue({ metrics: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', resolution: { input: '', service: '', domain: null, aliased: false } })
+  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', nextCursor: null })
+  vi.mocked(discoverMetrics).mockResolvedValue({ metrics: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', nextCursor: null, resolution: { input: '', service: '', domain: null, aliased: false } })
 })
 
 const start = '2026-01-01T00:00:00Z', end = '2026-01-01T01:00:00Z'
@@ -104,12 +104,13 @@ it('cross-service navigation clears the previous instance but keeps the time win
 })
 
 it('discovers services and service metrics without hardcoded presets', async () => {
-  vi.mocked(discoverServices).mockResolvedValue({ services: ['edge-gateway'], truncated: false, start, end })
+  vi.mocked(discoverServices).mockResolvedValue({ services: ['edge-gateway'], truncated: false, start, end, nextCursor: null })
   vi.mocked(discoverMetrics).mockResolvedValue({
     metrics: [{ name: 'upstream_5xx_total', kind: 'COUNTER', unit: '1', labelKeys: [], labelsTruncated: false }],
     truncated: false,
     start,
     end,
+    nextCursor: null,
     resolution: { input: 'edge-gateway', service: 'edge-gateway', domain: null, aliased: false },
   })
   vi.mocked(queryCorrelation).mockResolvedValue(empty)

@@ -3,7 +3,7 @@ package io.rcagent.telemetry.ingest;
 import io.rcagent.telemetry.logs.LogEntry;
 import io.rcagent.telemetry.logs.LogStore;
 import io.rcagent.telemetry.metrics.MetricSample;
-import io.rcagent.telemetry.metrics.MetricStore;
+import io.rcagent.telemetry.metrics.MetricWriter;
 import io.rcagent.telemetry.traces.SpanStore;
 import io.rcagent.telemetry.traces.TraceSpan;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -32,13 +32,13 @@ class OtlpConsumerTest {
     private final ObjectMapper json=new ObjectMapper().findAndRegisterModules();
     @SuppressWarnings("unchecked") private final KafkaTemplate<String,String> kafka=mock(KafkaTemplate.class);
     private final LogStore logs=mock(LogStore.class);
-    private final MetricStore metrics=mock(MetricStore.class);
+    private final MetricWriter metrics=mock(MetricWriter.class);
     private final SpanStore spans=mock(SpanStore.class);
     private final OtlpConsumer consumer=new OtlpConsumer(new KafkaBatches(kafka,json),new OtlpDecoder(json),new OtlpProperties("otlp.logs","otlp.metrics","otlp.spans"),
             new LogIngestion(validators.getValidator()),new MetricIngestion(validators.getValidator()),new SpanIngestion(validators.getValidator()),logs,metrics,spans);
     @AfterEach void close() { validators.close(); }
     @Test void watermarkAdvancesOnlyAfterStorageAcknowledgesTheBatch() {
-        var watermark=new IngestionWatermark();
+        var watermark=new InMemoryIngestionWatermark();
         var gated=new OtlpConsumer(new KafkaBatches(kafka,json),new OtlpDecoder(json),new OtlpProperties("otlp.logs","otlp.metrics","otlp.spans"),
                 new LogIngestion(validators.getValidator()),new MetricIngestion(validators.getValidator()),new SpanIngestion(validators.getValidator()),logs,metrics,spans,watermark);
         var records=List.of(new ConsumerRecord<String,byte[]>("otlp.logs",0,1,null,log()));
@@ -63,7 +63,7 @@ class OtlpConsumerTest {
                 .addLogRecords(LogRecord.newBuilder().setTimeUnixNano(nanos).setSeverityNumberValue(17).setBody(AnyValue.newBuilder().setStringValue("timeout"))))).build().toByteArray();
     }
     @Test void aFasterPartitionCannotMakeALaggingPartitionLookCaughtUp() {
-        var watermark=new IngestionWatermark();
+        var watermark=new InMemoryIngestionWatermark();
         var gated=new OtlpConsumer(new KafkaBatches(kafka,json),new OtlpDecoder(json),new OtlpProperties("otlp.logs","otlp.metrics","otlp.spans"),
                 new LogIngestion(validators.getValidator()),new MetricIngestion(validators.getValidator()),new SpanIngestion(validators.getValidator()),logs,metrics,spans,watermark);
         long base=1767225600000000000L;
@@ -82,11 +82,12 @@ class OtlpConsumerTest {
             public void resume() { calls.add("resume"); }
         },java.time.Duration.ofSeconds(2),clock::get,() -> true);
         var gated=new OtlpConsumer(new KafkaBatches(kafka,json),new OtlpDecoder(json),new OtlpProperties("otlp.logs","otlp.metrics","otlp.spans"),
-                new LogIngestion(validators.getValidator()),new MetricIngestion(validators.getValidator()),new SpanIngestion(validators.getValidator()),logs,metrics,spans,new IngestionWatermark(),gate);
+                new LogIngestion(validators.getValidator()),new MetricIngestion(validators.getValidator()),new SpanIngestion(validators.getValidator()),logs,metrics,spans,new InMemoryIngestionWatermark(),gate);
         doAnswer(call -> { clock.addAndGet(java.time.Duration.ofSeconds(3).toNanos()); return null; }).when(logs).append(any());
         gated.logs(List.of(new ConsumerRecord<String,byte[]>("otlp.logs",0,1,null,log())));
         verify(logs).append(argThat(entries -> entries.size()==1));
         assertThat(calls).containsExactly("pause");
+        clock.addAndGet(java.time.Duration.ofSeconds(2).toNanos());
         gate.probe();
         assertThat(calls).containsExactly("pause","resume");
     }
@@ -106,7 +107,7 @@ class OtlpConsumerTest {
         assertThat(envelope.path("truncated").asBoolean()).isFalse();
     }
     @Test void quarantinesEachOverlongLabelButStoresItsExactLengthSibling() throws Exception {
-        String prefix="x".repeat(256);
+        String prefix="x".repeat(512);
         var gauge=Gauge.newBuilder();
         for (String value:List.of(prefix+"A",prefix,prefix+"B")) {
             gauge.addDataPoints(NumberDataPoint.newBuilder().setTimeUnixNano(1767225600123456789L).setAsInt(1)
@@ -166,6 +167,23 @@ class OtlpConsumerTest {
         var body=ArgumentCaptor.forClass(String.class);
         verify(kafka).send(eq("otlp.spans.invalid"),eq("otlp.spans:0:9:1"),body.capture());
         assertThat(json.readTree(body.getValue()).path("reason").asText()).isEqualTo("OTLP_SPAN_KIND_INVALID");
+    }
+    @Test void recordsFromTwoPartitionsInOnePollAreStoredInOneBatch() {
+        var first=new ConsumerRecord<String,byte[]>("otlp.logs",0,1,null,log());
+        var second=new ConsumerRecord<String,byte[]>("otlp.logs",1,1,null,logAt(1767225601123456789L));
+        consumer.logs(List.of(first,second));
+        verify(logs,times(1)).append(argThat(rows -> rows.size()==2));
+    }
+    @Test void clockReversedSpanIsQuarantinedWithItsReasonAndNeverStored() throws Exception {
+        var reversed=span("bad",2).setEndTimeUnixNano(1767225600000000000L);
+        byte[] payload=ExportTraceServiceRequest.newBuilder().addResourceSpans(ResourceSpans.newBuilder().setResource(resource())
+                .addScopeSpans(ScopeSpans.newBuilder().addSpans(reversed))).build().toByteArray();
+        when(kafka.send(eq("otlp.spans.invalid"),anyString(),anyString())).thenReturn(CompletableFuture.completedFuture(null));
+        consumer.spans(List.of(new ConsumerRecord<String,byte[]>("otlp.spans",0,11,null,payload)));
+        verify(spans).append(List.of());
+        var body=ArgumentCaptor.forClass(String.class);
+        verify(kafka).send(eq("otlp.spans.invalid"),eq("otlp.spans:0:11:0"),body.capture());
+        assertThat(json.readTree(body.getValue()).path("reason").asText()).isEqualTo("INVALID_SPANS");
     }
     @Test void storageFailureEscapesWithoutPoisonQuarantine() {
         doThrow(new IllegalStateException("storage unavailable")).when(logs).append(anyList());

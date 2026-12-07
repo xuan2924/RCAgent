@@ -11,8 +11,9 @@ public record MetricsResolvedView(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean truncated,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant start,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant end,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String nextCursor,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ServiceAliasService.Resolution resolution) {
     static MetricsResolvedView of(ObservationDiscovery.MetricsResult result, ServiceAliasService.Resolution resolution) {
-        return new MetricsResolvedView(result.metrics(), result.truncated(), result.start(), result.end(), resolution);
+        return new MetricsResolvedView(result.metrics(), result.truncated(), result.start(), result.end(), result.nextCursor(), resolution);
     }
 }

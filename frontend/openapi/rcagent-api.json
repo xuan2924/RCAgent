@@ -290,6 +290,151 @@
         "required" : [ "byteLength", "filename", "id", "mediaType", "uploadedAt", "uploadedBy" ],
         "type" : "object"
       },
+      "ChangeEvent" : {
+        "properties" : {
+          "actor" : {
+            "type" : "string"
+          },
+          "changeType" : {
+            "enum" : [ "DEPLOY", "CONFIG", "K8S_EVENT", "DB_SCHEMA", "SCALE" ],
+            "type" : "string"
+          },
+          "environment" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "metadata" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "service" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "versionAfter" : {
+            "type" : [ "string", "null" ]
+          },
+          "versionBefore" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "actor", "changeType", "environment", "id", "metadata", "occurredAt", "service", "source", "summary", "title", "versionAfter", "versionBefore" ],
+        "type" : "object"
+      },
+      "ChangeEventReceipt" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
+      "ChangeEventRequest" : {
+        "properties" : {
+          "actor" : {
+            "maxLength" : 128,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "changeType" : {
+            "enum" : [ "DEPLOY", "CONFIG", "K8S_EVENT", "DB_SCHEMA", "SCALE" ],
+            "type" : "string"
+          },
+          "environment" : {
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "metadata" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "service" : {
+            "minLength" : 1,
+            "pattern" : "[a-zA-Z0-9._:-]{1,128}",
+            "type" : "string"
+          },
+          "source" : {
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "summary" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "title" : {
+            "maxLength" : 512,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "versionAfter" : {
+            "maxLength" : 128,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "versionBefore" : {
+            "maxLength" : 128,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "changeType", "occurredAt", "service", "source", "title" ],
+        "type" : "object"
+      },
+      "ChangeEventsView" : {
+        "properties" : {
+          "events" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ChangeEvent"
+            },
+            "type" : "array"
+          },
+          "hasMore" : {
+            "type" : "boolean"
+          },
+          "nextOffset" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "resolution" : {
+            "$ref" : "#/components/schemas/ServiceAliasResolution",
+            "type" : "null"
+          },
+          "state" : {
+            "enum" : [ "NO_DATA", "READY" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "events", "hasMore", "nextOffset", "resolution", "state" ],
+        "type" : "object"
+      },
       "CorrelationContextLog" : {
         "properties" : {
           "entry" : {
@@ -848,7 +993,8 @@
             "type" : [ "integer", "null" ]
           },
           "resolution" : {
-            "$ref" : "#/components/schemas/ServiceAliasResolution"
+            "$ref" : "#/components/schemas/ServiceAliasResolution",
+            "type" : "null"
           },
           "rows" : {
             "items" : {
@@ -941,7 +1087,7 @@
       "MetricResult" : {
         "properties" : {
           "aggregation" : {
-            "enum" : [ "RAW", "AVG", "MIN", "MAX", "LAST" ],
+            "enum" : [ "RAW", "AVG", "MIN", "MAX", "LAST", "SUM" ],
             "type" : "string"
           },
           "bucketSeconds" : {
@@ -991,7 +1137,7 @@
       "MetricsQueryResolvedView" : {
         "properties" : {
           "aggregation" : {
-            "enum" : [ "RAW", "AVG", "MIN", "MAX", "LAST" ],
+            "enum" : [ "RAW", "AVG", "MIN", "MAX", "LAST", "SUM" ],
             "type" : "string"
           },
           "bucketSeconds" : {
@@ -1038,6 +1184,9 @@
             },
             "type" : "array"
           },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          },
           "resolution" : {
             "$ref" : "#/components/schemas/ServiceAliasResolution"
           },
@@ -1049,7 +1198,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "end", "metrics", "resolution", "start", "truncated" ],
+        "required" : [ "end", "metrics", "nextCursor", "resolution", "start", "truncated" ],
         "type" : "object"
       },
       "Observation" : {
@@ -1752,6 +1901,9 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          },
           "services" : {
             "items" : {
               "type" : "string"
@@ -1766,7 +1918,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "end", "services", "start", "truncated" ],
+        "required" : [ "end", "nextCursor", "services", "start", "truncated" ],
         "type" : "object"
       },
       "SessionView" : {
@@ -2409,6 +2561,34 @@
         "tags" : [ "alert-query-controller" ]
       }
     },
+    "/api/changes/webhook" : {
+      "post" : {
+        "operationId" : "accept",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeEventRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChangeEventReceipt"
+                }
+              }
+            },
+            "description" : "Accepted"
+          }
+        },
+        "tags" : [ "change-event-webhook-controller" ]
+      }
+    },
     "/api/configuration/agent" : {
       "get" : {
         "operationId" : "configuration",
@@ -2499,7 +2679,7 @@
     },
     "/api/correlation" : {
       "get" : {
-        "operationId" : "query_3",
+        "operationId" : "query_4",
         "parameters" : [ {
           "in" : "query",
           "name" : "service",
@@ -2865,11 +3045,11 @@
     },
     "/api/logs" : {
       "get" : {
-        "operationId" : "query_2",
+        "operationId" : "query_3",
         "parameters" : [ {
           "in" : "query",
           "name" : "service",
-          "required" : true,
+          "required" : false,
           "schema" : {
             "type" : "string"
           }
@@ -2960,7 +3140,7 @@
     },
     "/api/metrics" : {
       "get" : {
-        "operationId" : "query_1",
+        "operationId" : "query_2",
         "parameters" : [ {
           "in" : "query",
           "name" : "service",
@@ -3020,7 +3200,7 @@
           "required" : false,
           "schema" : {
             "default" : "RAW",
-            "enum" : [ "RAW", "AVG", "MIN", "MAX", "LAST" ],
+            "enum" : [ "RAW", "AVG", "MIN", "MAX", "LAST", "SUM" ],
             "type" : "string"
           }
         }, {
@@ -3054,6 +3234,24 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "labelFilter",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "acrossInstances",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
           }
         } ],
         "responses" : {
@@ -3896,6 +4094,81 @@
         "tags" : [ "report-feedback-controller" ]
       }
     },
+    "/api/telemetry/changes" : {
+      "get" : {
+        "operationId" : "query_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "service",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "domain",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "start",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "end",
+          "required" : true,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "DEPLOY", "CONFIG", "K8S_EVENT", "DB_SCHEMA", "SCALE" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 100,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "offset",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChangeEventsView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "change-event-query-controller" ]
+      }
+    },
     "/api/telemetry/kafka-health" : {
       "get" : {
         "operationId" : "get",
@@ -3947,6 +4220,29 @@
             "format" : "date-time",
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "prefix",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 100,
+            "format" : "int32",
+            "type" : "integer"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -3981,6 +4277,29 @@
           "schema" : {
             "format" : "date-time",
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "prefix",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 100,
+            "format" : "int32",
+            "type" : "integer"
           }
         } ],
         "responses" : {
@@ -4102,6 +4421,29 @@
             "default" : 50,
             "format" : "int32",
             "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "UNSET", "OK", "ERROR" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "minDurationMs",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "operationName",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
           }
         } ],
         "responses" : {

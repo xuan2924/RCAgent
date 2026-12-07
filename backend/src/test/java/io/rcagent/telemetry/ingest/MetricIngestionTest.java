@@ -32,9 +32,9 @@ class MetricIngestionTest {
             var sample=new MetricSample(UUID.randomUUID(),Instant.EPOCH,"orders","one","requests",MetricKind.COUNTER,"1",Map.of(key,"abc"),1.0);
             assertThatThrownBy(() -> service.validate(List.of(sample))).isInstanceOf(io.rcagent.common.BusinessException.class);
         }
-        assertThat(MetricIngestion.safeLabels(Map.of("route","x".repeat(257)))).isFalse();
+        assertThat(MetricIngestion.safeLabels(Map.of("route","x".repeat(513)))).isFalse();
         var labels=new HashMap<String,String>();
-        for(int i=0;i<17;i++) labels.put("label"+i,"value");
+        for(int i=0;i<33;i++) labels.put("label"+i,"value");
         assertThat(MetricIngestion.safeLabels(labels)).isFalse();
         assertThat(MetricIngestion.safeLabels(Map.of("route","/orders"))).isTrue();
     }

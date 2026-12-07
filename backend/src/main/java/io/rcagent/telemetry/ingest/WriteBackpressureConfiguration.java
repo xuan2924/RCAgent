@@ -2,25 +2,34 @@ package io.rcagent.telemetry.ingest;
 
 import io.rcagent.telemetry.storage.ClickHouseV2;
 import java.time.Duration;
+import java.util.EnumMap;
+import java.util.Map;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.kafka.listener.MessageListenerContainer;
 import org.springframework.scheduling.annotation.Scheduled;
 
-/** Binds the pause/resume gate to the OTLP listener containers only and probes ClickHouse while paused. */
+/** Binds one pause/resume gate per OTLP signal so a slow signal cannot stop the others. */
 @Configuration
 public class WriteBackpressureConfiguration {
-    private static final String GROUP_PREFIX = "rcagent-otlp-";
-
     @Bean WriteBackpressure writeBackpressure(KafkaListenerEndpointRegistry registry, ClickHouseV2 clickhouse) {
-        return new WriteBackpressure(new WriteBackpressure.Pausable() {
-            @Override public void pause() { otlp(registry).forEach(org.springframework.kafka.listener.MessageListenerContainer::pause); }
-            @Override public void resume() { otlp(registry).forEach(org.springframework.kafka.listener.MessageListenerContainer::resume); }
-        }, Duration.ofSeconds(2), System::nanoTime, clickhouse::ping);
+        var consumers = new EnumMap<WriteBackpressure.Signal, WriteBackpressure.Pausable>(WriteBackpressure.Signal.class);
+        consumers.put(WriteBackpressure.Signal.LOGS, pausable(registry, OtlpConsumer.LOG_GROUP));
+        consumers.put(WriteBackpressure.Signal.METRICS, pausable(registry, OtlpConsumer.METRIC_GROUP));
+        consumers.put(WriteBackpressure.Signal.SPANS, pausable(registry, OtlpConsumer.SPAN_GROUP));
+        return new WriteBackpressure(consumers, Duration.ofSeconds(2), System::nanoTime, clickhouse::ping);
     }
 
-    private static java.util.stream.Stream<org.springframework.kafka.listener.MessageListenerContainer> otlp(KafkaListenerEndpointRegistry registry) {
-        return registry.getListenerContainers().stream().filter(c -> c.getGroupId() != null && c.getGroupId().startsWith(GROUP_PREFIX));
+    private static WriteBackpressure.Pausable pausable(KafkaListenerEndpointRegistry registry, String group) {
+        return new WriteBackpressure.Pausable() {
+            @Override public void pause() { matching(registry, group).forEach(MessageListenerContainer::pause); }
+            @Override public void resume() { matching(registry, group).forEach(MessageListenerContainer::resume); }
+        };
+    }
+
+    private static java.util.stream.Stream<MessageListenerContainer> matching(KafkaListenerEndpointRegistry registry, String group) {
+        return registry.getListenerContainers().stream().filter(c -> group.equals(c.getGroupId()));
     }
 
     @Bean ProbeScheduler writeBackpressureProbe(WriteBackpressure gate) { return new ProbeScheduler(gate); }

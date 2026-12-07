@@ -24,3 +24,4 @@ rcagent:
     interval-millis: ${MOCK_INTERVAL_MILLIS:1000}
     max-attempts: ${MOCK_MAX_ATTEMPTS:3}
     enabled: ${MOCK_ENABLED:true}
+    change-webhook-url: ${MOCK_CHANGE_WEBHOOK_URL:}

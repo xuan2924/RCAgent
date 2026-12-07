@@ -19,8 +19,10 @@ public class LogQueries {
         return store.patterns(query);
     }
     private void validate(LogQuery query) {
-        if (!validator.validate(query).isEmpty() || !TelemetryTime.supported(query.start()) || !TelemetryTime.supportedEnd(query.end()) || query.start().getNano()%1000000!=0 || query.end().getNano()%1000000!=0 || !query.start().isBefore(query.end()) || Duration.between(query.start(),query.end()).compareTo(Duration.ofHours(24))>0)
-            throw new BusinessException("INVALID_QUERY","查询范围须递增、最长 24 小时，每页 1–200 条",HttpStatus.BAD_REQUEST);
+        boolean serviceMissing=query.service()==null || query.service().isBlank();
+        if (!validator.validate(query).isEmpty() || serviceMissing && query.traceId()==null
+                || !TelemetryTime.supported(query.start()) || !TelemetryTime.supportedEnd(query.end()) || query.start().getNano()%1000000!=0 || query.end().getNano()%1000000!=0 || !query.start().isBefore(query.end()) || Duration.between(query.start(),query.end()).compareTo(Duration.ofHours(24))>0)
+            throw new BusinessException("INVALID_QUERY","查询范围须递增、最长 24 小时；未提供 service 时必须提供 traceId",HttpStatus.BAD_REQUEST);
     }
     public Page query(LogQuery query) {
         validate(query);

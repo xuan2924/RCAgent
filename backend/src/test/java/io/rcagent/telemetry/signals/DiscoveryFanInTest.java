@@ -59,7 +59,8 @@ class DiscoveryFanInTest {
         var futures = new ArrayList<Future<ObservationDiscovery.ServicesResult>>();
         try {
             for (int n = 0; n < CLIENTS; n++) {
-                Instant start = START.plusSeconds(n % windows);
+                // Distinct windows are one hour apart so the hourly cache alignment keeps them distinct.
+                Instant start = START.plusSeconds(3600L * (n % windows));
                 futures.add(pool.submit(() -> service.services(start, start.plusSeconds(60))));
             }
             // Do not assume a sleep guarantees overlap. Each caller is waiting *inside* the read path.
@@ -71,7 +72,7 @@ class DiscoveryFanInTest {
             release.countDown();
             for (int n = 0; n < CLIENTS; n++) {
                 var result = futures.get(n).get(5, TimeUnit.SECONDS);
-                assertThat(result.services()).containsExactly("s-" + START.plusSeconds(n % windows).toEpochMilli());
+                assertThat(result.services()).containsExactly("s-" + START.plusSeconds(3600L * (n % windows)).toEpochMilli());
             }
             return reads.get();
         } finally {

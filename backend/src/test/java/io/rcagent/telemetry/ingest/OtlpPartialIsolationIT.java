@@ -143,6 +143,19 @@ class OtlpPartialIsolationIT {
 
     String scalar(String sql) { return http.query(sql + " FORMAT TabSeparatedRaw", Map.of()).trim(); }
 
+    @Test void missingServiceInstanceIdFallsBackToTheKubernetesPodForRealStorage() throws Exception {
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS).minusSeconds(20);
+        String service = "no-instance-it";
+        var resource = Resource.newBuilder().addAttributes(attr("service.name", service))
+                .addAttributes(attr("k8s.pod.name", "orders-pod-7")).build();
+        var record = LogRecord.newBuilder().setTimeUnixNano(nanos(now)).setSeverityNumberValue(17)
+                .setBody(AnyValue.newBuilder().setStringValue("pod identity"));
+        byte[] payload = ExportLogsServiceRequest.newBuilder().addResourceLogs(ResourceLogs.newBuilder().setResource(resource)
+                .addScopeLogs(ScopeLogs.newBuilder().addLogRecords(record))).build().toByteArray();
+        consumer.logs(roundTrip(TOPICS.logTopic(), payload));
+        assertThat(scalar("SELECT count() FROM logs FINAL WHERE service='" + service + "' AND instance='orders-pod-7'")).isEqualTo("1");
+    }
+
     @Test void validLogsSpansAndMetricsLandWhileEachInvalidItemIsQuarantinedWithItsReason() throws Exception {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS).minusSeconds(30);
         String service = "iso-it";
@@ -170,7 +183,7 @@ class OtlpPartialIsolationIT {
             .addDataPoints(NumberDataPoint.newBuilder().setTimeUnixNano(base + 10_000_000_000L).setAsInt(10)));
         var gauge = Gauge.newBuilder()
             .addDataPoints(NumberDataPoint.newBuilder().setTimeUnixNano(base).setAsInt(1).addAttributes(attr("route", "/ok")))
-            .addDataPoints(NumberDataPoint.newBuilder().setTimeUnixNano(base).setAsInt(2).addAttributes(attr("route", "x".repeat(257))));
+            .addDataPoints(NumberDataPoint.newBuilder().setTimeUnixNano(base).setAsInt(2).addAttributes(attr("route", "x".repeat(513))));
         var metricPayload = ExportMetricsServiceRequest.newBuilder().addResourceMetrics(ResourceMetrics.newBuilder().setResource(resource(service))
             .addScopeMetrics(ScopeMetrics.newBuilder().addMetrics(counter).addMetrics(Metric.newBuilder().setName("load").setUnit("1").setGauge(gauge)))).build().toByteArray();
         consumer.metrics(roundTrip(TOPICS.metricTopic(), metricPayload));

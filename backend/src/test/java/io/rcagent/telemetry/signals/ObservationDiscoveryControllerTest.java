@@ -39,7 +39,7 @@ class ObservationDiscoveryControllerTest {
     @Test void metricsQueryUsesTheCanonicalServiceAndReturnsInputAndResolution() throws Exception {
         when(aliases.resolve("order-svc-prom", null))
                 .thenReturn(new ServiceAliasService.Resolution("order-svc-prom", "orders", "shop", true));
-        when(discovery.metrics("orders", START, END))
+        when(discovery.metrics("orders", START, END, null, null, 100))
                 .thenReturn(new ObservationDiscovery.MetricsResult(List.of(), false, START, END));
 
         mvc.perform(get("/api/telemetry/metrics").param("service", "order-svc-prom")
@@ -49,7 +49,7 @@ class ObservationDiscoveryControllerTest {
                 .andExpect(jsonPath("$.resolution.input").value("order-svc-prom"))
                 .andExpect(jsonPath("$.resolution.service").value("orders"))
                 .andExpect(jsonPath("$.resolution.aliased").value(true));
-        verify(discovery).metrics(eq("orders"), eq(START), eq(END));
+        verify(discovery).metrics(eq("orders"), eq(START), eq(END), eq(null), eq(null), eq(100));
     }
 
     @Test void aliasFromAnotherDomainIsRejectedBeforeQueryingStorage() throws Exception {
@@ -61,6 +61,6 @@ class ObservationDiscoveryControllerTest {
                         .with(user("admin").roles("ADMIN")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("CROSS_DOMAIN_DENIED"));
-        org.mockito.Mockito.verify(discovery, org.mockito.Mockito.never()).metrics(any(), any(), any());
+        org.mockito.Mockito.verify(discovery, org.mockito.Mockito.never()).metrics(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
     }
 }

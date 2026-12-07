@@ -30,7 +30,8 @@ class ArchitectureTest {
             .that().resideInAnyPackage(
                     "io.rcagent.telemetry.logs..",
                     "io.rcagent.telemetry.metrics..",
-                    "io.rcagent.telemetry.traces..")
+                    "io.rcagent.telemetry.traces..",
+                    "io.rcagent.telemetry.changes..")
             .should().dependOnClassesThat().resideInAnyPackage(
                     "io.rcagent.telemetry.ingest..",
                     "io.rcagent.telemetry.signals..");
@@ -44,6 +45,7 @@ class ArchitectureTest {
                     "io.rcagent.telemetry.logs..",
                     "io.rcagent.telemetry.metrics..",
                     "io.rcagent.telemetry.traces..",
+                    "io.rcagent.telemetry.changes..",
                     "io.rcagent.telemetry.ingest..",
                     "io.rcagent.telemetry.signals..");
 

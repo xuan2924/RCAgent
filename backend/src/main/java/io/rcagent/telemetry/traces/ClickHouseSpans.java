@@ -14,7 +14,9 @@ import java.util.*;
 
 @Repository
 public class ClickHouseSpans implements SpanStore {
+    private static final org.slf4j.Logger log=org.slf4j.LoggerFactory.getLogger(ClickHouseSpans.class);
     private static final String COLUMNS="traceId,spanId,parentSpanId,service,instance,name,kind,startNanos,endNanos,status,statusMessage,attributesJson";
+    private final java.util.concurrent.atomic.AtomicLong rejectedRows=new java.util.concurrent.atomic.AtomicLong();
     private final ClickHouseTransport transport;
     private final ObjectMapper json;
     private final Validator validator;
@@ -54,11 +56,11 @@ public class ClickHouseSpans implements SpanStore {
         try (var reader=json.readerFor(Row.class).<Row>readValues(response)) {
             var result=new ArrayList<TraceSpan>();
             for (var row:reader.readAll()) {
-                if (row.startNanos()==null || row.endNanos()==null || row.parentSpanId()==null || row.attributesJson()==null) throw invalidResponse();
+                if (row.startNanos()==null || row.endNanos()==null || row.parentSpanId()==null || row.attributesJson()==null) throw rejected();
                 Map<String,String> attributes=json.readValue(row.attributesJson(),new TypeReference<>() {});
                 var span=new TraceSpan(row.traceId(),row.spanId(),row.parentSpanId().isEmpty()?null:row.parentSpanId(),row.service(),row.instance(),row.name(),row.kind(),
                         Instant.ofEpochSecond(0,row.startNanos()),Instant.ofEpochSecond(0,row.endNanos()),row.status(),row.statusMessage(),attributes);
-                if (!validator.validate(span).isEmpty() || !allowed.contains(span.traceId()) || span.start().isBefore(start) || !span.start().isBefore(end)) throw invalidResponse();
+                if (!validator.validate(span).isEmpty() || !allowed.contains(span.traceId()) || span.start().isBefore(start) || !span.start().isBefore(end)) throw rejected();
                 result.add(span);
             }
             return List.copyOf(result);
@@ -70,8 +72,12 @@ public class ClickHouseSpans implements SpanStore {
                 +"uniqExactIf(spanId,status='ERROR') AS matchedErrorCount FROM spans "
                 +"WHERE service={service:String} AND ({instance:String}='' OR instance={instance:String}) "
                 +"AND startNanos>={start:Int64} AND startNanos<{end:Int64} AND ({keyword:String}='' OR positionCaseInsensitiveUTF8(name,{keyword:String})>0) "
+                +"AND ({status:String}='' OR status={status:String}) AND ({operation:String}='' OR name={operation:String}) "
+                +"AND (endNanos-startNanos)>={minDurationNanos:Int64} "
                 +"GROUP BY traceId ORDER BY firstNanos DESC,traceId LIMIT {limit:UInt32} FORMAT JSONEachRow";
         String response=transport.query(sql,Map.of("service",query.service(),"instance",Objects.requireNonNullElse(query.instance(),""),"keyword",Objects.requireNonNullElse(query.keyword(),""),
+                "status",query.status()==null?"":query.status().name(),"operation",Objects.requireNonNullElse(query.operationName(),""),
+                "minDurationNanos",Long.toString((query.minDurationMs()==null?0L:query.minDurationMs())*1_000_000L),
                 "start",Long.toString(nanos(query.start())),"end",Long.toString(nanos(query.end())),"limit",Integer.toString(query.limit()+1)));
         try (var reader=json.readerFor(MatchRow.class).<MatchRow>readValues(response)) {
             var result=new ArrayList<TraceMatch>();
@@ -88,5 +94,11 @@ public class ClickHouseSpans implements SpanStore {
     private static long nanos(Instant time) { return Math.addExact(Math.multiplyExact(time.getEpochSecond(),1_000_000_000L),time.getNano()); }
     private record Row(String traceId,String spanId,String parentSpanId,String service,String instance,String name,SpanKind kind,Long startNanos,Long endNanos,SpanStatus status,String statusMessage,String attributesJson) {}
     private record MatchRow(String traceId,Long firstNanos,Long lastNanos,Long matchedSpanCount,Long matchedErrorCount) {}
+    /** Historical dirty rows remain rejected on read, but the count is observable instead of silently poisoning a window. */
+    private BusinessException rejected() {
+        long count=rejectedRows.incrementAndGet();
+        if (count==1 || count%100==0) log.warn("SPAN_DATA_INVALID rejected historical span rows={}",count);
+        return invalidResponse();
+    }
     private static BusinessException invalidResponse() { return new BusinessException("SPAN_DATA_INVALID","Span 编码或查询结果无效，不将损坏数据当作无异常",HttpStatus.BAD_GATEWAY); }
 }

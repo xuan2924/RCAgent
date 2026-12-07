@@ -8,12 +8,18 @@ CREATE TABLE IF NOT EXISTS rcagent.logs (
     service LowCardinality(String),
     instance String,
     severity LowCardinality(String),
-    message String,
+    -- Body is indexed on its own; the JSON envelope used to make a keyword search hit the key "body" on every row.
+    body String,
+    bodyLower String MATERIALIZED lower(body),
+    bodyJson String,
+    attributesJson String,
+    protocolJson String,
     traceId Nullable(String),
     spanId Nullable(String),
     ingestedAt DateTime64(3,'UTC') DEFAULT now64(3),
     INDEX severity_idx severity TYPE set(16) GRANULARITY 1,
-    INDEX message_idx message TYPE ngrambf_v1(3, 10000, 3, 0) GRANULARITY 1
+    INDEX body_idx bodyLower TYPE tokenbf_v1(10240, 3, 0) GRANULARITY 1,
+    INDEX trace_idx traceId TYPE bloom_filter(0.01) GRANULARITY 1
 ) ENGINE=ReplacingMergeTree(ingestedAt)
 PARTITION BY toYYYYMMDD(observedAt)
 ORDER BY (service,timestampMillis,eventId)

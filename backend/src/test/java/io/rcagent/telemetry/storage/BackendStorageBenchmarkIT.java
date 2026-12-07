@@ -62,7 +62,7 @@ class BackendStorageBenchmarkIT {
                 tagged=new Tagged();metrics=new ClickHouseMetrics(tagged,JSON);
                 http.execute("INSERT INTO metrics_1m_epoch VALUES ("+(START.toEpochMilli()-60000)+")");
                 http.execute("CREATE TABLE logs_control AS logs");
-                http.execute("ALTER TABLE logs_control DROP INDEX severity_idx, DROP INDEX message_idx");
+                http.execute("ALTER TABLE logs_control DROP INDEX severity_idx, DROP INDEX body_idx");
                 // Keep the deliberately replayed raw versions on disk, and both log layouts identical.
                 for(String name:List.of("metrics","logs","logs_control"))http.execute("SYSTEM STOP MERGES rcagent."+name);
                 seedMetrics(); metricReads(); batchReads(); logReads();

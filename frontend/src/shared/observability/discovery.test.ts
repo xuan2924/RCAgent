@@ -41,11 +41,11 @@ describe('discovery api helpers', () => {
 
   it('requests services and metrics discovery endpoints with expected query params', async () => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ services: ['checkout'], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ metrics: [{ name: 'req_total', kind: 'COUNTER', unit: '1', labelKeys: ['status'], labelsTruncated: false }], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ services: ['checkout'], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', nextCursor: null }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ metrics: [{ name: 'req_total', kind: 'COUNTER', unit: '1', labelKeys: ['status'], labelsTruncated: false }], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', nextCursor: null }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
 
-    const window = { start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' }
+    const window = { start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', nextCursor: null }
     const servicesRes = await discoverServices(window)
     const metricsRes = await discoverMetrics('checkout', window)
 

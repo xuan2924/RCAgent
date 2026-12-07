@@ -1,37 +1,24 @@
 package io.rcagent.telemetry.ingest;
 
 import java.time.Instant;
-import java.util.EnumMap;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.stereotype.Component;
 
 /**
- * In-memory ingestion watermark per signal and partition. Each partition records the latest observation time whose batch
- * ClickHouse has durably acknowledged; a window is covered only up to the slowest partition seen, so a lagging partition
- * can never be hidden by a faster one. A partition this process has not yet stored from is unknown and is not counted.
+ * Coverage truth for one signal: which event-time windows have been fully consumed and durably stored.
+ * The distributed adapter shares the view across replicas; the in-memory adapter is the single-JVM test double.
  */
-@Component
-public class IngestionWatermark {
-    public enum Signal { LOGS, METRICS, TRACES }
-    private static final String DEFAULT_PARTITION = "";
-    private final Map<Signal, Map<String, Instant>> stored = new EnumMap<>(Signal.class);
+public interface IngestionWatermark {
+    enum Signal { LOGS, METRICS, TRACES }
 
-    public IngestionWatermark() {
-        for (Signal signal : Signal.values()) stored.put(signal, new ConcurrentHashMap<>());
-    }
+    void advance(Signal signal, String partition, Instant storedUpTo);
 
-    public void advance(Signal signal, Instant storedUpTo) { advance(signal, DEFAULT_PARTITION, storedUpTo); }
+    default void advance(Signal signal, Instant storedUpTo) { advance(signal, "", storedUpTo); }
 
-    /** Monotonic per partition: a late or replayed batch never moves a partition backwards. */
-    public void advance(Signal signal, String partition, Instant storedUpTo) {
-        stored.get(signal).merge(partition, storedUpTo, (current, candidate) -> candidate.isAfter(current) ? candidate : current);
-    }
+    /** True only when every known partition is either stored through {@code windowEnd} or provably caught up (lag 0). */
+    boolean covers(Signal signal, Instant windowEnd);
 
-    /** True only when the signal has a stored batch and the window end does not exceed the slowest partition's watermark. */
-    public boolean covers(Signal signal, Instant windowEnd) {
-        var partitions = stored.get(signal);
-        if (partitions.isEmpty()) return false;
-        return partitions.values().stream().allMatch(watermark -> !windowEnd.isAfter(watermark));
-    }
+    /** Refreshes the consumer's view of one partition; {@code consumerLag == null} means the lag is unknown. */
+    void heartbeat(Signal signal, String partition, Long consumerLag);
+
+    /** Rebalance revoke: keep the observed watermark but invalidate the lag view so a stale owner cannot freeze coverage. */
+    void handoff(Signal signal, String partition);
 }

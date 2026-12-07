@@ -59,8 +59,8 @@ class ObservationDiscoveryControllerBulkheadTest {
     private final CountDownLatch release = new CountDownLatch(1);
 
     @BeforeEach void stubs() {
-        when(discovery.services(START, END)).thenReturn(new ObservationDiscovery.ServicesResult(List.of("orders"), false, START, END));
-        when(discovery.metrics("orders", START, END)).thenReturn(new ObservationDiscovery.MetricsResult(List.of(), false, START, END));
+        when(discovery.services(START, END, null, null, 100)).thenReturn(new ObservationDiscovery.ServicesResult(List.of("orders"), false, START, END));
+        when(discovery.metrics("orders", START, END, null, null, 100)).thenReturn(new ObservationDiscovery.MetricsResult(List.of(), false, START, END));
         when(aliases.resolve("orders", null)).thenReturn(new ServiceAliasService.Resolution("orders", "orders", null, false));
     }
 
@@ -70,8 +70,8 @@ class ObservationDiscoveryControllerBulkheadTest {
         var held = hold(true);
         mvc.perform(services()).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("READ_BULKHEAD_FULL"));
         mvc.perform(metrics()).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("READ_BULKHEAD_FULL"));
-        verify(discovery, never()).services(any(), any());
-        verify(discovery, never()).metrics(any(), any(), any());
+        verify(discovery, never()).services(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(discovery, never()).metrics(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
 
         release.countDown();
         held.get(2, TimeUnit.SECONDS);

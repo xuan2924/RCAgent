@@ -16,10 +16,10 @@ class MetricStorageTest {
         var query=new MetricQuery("orders","latency",MetricKind.GAUGE,null,Instant.ofEpochSecond(10),Instant.ofEpochSecond(130),MetricAggregation.AVG,60,100,"state","used");
         assertThat(store.query(query).getFirst().value()).isEqualTo(2);
         verify(transport).query(argThat(sql -> sql.contains("avg(value) AS sampleValue") && sql.contains("AS observedMillis")
-                && sql.contains("labels[{labelKey:String}]={labelValue:String}") && sql.contains("toJSONString(labels) AS labelsJson")
+                && sql.contains("labels[{labelKey0:String}]={labelValue0:String}") && sql.contains("toJSONString(labels) AS labelsJson")
                 && sql.contains("timestampMillis>={start:Int64}") && sql.contains("timestampMillis<{end:Int64}")),
                 argThat(params -> params.get("start").equals("10000") && params.get("end").equals("130000")
-                        && params.get("bucketMillis").equals("60000") && params.get("labelKey").equals("state") && params.get("labelValue").equals("used")));
+                        && params.get("bucketMillis").equals("60000") && params.get("labelKey0").equals("state") && params.get("labelValue0").equals("used")));
     }
     @Test void wholeMinuteIdempotentGaugeAggregatesUseRollupsWithHistoricalFallback() {
         var transport=mock(ClickHouseTransport.class);
@@ -30,7 +30,7 @@ class MetricStorageTest {
                 && sql.contains("timestampMillis<cutoff") && sql.contains("minuteMillis>=cutoff") && sql.contains("uniqExactMerge(samples)")),anyMap());
         clearInvocations(transport);
         store.query(new MetricQuery("orders","requests",MetricKind.COUNTER,null,Instant.EPOCH,Instant.ofEpochSecond(120),MetricAggregation.LAST,60,100));
-        verify(transport).query(argThat(sql -> !sql.contains("metrics_1m") && sql.contains("FROM metrics FINAL")),anyMap());
+        verify(transport).query(argThat(sql -> sql.contains("metrics_1m") && sql.contains("argMaxMerge(latest)")),anyMap());
     }
     @Test void missingAggregateValueIsRejectedRatherThanCoercedToZero() {
         var transport=mock(ClickHouseTransport.class);

@@ -43,6 +43,19 @@ class ReadBulkheadsTest {
         held.get(2, TimeUnit.SECONDS);
     }
 
+    @Test void fullUiAndAgentBulkheadsLeaveRecoveryReadsIndependent() throws Exception {
+        var bulkheads = new ReadBulkheads(1, 1, 1, Duration.ofMillis(50));
+        var started = new CountDownLatch(2);
+        var held = pool.submit(() -> bulkheads.ui(() -> { started.countDown(); await(); return "ui"; }));
+        var agent = pool.submit(() -> bulkheads.agent(() -> { started.countDown(); await(); return "agent"; }));
+        assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
+        assertThatThrownBy(() -> bulkheads.ui(() -> "never")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> bulkheads.agent(() -> "never")).isInstanceOf(BusinessException.class);
+        assertThat(bulkheads.recovery(() -> "recovery-ok")).isEqualTo("recovery-ok");
+        release.countDown();
+        held.get(2, TimeUnit.SECONDS); agent.get(2, TimeUnit.SECONDS);
+    }
+
     @Test void permitIsReleasedWhenTheReadFails() {
         var bulkheads = new ReadBulkheads(1, 1, Duration.ofMillis(50));
         assertThatThrownBy(() -> bulkheads.agent(() -> { throw new IllegalStateException("boom"); })).isInstanceOf(IllegalStateException.class);

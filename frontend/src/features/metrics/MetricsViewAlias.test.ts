@@ -15,8 +15,8 @@ vi.mock('../../shared/observability/discovery', async importOriginal => ({
 
 beforeEach(() => {
   vi.resetAllMocks()
-  const window = { start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' }
-  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, ...window })
+  const window = { start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', nextCursor: null }
+  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, ...window, nextCursor: null })
   vi.mocked(discoverMetrics).mockResolvedValue({ metrics: [], truncated: false, ...window, resolution: { input: '', service: '', domain: null, aliased: false } })
 })
 

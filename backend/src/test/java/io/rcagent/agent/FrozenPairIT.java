@@ -20,6 +20,7 @@ import io.rcagent.telemetry.metrics.ClickHouseMetrics;
 import io.rcagent.telemetry.traces.ClickHouseSpans;
 import io.rcagent.telemetry.storage.ClickHouseV2;
 import io.rcagent.telemetry.ingest.IngestionWatermark;
+import io.rcagent.telemetry.ingest.InMemoryIngestionWatermark;
 import io.rcagent.telemetry.logs.LogQueries;
 import io.rcagent.telemetry.metrics.MetricQueries;
 import io.rcagent.telemetry.signals.ServiceTopology;
@@ -80,7 +81,7 @@ class FrozenPairIT {
                     var futures=new ArrayList<Future<Void>>();
                     for(var pair:pairs) futures.add(pool.submit(()->{
                         // Frozen rows are inserted directly rather than through the consumer, so mark every signal as fully ingested.
-                        var ready=new IngestionWatermark();
+                        var ready=new InMemoryIngestionWatermark();
                         for(var signal:IngestionWatermark.Signal.values()) ready.advance(signal,Instant.parse("2100-01-01T00:00:00Z"));
                         var lt=new LogDiagnosticTools(l,ready,JSON);var st=new MultiSignalDiagnosticTools(m,t,top,ready,JSON);
                         DiagnosticTools tools=(task,c,a)->Set.of("query_logs","aggregate_log_patterns").contains(c.name())?lt.execute(task,c,a):st.execute(task,c,a);

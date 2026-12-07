@@ -34,8 +34,7 @@ public class ClickHouseV2 implements ClickHouseTransport {
         if (!statement.matches("(?is).*\\bFORMAT\\s+\\w+\\s*;?\\s*$")) throw new IllegalArgumentException("ClickHouse query must end with an explicit FORMAT clause");
         var settings = new QuerySettings().serverSetting("max_execution_time", "5").serverSetting("max_result_bytes", "4194304")
                 .serverSetting("result_overflow_mode", "throw");
-        try (var permit = admission.acquire(StorageAdmission.Access.READ);
-             var response = client.query(statement, Map.<String,Object>copyOf(parameters), settings).get(8, TimeUnit.SECONDS)) {
+        try (var response = client.query(statement, Map.<String,Object>copyOf(parameters), settings).get(8, TimeUnit.SECONDS)) {
             byte[] body = response.getInputStream().readNBytes(MAX_RESPONSE_BYTES + 1);
             if (body.length > MAX_RESPONSE_BYTES) throw unavailable();
             return new String(body, StandardCharsets.UTF_8);
@@ -52,7 +51,7 @@ public class ClickHouseV2 implements ClickHouseTransport {
         if (jsonRows.isEmpty()) return;
         byte[] payload = (String.join("\n", jsonRows) + "\n").getBytes(StandardCharsets.UTF_8);
         var settings = new InsertSettings().compressClientRequest(true).useHttpCompression(true);
-        try (var permit = admission.acquire(StorageAdmission.Access.WRITE);
+        try (var permit = admission.acquireWrite();
              var ignored = client.insert(table, List.of(columns.split(",")), new ByteArrayInputStream(payload), ClickHouseFormat.JSONEachRow, settings)
                      .get(8, TimeUnit.SECONDS)) {
             // Closing the response means ClickHouse acknowledged the insert; any failure surfaces as an exception below.
@@ -67,7 +66,7 @@ public class ClickHouseV2 implements ClickHouseTransport {
 
     /** Runs one administrative statement (DDL, SYSTEM, ALTER) through client-v2; throws unless ClickHouse acknowledges it. */
     public void execute(String statement) {
-        try (var permit = admission.acquire(StorageAdmission.Access.WRITE);
+        try (var permit = admission.acquireWrite();
              var ignored = client.execute(statement).get(30, TimeUnit.SECONDS)) {
             // Acknowledged.
         } catch (InterruptedException e) {

@@ -65,7 +65,7 @@ class FlywayMigrationIT {
             assertThat(strings(db, "SELECT extname FROM pg_extension")).contains("vector", "pg_trgm");
             assertThat(strings(db, "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"))
                 .contains("domain", "service_alias", "task_attachment", "runtime_config", "report_feedback",
-                    "remediation_request", "recovery_verification", "outbound_event")
+                    "remediation_request", "recovery_verification", "outbound_event", "change_event")
                 .doesNotContain("task_outbox", "workspace_network", "spring_session", "spring_session_attributes",
                     "workspace_operation", "workspace_session", "workspace_material",
                     "agent_child", "tool_approval", "embedding_request", "simulated_remediation", "simulated_verification");

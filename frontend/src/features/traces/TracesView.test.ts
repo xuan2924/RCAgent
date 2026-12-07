@@ -17,7 +17,7 @@ vi.mock('../../shared/observability/discovery', async importOriginal => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
+  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', nextCursor: null })
 })
 
 const empty: TraceView = { traceId: '00000000000000000000000000000001', start: '2026-01-01T00:00:00Z', end: '2026-01-01T00:01:00Z', nodes: [], missingParentIds: [], warnings: [], truncated: false, source: 'CLICKHOUSE', state: 'NO_DATA', completeness: 'UNKNOWN', traceCoverage: unknownCoverage }
@@ -129,7 +129,7 @@ it('syncs selected traceId and window to router query for refresh and sharing', 
 })
 
 it('disables service, instance, and keyword inputs when Trace ID is filled', async () => {
-  vi.mocked(discoverServices).mockResolvedValue({ services: ['checkout'], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
+  vi.mocked(discoverServices).mockResolvedValue({ services: ['checkout'], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', nextCursor: null })
   const wrapper = mount(TracesView, { global: { stubs: { TraceChart: true, RouterLink: true }, plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
   await flushPromises()
 

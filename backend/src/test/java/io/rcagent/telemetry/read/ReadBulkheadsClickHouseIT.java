@@ -65,7 +65,7 @@ class ReadBulkheadsClickHouseIT {
     static TraceQueries traces;
     static ServiceTopology topology;
 
-    private final ExecutorService pool = new ThreadPoolExecutor(4, 4, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(8));
+    private final ExecutorService pool = new ThreadPoolExecutor(8, 8, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(16));
     private final CountDownLatch release = new CountDownLatch(1);
 
     @BeforeAll static void startClickHouseAndSeed() throws Exception {
@@ -119,6 +119,24 @@ class ReadBulkheadsClickHouseIT {
 
         release.countDown();
         held.get(2, TimeUnit.SECONDS);
+    }
+
+    /** Four UI reads already inside ClickHouse must not consume the Agent or Recovery read budget. */
+    @Test void fourSlowUiQueriesCannotStarveAgentOrRecoveryReads() throws Exception {
+        var bulkheads = new ReadBulkheads(4, 1, 1, Duration.ofMillis(200));
+        var started = new CountDownLatch(4);
+        var ui = new java.util.ArrayList<Future<String>>();
+        for (int i = 0; i < 4; i++) {
+            ui.add(pool.submit(() -> bulkheads.ui(() -> {
+                started.countDown();
+                return http.query("SELECT sleep(2) FORMAT TabSeparatedRaw", Map.of());
+            })));
+        }
+        assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
+        Thread.sleep(300); // the four sleeping queries have acquired their storage/network slots
+        assertThat(bulkheads.agent(() -> logs.query(logQuery())).rows()).hasSize(1);
+        assertThat(bulkheads.recovery(() -> logs.query(logQuery())).rows()).hasSize(1);
+        for (var future : ui) future.get(10, TimeUnit.SECONDS);
     }
 
     @Test void permitIsReleasedAfterAClickHouseErrorAndTheNextRealReadSucceeds() {

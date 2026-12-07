@@ -24,10 +24,13 @@ public class OtlpDecoder {
     private final OtlpValues values;
     public OtlpDecoder(ObjectMapper json) { values=new OtlpValues(json); }
     public List<LogEntry> logs(byte[] bytes) throws IOException {
-        return logs(bytes,(index,error) -> { throw error; });
+        return logs(bytes,rows -> {},(index,error) -> { throw error; });
     }
     /** Per-record isolation: an invalid record is reported with its ordinal and does not affect its siblings. */
     List<LogEntry> logs(byte[] bytes,BiConsumer<Integer,BusinessException> reject) throws IOException {
+        return logs(bytes,rows -> {},reject);
+    }
+    List<LogEntry> logs(byte[] bytes,Consumer<List<LogEntry>> validate,BiConsumer<Integer,BusinessException> reject) throws IOException {
         var request=parse(bytes,ExportLogsServiceRequest.parser()); var result=new ArrayList<LogEntry>(); int ordinal=0;
         for (var resource:request.getResourceLogsList()) {
             if (resource.getScopeLogsList().stream().allMatch(scope -> scope.getLogRecordsCount()==0)) continue;
@@ -40,6 +43,7 @@ public class OtlpDecoder {
                 boolean observed=record.getTimeUnixNano()==0;
                 var time=time(observed?record.getObservedTimeUnixNano():record.getTimeUnixNano(),false);
                 var attributes=values.attributes(record.getAttributesList(),false);
+                values.resource(identity,attributes,false);
                 var details=new TreeMap<String,Object>();
                 details.put("body",values.value(record.getBody())); details.put("attributes",attributes);
                 details.put("scope",scope.getScope().getName()); details.put("scopeVersion",scope.getScope().getVersion());
@@ -59,6 +63,7 @@ public class OtlpDecoder {
                     catch (IllegalArgumentException invalid) { throw invalid("OTLP_EVENT_ID_INVALID","rcagent.event_id 必须为 UUID"); }
                 }
                 entry=new LogEntry(event,time.truncatedTo(java.time.temporal.ChronoUnit.MILLIS),identity.service(),identity.instance(),severity,message,trace,span);
+                validate.accept(List.of(entry));
                 } catch (BusinessException invalid) { reject.accept(ordinal++,invalid); continue; }
                 ordinal++;
                 add(result,entry);
@@ -74,10 +79,13 @@ public class OtlpDecoder {
         return new OtlpMetrics(values).decode(parse(bytes,ExportMetricsServiceRequest.parser()),validate,reject);
     }
     public List<TraceSpan> spans(byte[] bytes) throws IOException {
-        return spans(bytes,(index,error) -> { throw error; });
+        return spans(bytes,rows -> {},(index,error) -> { throw error; });
     }
     /** Per-span isolation: an invalid span is reported with its ordinal and does not affect its siblings. */
     List<TraceSpan> spans(byte[] bytes,BiConsumer<Integer,BusinessException> reject) throws IOException {
+        return spans(bytes,rows -> {},reject);
+    }
+    List<TraceSpan> spans(byte[] bytes,Consumer<List<TraceSpan>> validate,BiConsumer<Integer,BusinessException> reject) throws IOException {
         var request=parse(bytes,ExportTraceServiceRequest.parser()); var result=new ArrayList<TraceSpan>(); int ordinal=0;
         for (var resource:request.getResourceSpansList()) {
             if (resource.getScopeSpansList().stream().allMatch(scope -> scope.getSpansCount()==0)) continue;
@@ -88,6 +96,8 @@ public class OtlpDecoder {
                 try {
                 if (identityError!=null) throw identityError;
                 var attributes=values.attributes(span.getAttributesList(),false); values.scope(attributes,scope.getScope(),scope.getSchemaUrl(),false);
+                values.resource(identity,attributes,false);
+                exceptionEvents(attributes,span.getEventsList());
                 count(attributes,"otel.events_count",span.getEventsCount()); count(attributes,"otel.links_count",span.getLinksCount());
                 count(attributes,"otel.dropped_attributes_count",span.getDroppedAttributesCount());
                 count(attributes,"otel.dropped_events_count",span.getDroppedEventsCount()); count(attributes,"otel.dropped_links_count",span.getDroppedLinksCount());
@@ -101,6 +111,7 @@ public class OtlpDecoder {
                 };
                 entry=new TraceSpan(id(span.getTraceId(),16,false),id(span.getSpanId(),8,false),id(span.getParentSpanId(),8,true),identity.service(),identity.instance(),span.getName(),kind,
                         time(span.getStartTimeUnixNano(),false),time(span.getEndTimeUnixNano(),true),status,span.getStatus().getMessage(),attributes);
+                validate.accept(List.of(entry));
                 } catch (BusinessException invalid) { reject.accept(ordinal++,invalid); continue; }
                 ordinal++;
                 add(result,entry);
@@ -109,6 +120,21 @@ public class OtlpDecoder {
         return List.copyOf(result);
     }
     private void count(Map<String,String> attributes,String key,int count) { if (count!=0) unique(attributes,key,Integer.toUnsignedString(count)); }
+    /** Exception events are the most reliable error evidence in a span; keep them bounded instead of dropping them. */
+    private void exceptionEvents(Map<String,String> attributes,List<io.opentelemetry.proto.trace.v1.Span.Event> events) {
+        for (var event:events) {
+            if (!"exception".equals(event.getName())) continue;
+            for (var attribute:event.getAttributesList()) {
+                String key=attribute.getKey();
+                if (!Set.of("exception.type","exception.message","exception.stacktrace").contains(key)) continue;
+                String value=values.text(attribute.getValue());
+                int limit="exception.stacktrace".equals(key)?4096:512;
+                attributes.putIfAbsent(key,value.length()>limit?value.substring(0,limit):value);
+            }
+            if (attributes.size()>SIGNAL_ATTRIBUTES) throw invalid("OTLP_ATTRIBUTES_TOO_LARGE","异常事件属性超过内部模型预算");
+            return;
+        }
+    }
     private String severity(int number,String text) {
         if (number>=1 && number<=24) return new String[]{"TRACE","DEBUG","INFO","WARN","ERROR","FATAL"}[(number-1)/4];
         if (number==0 && Set.of("TRACE","DEBUG","INFO","WARN","ERROR","FATAL").contains(text.toUpperCase(Locale.ROOT))) return text.toUpperCase(Locale.ROOT);

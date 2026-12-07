@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.rcagent.common.BusinessException;
 import io.rcagent.task.TaskView;
 import io.rcagent.telemetry.ingest.IngestionWatermark;
+import io.rcagent.telemetry.ingest.InMemoryIngestionWatermark;
 import io.rcagent.telemetry.metrics.MetricAggregation;
 import io.rcagent.telemetry.metrics.MetricKind;
 import io.rcagent.telemetry.metrics.MetricQueries;
@@ -34,7 +35,7 @@ class MultiSignalDiagnosticToolsTest {
     private final MetricQueries metrics = mock(MetricQueries.class);
     private final TraceQueries traces = mock(TraceQueries.class);
     private final ServiceTopology topology = mock(ServiceTopology.class);
-    private final IngestionWatermark watermark = new IngestionWatermark();
+    private final IngestionWatermark watermark = new InMemoryIngestionWatermark();
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
     private final MultiSignalDiagnosticTools tools =
             new MultiSignalDiagnosticTools(metrics, traces, topology, watermark, json);

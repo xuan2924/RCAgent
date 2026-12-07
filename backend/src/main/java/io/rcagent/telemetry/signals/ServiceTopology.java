@@ -82,6 +82,14 @@ public class ServiceTopology {
                 for (var alternative:node.conflictingVariants()) addNode(nodes,alternative,true);
             }
             for (var node:trace.nodes()) {
+                var dependency=externalDependency(node.span());
+                if (dependency!=null) {
+                    addDependencyNode(nodes,node.span(),dependency);
+                    var dependencyEdge=edges.computeIfAbsent(new EdgeKey(node.span().service(),dependency),ignored -> new EdgeTotals());
+                    dependencyEdge.count++; if (node.span().status()==SpanStatus.ERROR) dependencyEdge.errors++;
+                    if (dependencyEdge.examples.size()<EXAMPLE_LIMIT)
+                        dependencyEdge.examples.add(new Example(trace.traceId(),node.span().spanId(),node.span().spanId()));
+                }
                 if (node.depth()==0) continue; // Only edges retained by the common reconstruction are authoritative.
                 var parent=index.get(node.span().parentSpanId()).span();
                 if (parent.service().equals(node.span().service())) continue;
@@ -96,6 +104,28 @@ public class ServiceTopology {
                 .sorted(Comparator.comparing(Edge::source).thenComparing(Edge::target)).toList();
         return new Result(nodeViews,edgeViews,List.copyOf(issues),List.copyOf(restrictions),ids,truncated,incomplete?"INCOMPLETE":"UNKNOWN",
                 nodes.isEmpty()?"NO_DATA":"READY",start,end,"CLICKHOUSE");
+    }
+    /** Client-side remote dependency evidence turns DB/Redis/Kafka/external API calls into virtual topology nodes. */
+    private static String externalDependency(TraceSpan span) {
+        if (span.kind()!=io.rcagent.telemetry.traces.SpanKind.CLIENT
+                && span.kind()!=io.rcagent.telemetry.traces.SpanKind.PRODUCER
+                && span.kind()!=io.rcagent.telemetry.traces.SpanKind.CONSUMER) return null;
+        var attributes=span.attributes();
+        String db=attributes.get("db.system");
+        if (db!=null && !db.isBlank()) return "db:"+db;
+        String messaging=attributes.get("messaging.system");
+        if (messaging!=null && !messaging.isBlank()) return "mq:"+messaging;
+        String peer=attributes.get("peer.service");
+        if (peer!=null && !peer.isBlank()) return "peer:"+peer;
+        String address=attributes.get("server.address");
+        if (address!=null && !address.isBlank()) return "host:"+address;
+        return null;
+    }
+    private static void addDependencyNode(Map<String,NodeTotals> nodes,TraceSpan span,String dependency) {
+        var totals=nodes.computeIfAbsent(dependency,ignored -> new NodeTotals());
+        var key=new SpanKey(span.traceId(),span.spanId()+":"+dependency);
+        totals.ids.add(key); totals.instances.add("external");
+        if (span.status()==SpanStatus.ERROR) totals.errors.add(key);
     }
     private static void addNode(Map<String,NodeTotals> nodes,TraceSpan span,boolean conflict) {
         var totals=nodes.computeIfAbsent(span.service(),ignored -> new NodeTotals());

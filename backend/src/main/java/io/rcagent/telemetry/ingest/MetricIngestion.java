@@ -14,8 +14,8 @@ public class MetricIngestion {
     private final Validator validator;
     public MetricIngestion(Validator validator) { this.validator=validator; }
     static boolean safeLabels(java.util.Map<String,String> labels) {
-        return labels.size()<=16 && labels.entrySet().stream().allMatch(e -> e.getKey().length()<=64
-                && e.getValue().length()<=256 && !java.util.Set.of("trace_id","span_id","request_id","user_id")
+        return labels.size()<=32 && labels.entrySet().stream().allMatch(e -> e.getKey().length()<=128
+                && e.getValue().length()<=512 && !java.util.Set.of("trace_id","span_id","request_id","user_id")
                 .contains(e.getKey().toLowerCase(java.util.Locale.ROOT).replace('.', '_')));
     }
     public void validate(List<MetricSample> samples) {

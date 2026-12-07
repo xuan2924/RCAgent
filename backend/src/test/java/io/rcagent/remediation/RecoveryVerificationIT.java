@@ -9,6 +9,7 @@ import io.rcagent.common.mybatis.UuidTypeHandler;
 import io.rcagent.telemetry.metrics.ClickHouseMetrics;
 import io.rcagent.telemetry.storage.ClickHouseV2;
 import io.rcagent.telemetry.ingest.IngestionWatermark;
+import io.rcagent.telemetry.ingest.InMemoryIngestionWatermark;
 import io.rcagent.telemetry.metrics.MetricAggregation;
 import io.rcagent.telemetry.metrics.MetricKind;
 import io.rcagent.telemetry.metrics.MetricQueries;
@@ -157,7 +158,7 @@ class RecoveryVerificationIT {
         requests = new RemediationRequestStore(session.getMapper(RemediationRequestMapper.class),
                 io.rcagent.outbox.OutboundEventRecorder.noop());
         metricStore = new ClickHouseMetrics(transport, json);
-        watermark = new IngestionWatermark();
+        watermark = new InMemoryIngestionWatermark();
     }
 
     @AfterEach
@@ -207,7 +208,7 @@ class RecoveryVerificationIT {
     void aLaggingIngestionWatermarkIsInsufficientDataNeverRecovered() {
         UUID request = dispatched("EXPAND_DB_POOL", "{\"status\":\"APPLIED\"}");
         seedScenario("orders", true);
-        watermark = new IngestionWatermark();
+        watermark = new InMemoryIngestionWatermark();
         preScheduled(request);
 
         var worker = worker(rules(), 1);

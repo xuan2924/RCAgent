@@ -20,7 +20,7 @@ vi.mock('../../shared/observability/discovery', async importOriginal => ({
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
+  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', nextCursor: null })
 })
 
 async function search() {
@@ -122,7 +122,7 @@ it('renders discovered service chips, queries on click, and shows honest empty a
     services: ['checkout-api', 'billing-worker'],
     truncated: true,
     start: '2026-01-01T00:00:00.000Z',
-    end: '2026-01-01T01:00:00.000Z',
+    end: '2026-01-01T01:00:00.000Z', nextCursor: null,
   })
   vi.mocked(queryLogs).mockResolvedValue({ resolution: noAlias, rows: [], hasMore: false, nextOffset: null, state: 'NO_DATA' })
   const wrapper = mount(LogsView, { global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
@@ -139,7 +139,7 @@ it('renders discovered service chips, queries on click, and shows honest empty a
     services: [],
     truncated: false,
     start: '2026-01-01T00:00:00.000Z',
-    end: '2026-01-01T01:00:00.000Z',
+    end: '2026-01-01T01:00:00.000Z', nextCursor: null,
   })
   const emptyWrapper = mount(LogsView, { global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } })
   await flushPromises()

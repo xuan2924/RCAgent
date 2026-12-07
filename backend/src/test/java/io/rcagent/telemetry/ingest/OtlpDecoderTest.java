@@ -83,7 +83,7 @@ class OtlpDecoderTest {
     }
     @Test void expansionCannotExceedExistingBatchBudget() {
         var gauge=Gauge.newBuilder();
-        for (int i=0;i<=500;i++) gauge.addDataPoints(NumberDataPoint.newBuilder().setTimeUnixNano(TIME+i).setAsInt(i));
+        for (int i=0;i<=OtlpValues.MAX_ITEMS;i++) gauge.addDataPoints(NumberDataPoint.newBuilder().setTimeUnixNano(TIME+i).setAsInt(i));
         assertThatThrownBy(() -> decoder.metrics(metric(Metric.newBuilder().setName("too_many").setGauge(gauge))))
                 .isInstanceOf(io.rcagent.common.BusinessException.class);
     }
@@ -130,6 +130,46 @@ class OtlpDecoderTest {
         point.clearAttributes().addAttributes(attribute("a_b","x")).addAttributes(attribute("otel_attribute_keys",first.labels().get("otel_attribute_keys")));
         assertThatThrownBy(() -> decoder.metrics(metric(Metric.newBuilder().setName("value").setGauge(Gauge.newBuilder().addDataPoints(point)))))
                 .isInstanceOf(io.rcagent.common.BusinessException.class);
+    }
+    @Test void missingInstanceIdFallsBackToK8sPodHostThenUnknown() throws Exception {
+        var record=LogRecord.newBuilder().setTimeUnixNano(TIME).setSeverityNumberValue(17).setBody(AnyValue.newBuilder().setStringValue("ok"));
+        for (var fallback:java.util.List.of(java.util.Map.entry("k8s.pod.name","pod-7"),java.util.Map.entry("host.name","host-7"))) {
+            var resource=Resource.newBuilder().addAttributes(attribute("service.name","orders")).addAttributes(attribute(fallback.getKey(),fallback.getValue())).build();
+            var payload=ExportLogsServiceRequest.newBuilder().addResourceLogs(ResourceLogs.newBuilder().setResource(resource).addScopeLogs(ScopeLogs.newBuilder().addLogRecords(record))).build().toByteArray();
+            assertThat(decoder.logs(payload).getFirst().instance()).isEqualTo(fallback.getValue());
+        }
+        var bare=ExportLogsServiceRequest.newBuilder().addResourceLogs(ResourceLogs.newBuilder()
+                .setResource(Resource.newBuilder().addAttributes(attribute("service.name","orders"))).addScopeLogs(ScopeLogs.newBuilder().addLogRecords(record))).build().toByteArray();
+        assertThat(decoder.logs(bare).getFirst().instance()).isEqualTo("unknown");
+    }
+    @Test void highValueResourceAttributesAndExceptionStacktracesSurvive() throws Exception {
+        var resource=Resource.newBuilder().addAttributes(attribute("service.name","orders")).addAttributes(attribute("service.instance.id","one"))
+                .addAttributes(attribute("k8s.namespace.name","prod")).addAttributes(attribute("k8s.pod.name","orders-7"))
+                .addAttributes(attribute("k8s.deployment.name","orders")).addAttributes(attribute("service.version","1.4.2"))
+                .addAttributes(attribute("deployment.environment","prod")).build();
+        var exception=Span.Event.newBuilder().setName("exception").setTimeUnixNano(TIME)
+                .addAttributes(attribute("exception.type","java.lang.IllegalStateException"))
+                .addAttributes(attribute("exception.message","pool exhausted"))
+                .addAttributes(attribute("exception.stacktrace","x".repeat(5000)));
+        var span=Span.newBuilder().setTraceId(ByteString.copyFrom(HexFormat.of().parseHex("0123456789abcdef0123456789abcdef")))
+                .setSpanId(ByteString.copyFrom(HexFormat.of().parseHex("0123456789abcdef"))).setName("checkout").setKindValue(3)
+                .setStartTimeUnixNano(TIME).setEndTimeUnixNano(TIME+1).addEvents(exception).setStatus(Status.newBuilder().setCodeValue(2));
+        byte[] payload=ExportTraceServiceRequest.newBuilder().addResourceSpans(ResourceSpans.newBuilder().setResource(resource)
+                .addScopeSpans(ScopeSpans.newBuilder().addSpans(span))).build().toByteArray();
+        var attributes=decoder.spans(payload).getFirst().attributes();
+        assertThat(attributes).containsEntry("resource.k8s.namespace.name","prod")
+                .containsEntry("resource.k8s.pod.name","orders-7").containsEntry("resource.k8s.deployment.name","orders")
+                .containsEntry("resource.service.version","1.4.2").containsEntry("resource.deployment.environment","prod")
+                .containsEntry("exception.type","java.lang.IllegalStateException").containsEntry("exception.message","pool exhausted");
+        assertThat(attributes.get("exception.stacktrace")).hasSize(4096);
+    }
+    @Test void summaryQuantilesAreProjectedInsteadOfDropped() throws Exception {
+        var summary=Summary.newBuilder().addDataPoints(SummaryDataPoint.newBuilder().setTimeUnixNano(TIME).setCount(4).setSum(10)
+                .addQuantileValues(SummaryDataPoint.ValueAtQuantile.newBuilder().setQuantile(0.5).setValue(2)));
+        var samples=decoder.metrics(metric(Metric.newBuilder().setName("rpc.duration").setSummary(summary)));
+        assertThat(samples).extracting(MetricSample::name).containsExactlyInAnyOrder("rpc.duration.count","rpc.duration.sum","rpc.duration.quantile");
+        assertThat(samples).filteredOn(sample -> sample.name().equals("rpc.duration.quantile"))
+                .singleElement().satisfies(sample -> assertThat(sample.labels()).containsEntry("quantile","0.5"));
     }
     @Test void preservesSpanNanosecondsParentAndErrorStatus() throws Exception {
         byte[] payload=ExportTraceServiceRequest.newBuilder().addResourceSpans(ResourceSpans.newBuilder().setResource(resource()).addScopeSpans(ScopeSpans.newBuilder().addSpans(Span.newBuilder()

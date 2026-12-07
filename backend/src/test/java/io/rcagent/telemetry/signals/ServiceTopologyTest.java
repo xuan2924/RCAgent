@@ -52,9 +52,27 @@ class ServiceTopologyTest {
         assertThat(new ServiceTopology(queries,store).query("orders",null,START,START.plusSeconds(60)).state()).isEqualTo("NO_DATA");
         verifyNoInteractions(store);
     }
+    @Test void clientSpansExposeDatabaseAndMessagingDependenciesAsVirtualNodes() {
+        var queries=mock(TraceQueries.class); var store=mock(SpanStore.class);
+        when(queries.search(any())).thenReturn(matches());
+        when(store.select(any())).thenReturn(List.of(
+                span(1,null,"gateway",SpanStatus.OK,SpanKind.SERVER,Map.of()),
+                span(2,id(1),"orders",SpanStatus.ERROR,SpanKind.CLIENT,Map.of("db.system","postgresql")),
+                span(3,id(1),"orders",SpanStatus.OK,SpanKind.PRODUCER,Map.of("messaging.system","kafka"))));
+        var result=new ServiceTopology(queries,store).query("gateway",null,START,START.plusSeconds(60));
+        assertThat(result.nodes()).extracting(ServiceTopology.Node::service)
+                .contains("db:postgresql","mq:kafka");
+        assertThat(result.edges()).extracting(ServiceTopology.Edge::target)
+                .contains("db:postgresql","mq:kafka");
+        assertThat(result.nodes()).filteredOn(node -> node.service().equals("db:postgresql"))
+                .singleElement().satisfies(node -> assertThat(node.errorSpans()).isEqualTo(1));
+    }
     private TraceQueries.SearchResult matches() { return new TraceQueries.SearchResult(List.of(new TraceMatch(TRACE,START,START.plusSeconds(1),3,1)),false,"READY",START,START.plusSeconds(60),"CLICKHOUSE"); }
     private static String id(int id) { return String.format("%016x",id); }
     private TraceSpan span(int id,String parent,String service,SpanStatus status) {
-        return new TraceSpan(TRACE,id(id),parent,service,"one","operation",SpanKind.SERVER,START,START.plusSeconds(1),status,"",Map.of());
+        return span(id,parent,service,status,SpanKind.SERVER,Map.of());
+    }
+    private TraceSpan span(int id,String parent,String service,SpanStatus status,SpanKind kind,Map<String,String> attributes) {
+        return new TraceSpan(TRACE,id(id),parent,service,"one","operation",kind,START,START.plusSeconds(1),status,"",attributes);
     }
 }

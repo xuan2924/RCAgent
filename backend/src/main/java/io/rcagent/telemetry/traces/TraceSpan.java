@@ -13,7 +13,7 @@ public record TraceSpan(
         @NotBlank @Size(max=128) String instance,@NotBlank @Size(max=256) String name,
         @NotNull SpanKind kind,@NotNull Instant start,@NotNull Instant end,@NotNull SpanStatus status,
         @NotNull @Size(max=4096) String statusMessage,
-        @NotNull @Size(max=32) Map<@NotBlank @Size(max=128) String,@NotNull @Size(max=512) String> attributes) {
+        @NotNull @Size(max=64) Map<@NotBlank @Size(max=128) String,@NotNull @Size(max=4096) String> attributes) {
     public TraceSpan { if (attributes!=null) attributes=Collections.unmodifiableMap(new TreeMap<>(attributes)); }
     @AssertTrue @com.fasterxml.jackson.annotation.JsonIgnore
     public boolean isSupportedTiming() {

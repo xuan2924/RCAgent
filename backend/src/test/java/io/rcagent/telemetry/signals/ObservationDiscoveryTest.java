@@ -29,8 +29,11 @@ class ObservationDiscoveryTest {
         assertThat(result.truncated()).isFalse();
         verify(transport).query(argThat(sql -> sql.contains("FROM observation_catalog_1h")
                 && sql.contains("hourMillis>=intDiv({start:Int64},3600000)*3600000") && sql.contains("hourMillis<{end:Int64}")
-                && sql.contains("SELECT DISTINCT service") && sql.contains("LIMIT 101")),
-                eq(Map.of("start", Long.toString(start.toEpochMilli()), "end", Long.toString(end.toEpochMilli()))));
+                && sql.contains("SELECT DISTINCT service") && sql.contains("LIMIT {limit:UInt32}")
+                && sql.contains("startsWith(service,{prefix:String})")),
+                argThat(parameters -> parameters.get("start").equals(Long.toString(start.toEpochMilli()))
+                        && parameters.get("end").equals(Long.toString(Instant.parse("2026-01-01T01:00:00Z").toEpochMilli()))
+                        && parameters.get("limit").equals("101") && parameters.get("prefix").isEmpty() && parameters.get("cursor").isEmpty()));
     }
 
     @Test void boundsCatalogAndLabelKeysIndependently() {
@@ -58,6 +61,31 @@ class ObservationDiscoveryTest {
         var empty = discovery.metrics("api", start, end);
         assertThat(empty.metrics()).isEmpty();
         assertThat(empty.truncated()).isFalse();
+    }
+
+    @Test void prefixAndCursorPageCatalogsBeyondTheDefaultLimit() throws Exception {
+        String services = IntStream.range(0, 101).mapToObj(i -> "{\"service\":\"svc" + i + "\"}\n")
+                .collect(java.util.stream.Collectors.joining());
+        when(transport.query(anyString(), anyMap())).thenReturn(services);
+        var first = discovery.services(start, end, "svc", null, 100);
+        assertThat(first.truncated()).isTrue();
+        assertThat(first.nextCursor()).isEqualTo("svc99");
+        verify(transport, atLeastOnce()).query(contains("startsWith(service,{prefix:String})"), argThat(parameters ->
+                parameters.get("prefix").equals("svc") && parameters.get("limit").equals("101")));
+
+        var second = discovery.services(start, end, "svc", first.nextCursor(), 100);
+        verify(transport, atLeastOnce()).query(contains("service>{cursor:String}"), argThat(parameters ->
+                parameters.get("cursor").equals("svc99")));
+
+        String metrics = IntStream.range(0, 3)
+                .mapToObj(i -> "{\"name\":\"metric" + i + "\",\"kind\":\"GAUGE\",\"unit\":\"1\",\"labelKeys\":[]}\n")
+                .collect(java.util.stream.Collectors.joining());
+        when(transport.query(anyString(), anyMap())).thenReturn(metrics);
+        var page = discovery.metrics("api", start, end, "metric", null, 2);
+        assertThat(page.metrics()).hasSize(2);
+        assertThat(page.truncated()).isTrue();
+        assertThat(page.nextCursor()).isEqualTo("metric1#GAUGE#1");
+        verify(transport, atLeastOnce()).query(contains("concat(name,'#',kind,'#',unit)>{cursor:String}"), anyMap());
     }
 
     @Test void rejectsInvalidWindowsAndServiceBeforeQuerying() {

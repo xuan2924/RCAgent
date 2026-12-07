@@ -65,6 +65,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/changes/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/configuration/agent": {
         parameters: {
             query?: never;
@@ -104,7 +120,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["query_3"];
+        get: operations["query_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -216,7 +232,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["query_2"];
+        get: operations["query_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -232,7 +248,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["query_1"];
+        get: operations["query_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -561,6 +577,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/telemetry/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["query_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/telemetry/kafka-health": {
         parameters: {
             query?: never;
@@ -773,6 +805,57 @@ export interface components {
             /** Format: date-time */
             uploadedAt: string;
             uploadedBy: string;
+        };
+        ChangeEvent: {
+            actor: string;
+            /** @enum {string} */
+            changeType: "DEPLOY" | "CONFIG" | "K8S_EVENT" | "DB_SCHEMA" | "SCALE";
+            environment: string;
+            /** Format: uuid */
+            id: string;
+            metadata: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            occurredAt: string;
+            service: string;
+            source: string;
+            summary: string;
+            title: string;
+            versionAfter: string | null;
+            versionBefore: string | null;
+        };
+        ChangeEventReceipt: {
+            /** Format: uuid */
+            id: string;
+        };
+        ChangeEventRequest: {
+            actor?: string;
+            /** @enum {string} */
+            changeType: "DEPLOY" | "CONFIG" | "K8S_EVENT" | "DB_SCHEMA" | "SCALE";
+            environment?: string;
+            /** Format: uuid */
+            id?: string;
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            occurredAt: string;
+            service: string;
+            source: string;
+            summary?: string;
+            title: string;
+            versionAfter?: string;
+            versionBefore?: string;
+        };
+        ChangeEventsView: {
+            events: components["schemas"]["ChangeEvent"][];
+            hasMore: boolean;
+            /** Format: int32 */
+            nextOffset: number | null;
+            resolution: components["schemas"]["ServiceAliasResolution"];
+            /** @enum {string} */
+            state: "NO_DATA" | "READY";
         };
         CorrelationContextLog: {
             entry: components["schemas"]["LogView"];
@@ -1012,7 +1095,7 @@ export interface components {
         };
         MetricResult: {
             /** @enum {string} */
-            aggregation: "RAW" | "AVG" | "MIN" | "MAX" | "LAST";
+            aggregation: "RAW" | "AVG" | "MIN" | "MAX" | "LAST" | "SUM";
             /** Format: int32 */
             bucketSeconds: number;
             /** Format: date-time */
@@ -1030,7 +1113,7 @@ export interface components {
         };
         MetricsQueryResolvedView: {
             /** @enum {string} */
-            aggregation: "RAW" | "AVG" | "MIN" | "MAX" | "LAST";
+            aggregation: "RAW" | "AVG" | "MIN" | "MAX" | "LAST" | "SUM";
             /** Format: int32 */
             bucketSeconds: number;
             /** Format: date-time */
@@ -1047,6 +1130,7 @@ export interface components {
             /** Format: date-time */
             end: string;
             metrics: components["schemas"]["MetricDescriptor"][];
+            nextCursor: string | null;
             resolution: components["schemas"]["ServiceAliasResolution"];
             /** Format: date-time */
             start: string;
@@ -1310,6 +1394,7 @@ export interface components {
         ServicesResult: {
             /** Format: date-time */
             end: string;
+            nextCursor: string | null;
             services: string[];
             /** Format: date-time */
             start: string;
@@ -1606,6 +1691,30 @@ export interface operations {
             };
         };
     };
+    accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChangeEventReceipt"];
+                };
+            };
+        };
+    };
     configuration: {
         parameters: {
             query?: never;
@@ -1694,7 +1803,7 @@ export interface operations {
             };
         };
     };
-    query_3: {
+    query_4: {
         parameters: {
             query: {
                 service: string;
@@ -1975,10 +2084,10 @@ export interface operations {
             };
         };
     };
-    query_2: {
+    query_3: {
         parameters: {
             query: {
-                service: string;
+                service?: string;
                 domain?: string;
                 instance?: string;
                 start: string;
@@ -2006,7 +2115,7 @@ export interface operations {
             };
         };
     };
-    query_1: {
+    query_2: {
         parameters: {
             query: {
                 service: string;
@@ -2016,11 +2125,13 @@ export interface operations {
                 instance?: string;
                 start: string;
                 end: string;
-                aggregation?: "RAW" | "AVG" | "MIN" | "MAX" | "LAST";
+                aggregation?: "RAW" | "AVG" | "MIN" | "MAX" | "LAST" | "SUM";
                 bucketSeconds?: number;
                 limit?: number;
                 labelKey?: string;
                 labelValue?: string;
+                labelFilter?: string[];
+                acrossInstances?: boolean;
             };
             header?: never;
             path?: never;
@@ -2660,6 +2771,34 @@ export interface operations {
             };
         };
     };
+    query_1: {
+        parameters: {
+            query: {
+                service?: string;
+                domain?: string;
+                start: string;
+                end: string;
+                type?: "DEPLOY" | "CONFIG" | "K8S_EVENT" | "DB_SCHEMA" | "SCALE";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChangeEventsView"];
+                };
+            };
+        };
+    };
     get: {
         parameters: {
             query?: never;
@@ -2687,6 +2826,9 @@ export interface operations {
                 domain?: string;
                 start: string;
                 end: string;
+                prefix?: string;
+                cursor?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -2710,6 +2852,9 @@ export interface operations {
             query: {
                 start: string;
                 end: string;
+                prefix?: string;
+                cursor?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -2763,6 +2908,9 @@ export interface operations {
                 end: string;
                 keyword?: string;
                 limit?: number;
+                status?: "UNSET" | "OK" | "ERROR";
+                minDurationMs?: number;
+                operationName?: string;
             };
             header?: never;
             path?: never;

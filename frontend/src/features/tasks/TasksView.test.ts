@@ -22,7 +22,7 @@ beforeEach(() => {
     services: [],
     truncated: false,
     start: '2026-01-01T00:00:00.000Z',
-    end: '2026-01-01T01:00:00.000Z',
+    end: '2026-01-01T01:00:00.000Z', nextCursor: null,
   })
 })
 
@@ -31,7 +31,7 @@ it('renders real discovered services without hardcoded scenario presets and show
     services: ['search-api'],
     truncated: false,
     start: '2026-01-01T00:00:00.000Z',
-    end: '2026-01-01T01:00:00.000Z',
+    end: '2026-01-01T01:00:00.000Z', nextCursor: null,
   })
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/tasks', component: TasksView }] })
   await router.push('/tasks'); await router.isReady()

@@ -98,7 +98,7 @@ class WriteBackpressureIT {
         String service = "bp-slow";
         Instant first = Instant.now().truncatedTo(ChronoUnit.MILLIS).minusSeconds(30);
         var calls = new CopyOnWriteArrayList<String>();
-        var watermark = new IngestionWatermark();
+        var watermark = new InMemoryIngestionWatermark();
         var gate = new WriteBackpressure(new WriteBackpressure.Pausable() {
             public void pause() { calls.add("pause"); }
             public void resume() { calls.add("resume"); }
@@ -113,6 +113,7 @@ class WriteBackpressureIT {
         assertThat(calls).containsExactly("pause");
         assertThat(watermark.covers(IngestionWatermark.Signal.LOGS, last)).isTrue();
         assertThat(watermark.covers(IngestionWatermark.Signal.LOGS, last.plusSeconds(1))).isFalse();
+        try { Thread.sleep(2100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         gate.probe();
         assertThat(calls).containsExactly("pause", "resume");
     }
@@ -121,7 +122,7 @@ class WriteBackpressureIT {
         String service = "bp-fail";
         Instant first = Instant.now().truncatedTo(ChronoUnit.MILLIS).minusSeconds(30);
         var calls = new CopyOnWriteArrayList<String>();
-        var watermark = new IngestionWatermark();
+        var watermark = new InMemoryIngestionWatermark();
         var gate = new WriteBackpressure(new WriteBackpressure.Pausable() {
             public void pause() { calls.add("pause"); }
             public void resume() { calls.add("resume"); }
@@ -138,6 +139,7 @@ class WriteBackpressureIT {
         healthy.logs(records); // Kafka redelivery: same eventIds, deduplicated by ReplacingMergeTree + FINAL
         assertThat(stored(service)).isEqualTo("3");
         assertThat(watermark.covers(IngestionWatermark.Signal.LOGS, first.plusMillis(2))).isTrue();
+        try { Thread.sleep(2100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         gate.probe();
         assertThat(calls).containsExactly("pause", "resume");
     }

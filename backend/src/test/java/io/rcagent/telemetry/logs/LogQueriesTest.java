@@ -30,13 +30,14 @@ class LogQueriesTest {
     }
     @Test void bindsKeywordRatherThanInterpolatingAndPreservesZeroTimestamp() {
         var transport=mock(ClickHouseTransport.class);
-        when(transport.query(anyString(),anyMap())).thenReturn("{\"eventId\":\"00000000-0000-0000-0000-000000000001\",\"timestampMillis\":0,\"service\":\"orders\",\"instance\":\"one\",\"severity\":\"INFO\",\"message\":\"ok\",\"traceId\":null,\"spanId\":null}\n");
+        when(transport.query(anyString(),anyMap())).thenReturn("{\"eventId\":\"00000000-0000-0000-0000-000000000001\",\"timestampMillis\":0,\"service\":\"orders\",\"instance\":\"one\",\"severity\":\"INFO\",\"bodyJson\":\"\\\"ok\\\"\",\"attributesJson\":\"{}\",\"protocolJson\":\"{}\",\"traceId\":null,\"spanId\":null}\n");
         var store=new ClickHouseLogs(transport,new ObjectMapper());
         String keyword="' OR 1=1 --";
         var query=new LogQuery("orders",null,Instant.EPOCH,Instant.EPOCH.plusSeconds(60),keyword,null,20,0);
         var page=new LogQueries(store,factory.getValidator()).query(query);
         assertThat(page.rows().getFirst().timestamp()).isEqualTo(Instant.EPOCH);
-        verify(transport).query(argThat(sql -> !sql.contains(keyword) && sql.contains("{keyword:String}")),argThat(params -> params.get("keyword").equals(keyword)));
+        verify(transport).query(argThat(sql -> !sql.contains(keyword) && sql.contains("{keyword:String}") && sql.contains("bodyLower LIKE {keywordPattern:String}")),
+                argThat(params -> params.get("keyword").equals(keyword) && params.get("keywordPattern").equals("%"+keyword.toLowerCase()+"%")));
     }
     @Test void anErrorBodyCannotBeTreatedAsASuccessfulInsert() {
         var transport=mock(ClickHouseTransport.class);

@@ -33,7 +33,52 @@ class WriteBackpressureTest {
         assertThat(consumer.calls).containsExactly("pause");
 
         storageHealthy.set(true);
+        clock.addAndGet(Duration.ofSeconds(5).toNanos());
         gate.probe();
+        gate.probe();
+        assertThat(consumer.calls).containsExactly("pause", "resume");
+    }
+
+    @Test
+    void oneSlowSignalPausesOnlyItsOwnConsumer() {
+        var logs = new Consumer(); var metrics = new Consumer(); var spans = new Consumer();
+        var perSignal = new WriteBackpressure(java.util.Map.of(
+                WriteBackpressure.Signal.LOGS, logs, WriteBackpressure.Signal.METRICS, metrics, WriteBackpressure.Signal.SPANS, spans),
+                Duration.ofSeconds(2), clock::get, storageHealthy::get);
+        perSignal.write(WriteBackpressure.Signal.LOGS, List.of(1), batch -> clock.addAndGet(Duration.ofSeconds(3).toNanos()));
+        assertThat(perSignal.paused(WriteBackpressure.Signal.LOGS)).isTrue();
+        assertThat(perSignal.paused(WriteBackpressure.Signal.METRICS)).isFalse();
+        assertThat(perSignal.paused(WriteBackpressure.Signal.SPANS)).isFalse();
+        assertThat(logs.calls).containsExactly("pause");
+        assertThat(metrics.calls).isEmpty();
+        assertThat(spans.calls).isEmpty();
+    }
+
+    @Test
+    void localWritePermitContentionIsNotTreatedAsAStorageOutage() {
+        assertThatThrownBy(() -> gate.write(List.of(1), batch -> {
+            throw new io.rcagent.common.BusinessException("TELEMETRY_BUSY", "busy", org.springframework.http.HttpStatus.TOO_MANY_REQUESTS);
+        })).isInstanceOf(io.rcagent.common.BusinessException.class);
+        assertThat(consumer.calls).isEmpty();
+        assertThat(gate.paused()).isFalse();
+    }
+
+    @Test
+    void failedProbesBackOffExponentiallyUntilStorageReturns() {
+        assertThatThrownBy(() -> gate.write(List.of(1), batch -> { throw new IllegalStateException("clickhouse down"); }))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(consumer.calls).containsExactly("pause");
+        long[] expectedProbeSeconds = {2, 6, 14, 30};
+        for (long seconds : expectedProbeSeconds) {
+            clock.set(java.time.Duration.ofSeconds(seconds - 1).toNanos());
+            gate.probe();
+            assertThat(consumer.calls).as("probe before backoff at %ds", seconds).containsExactly("pause");
+            clock.set(java.time.Duration.ofSeconds(seconds).toNanos());
+            gate.probe();
+            assertThat(consumer.calls).as("probe at backoff %ds", seconds).containsExactly("pause");
+        }
+        storageHealthy.set(true);
+        clock.set(java.time.Duration.ofSeconds(60).toNanos());
         gate.probe();
         assertThat(consumer.calls).containsExactly("pause", "resume");
     }

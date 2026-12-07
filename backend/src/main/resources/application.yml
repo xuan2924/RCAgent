@@ -177,10 +177,23 @@ rcagent:
   ingestion:
     token: ${INGESTION_TOKEN:}
     previous-token: ${INGESTION_PREVIOUS_TOKEN:}
+    watermark:
+      ttl: 1h
+      freshness: 2m
   telemetry:
     clickhouse-url: ${CLICKHOUSE_URL:http://localhost:8123/}
     username: ${CLICKHOUSE_USER:rcagent}
     password: ${CLICKHOUSE_PASSWORD:}
+    # clickhouse (default hot store), prometheus, or federated (read Prometheus, keep writing ClickHouse).
+    metrics-backend: ${RCAGENT_METRICS_BACKEND:clickhouse}
+    read-bulkheads:
+      ui: 16
+      agent: 8
+      recovery: 4
+      max-wait: 200ms
+    prometheus:
+      url: ${PROMETHEUS_URL:http://localhost:9090/}
+      timeout: 5s
   otlp:
     log-topic: rcagent.otlp.logs.v1
     metric-topic: rcagent.otlp.metrics.v1

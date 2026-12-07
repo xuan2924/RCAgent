@@ -13,36 +13,67 @@ import java.util.*;
 
 /** Bounded conversion rules, not a replacement for the official protobuf decoder. */
 final class OtlpValues {
-    static final int MAX_BYTES=512*1024, MAX_ITEMS=500;
+    static final int MAX_BYTES=512*1024, MAX_ITEMS=2000;
+    static final int METRIC_ATTRIBUTES=32, SIGNAL_ATTRIBUTES=64;
+    static final int METRIC_VALUE_LENGTH=512, SIGNAL_VALUE_LENGTH=4096;
+    private static final List<String> RESOURCE_KEYS=List.of(
+            "k8s.namespace.name","k8s.pod.name","k8s.deployment.name","service.version","deployment.environment");
     private final ObjectMapper json;
     OtlpValues(ObjectMapper json) { this.json=json; }
-    record Identity(String service,String instance) {}
+    record Identity(String service,String instance,Map<String,String> resource) {}
     static <T extends MessageLite> T parse(byte[] bytes,Parser<T> parser) throws IOException {
         if (bytes==null || bytes.length>MAX_BYTES) throw invalid("OTLP_MESSAGE_TOO_LARGE","OTLP 消息上限为 512 KiB");
         var input=CodedInputStream.newInstance(bytes); input.setRecursionLimit(32); input.setSizeLimit(MAX_BYTES);
         return parser.parseFrom(input);
     }
     Identity identity(Resource resource) {
-        String service=resourceString(resource,"service.name"), instance=resourceString(resource,"service.instance.id");
-        if (!service.matches("[a-zA-Z0-9._:-]{1,128}") || instance.isBlank() || instance.length()>128)
-            throw invalid("OTLP_RESOURCE_INVALID","必须提供有效 service.name 与 service.instance.id");
-        return new Identity(service,instance);
+        String service=requiredString(resource,"service.name");
+        // Standard Kubernetes/OTel deployments often omit service.instance.id; fall back to a real pod identity.
+        String instance=firstNonBlank(optionalString(resource,"service.instance.id"),
+                optionalString(resource,"k8s.pod.name"),optionalString(resource,"host.name"),"unknown");
+        if (!service.matches("[a-zA-Z0-9._:-]{1,128}") || instance.length()>128)
+            throw invalid("OTLP_RESOURCE_INVALID","必须提供有效 service.name；实例标识最长 128 字符");
+        var resourceAttributes=new TreeMap<String,String>();
+        for (String key:RESOURCE_KEYS) {
+            String value=optionalString(resource,key);
+            if (value!=null && !value.isBlank()) resourceAttributes.put(key,value);
+        }
+        return new Identity(service,instance,resourceAttributes);
     }
-    private String resourceString(Resource resource,String name) {
+    private String requiredString(Resource resource,String name) {
+        String value=optionalString(resource,name);
+        if (value==null) throw invalid("OTLP_RESOURCE_INVALID","必须提供 "+name);
+        return value;
+    }
+    private String optionalString(Resource resource,String name) {
         var matches=resource.getAttributesList().stream().filter(attribute -> attribute.getKey().equals(name)).toList();
+        if (matches.isEmpty()) return null;
         if (matches.size()!=1 || matches.getFirst().getValue().getValueCase()!=AnyValue.ValueCase.STRING_VALUE)
             throw invalid("OTLP_RESOURCE_INVALID","资源身份属性必须唯一且为字符串");
         return matches.getFirst().getValue().getStringValue();
     }
+    private static String firstNonBlank(String... candidates) {
+        for (String candidate:candidates) if (candidate!=null && !candidate.isBlank()) return candidate;
+        return "unknown";
+    }
+    /** Keeps high-value resource attributes alongside signal attributes so k8s.* and service.version reach storage. */
+    void resource(Identity identity,Map<String,String> target,boolean metric) {
+        for (var entry:identity.resource().entrySet()) {
+            String key=metric?"resource_"+normalizeMetricKey(entry.getKey()):"resource."+entry.getKey();
+            unique(target,key,entry.getValue());
+        }
+        int limit=metric?METRIC_ATTRIBUTES:SIGNAL_ATTRIBUTES;
+        if (target.size()>limit) throw invalid("OTLP_ATTRIBUTES_TOO_LARGE","属性超过内部模型预算");
+    }
     Map<String,String> attributes(List<KeyValue> attributes,boolean metric) {
-        int limit=metric?16:32, valueLimit=metric?256:512;
+        int limit=metric?METRIC_ATTRIBUTES:SIGNAL_ATTRIBUTES, valueLimit=metric?METRIC_VALUE_LENGTH:SIGNAL_VALUE_LENGTH;
         if (attributes.size()>limit) throw invalid("OTLP_ATTRIBUTES_TOO_LARGE","属性超过内部模型预算");
         var result=new TreeMap<String,String>();
         for (var attribute:attributes) {
             String key=attribute.getKey();
-            if (metric) { key=key.replaceAll("[^a-zA-Z0-9_]","_"); if (!key.isEmpty() && Character.isDigit(key.charAt(0))) key="_"+key; }
+            if (metric) key=normalizeMetricKey(key);
             String value=text(attribute.getValue());
-            if (key.isBlank() || key.length()>(metric?64:128) || value.length()>valueLimit)
+            if (key.isBlank() || key.length()>128 || value.length()>valueLimit)
                 throw invalid("OTLP_ATTRIBUTES_TOO_LARGE","属性名称或值超过内部模型限制");
             unique(result,key,value);
         }
@@ -58,7 +89,11 @@ final class OtlpValues {
         if (!scope.getVersion().isEmpty()) unique(attributes,prefix+"version",scope.getVersion());
         if (!schema.isEmpty()) unique(attributes,prefix+"schema_url",schema);
         for (var entry:attributes(scope.getAttributesList(),metric).entrySet()) unique(attributes,prefix+"attr_"+entry.getKey(),entry.getValue());
-        if (attributes.size()>(metric?16:32)) throw invalid("OTLP_ATTRIBUTES_TOO_LARGE","包含 scope 后属性超过内部模型预算");
+        if (attributes.size()>(metric?METRIC_ATTRIBUTES:SIGNAL_ATTRIBUTES)) throw invalid("OTLP_ATTRIBUTES_TOO_LARGE","包含 scope 后属性超过内部模型预算");
+    }
+    private static String normalizeMetricKey(String key) {
+        String normalized=key.replaceAll("[^a-zA-Z0-9_]","_");
+        return !normalized.isEmpty() && Character.isDigit(normalized.charAt(0))?"_"+normalized:normalized;
     }
     static void unique(Map<String,String> target,String key,String value) {
         if (target.putIfAbsent(key,value)!=null) throw invalid("OTLP_ATTRIBUTE_COLLISION","属性重名或规范化冲突，未覆盖原值");

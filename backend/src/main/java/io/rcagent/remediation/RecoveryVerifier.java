@@ -10,6 +10,7 @@ import io.rcagent.telemetry.metrics.MetricAggregation;
 import io.rcagent.telemetry.metrics.MetricKind;
 import io.rcagent.telemetry.metrics.MetricQueries;
 import io.rcagent.telemetry.metrics.MetricQuery;
+import io.rcagent.telemetry.read.ReadBulkheads;
 
 import org.springframework.stereotype.Component;
 
@@ -34,16 +35,29 @@ public class RecoveryVerifier {
     private final MetricQueries metrics;
     private final IngestionWatermark watermark;
     private final ObjectMapper json;
+    private final ReadBulkheads bulkheads;
 
     public RecoveryVerifier(
             RecoveryRuleSet rules,
             MetricQueries metrics,
             IngestionWatermark watermark,
             ObjectMapper json) {
+        this(rules, metrics, watermark, json, new ReadBulkheads());
+    }
+
+    /** Recovery re-checks take their own read-bulkhead permits, never the UI or Agent budget. */
+    @org.springframework.beans.factory.annotation.Autowired
+    public RecoveryVerifier(
+            RecoveryRuleSet rules,
+            MetricQueries metrics,
+            IngestionWatermark watermark,
+            ObjectMapper json,
+            ReadBulkheads bulkheads) {
         this.rules = rules;
         this.metrics = metrics;
         this.watermark = watermark;
         this.json = json;
+        this.bulkheads = bulkheads;
     }
 
     public RecoveryVerdict verify(String service, Instant windowStart, Instant windowEnd) {
@@ -78,7 +92,7 @@ public class RecoveryVerifier {
                 node.put("comparison", rule.comparison().name());
                 node.put("threshold", rule.threshold());
                 Outcome outcome = rule.kind() == MetricKind.COUNTER
-                        ? counterOutcome(rule, results.get(index).result(), node)
+                        ? counterOutcome(rule, results.get(index), node)
                         : gaugeOutcome(rule, results.get(index).result(), node);
                 node.put("status", outcome.status());
                 if (outcome.detail() != null) node.put("detail", outcome.detail());
@@ -145,7 +159,7 @@ public class RecoveryVerifier {
         List<Result> results = new ArrayList<>(queries.size());
         for (int index = 0; index < queries.size(); index += QUERY_BATCH) {
             var chunk = queries.subList(index, Math.min(queries.size(), index + QUERY_BATCH));
-            var projected = metrics.queryBatch(chunk);
+            var projected = bulkheads.recovery(() -> metrics.queryBatch(chunk));
             for (int offset = 0; offset < chunk.size(); offset++) {
                 results.add(new Result(chunk.get(offset), projected.get(offset)));
             }
@@ -184,15 +198,15 @@ public class RecoveryVerifier {
     }
 
     private Outcome counterOutcome(
-            RecoveryRule rule, MetricQueries.Result result, ObjectNode node) {
-        if (result.truncated()) return Outcome.insufficient("TRUNCATED");
-        if (result.series().isEmpty()) return Outcome.insufficient("NO_DATA");
+            RecoveryRule rule, Result result, ObjectNode node) {
+        // Server-side reset-aware increase avoids the raw 2000-row ceiling that used to make recovery inconclusive.
         List<MetricQueries.CounterChange> changes;
         try {
-            changes = metrics.counterChanges(result);
+            changes = bulkheads.recovery(() -> metrics.counterChanges(result.query()));
         } catch (BusinessException invalid) {
             return Outcome.insufficient(invalid.code());
         }
+        if (changes.isEmpty()) return Outcome.insufficient("NO_DATA");
         ArrayNode seriesNodes = node.putArray("series");
         boolean notMet = false;
         boolean insufficient = false;

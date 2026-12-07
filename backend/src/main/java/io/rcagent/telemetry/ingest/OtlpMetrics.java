@@ -53,7 +53,7 @@ final class OtlpMetrics {
         return List.copyOf(result);
     }
     private void checkBudget(int accepted,int rejected) {
-        if (accepted+rejected>MAX_ITEMS) throw invalid("OTLP_EXPANSION_LIMIT","每条消息的投影与隔离记录总数不可超过 500");
+        if (accepted+rejected>MAX_ITEMS) throw invalid("OTLP_EXPANSION_LIMIT","每条消息的投影与隔离记录总数不可超过 "+MAX_ITEMS);
     }
     private Supplier<Identity> resourceIdentity(ResourceMetrics resource) {
         try {
@@ -77,7 +77,8 @@ final class OtlpMetrics {
                 var point=metric.getHistogram().getDataPoints(index);
                 if ((point.getFlags()&1)==0) histogram(rows,identity,scope,name,unit,point);
             }
-            default -> throw invalid("OTLP_METRIC_UNSUPPORTED","仅支持 Gauge、累计 Sum 与累计显式桶 Histogram");
+            case SUMMARY -> summary(rows,identity,scope,name,unit,metric.getSummary().getDataPoints(index));
+            default -> throw invalid("OTLP_METRIC_UNSUPPORTED","仅支持 Gauge、累计 Sum、累计显式桶 Histogram 与 Summary");
         }
     }
     private void cumulative(int temporality) {
@@ -94,12 +95,14 @@ final class OtlpMetrics {
             }
             default -> throw invalid("OTLP_NUMBER_MISSING","缺失指标值不能替换为零");
         };
-        var labels=values.attributes(point.getAttributesList(),true); unique(labels,"otel_metric_type",sourceType); unique(labels,"otel_source_unit",unit); values.scope(labels,scope.getScope(),scope.getSchemaUrl(),true);
+        var labels=values.attributes(point.getAttributesList(),true); unique(labels,"otel_metric_type",sourceType); unique(labels,"otel_source_unit",unit);
+        values.resource(identity,labels,true); values.scope(labels,scope.getScope(),scope.getSchemaUrl(),true);
         sample(output,identity,name,unit,kind,time(point.getTimeUnixNano(),false),labels,value);
     }
     private void histogram(List<MetricSample> output,Identity identity,ScopeMetrics scope,String name,String unit,HistogramDataPoint point) {
         Instant time=time(point.getTimeUnixNano(),false);
-        var labels=values.attributes(point.getAttributesList(),true); unique(labels,"otel_metric_type","histogram"); unique(labels,"otel_source_unit",unit); values.scope(labels,scope.getScope(),scope.getSchemaUrl(),true);
+        var labels=values.attributes(point.getAttributesList(),true); unique(labels,"otel_metric_type","histogram"); unique(labels,"otel_source_unit",unit);
+        values.resource(identity,labels,true); values.scope(labels,scope.getScope(),scope.getSchemaUrl(),true);
         BigInteger count=unsigned(point.getCount());
         double countValue=exactCount(count);
         boolean buckets=point.getBucketCountsCount()!=0;
@@ -122,6 +125,20 @@ final class OtlpMetrics {
         sample(output,identity,name+".count","1",MetricKind.COUNTER,time,labels,countValue);
         // Histogram observations may be negative: cumulative sum is not assumed monotonic.
         if (point.hasSum()) sample(output,identity,name+".sum",unit,MetricKind.GAUGE,time,labels,point.getSum());
+    }
+    /** Summary already carries server-computed quantiles; project them as gauges instead of discarding the datapoint. */
+    private void summary(List<MetricSample> output,Identity identity,ScopeMetrics scope,String name,String unit,SummaryDataPoint point) {
+        Instant time=time(point.getTimeUnixNano(),false);
+        var labels=values.attributes(point.getAttributesList(),true); unique(labels,"otel_metric_type","summary"); unique(labels,"otel_source_unit",unit);
+        values.resource(identity,labels,true); values.scope(labels,scope.getScope(),scope.getSchemaUrl(),true);
+        sample(output,identity,name+".count","1",MetricKind.COUNTER,time,labels,exactCount(unsigned(point.getCount())));
+        sample(output,identity,name+".sum",unit,MetricKind.GAUGE,time,labels,point.getSum());
+        for (var quantile:point.getQuantileValuesList()) {
+            if (!Double.isFinite(quantile.getQuantile()) || quantile.getQuantile()<0 || quantile.getQuantile()>1)
+                throw invalid("OTLP_SUMMARY_INVALID","Summary 分位点必须位于 0–1");
+            var quantileLabels=new TreeMap<>(labels); unique(quantileLabels,"quantile",Double.toString(quantile.getQuantile()));
+            sample(output,identity,name+".quantile","1",MetricKind.GAUGE,time,quantileLabels,quantile.getValue());
+        }
     }
     private BigInteger unsigned(long value) { return new BigInteger(Long.toUnsignedString(value)); }
     private double exactCount(BigInteger value) {

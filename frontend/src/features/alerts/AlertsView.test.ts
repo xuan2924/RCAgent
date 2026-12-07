@@ -15,7 +15,7 @@ const event: AlertEvent = { id: 'b'.repeat(64), alertId: row.id, groupId: 'c'.re
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z' })
+  vi.mocked(discoverServices).mockResolvedValue({ services: [], truncated: false, start: '2026-01-01T00:00:00.000Z', end: '2026-01-01T01:00:00.000Z', nextCursor: null })
   vi.mocked(alerts.list).mockResolvedValue({ items: [row], hasMore: false, nextCursor: null })
   vi.mocked(alerts.get).mockResolvedValue({ alert: row, labels: { service_name: 'orders' } })
   vi.mocked(alerts.events).mockResolvedValue({ items: [event], hasMore: false, nextCursor: null })
@@ -143,7 +143,7 @@ it('allows launching diagnosis for unlinked alerts with prefilled service, sympt
     services: ['billing-api'],
     truncated: false,
     start: '2026-01-01T00:00:00.000Z',
-    end: '2026-01-01T01:00:00.000Z',
+    end: '2026-01-01T01:00:00.000Z', nextCursor: null,
   })
   vi.mocked(alerts.list).mockResolvedValue({
     items: [{
