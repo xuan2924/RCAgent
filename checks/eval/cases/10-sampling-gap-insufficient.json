@@ -1,0 +1,26 @@
+{
+  "id": "10-sampling-gap-insufficient",
+  "title": "采样缺失，诚实输出证据不足",
+  "expectedVerdict": "INSUFFICIENT_EVIDENCE",
+  "expectedRootCause": [],
+  "requiredTools": ["query_metrics"],
+  "task": {
+    "service": "orders",
+    "symptom": "接口变慢但没有可用指标",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "query_metrics": {
+      "source": "CLICKHOUSE_QUERY_METRICS",
+      "hasObservations": false,
+      "content": {"series": [], "coverage": "sampling gap"},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "gap", "name": "query_metrics", "arguments": {"name": "http.server.request.duration", "kind": "GAUGE"}}], "usage": {"inputTokens": 40, "outputTokens": 8, "totalTokens": 48, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "INSUFFICIENT_EVIDENCE", "summary": "指标采样存在缺口，无法判断根因", "affectedServices": [], "causes": [], "observations": [], "missingData": ["该时间窗指标采样缺失"], "uncertainties": [], "recommendations": []}, "usage": {"inputTokens": 64, "outputTokens": 20, "totalTokens": 84, "finishReason": "STOP"}}
+  ]
+}

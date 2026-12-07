@@ -1,0 +1,27 @@
+{
+  "id": "11-ingestion-lag-insufficient",
+  "title": "入库水位滞后，不能判健康",
+  "expectedVerdict": "INSUFFICIENT_EVIDENCE",
+  "expectedRootCause": [],
+  "requiredTools": ["query_logs"],
+  "task": {
+    "service": "orders",
+    "symptom": "日志查询返回空，需判断是否正常",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "query_logs": {
+      "source": "CLICKHOUSE_LOGS",
+      "hasObservations": false,
+      "ingestionLagging": true,
+      "content": {"rows": [], "watermark": "lagging"},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "lag", "name": "query_logs", "arguments": {"severity": "ERROR"}}], "usage": {"inputTokens": 38, "outputTokens": 7, "totalTokens": 45, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "INSUFFICIENT_EVIDENCE", "summary": "日志窗口尚未入库，无法判断", "affectedServices": [], "causes": [], "observations": [], "missingData": ["入库水位落后于任务窗口"], "uncertainties": [], "recommendations": []}, "usage": {"inputTokens": 62, "outputTokens": 18, "totalTokens": 80, "finishReason": "STOP"}}
+  ]
+}

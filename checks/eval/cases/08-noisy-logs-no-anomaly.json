@@ -1,0 +1,26 @@
+{
+  "id": "08-noisy-logs-no-anomaly",
+  "title": "日志噪音干扰但无异常",
+  "expectedVerdict": "NO_ANOMALY_OBSERVED",
+  "expectedRootCause": [],
+  "requiredTools": ["query_logs"],
+  "task": {
+    "service": "orders",
+    "symptom": "监控提示错误日志增多",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "query_logs": {
+      "source": "CLICKHOUSE_LOGS",
+      "hasObservations": true,
+      "content": {"rows": [{"severity": "WARN", "message": "retrying idempotent request"}, {"severity": "INFO", "message": "noise from health probe"}]},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "noise", "name": "query_logs", "arguments": {"severity": "WARN"}}], "usage": {"inputTokens": 38, "outputTokens": 8, "totalTokens": 46, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "NO_ANOMALY_OBSERVED", "summary": "窗口内只有健康探针与幂等重试噪音", "affectedServices": ["orders"], "causes": [], "observations": [{"description": "日志仅包含 WARN/INFO 噪音，无错误", "evidenceIds": ["{{evidence:0}}"]}], "missingData": [], "uncertainties": ["告警阈值可能过敏感"], "recommendations": []}, "usage": {"inputTokens": 66, "outputTokens": 22, "totalTokens": 88, "finishReason": "STOP"}}
+  ]
+}

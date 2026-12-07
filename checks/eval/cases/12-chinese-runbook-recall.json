@@ -1,0 +1,33 @@
+{
+  "id": "12-chinese-runbook-recall",
+  "title": "长篇中文 Runbook 知识召回",
+  "expectedVerdict": "CANDIDATES",
+  "expectedRootCause": ["连接池"],
+  "requiredTools": ["search_knowledge", "query_logs"],
+  "task": {
+    "service": "orders",
+    "symptom": "连接池耗尽并伴随超时",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "search_knowledge": {
+      "source": "KNOWLEDGE",
+      "hasObservations": false,
+      "content": {"entries": [{"title": "订单服务连接池耗尽处置 Runbook", "version": 3, "matchMode": "hybrid", "content": "当连接池 pending_requests 持续升高时，先确认是否存在长事务或未关闭连接，再评估扩容连接池。历史案例显示，连接泄漏通常发生在批量导入路径；处置前必须确认备份与回滚步骤。"}]},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    },
+    "query_logs": {
+      "source": "CLICKHOUSE_LOGS",
+      "hasObservations": true,
+      "content": {"rows": [{"severity": "ERROR", "message": "connection pool exhausted, 40 waiters"}]},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "runbook", "name": "search_knowledge", "arguments": {"query": "订单连接池耗尽处置", "limit": 3}}], "usage": {"inputTokens": 50, "outputTokens": 14, "totalTokens": 64, "finishReason": "TOOL_EXECUTION"}},
+    {"calls": [{"id": "logs", "name": "query_logs", "arguments": {"severity": "ERROR"}}], "usage": {"inputTokens": 90, "outputTokens": 12, "totalTokens": 102, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "CANDIDATES", "summary": "连接池耗尽与历史 Runbook 描述一致", "affectedServices": ["orders"], "causes": [{"description": "连接池耗尽，按中文 Runbook 排查长事务与连接泄漏", "evidenceIds": ["{{evidence:1}}"]}], "observations": [{"description": "日志确认连接池耗尽与 40 个等待者", "evidenceIds": ["{{evidence:1}}"]}], "missingData": [], "uncertainties": ["Runbook 为历史参考，未确认本次泄漏路径"], "recommendations": []}, "usage": {"inputTokens": 140, "outputTokens": 42, "totalTokens": 182, "finishReason": "STOP"}}
+  ]
+}

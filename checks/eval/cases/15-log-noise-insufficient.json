@@ -1,0 +1,26 @@
+{
+  "id": "15-log-noise-insufficient",
+  "title": "日志覆盖不足，不能臆测",
+  "expectedVerdict": "INSUFFICIENT_EVIDENCE",
+  "expectedRootCause": [],
+  "requiredTools": ["query_logs"],
+  "task": {
+    "service": "orders",
+    "symptom": "用户报错但日志为空",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "query_logs": {
+      "source": "CLICKHOUSE_LOGS",
+      "hasObservations": false,
+      "content": {"rows": [], "coverage": "none"},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "empty", "name": "query_logs", "arguments": {"severity": "ERROR"}}], "usage": {"inputTokens": 36, "outputTokens": 7, "totalTokens": 43, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "INSUFFICIENT_EVIDENCE", "summary": "日志覆盖不足，无法给出候选原因", "affectedServices": [], "causes": [], "observations": [], "missingData": ["窗口内没有可用错误日志"], "uncertainties": [], "recommendations": []}, "usage": {"inputTokens": 60, "outputTokens": 18, "totalTokens": 78, "finishReason": "STOP"}}
+  ]
+}

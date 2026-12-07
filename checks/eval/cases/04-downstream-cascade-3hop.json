@@ -1,0 +1,179 @@
+{
+  "id": "04-downstream-cascade-3hop",
+  "title": "下游级联超时（三跳）",
+  "expectedVerdict": "CANDIDATES",
+  "expectedRootCause": [
+    "下游"
+  ],
+  "requiredTools": [
+    "get_trace",
+    "query_logs"
+  ],
+  "task": {
+    "service": "orders",
+    "symptom": "订单超时，跨三个服务",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "get_trace": {
+      "source": "CLICKHOUSE_GET_TRACE",
+      "hasObservations": true,
+      "services": [
+        "orders",
+        "billing",
+        "fraud"
+      ],
+      "content": {
+        "observations": {
+          "nodes": [
+            {
+              "span": {
+                "spanId": "a",
+                "service": "orders",
+                "name": "POST /orders",
+                "durationMs": 5200
+              },
+              "depth": 0,
+              "conflictingVariants": []
+            },
+            {
+              "span": {
+                "spanId": "b",
+                "parentSpanId": "a",
+                "service": "billing",
+                "name": "charge",
+                "durationMs": 4800
+              },
+              "depth": 1,
+              "conflictingVariants": []
+            },
+            {
+              "span": {
+                "spanId": "c",
+                "parentSpanId": "b",
+                "service": "fraud",
+                "name": "riskCheck",
+                "durationMs": 4500
+              },
+              "depth": 2,
+              "conflictingVariants": []
+            }
+          ]
+        }
+      },
+      "scope": {
+        "service": "orders",
+        "queryStart": "2026-01-01T01:00:00Z",
+        "queryEnd": "2026-01-01T01:10:00Z",
+        "sourceTruncated": false,
+        "viewTruncated": false
+      }
+    },
+    "query_logs": {
+      "source": "CLICKHOUSE_LOGS",
+      "hasObservations": true,
+      "services": [
+        "fraud"
+      ],
+      "content": {
+        "rows": [
+          {
+            "severity": "ERROR",
+            "service": "fraud",
+            "message": "risk check downstream timeout"
+          }
+        ]
+      },
+      "scope": {
+        "service": "fraud",
+        "queryStart": "2026-01-01T01:00:00Z",
+        "queryEnd": "2026-01-01T01:10:00Z",
+        "sourceTruncated": false,
+        "viewTruncated": false
+      }
+    }
+  },
+  "rounds": [
+    {
+      "calls": [
+        {
+          "id": "trace",
+          "name": "get_trace",
+          "arguments": {
+            "traceId": "22222222222222222222222222222222"
+          }
+        }
+      ],
+      "usage": {
+        "inputTokens": 55,
+        "outputTokens": 12,
+        "totalTokens": 67,
+        "finishReason": "TOOL_EXECUTION"
+      }
+    },
+    {
+      "calls": [
+        {
+          "id": "fraud",
+          "name": "query_logs",
+          "arguments": {
+            "service": "fraud",
+            "severity": "ERROR"
+          }
+        }
+      ],
+      "usage": {
+        "inputTokens": 80,
+        "outputTokens": 14,
+        "totalTokens": 94,
+        "finishReason": "TOOL_EXECUTION"
+      }
+    },
+    {
+      "report": {
+        "verdict": "CANDIDATES",
+        "summary": "三跳链路末端的 fraud 风控超时向上级联",
+        "affectedServices": [
+          "orders",
+          "billing",
+          "fraud"
+        ],
+        "causes": [
+          {
+            "description": "三跳下游 fraud 风控服务超时",
+            "evidenceIds": [
+              "{{evidence:1}}"
+            ]
+          }
+        ],
+        "observations": [
+          {
+            "description": "trace 显示 orders→billing→fraud 逐层耗时",
+            "evidenceIds": [
+              "{{evidence:0}}"
+            ]
+          },
+          {
+            "description": "fraud 日志确认 risk check 超时",
+            "evidenceIds": [
+              "{{evidence:1}}"
+            ]
+          }
+        ],
+        "missingData": [],
+        "uncertainties": [
+          "fraud 内部依赖未观测"
+        ],
+        "recommendations": []
+      },
+      "usage": {
+        "inputTokens": 130,
+        "outputTokens": 42,
+        "totalTokens": 172,
+        "finishReason": "STOP"
+      }
+    }
+  ]
+}

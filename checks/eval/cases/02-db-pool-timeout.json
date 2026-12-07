@@ -1,0 +1,26 @@
+{
+  "id": "02-db-pool-timeout",
+  "title": "连接池排队超时",
+  "expectedVerdict": "CANDIDATES",
+  "expectedRootCause": ["连接池"],
+  "requiredTools": ["compare_metric_baseline"],
+  "task": {
+    "service": "orders",
+    "symptom": "接口 P99 升高，数据库等待明显",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "compare_metric_baseline": {
+      "source": "CLICKHOUSE_METRIC_BASELINE",
+      "hasObservations": true,
+      "content": {"observations": {"current": [{"mean": 42}], "baseline": [{"mean": 2}]}},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:05:00Z", "queryEnd": "2026-01-01T01:10:00Z", "baselineStart": "2026-01-01T01:00:00Z", "baselineEnd": "2026-01-01T01:05:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "metric", "name": "compare_metric_baseline", "arguments": {"name": "db.client.connection.pending_requests", "kind": "GAUGE", "start": "2026-01-01T01:05:00Z"}}], "usage": {"inputTokens": 48, "outputTokens": 10, "totalTokens": 58, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "CANDIDATES", "summary": "连接池等待请求较基线上升 21 倍", "affectedServices": ["orders"], "causes": [{"description": "数据库连接池排队超时", "evidenceIds": ["{{evidence:0}}"]}], "observations": [{"description": "pending_requests 均值由 2 升至 42", "evidenceIds": ["{{evidence:0}}"]}], "missingData": [], "uncertainties": [], "recommendations": []}, "usage": {"inputTokens": 70, "outputTokens": 26, "totalTokens": 96, "finishReason": "STOP"}}
+  ]
+}

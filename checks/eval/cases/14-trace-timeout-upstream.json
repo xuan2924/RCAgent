@@ -1,0 +1,36 @@
+{
+  "id": "14-trace-timeout-upstream",
+  "title": "调用链定位上游超时",
+  "expectedVerdict": "CANDIDATES",
+  "expectedRootCause": ["超时"],
+  "requiredTools": ["search_traces", "get_trace"],
+  "task": {
+    "service": "orders",
+    "symptom": "慢请求占比升高",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "search_traces": {
+      "source": "CLICKHOUSE_SEARCH_TRACES",
+      "hasObservations": true,
+      "content": {"traces": [{"traceId": "33333333333333333333333333333333", "durationMs": 4500, "status": "SLOW"}]},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    },
+    "get_trace": {
+      "source": "CLICKHOUSE_GET_TRACE",
+      "hasObservations": true,
+      "content": {"observations": {"nodes": [
+        {"span": {"spanId": "a", "service": "orders", "name": "GET /orders/{id}", "durationMs": 4500}, "depth": 0, "conflictingVariants": []},
+        {"span": {"spanId": "b", "parentSpanId": "a", "service": "orders", "name": "db.query", "durationMs": 4400, "status": "TIMEOUT"}, "depth": 1, "conflictingVariants": []}
+      ]}},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "slow", "name": "search_traces", "arguments": {"status": "ERROR", "minDurationMs": 1000}}], "usage": {"inputTokens": 44, "outputTokens": 10, "totalTokens": 54, "finishReason": "TOOL_EXECUTION"}},
+    {"calls": [{"id": "trace", "name": "get_trace", "arguments": {"traceId": "33333333333333333333333333333333"}}], "usage": {"inputTokens": 66, "outputTokens": 12, "totalTokens": 78, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "CANDIDATES", "summary": "慢请求集中在数据库查询超时", "affectedServices": ["orders"], "causes": [{"description": "调用链显示数据库查询超时是慢请求来源", "evidenceIds": ["{{evidence:1}}"]}], "observations": [{"description": "慢 trace 列表包含 4.5s 请求", "evidenceIds": ["{{evidence:0}}"]}, {"description": "db.query span 状态为 TIMEOUT", "evidenceIds": ["{{evidence:1}}"]}], "missingData": [], "uncertainties": ["数据库内部原因未观测"], "recommendations": []}, "usage": {"inputTokens": 120, "outputTokens": 38, "totalTokens": 158, "finishReason": "STOP"}}
+  ]
+}

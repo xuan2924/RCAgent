@@ -1,0 +1,26 @@
+{
+  "id": "06-k8s-cpu-throttle",
+  "title": "Kubernetes CPU 限流",
+  "expectedVerdict": "CANDIDATES",
+  "expectedRootCause": ["CPU"],
+  "requiredTools": ["query_metrics"],
+  "task": {
+    "service": "orders",
+    "symptom": "容器延迟升高，CPU 配额长期打满",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "query_metrics": {
+      "source": "CLICKHOUSE_QUERY_METRICS",
+      "hasObservations": true,
+      "content": {"series": [{"instance": "orders-0", "labels": {}, "points": [{"at": "2026-01-01T01:05:00Z", "value": 98}]}]},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "cpu", "name": "query_metrics", "arguments": {"name": "container.cpu.throttled", "kind": "GAUGE"}}], "usage": {"inputTokens": 42, "outputTokens": 9, "totalTokens": 51, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "CANDIDATES", "summary": "容器 CPU 配额持续限流", "affectedServices": ["orders"], "causes": [{"description": "K8s CPU 限流导致处理延迟", "evidenceIds": ["{{evidence:0}}"]}], "observations": [{"description": "CPU 限流指标达到 98", "evidenceIds": ["{{evidence:0}}"]}], "missingData": [], "uncertainties": [], "recommendations": []}, "usage": {"inputTokens": 70, "outputTokens": 24, "totalTokens": 94, "finishReason": "STOP"}}
+  ]
+}

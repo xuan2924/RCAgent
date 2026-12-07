@@ -1,0 +1,155 @@
+{
+  "id": "17-multihop-topology",
+  "title": "拓扑发现多跳依赖异常",
+  "expectedVerdict": "CANDIDATES",
+  "expectedRootCause": [
+    "下游"
+  ],
+  "requiredTools": [
+    "query_topology",
+    "query_logs"
+  ],
+  "task": {
+    "service": "orders",
+    "symptom": "订单服务延迟升高，依赖关系不明",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "query_topology": {
+      "source": "CLICKHOUSE_QUERY_TOPOLOGY",
+      "hasObservations": true,
+      "content": {
+        "observations": {
+          "nodes": [
+            {
+              "service": "orders",
+              "conflictingSpans": 0
+            },
+            {
+              "service": "inventory",
+              "conflictingSpans": 0
+            }
+          ],
+          "edges": [
+            {
+              "source": "orders",
+              "target": "inventory"
+            }
+          ]
+        }
+      },
+      "scope": {
+        "service": "orders",
+        "queryStart": "2026-01-01T01:00:00Z",
+        "queryEnd": "2026-01-01T01:10:00Z",
+        "sourceTruncated": false,
+        "viewTruncated": false
+      }
+    },
+    "query_logs": {
+      "source": "CLICKHOUSE_LOGS",
+      "hasObservations": true,
+      "services": [
+        "inventory"
+      ],
+      "content": {
+        "rows": [
+          {
+            "severity": "ERROR",
+            "service": "inventory",
+            "message": "stock reservation timeout"
+          }
+        ]
+      },
+      "scope": {
+        "service": "inventory",
+        "queryStart": "2026-01-01T01:00:00Z",
+        "queryEnd": "2026-01-01T01:10:00Z",
+        "sourceTruncated": false,
+        "viewTruncated": false
+      }
+    }
+  },
+  "rounds": [
+    {
+      "calls": [
+        {
+          "id": "topology",
+          "name": "query_topology",
+          "arguments": {
+            "service": "orders"
+          }
+        }
+      ],
+      "usage": {
+        "inputTokens": 42,
+        "outputTokens": 10,
+        "totalTokens": 52,
+        "finishReason": "TOOL_EXECUTION"
+      }
+    },
+    {
+      "calls": [
+        {
+          "id": "inventory",
+          "name": "query_logs",
+          "arguments": {
+            "service": "inventory",
+            "severity": "ERROR"
+          }
+        }
+      ],
+      "usage": {
+        "inputTokens": 64,
+        "outputTokens": 12,
+        "totalTokens": 76,
+        "finishReason": "TOOL_EXECUTION"
+      }
+    },
+    {
+      "report": {
+        "verdict": "CANDIDATES",
+        "summary": "拓扑授权的下游库存服务出现超时",
+        "affectedServices": [
+          "orders",
+          "inventory"
+        ],
+        "causes": [
+          {
+            "description": "下游 inventory 库存预留超时导致订单延迟",
+            "evidenceIds": [
+              "{{evidence:1}}"
+            ]
+          }
+        ],
+        "observations": [
+          {
+            "description": "拓扑显示 orders 依赖 inventory",
+            "evidenceIds": [
+              "{{evidence:0}}"
+            ]
+          },
+          {
+            "description": "库存日志确认预留超时",
+            "evidenceIds": [
+              "{{evidence:1}}"
+            ]
+          }
+        ],
+        "missingData": [],
+        "uncertainties": [
+          "库存内部实现未观测"
+        ],
+        "recommendations": []
+      },
+      "usage": {
+        "inputTokens": 110,
+        "outputTokens": 36,
+        "totalTokens": 146,
+        "finishReason": "STOP"
+      }
+    }
+  ]
+}

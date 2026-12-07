@@ -1,0 +1,26 @@
+{
+  "id": "07-k8s-oom-kill",
+  "title": "容器 OOMKill",
+  "expectedVerdict": "CANDIDATES",
+  "expectedRootCause": ["OOM"],
+  "requiredTools": ["query_logs"],
+  "task": {
+    "service": "orders",
+    "symptom": "实例反复重启",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "query_logs": {
+      "source": "CLICKHOUSE_LOGS",
+      "hasObservations": true,
+      "content": {"rows": [{"severity": "ERROR", "message": "container OOMKilled, exit code 137", "instance": "orders-1"}]},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "oom", "name": "query_logs", "arguments": {"severity": "ERROR"}}], "usage": {"inputTokens": 40, "outputTokens": 9, "totalTokens": 49, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "CANDIDATES", "summary": "订单实例因内存超限被内核终止", "affectedServices": ["orders"], "causes": [{"description": "容器 OOMKill 导致实例反复重启", "evidenceIds": ["{{evidence:0}}"]}], "observations": [{"description": "日志出现 OOMKilled 与退出码 137", "evidenceIds": ["{{evidence:0}}"]}], "missingData": [], "uncertainties": [], "recommendations": []}, "usage": {"inputTokens": 68, "outputTokens": 24, "totalTokens": 92, "finishReason": "STOP"}}
+  ]
+}

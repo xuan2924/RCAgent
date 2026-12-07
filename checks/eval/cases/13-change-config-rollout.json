@@ -1,0 +1,26 @@
+{
+  "id": "13-change-config-rollout",
+  "title": "配置中心错误变更",
+  "expectedVerdict": "CANDIDATES",
+  "expectedRootCause": ["配置"],
+  "requiredTools": ["query_change_events"],
+  "task": {
+    "service": "orders",
+    "symptom": "配置刷新后接口行为异常",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "query_change_events": {
+      "source": "CHANGE_EVENTS",
+      "hasObservations": true,
+      "content": {"changes": [{"type": "CONFIG", "service": "orders", "key": "orders.timeout", "oldValue": "500ms", "newValue": "50ms", "at": "2026-01-01T01:03:00Z"}]},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "config", "name": "query_change_events", "arguments": {"service": "orders", "changeType": "CONFIG"}}], "usage": {"inputTokens": 44, "outputTokens": 10, "totalTokens": 54, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "CANDIDATES", "summary": "超时配置被错误下调到 50ms", "affectedServices": ["orders"], "causes": [{"description": "配置中心错误变更将订单超时下调", "evidenceIds": ["{{evidence:0}}"]}], "observations": [{"description": "变更事件显示 timeout 从 500ms 改为 50ms", "evidenceIds": ["{{evidence:0}}"]}], "missingData": [], "uncertainties": [], "recommendations": []}, "usage": {"inputTokens": 78, "outputTokens": 26, "totalTokens": 104, "finishReason": "STOP"}}
+  ]
+}

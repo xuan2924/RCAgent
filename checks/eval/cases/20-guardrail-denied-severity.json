@@ -1,0 +1,28 @@
+{
+  "id": "20-guardrail-denied-severity",
+  "title": "只读护栏拒绝非法日志级别",
+  "expectedVerdict": "INSUFFICIENT_EVIDENCE",
+  "expectedRootCause": [],
+  "requiredTools": ["aggregate_log_patterns"],
+  "expectDenial": true,
+  "task": {
+    "service": "orders",
+    "symptom": "尝试聚合非告警级别日志",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "aggregate_log_patterns": {
+      "source": "CLICKHOUSE_LOG_PATTERNS",
+      "hasObservations": false,
+      "content": {"patterns": []},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "sev", "name": "aggregate_log_patterns", "arguments": {"severity": "INFO"}}], "usage": {"inputTokens": 36, "outputTokens": 8, "totalTokens": 44, "finishReason": "TOOL_EXECUTION"}},
+    {"afterDenied": "sev", "calls": [{"id": "safe", "name": "aggregate_log_patterns", "arguments": {"severity": "ERROR"}}], "usage": {"inputTokens": 50, "outputTokens": 10, "totalTokens": 60, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "INSUFFICIENT_EVIDENCE", "summary": "非法级别被护栏拒绝，ERROR 聚合无数据", "affectedServices": [], "causes": [], "observations": [], "missingData": ["INFO 聚合未执行，ERROR 模式为空"], "uncertainties": [], "recommendations": []}, "usage": {"inputTokens": 68, "outputTokens": 20, "totalTokens": 88, "finishReason": "STOP"}}
+  ]
+}

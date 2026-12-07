@@ -22,7 +22,7 @@ final class ProtocolReplay {
     record Input(String service,String symptom,Instant start,Instant end,List<JsonNode> events) {}
     record Call(String id,String name,JsonNode arguments) {}
     record Round(List<Call> calls,JsonNode report,DiagnosticModel.Usage usage,String afterDenied) {}
-    record Output(String source,boolean hasObservations,JsonNode content,DiagnosticTools.EvidenceScope scope) {}
+    record Output(String source,boolean hasObservations,JsonNode content,DiagnosticTools.EvidenceScope scope,boolean ingestionLagging,Set<String> services) {}
     record Trace(Input task,List<Round> rounds,Map<String,Output> returns) {}
     record Saved(String source,DiagnosticTools.EvidenceScope scope,String contentDigest,boolean observed) {}
     record Receipt(int round,String mode,String state,DiagnosticModel.Usage usage) {}
@@ -66,6 +66,7 @@ final class ProtocolReplay {
             if(round.report()!=null) {
                 String report=round.report().toString();
                 for(int i=0;i<journal.ids.size();i++) report=report.replace(marker(i),journal.ids.get(i).toString());
+                if(report.contains("{{evidence:")) throw new AssertionError("Unresolved evidence marker; saved="+journal.ids.size()+" report="+report);
                 calls.add(new DiagnosticModel.Call("report","submit_report",report));
             }
             return new DiagnosticModel.Turn(null,calls,round.usage());
@@ -75,7 +76,10 @@ final class ProtocolReplay {
             assertThat(output.source()).isEqualTo(ToolDefinitions.require(call.name()).source());
             assertThat(output.scope().service()).isEqualTo(scope.service());
             executed.add(call.name()+":"+call.id());
-            return new DiagnosticTools.Result(output.source(),output.content().toString(),output.hasObservations(),output.hasObservations()?Set.of(scope.service()):Set.of(),Set.of(),output.scope());
+            var services=output.services()==null||output.services().isEmpty()
+                    ?(output.hasObservations()?Set.of(scope.service()):Set.<String>of())
+                    :output.services();
+            return new DiagnosticTools.Result(output.source(),output.content().toString(),output.hasObservations(),services,Set.of(),output.scope(),output.ingestionLagging());
         };
         var policy=ToolPolicy.defaults(); var allowed=ToolDefinitions.effectiveTools(policy);
         var limits=new AgentLimits(trace.rounds().size(),8,60000,16000); var budget=new RunBudget(limits);

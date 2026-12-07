@@ -11,6 +11,7 @@ frontend/dist/
 .vscode/
 checks/performance/.runs/
 checks/performance/results/
+checks/eval/results/
 
 # 本地 agent 工作区与票面草稿
 /.claude/

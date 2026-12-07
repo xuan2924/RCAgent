@@ -1,0 +1,26 @@
+{
+  "id": "09-normal-traffic-no-anomaly",
+  "title": "正常流量无异常",
+  "expectedVerdict": "NO_ANOMALY_OBSERVED",
+  "expectedRootCause": [],
+  "requiredTools": ["query_metrics"],
+  "task": {
+    "service": "orders",
+    "symptom": "例行巡检，确认服务健康",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "query_metrics": {
+      "source": "CLICKHOUSE_QUERY_METRICS",
+      "hasObservations": true,
+      "content": {"series": [{"instance": "orders-0", "labels": {}, "points": [{"at": "2026-01-01T01:05:00Z", "value": 12}]}]},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "traffic", "name": "query_metrics", "arguments": {"name": "http.server.request.count", "kind": "COUNTER"}}], "usage": {"inputTokens": 40, "outputTokens": 8, "totalTokens": 48, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "NO_ANOMALY_OBSERVED", "summary": "流量与错误率均在正常范围", "affectedServices": ["orders"], "causes": [], "observations": [{"description": "请求计数平稳，无异常跃迁", "evidenceIds": ["{{evidence:0}}"]}], "missingData": [], "uncertainties": [], "recommendations": []}, "usage": {"inputTokens": 66, "outputTokens": 20, "totalTokens": 86, "finishReason": "STOP"}}
+  ]
+}

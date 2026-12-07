@@ -1,0 +1,166 @@
+{
+  "id": "03-downstream-cascade-2hop",
+  "title": "下游级联超时（两跳）",
+  "expectedVerdict": "CANDIDATES",
+  "expectedRootCause": [
+    "下游"
+  ],
+  "requiredTools": [
+    "get_trace",
+    "query_logs"
+  ],
+  "task": {
+    "service": "orders",
+    "symptom": "下单请求超时，疑似下游依赖变慢",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "get_trace": {
+      "source": "CLICKHOUSE_GET_TRACE",
+      "hasObservations": true,
+      "services": [
+        "orders",
+        "billing"
+      ],
+      "content": {
+        "observations": {
+          "nodes": [
+            {
+              "span": {
+                "spanId": "a",
+                "service": "orders",
+                "name": "POST /orders",
+                "durationMs": 4200
+              },
+              "depth": 0,
+              "conflictingVariants": []
+            },
+            {
+              "span": {
+                "spanId": "b",
+                "parentSpanId": "a",
+                "service": "billing",
+                "name": "charge",
+                "durationMs": 3900
+              },
+              "depth": 1,
+              "conflictingVariants": []
+            }
+          ]
+        }
+      },
+      "scope": {
+        "service": "orders",
+        "queryStart": "2026-01-01T01:00:00Z",
+        "queryEnd": "2026-01-01T01:10:00Z",
+        "sourceTruncated": false,
+        "viewTruncated": false
+      }
+    },
+    "query_logs": {
+      "source": "CLICKHOUSE_LOGS",
+      "hasObservations": true,
+      "services": [
+        "billing"
+      ],
+      "content": {
+        "rows": [
+          {
+            "severity": "ERROR",
+            "service": "billing",
+            "message": "upstream billing timeout after 3900ms"
+          }
+        ]
+      },
+      "scope": {
+        "service": "billing",
+        "queryStart": "2026-01-01T01:00:00Z",
+        "queryEnd": "2026-01-01T01:10:00Z",
+        "sourceTruncated": false,
+        "viewTruncated": false
+      }
+    }
+  },
+  "rounds": [
+    {
+      "calls": [
+        {
+          "id": "trace",
+          "name": "get_trace",
+          "arguments": {
+            "traceId": "11111111111111111111111111111111"
+          }
+        }
+      ],
+      "usage": {
+        "inputTokens": 50,
+        "outputTokens": 12,
+        "totalTokens": 62,
+        "finishReason": "TOOL_EXECUTION"
+      }
+    },
+    {
+      "calls": [
+        {
+          "id": "billing",
+          "name": "query_logs",
+          "arguments": {
+            "service": "billing",
+            "severity": "ERROR"
+          }
+        }
+      ],
+      "usage": {
+        "inputTokens": 70,
+        "outputTokens": 14,
+        "totalTokens": 84,
+        "finishReason": "TOOL_EXECUTION"
+      }
+    },
+    {
+      "report": {
+        "verdict": "CANDIDATES",
+        "summary": "订单链路被 billing 慢调用拖垮",
+        "affectedServices": [
+          "orders",
+          "billing"
+        ],
+        "causes": [
+          {
+            "description": "下游 billing 服务超时时级联影响订单接口",
+            "evidenceIds": [
+              "{{evidence:1}}"
+            ]
+          }
+        ],
+        "observations": [
+          {
+            "description": "调用链显示 billing charge span 耗时 3.9s",
+            "evidenceIds": [
+              "{{evidence:0}}"
+            ]
+          },
+          {
+            "description": "billing 错误日志确认超时",
+            "evidenceIds": [
+              "{{evidence:1}}"
+            ]
+          }
+        ],
+        "missingData": [],
+        "uncertainties": [
+          "billing 内部原因未观测"
+        ],
+        "recommendations": []
+      },
+      "usage": {
+        "inputTokens": 120,
+        "outputTokens": 40,
+        "totalTokens": 160,
+        "finishReason": "STOP"
+      }
+    }
+  ]
+}

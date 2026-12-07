@@ -1,0 +1,33 @@
+{
+  "id": "05-bad-deploy-error-spike",
+  "title": "错误发布引入异常峰值",
+  "expectedVerdict": "CANDIDATES",
+  "expectedRootCause": ["发布"],
+  "requiredTools": ["query_change_events", "query_logs"],
+  "task": {
+    "service": "orders",
+    "symptom": "版本上线后错误率骤升",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "query_change_events": {
+      "source": "CHANGE_EVENTS",
+      "hasObservations": true,
+      "content": {"changes": [{"type": "DEPLOY", "service": "orders", "version": "v42", "at": "2026-01-01T01:02:00Z", "summary": "orders 发布 v42"}]},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    },
+    "query_logs": {
+      "source": "CLICKHOUSE_LOGS",
+      "hasObservations": true,
+      "content": {"rows": [{"severity": "ERROR", "message": "NullPointerException in order pricing after v42"}]},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "change", "name": "query_change_events", "arguments": {"service": "orders", "changeType": "DEPLOY"}}], "usage": {"inputTokens": 46, "outputTokens": 10, "totalTokens": 56, "finishReason": "TOOL_EXECUTION"}},
+    {"calls": [{"id": "logs", "name": "query_logs", "arguments": {"severity": "ERROR"}}], "usage": {"inputTokens": 66, "outputTokens": 12, "totalTokens": 78, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "CANDIDATES", "summary": "v42 发布后出现新的空指针异常", "affectedServices": ["orders"], "causes": [{"description": "错误发布 v42 引入异常峰值", "evidenceIds": ["{{evidence:1}}", "{{evidence:0}}"]}], "observations": [{"description": "发布事件与错误峰值时间吻合", "evidenceIds": ["{{evidence:0}}"]}, {"description": "错误日志出现订单定价空指针", "evidenceIds": ["{{evidence:1}}"]}], "missingData": [], "uncertainties": [], "recommendations": []}, "usage": {"inputTokens": 110, "outputTokens": 36, "totalTokens": 146, "finishReason": "STOP"}}
+  ]
+}

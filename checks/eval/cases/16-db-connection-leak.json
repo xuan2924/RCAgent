@@ -1,0 +1,26 @@
+{
+  "id": "16-db-connection-leak",
+  "title": "数据库连接泄漏",
+  "expectedVerdict": "CANDIDATES",
+  "expectedRootCause": ["泄漏"],
+  "requiredTools": ["query_metrics"],
+  "task": {
+    "service": "orders",
+    "symptom": "连接使用量持续上升不释放",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "query_metrics": {
+      "source": "CLICKHOUSE_QUERY_METRICS",
+      "hasObservations": true,
+      "content": {"series": [{"instance": "orders-0", "labels": {"state": "used"}, "points": [{"at": "2026-01-01T01:02:00Z", "value": 18}, {"at": "2026-01-01T01:08:00Z", "value": 40}]}]},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "used", "name": "query_metrics", "arguments": {"name": "db.client.connection.count", "kind": "GAUGE", "labelKey": "state", "labelValue": "used"}}], "usage": {"inputTokens": 44, "outputTokens": 9, "totalTokens": 53, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "CANDIDATES", "summary": "已用连接数单调上升，符合连接泄漏特征", "affectedServices": ["orders"], "causes": [{"description": "数据库连接泄漏导致连接池耗尽", "evidenceIds": ["{{evidence:0}}"]}], "observations": [{"description": "已用连接从 18 持续升至 40", "evidenceIds": ["{{evidence:0}}"]}], "missingData": [], "uncertainties": [], "recommendations": []}, "usage": {"inputTokens": 76, "outputTokens": 26, "totalTokens": 102, "finishReason": "STOP"}}
+  ]
+}

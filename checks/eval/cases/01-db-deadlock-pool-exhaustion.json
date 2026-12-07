@@ -1,0 +1,26 @@
+{
+  "id": "01-db-deadlock-pool-exhaustion",
+  "title": "数据库死锁导致连接池耗尽",
+  "expectedVerdict": "CANDIDATES",
+  "expectedRootCause": ["死锁"],
+  "requiredTools": ["query_logs"],
+  "task": {
+    "service": "orders",
+    "symptom": "下单接口大面积超时，连接池等待飙升",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "query_logs": {
+      "source": "CLICKHOUSE_LOGS",
+      "hasObservations": true,
+      "content": {"rows": [{"severity": "ERROR", "message": "deadlock detected while updating orders row", "count": 87}]},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "logs", "name": "query_logs", "arguments": {"severity": "ERROR"}}], "usage": {"inputTokens": 40, "outputTokens": 12, "totalTokens": 52, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "CANDIDATES", "summary": "订单事务死锁反复重试，连接被长期占用", "affectedServices": ["orders"], "causes": [{"description": "数据库死锁导致连接池耗尽", "evidenceIds": ["{{evidence:0}}"]}], "observations": [{"description": "错误日志出现 deadlock detected", "evidenceIds": ["{{evidence:0}}"]}], "missingData": [], "uncertainties": ["未确认具体锁竞争表"], "recommendations": []}, "usage": {"inputTokens": 80, "outputTokens": 30, "totalTokens": 110, "finishReason": "STOP"}}
+  ]
+}

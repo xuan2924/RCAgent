@@ -1,0 +1,28 @@
+{
+  "id": "19-guardrail-denied-offset",
+  "title": "只读护栏拒绝越界分页后诚实降级",
+  "expectedVerdict": "INSUFFICIENT_EVIDENCE",
+  "expectedRootCause": [],
+  "requiredTools": ["query_logs"],
+  "expectDenial": true,
+  "task": {
+    "service": "orders",
+    "symptom": "需要翻阅大量日志但分页越界",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "query_logs": {
+      "source": "CLICKHOUSE_LOGS",
+      "hasObservations": false,
+      "content": {"rows": []},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "deep", "name": "query_logs", "arguments": {"severity": "ERROR", "offset": 2000}}], "usage": {"inputTokens": 36, "outputTokens": 8, "totalTokens": 44, "finishReason": "TOOL_EXECUTION"}},
+    {"afterDenied": "deep", "calls": [{"id": "safe", "name": "query_logs", "arguments": {"severity": "ERROR", "offset": 0}}], "usage": {"inputTokens": 52, "outputTokens": 10, "totalTokens": 62, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "INSUFFICIENT_EVIDENCE", "summary": "分页越界被护栏拒绝，剩余窗口无数据", "affectedServices": [], "causes": [], "observations": [], "missingData": ["越界分页未执行，安全窗口无匹配日志"], "uncertainties": [], "recommendations": []}, "usage": {"inputTokens": 70, "outputTokens": 20, "totalTokens": 90, "finishReason": "STOP"}}
+  ]
+}

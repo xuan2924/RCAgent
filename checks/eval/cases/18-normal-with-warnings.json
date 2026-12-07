@@ -1,0 +1,26 @@
+{
+  "id": "18-normal-with-warnings",
+  "title": "仅有告警模式但无真实故障",
+  "expectedVerdict": "NO_ANOMALY_OBSERVED",
+  "expectedRootCause": [],
+  "requiredTools": ["aggregate_log_patterns"],
+  "task": {
+    "service": "orders",
+    "symptom": "重复 WARN 模式触发告警",
+    "start": "2026-01-01T01:00:00Z",
+    "end": "2026-01-01T01:10:00Z",
+    "events": []
+  },
+  "toolData": {
+    "aggregate_log_patterns": {
+      "source": "CLICKHOUSE_LOG_PATTERNS",
+      "hasObservations": true,
+      "content": {"patterns": [{"pattern": "retrying idempotent request <n>", "count": 120, "severity": "WARN", "sample": "retrying idempotent request 2"}]},
+      "scope": {"service": "orders", "queryStart": "2026-01-01T01:00:00Z", "queryEnd": "2026-01-01T01:10:00Z", "sourceTruncated": false, "viewTruncated": false}
+    }
+  },
+  "rounds": [
+    {"calls": [{"id": "patterns", "name": "aggregate_log_patterns", "arguments": {"severity": "WARN"}}], "usage": {"inputTokens": 40, "outputTokens": 9, "totalTokens": 49, "finishReason": "TOOL_EXECUTION"}},
+    {"report": {"verdict": "NO_ANOMALY_OBSERVED", "summary": "WARN 仅为幂等重试，无错误模式", "affectedServices": ["orders"], "causes": [], "observations": [{"description": "告警模式均为幂等重试，无 ERROR 样例", "evidenceIds": ["{{evidence:0}}"]}], "missingData": [], "uncertainties": ["重试次数偏高但无失败证据"], "recommendations": []}, "usage": {"inputTokens": 68, "outputTokens": 22, "totalTokens": 90, "finishReason": "STOP"}}
+  ]
+}
