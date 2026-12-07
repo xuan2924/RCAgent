@@ -77,6 +77,47 @@ class TaskEventNotificationsTest {
     }
 
     @Test
+    void blockedOutboundPublishingDoesNotDelayInboundCancellation() throws Exception {
+        var execution = mock(io.rcagent.task.TaskExecution.class);
+        var streams = mock(AgentEventStreams.class);
+        var factory = mock(org.springframework.data.redis.connection.RedisConnectionFactory.class);
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        when(factory.getConnection())
+                .thenAnswer(
+                        invocation -> {
+                            entered.countDown();
+                            release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                            throw new org.springframework.data.redis.RedisConnectionFailureException("blocked");
+                        });
+        var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        beans.addBean("redis", factory);
+        var notifications =
+                new TaskEventNotifications(
+                        beans.getBeanProvider(
+                                org.springframework.data.redis.connection.RedisConnectionFactory.class),
+                        streams,
+                        "node-a",
+                        execution);
+        try {
+            notifications.committed(new TaskEventCreated(UUID.randomUUID()));
+            org.assertj.core.api.Assertions.assertThat(
+                            entered.await(2, java.util.concurrent.TimeUnit.SECONDS))
+                    .as("outbound publisher is stuck in Redis")
+                    .isTrue();
+
+            UUID task = UUID.randomUUID();
+            notifications.dispatch("node-b:cancel:" + task);
+
+            verify(execution, timeout(2000)).interruptTask(task);
+            verify(streams).wake(task);
+        } finally {
+            release.countDown();
+            notifications.stop();
+        }
+    }
+
+    @Test
     void rollbackNeverNotifiesAndCommitWorksWithoutRedis() {
         try (var context = new AnnotationConfigApplicationContext(Config.class)) {
             var streams = context.getBean(AgentEventStreams.class);

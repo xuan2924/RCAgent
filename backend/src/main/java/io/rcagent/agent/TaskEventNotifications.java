@@ -36,7 +36,8 @@ public class TaskEventNotifications {
     private final TaskExecution executions;
     private final StringRedisTemplate redis;
     private final RedisMessageListenerContainer listener;
-    private final ThreadPoolExecutor sending =
+    /** Outbound publishing has its own executor so Redis back-pressure cannot delay inbound cancels. */
+    private final ThreadPoolExecutor outbound =
             new ThreadPoolExecutor(
                     1,
                     1,
@@ -44,7 +45,21 @@ public class TaskEventNotifications {
                     TimeUnit.SECONDS,
                     new ArrayBlockingQueue<>(64),
                     runnable -> {
-                        var thread = new Thread(runnable, "agent-event-notifications");
+                        var thread = new Thread(runnable, "agent-event-outbound");
+                        thread.setDaemon(true);
+                        return thread;
+                    },
+                    new ThreadPoolExecutor.AbortPolicy());
+
+    private final ThreadPoolExecutor inbound =
+            new ThreadPoolExecutor(
+                    1,
+                    1,
+                    0,
+                    TimeUnit.SECONDS,
+                    new ArrayBlockingQueue<>(64),
+                    runnable -> {
+                        var thread = new Thread(runnable, "agent-event-inbound");
                         thread.setDaemon(true);
                         return thread;
                     },
@@ -103,7 +118,7 @@ public class TaskEventNotifications {
         redis = new StringRedisTemplate(factory);
         listener = new RedisMessageListenerContainer();
         listener.setConnectionFactory(factory);
-        listener.setTaskExecutor(this::submit);
+        listener.setTaskExecutor(this::dispatch);
         listener.setSubscriptionExecutor(subscription);
         listener.addMessageListener(
                 (message, pattern) ->
@@ -139,7 +154,12 @@ public class TaskEventNotifications {
 
     @PostConstruct
     public void start() {
-        if (listener != null) submit(() -> listener.start());
+        if (listener == null) return;
+        try {
+            listener.start();
+        } catch (RuntimeException unavailable) {
+            log.warn("Task event Redis subscription unavailable; PostgreSQL cursor polling remains active");
+        }
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -163,19 +183,20 @@ public class TaskEventNotifications {
     }
 
     private void broadcast(String body) {
-        if (redis != null) submit(() -> redis.convertAndSend(CHANNEL, nodeId + ":" + body));
-    }
-
-    private void submit(Runnable work) {
+        if (redis == null) return;
         try {
-            sending.execute(
+            outbound.execute(
                     () -> {
                         try {
-                            work.run();
-                        } catch (RuntimeException unavailable) {
-                            log.warn(
-                                    "Task event Redis notification unavailable; PostgreSQL cursor"
-                                            + " polling remains active");
+                            redis.convertAndSend(CHANNEL, nodeId + ":" + body);
+                        } catch (Exception unavailable) {
+                            if (unavailable instanceof InterruptedException) {
+                                Thread.currentThread().interrupt();
+                            } else {
+                                log.warn(
+                                        "Task event Redis notification unavailable; PostgreSQL cursor"
+                                                + " polling remains active");
+                            }
                         }
                     });
         } catch (RejectedExecutionException busy) {
@@ -185,9 +206,27 @@ public class TaskEventNotifications {
         }
     }
 
+    /** Inbound listener dispatch is independent of the outbound publisher. */
+    void dispatch(String payload) {
+        try {
+            inbound.execute(() -> receive(payload));
+        } catch (RejectedExecutionException busy) {
+            log.warn("Task event inbound queue unavailable; the cursor poll remains active");
+        }
+    }
+
+    private void dispatch(Runnable work) {
+        try {
+            inbound.execute(work);
+        } catch (RejectedExecutionException busy) {
+            log.warn("Task event inbound queue unavailable; the cursor poll remains active");
+        }
+    }
+
     @PreDestroy
     public void stop() throws Exception {
-        sending.shutdownNow();
+        outbound.shutdownNow();
+        inbound.shutdownNow();
         try {
             if (listener != null) listener.destroy();
         } finally {
