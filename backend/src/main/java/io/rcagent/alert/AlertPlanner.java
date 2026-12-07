@@ -1,5 +1,7 @@
 package io.rcagent.alert;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.rcagent.task.*;
 import java.time.*;
 import java.util.*;
@@ -27,17 +29,53 @@ public final class AlertPlanner {
             throw new IllegalArgumentException("Alert cooldown must be 0–24 hours");
         this.policy=policy; this.window=window; this.cooldown=cooldown; this.ids=ids;
     }
-    /** Most urgent rank among a packet's events: P0/P1 -> 1/2, P2 or unknown -> 3, P3 -> 4. */
-    static int rank(List<TaskInputSnapshot.Event> events) {
-        int best = 3;
-        for (var e : events) {
-            int r = switch (e.annotations().path("priority").asText("").toUpperCase(Locale.ROOT)) {
-                case "P0" -> 1; case "P1" -> 2; case "P3" -> 4; default -> 3; };
-            best = Math.min(best, r);
-        }
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    /**
+     * Most urgent rank among a packet's events. An explicit {@code annotations.priority} (P0..P4) wins; otherwise the
+     * Prometheus standard {@code labels.severity} is mapped; with neither signal the normal rank 3 applies.
+     */
+    static int rank(List<AlertNormalizer.Notice> notices) {
+        if (notices.isEmpty()) return 3;
+        int best = Integer.MAX_VALUE;
+        for (var notice : notices) best = Math.min(best, rank(notice));
         return best;
     }
+    private static int rank(AlertNormalizer.Notice notice) {
+        Integer priority = priorityRank(field(notice.annotations(), "priority"));
+        if (priority != null) return priority;
+        Integer severity = severityRank(field(notice.labels(), "severity"));
+        return severity != null ? severity : 3;
+    }
+    private static String field(String json, String name) {
+        try {
+            return JSON.readTree(json).path(name).asText("").strip();
+        } catch (JsonProcessingException invalid) {
+            return "";
+        }
+    }
+    private static Integer priorityRank(String value) {
+        return switch (value.toUpperCase(Locale.ROOT)) {
+            case "P0" -> 1; case "P1" -> 2; case "P2" -> 3; case "P3" -> 4; case "P4" -> 5; default -> null; };
+    }
+    private static Integer severityRank(String value) {
+        return switch (value.toLowerCase(Locale.ROOT)) {
+            case "critical", "fatal", "sev1" -> 1;
+            case "error", "high", "sev2" -> 2;
+            case "warning", "warn", "sev3" -> 3;
+            case "info", "low", "sev4" -> 4;
+            default -> null; };
+    }
+    private static String sourceType(String value) {
+        if (value == null || !value.matches("[a-zA-Z0-9._:-]{1,64}"))
+            throw new IllegalArgumentException("Invalid alert source type");
+        return value;
+    }
     public AlertPlan plan(AlertNormalizer.Batch batch, AlertPlan.Snapshot snapshot, Instant receivedAt) {
+        return plan(batch, snapshot, receivedAt, "alertmanager");
+    }
+    public AlertPlan plan(AlertNormalizer.Batch batch, AlertPlan.Snapshot snapshot, Instant receivedAt, String sourceType) {
+        String adapter = sourceType(sourceType);
         var archives = new LinkedHashMap<String,AlertRows.Archive>();
         var groups = new LinkedHashMap<String,AlertRows.Group>();
         var original = new HashMap<String,AlertRows.Archive>();
@@ -80,8 +118,8 @@ public final class AlertPlanner {
         var contexts=new ArrayList<AlertRows.Context>();
         for (var notices:packets.values()) for (int i=0;i<notices.size();i+=8) {
             var packet=notices.subList(i,Math.min(i+8,notices.size())); var first=packet.getFirst(); var s=first.scope();
-            var task=new TaskView(ids.get(),"Alertmanager firing: "+Objects.toString(first.name(),"未命名告警")+"；详见受理快照",s.service(),
-                    receivedAt.minus(window),receivedAt,TaskStatus.QUEUED.name(),"system:alertmanager:"+s.source(),receivedAt,null);
+            var task=new TaskView(ids.get(),adapter+" firing: "+Objects.toString(first.name(),"未命名告警")+"；详见受理快照",s.service(),
+                    receivedAt.minus(window),receivedAt,TaskStatus.QUEUED.name(),"system:"+adapter+":"+s.source(),receivedAt,null);
             var sources=new ArrayList<TaskInputSnapshot.Event>();
             for (var n:packet) {
                 var item=items.get(n.key());
@@ -93,7 +131,7 @@ public final class AlertPlanner {
                 archives.put(a.id(),new AlertRows.Archive(a.id(),a.source(),a.service(),a.name(),a.labels(),a.status(),a.startsAt(),a.endsAt(),task.id(),a.createdAt(),a.lastReceivedAt()));
             }
             groups.put(s.id(),new AlertRows.Group(s.id(),s.source(),s.service(),s.labels(),task.id(),receivedAt));
-            tasks.add(TaskInputSnapshot.capture(task,sources,rank(sources)));
+            tasks.add(TaskInputSnapshot.capture(task,sources,rank(packet)));
         }
         var receiptItems=new ArrayList<>(items.values());
         for (String key:batch.repeats()) {

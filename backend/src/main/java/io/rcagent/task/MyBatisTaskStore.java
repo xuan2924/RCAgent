@@ -37,7 +37,7 @@ public class MyBatisTaskStore implements TaskAdmission {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public TaskView insertManual(TaskView task, String requestId, String digest) {
-        mapper.lockAdmission();
+        mapper.lockAdmission("MANUAL");
         var existing = mapper.findManual(task.createdBy(), requestId);
         if (existing.isPresent()) {
             existing.get().requireSameIntent(digest);
@@ -60,7 +60,7 @@ public class MyBatisTaskStore implements TaskAdmission {
         if (tasks.size() > 50) throw new IllegalArgumentException("Task batch exceeds 50 entries");
         var batch = List.copyOf(tasks);
         if (batch.isEmpty()) return;
-        mapper.lockAdmission();
+        mapper.lockAdmission("ALERT");
         if (mapper.countOpen("ALERT") + batch.size() > config.alertMaxOpen())
             throw new BusinessException(
                     "ALERT_QUEUE_FULL", "告警诊断队列已满，请重试整批", HttpStatus.SERVICE_UNAVAILABLE);
@@ -71,8 +71,8 @@ public class MyBatisTaskStore implements TaskAdmission {
 
     /** Takes the transaction-scoped admission lock that {@link #insertMany} also takes; re-entrant within a transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void lockAdmission() {
-        mapper.lockAdmission();
+    public void lockAdmission(String sourceType) {
+        mapper.lockAdmission(sourceType);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

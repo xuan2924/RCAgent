@@ -3,6 +3,7 @@ package io.rcagent.alert;
 import jakarta.validation.constraints.*;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 @Validated
@@ -12,7 +13,8 @@ public record AlertProperties(
         String previousToken,
         @NotBlank @Pattern(regexp = "[a-zA-Z0-9._:-]{1,64}") String source,
         @Min(0) @Max(86400) int cooldownSeconds,
-        @Min(60) @Max(86400) int windowSeconds) {
+        @Min(60) @Max(86400) int windowSeconds,
+        @DefaultValue("16") @Min(1) @Max(1024) int maxConcurrentWebhooks) {
     @AssertTrue(
             message =
                     "Alert credentials must be empty (disabled) or valid 32–1000 character Bearer"
@@ -41,6 +43,8 @@ public record AlertProperties(
                 + cooldownSeconds
                 + ", windowSeconds="
                 + windowSeconds
+                + ", maxConcurrentWebhooks="
+                + maxConcurrentWebhooks
                 + "]";
     }
 }

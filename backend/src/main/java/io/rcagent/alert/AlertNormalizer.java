@@ -44,14 +44,18 @@ public final class AlertNormalizer {
     private final ObjectMapper json;
     private final String source;
 
-    private final java.util.function.Function<String, String> resolver;
+    private final java.util.function.Function<Collection<String>, Map<String, String>> resolver;
 
     public AlertNormalizer(ObjectMapper json, String source) {
-        this(json, source, name -> name);
+        this(json, source, names -> Map.of());
     }
 
-    /** The resolver maps an upstream CI name to the canonical service; it must not run inside a transaction. */
-    public AlertNormalizer(ObjectMapper json, String source, java.util.function.Function<String, String> resolver) {
+    /**
+     * The resolver maps a batch of upstream CI names to canonical services; it must not run inside a transaction.
+     * A name missing from the result is used as-is, so an unknown name is pass-through rather than an error.
+     */
+    public AlertNormalizer(ObjectMapper json, String source,
+                           java.util.function.Function<Collection<String>, Map<String, String>> resolver) {
         if (source == null || !source.matches("[a-zA-Z0-9._:-]{1,64}"))
             throw new IllegalArgumentException("Invalid alert source identifier");
         this.json = json;
@@ -72,8 +76,7 @@ public final class AlertNormalizer {
         long truncated = webhook.truncatedAlerts() == null ? 0 : webhook.truncatedAlerts();
         if (truncated < 0 || truncated > 1_000_000) throw invalid();
         String groupJson = encode(groupLabels);
-        var notices = new LinkedHashMap<String, Notice>();
-        var repeats = new ArrayList<String>();
+        var pending = new ArrayList<Pending>();
         for (var alert : webhook.alerts()) {
             if (alert == null) throw invalid();
             var labels = fields(alert.labels(), 32, 128, 512);
@@ -89,43 +92,67 @@ public final class AlertNormalizer {
                             state,
                             alert.startsAt(),
                             state == AlertLifecycle.Status.RESOLVED ? alert.endsAt() : null);
-            String labelJson = encode(labels),
-                    annotationJson = encode(annotations),
-                    service = service(labels);
-            String alertId = digest(List.of(source, labelJson));
+            pending.add(new Pending(encode(labels), encode(annotations), state, occurrence,
+                    alert.startsAt(), labels.get("alertname"),
+                    firstNonBlank(labels.get("service_name"), labels.get("service"),
+                            labels.get("app"), labels.get("deployment"))));
+        }
+        // One resolver call for the whole batch: the alias cache answers from memory after the first storm.
+        var resolved = resolveServices(pending);
+        var notices = new LinkedHashMap<String, Notice>();
+        var repeats = new ArrayList<String>();
+        for (var p : pending) {
+            String service = resolvedService(p.rawService(), resolved);
+            String alertId = digest(List.of(source, p.labelJson()));
             String groupId = digest(List.of(source, service == null ? "" : service, groupJson));
             String key =
                     digest(
                             List.of(
                                     alertId,
-                                    state.name(),
-                                    alert.startsAt().toString(),
-                                    occurrence.endsAt() == null
+                                    p.state().name(),
+                                    p.startsAt().toString(),
+                                    p.occurrence().endsAt() == null
                                             ? ""
-                                            : occurrence.endsAt().toString(),
-                                    annotationJson));
+                                            : p.occurrence().endsAt().toString(),
+                                    p.annotationJson()));
             if (notices.putIfAbsent(
                     key,
                     new Notice(
                             key,
                             alertId,
                             new Scope(groupId, source, service, groupJson),
-                            occurrence,
-                            labels.get("alertname"),
-                            labelJson,
-                            annotationJson,
+                            p.occurrence(),
+                            p.name(),
+                            p.labelJson(),
+                            p.annotationJson(),
                             new Delivery(webhook.groupKey(), webhook.receiver(), truncated))) != null) repeats.add(key);
         }
         return new Batch(
                 new ArrayList<>(notices.values()), repeats);
     }
 
-    private String service(Map<String, String> labels) {
-        String standard = labels.get("service_name"), legacy = labels.get("service");
-        if (standard != null && legacy != null && !standard.equals(legacy)) return null;
-        String service = standard != null ? standard : legacy;
-        if (service != null) service = resolver.apply(service);
+    private record Pending(String labelJson, String annotationJson, AlertLifecycle.Status state,
+                           AlertLifecycle.Occurrence occurrence, Instant startsAt, String name, String rawService) {}
+
+    private Map<String, String> resolveServices(List<Pending> pending) {
+        var names = pending.stream().map(Pending::rawService).filter(Objects::nonNull).distinct().toList();
+        if (names.isEmpty()) return Map.of();
+        var resolved = resolver.apply(names);
+        return resolved == null ? Map.of() : resolved;
+    }
+
+    /** An unknown name (or an ambiguous batch miss) keeps the upstream name; an explicit null rejects the service. */
+    private static String resolvedService(String raw, Map<String, String> resolved) {
+        if (raw == null) return null;
+        String service = resolved.containsKey(raw) ? resolved.get(raw) : raw;
         return service != null && service.matches("[a-zA-Z0-9._:-]{1,128}") ? service : null;
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) return value;
+        }
+        return null;
     }
 
     private static AlertLifecycle.Status status(String value) {

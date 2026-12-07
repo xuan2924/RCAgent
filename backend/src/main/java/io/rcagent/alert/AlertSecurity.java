@@ -49,7 +49,7 @@ public class AlertSecurity {
                                 config.previousToken(),
                                 new BearerBodyBoundary.Budget(
                                         256 * 1024,
-                                        2,
+                                        config.maxConcurrentWebhooks(),
                                         "INVALID_ALERT_CREDENTIAL",
                                         "ALERT_BUSY",
                                         "ALERT_BATCH_TOO_LARGE"),

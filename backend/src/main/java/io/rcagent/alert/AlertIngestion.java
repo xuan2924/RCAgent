@@ -35,7 +35,13 @@ public class AlertIngestion {
         this.clock = clock;
     }
 
+    /** Existing callers stay on the Alertmanager attribution. */
     public AlertPlan.Receipt accept(AlertWebhook webhook) {
+        return accept("alertmanager", webhook);
+    }
+
+    /** {@code sourceType} is the real adapter name (alertmanager / generic), used for task attribution. */
+    public AlertPlan.Receipt accept(String sourceType, AlertWebhook webhook) {
         var receivedAt = clock.instant();
         var batch = normalizer.normalize(webhook);
         AlertPlan plan;
@@ -45,7 +51,7 @@ public class AlertIngestion {
                     transactions.execute(
                             transaction -> {
                                 var snapshot = store.lockSnapshot(batch);
-                                var planned = planner.plan(batch, snapshot, receivedAt);
+                                var planned = planner.plan(batch, snapshot, receivedAt, sourceType);
                                 store.archive(planned.archivePart());
                                 return planned;
                             }));

@@ -65,7 +65,7 @@ class AlertWebhookControllerTest {
         mvc.perform(post("/api/alerts/webhook/other").contentType("application/json").content("{}"))
                 .andExpect(status().isAccepted());
         var captor = ArgumentCaptor.forClass(AlertWebhook.class);
-        verify(ingestion).accept(captor.capture());
+        verify(ingestion).accept(eq("other"), captor.capture());
         assertThat(captor.getValue().version()).isEqualTo("from-other");
     }
 
@@ -74,7 +74,7 @@ class AlertWebhookControllerTest {
         mvc.perform(post("/api/alerts/webhook").contentType("application/json").content("{}"))
                 .andExpect(status().isAccepted());
         var captor = ArgumentCaptor.forClass(AlertWebhook.class);
-        verify(ingestion).accept(captor.capture());
+        verify(ingestion).accept(eq("alertmanager"), captor.capture());
         assertThat(captor.getValue().version()).isEqualTo("from-alertmanager");
     }
 }

@@ -98,6 +98,39 @@ class AlertPlannerTest {
         assertThat(byService.get("orders")).isLessThan(byService.get("payments"));
     }
 
+    private int priority(Map<String, String> labels, Map<String, String> annotations) {
+        var input = normalizer.normalize(new AlertWebhook("4", "g", "firing", "receiver", Map.of(), 0L,
+                List.of(new AlertWebhook.Alert("firing", labels, annotations, now, null, null))));
+        return planner.plan(input, empty(), now).tasks().getFirst().priority();
+    }
+
+    @Test
+    void prometheusSeverityMapsToTheSameUrgencyScaleAsExplicitPriority() {
+        assertThat(priority(Map.of("alertname", "down", "service_name", "orders", "severity", "critical"), Map.of()))
+                .as("critical").isEqualTo(1);
+        assertThat(priority(Map.of("alertname", "down", "service_name", "orders", "severity", "warning"), Map.of()))
+                .as("warning").isEqualTo(3);
+        assertThat(priority(Map.of("alertname", "down", "service_name", "orders", "severity", "info"), Map.of()))
+                .as("info").isEqualTo(4);
+        assertThat(priority(Map.of("alertname", "down", "service_name", "orders", "severity", "FATAL"), Map.of()))
+                .as("severity is case-insensitive").isEqualTo(1);
+        assertThat(priority(Map.of("alertname", "down", "service_name", "orders", "severity", "critical"),
+                Map.of("priority", "P3")))
+                .as("explicit annotations.priority wins over labels.severity").isEqualTo(4);
+        assertThat(priority(Map.of("alertname", "down", "service_name", "orders"), Map.of()))
+                .as("no priority signal means the normal rank").isEqualTo(3);
+    }
+
+    @Test
+    void taskAttributionUsesTheRealAdapterSource() {
+        var input = normalizer.normalize(new AlertWebhook("4", "g", "firing", "generic", Map.of(), 0L,
+                List.of(new AlertWebhook.Alert("firing", Map.of("alertname", "DiskFull", "service_name", "orders"),
+                        Map.of(), now, null, null))));
+        var task = planner.plan(input, empty(), now, "generic").tasks().getFirst().task();
+        assertThat(task.symptom()).startsWith("generic firing: ");
+        assertThat(task.createdBy()).isEqualTo("system:generic:primary");
+    }
+
     @Test
     void aRetryUpdatesOnlyDeliveryAndNeverReturnsThePriorTaskId() {
         var input = batch(false);

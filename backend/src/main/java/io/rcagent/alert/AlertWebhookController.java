@@ -38,6 +38,6 @@ public class AlertWebhookController {
     private AlertPlan.Receipt handle(String source, JsonNode body) {
         var adapter = adapters.get(source);
         if (adapter == null) throw new BusinessException("ALERT_SOURCE_UNKNOWN", "未知告警来源类型", HttpStatus.NOT_FOUND);
-        return ingestion.accept(adapter.parse(body));
+        return ingestion.accept(adapter.type(), adapter.parse(body));
     }
 }

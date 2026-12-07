@@ -10,25 +10,32 @@
     </constructor>
   </resultMap>
   <sql id="columns">alias,source_system,canonical_service,domain_id</sql>
-  <select id="find" resultMap="alias">
-    SELECT <include refid="columns"/> FROM service_alias WHERE alias=#{alias}
+  <!-- One query resolves a whole alert batch; the composite key allows the same alias in several scopes. -->
+  <select id="findAll" resultMap="alias">
+    SELECT <include refid="columns"/> FROM service_alias WHERE alias IN
+    <foreach collection="aliases" item="alias" open="(" separator="," close=")">#{alias}</foreach>
+    ORDER BY alias,source_system,domain_id
   </select>
   <insert id="insert">
     INSERT INTO service_alias(alias,source_system,canonical_service,domain_id,updated_by)
     VALUES (#{row.alias},#{row.sourceSystem},#{row.canonicalService},#{row.domainId},#{actor})
   </insert>
+  <!-- The alias, source system and domain form the key; only the canonical target can change. -->
   <update id="update">
-    UPDATE service_alias SET source_system=#{row.sourceSystem},canonical_service=#{row.canonicalService},
-      domain_id=#{row.domainId},updated_by=#{actor},updated_at=clock_timestamp()
-    WHERE alias=#{row.alias}
+    UPDATE service_alias SET canonical_service=#{row.canonicalService},updated_by=#{actor},
+      updated_at=clock_timestamp()
+    WHERE alias=#{row.alias} AND source_system=#{row.sourceSystem} AND domain_id=#{row.domainId}
   </update>
   <delete id="delete">
     DELETE FROM service_alias WHERE alias=#{alias}
+    <if test="sourceSystem != null">AND source_system=#{sourceSystem}</if>
+    <if test="domainId != null">AND domain_id=#{domainId}</if>
   </delete>
   <select id="list" resultMap="alias">
     SELECT <include refid="columns"/> FROM service_alias
     WHERE true
     <if test="domainId != null">AND domain_id=#{domainId}</if>
-    ORDER BY alias
+    <if test="sourceSystem != null">AND source_system=#{sourceSystem}</if>
+    ORDER BY alias,source_system,domain_id LIMIT 200
   </select>
 </mapper>

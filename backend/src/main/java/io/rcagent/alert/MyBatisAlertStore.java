@@ -40,7 +40,7 @@ public class MyBatisAlertStore implements AlertStore {
     }
 
     public AlertPlan.Targets lockTaskTargets(AlertPlan plan) {
-        tasks.lockAdmission();
+        tasks.lockAdmission("ALERT");
         var groupIds = plan.groups().stream().map(AlertRows.Group::id).collect(Collectors.toCollection(TreeSet::new));
         if (groupIds.isEmpty()) return new AlertPlan.Targets(List.of(), List.of());
         var groups = mapper.groups(groupIds);

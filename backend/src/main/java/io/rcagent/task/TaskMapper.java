@@ -13,7 +13,7 @@ public interface TaskMapper {
     int insertManual(@Param("input") TaskInputSnapshot input, @Param("requestId") String requestId, @Param("digest") String digest, @Param("queueSeconds") int queueSeconds);
 
     int insertMany(@Param("tasks") List<TaskInputSnapshot> tasks,@Param("queueSeconds") int queueSeconds);
-    boolean lockAdmission();
+    boolean lockAdmission(@Param("sourceType") String sourceType);
     boolean lockClaim();
     int countOpen(@Param("source") String source);
     int expireQueued();

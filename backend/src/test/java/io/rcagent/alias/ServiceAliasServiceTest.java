@@ -4,24 +4,56 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.rcagent.common.BusinessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class ServiceAliasServiceTest {
-    /** In-memory stand-in for the persistence port; real PostgreSQL behavior is covered by the IT. */
+    /** In-memory stand-in for the persistence port; real PostgreSQL behavior is covered by the ITs. */
     static class MemoryAliasStore implements AliasStore {
-        final Map<String, ServiceAlias> rows = new HashMap<>();
-        @Override public Optional<ServiceAlias> find(String alias) { return Optional.ofNullable(rows.get(alias)); }
-        @Override public void insert(ServiceAlias row, String actor) { rows.put(row.alias(), row); }
-        @Override public int update(ServiceAlias row, String actor) { return rows.replace(row.alias(), row) == null ? 0 : 1; }
-        @Override public int delete(String alias) { return rows.remove(alias) == null ? 0 : 1; }
-        @Override public java.util.List<ServiceAlias> list(String domainId) {
-            return rows.values().stream().filter(r -> domainId == null || r.domainId().equals(domainId))
-                    .sorted(java.util.Comparator.comparing(ServiceAlias::alias)).toList();
+        final Map<String, ServiceAlias> rows = new LinkedHashMap<>();
+        @Override public List<ServiceAlias> findAll(Collection<String> aliases) {
+            return rows.values().stream().filter(row -> aliases.contains(row.alias()))
+                    .sorted(Comparator.comparing(ServiceAlias::alias)
+                            .thenComparing(ServiceAlias::sourceSystem)
+                            .thenComparing(ServiceAlias::domainId))
+                    .toList();
+        }
+        @Override public void insert(ServiceAlias row, String actor) {
+            if (rows.containsKey(row.alias())) throw new DuplicateKeyException("duplicate key");
+            rows.put(row.alias(), row);
+        }
+        @Override public int update(ServiceAlias row, String actor) {
+            var existing = rows.get(row.alias());
+            if (existing == null || !existing.sourceSystem().equals(row.sourceSystem())
+                    || !existing.domainId().equals(row.domainId())) return 0;
+            rows.put(row.alias(), row);
+            return 1;
+        }
+        @Override public int delete(String alias, String sourceSystem, String domainId) {
+            var existing = rows.get(alias);
+            if (existing == null
+                    || sourceSystem != null && !sourceSystem.equals(existing.sourceSystem())
+                    || domainId != null && !domainId.equals(existing.domainId())) return 0;
+            rows.remove(alias);
+            return 1;
+        }
+        @Override public List<ServiceAlias> list(String domainId, String sourceSystem) {
+            return rows.values().stream()
+                    .filter(row -> domainId == null || row.domainId().equals(domainId))
+                    .filter(row -> sourceSystem == null || row.sourceSystem().equals(sourceSystem))
+                    .sorted(Comparator.comparing(ServiceAlias::alias)).toList();
+        }
+    }
+
+    static class CountingAliasStore extends MemoryAliasStore {
+        int findAllCalls;
+        @Override public List<ServiceAlias> findAll(Collection<String> aliases) {
+            findAllCalls++;
+            return super.findAll(aliases);
         }
     }
 
@@ -64,6 +96,28 @@ class ServiceAliasServiceTest {
         assertThat(aliases.resolve("order-svc-prom", "shop").service()).isEqualTo("orders");
     }
 
+    @Test void aliasMappedInTwoDomainsIsExplicitlyAmbiguousWithoutADomain() {
+        store.rows.put("a", new ServiceAlias("gateway", "prometheus", "edge", "shop"));
+        store.rows.put("b", new ServiceAlias("gateway", "prometheus", "api", "finance"));
+
+        assertThatThrownBy(() -> aliases.resolve("gateway", null))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.code()).isEqualTo("AMBIGUOUS_ALIAS");
+                    assertThat(e.status()).isEqualTo(HttpStatus.CONFLICT);
+                });
+        assertThat(aliases.resolve("gateway", "finance").service()).isEqualTo("api");
+    }
+
+    @Test void resolutionUsesTheSourceSystemWhenOneIsGiven() {
+        store.rows.put("prom", new ServiceAlias("gateway", "prometheus", "edge", "shop"));
+        store.rows.put("zabbix", new ServiceAlias("gateway", "zabbix", "api", "shop"));
+
+        assertThat(aliases.resolve("gateway", null, "zabbix").service()).isEqualTo("api");
+        assertThatThrownBy(() -> aliases.resolve("gateway", null, null))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.code()).isEqualTo("AMBIGUOUS_ALIAS"));
+    }
+
     @Test void aliasMappedToTwoCanonicalServicesIsRejectedAsConflict() {
         aliases.create(new ServiceAlias("order-svc-prom", "prometheus", "orders", "shop"), "admin");
 
@@ -94,8 +148,7 @@ class ServiceAliasServiceTest {
         aliases.delete("order-svc-prom");
 
         assertThat(aliases.resolve("order-svc-prom", null).aliased()).isFalse();
-        assertThatThrownBy(() -> aliases.delete("order-svc-prom"))
-                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("ALIAS_NOT_FOUND"));
+        assertThatThrownBy(() -> aliases.delete("order-svc-prom")).isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("ALIAS_NOT_FOUND"));
     }
 
     @Test void listIsOrderedAndCanBeFilteredByDomain() {
@@ -115,16 +168,39 @@ class ServiceAliasServiceTest {
         assertThat(aliases.resolve("order-svc-prom", null).service()).isEqualTo("orders");
     }
 
-    /** Simulates losing a concurrent create: find saw nothing, then the unique key rejected the insert. */
+    @Test void oneBatchOfFiftyNamesUsesOneAliasQueryAndSurvivesCacheInvalidation() {
+        var counting = new CountingAliasStore();
+        var service = new ServiceAliasService(counting);
+        for (int i = 0; i < 50; i++) {
+            var row = new ServiceAlias("svc-" + i, "prometheus", "canonical-" + i, "shop");
+            counting.rows.put(row.alias(), row);
+        }
+        var names = IntStream.range(0, 50).mapToObj(i -> "svc-" + i).toList();
+
+        assertThat(service.resolveAll(names, null)).hasSize(50);
+        assertThat(counting.findAllCalls).as("one batched lookup for the whole alert batch").isEqualTo(1);
+
+        service.resolveAll(names, null);
+        assertThat(counting.findAllCalls).as("a warm cache adds no query").isEqualTo(1);
+
+        service.update(new ServiceAlias("svc-0", "prometheus", "changed", "shop"), "admin");
+        assertThat(service.resolveAll(names, null).get("svc-0")).isEqualTo("changed");
+        assertThat(counting.findAllCalls).as("only the invalidated alias is reloaded").isEqualTo(2);
+    }
+
+    /** Simulates losing a concurrent create: findAll saw nothing, then the unique key rejected the insert. */
     static class RacingAliasStore extends MemoryAliasStore {
         final ServiceAlias winner;
         boolean raced;
         RacingAliasStore(ServiceAlias winner) { this.winner = winner; }
-        @Override public Optional<ServiceAlias> find(String alias) { return raced ? super.find(alias) : Optional.empty(); }
+        @Override public List<ServiceAlias> findAll(Collection<String> aliases) {
+            if (!raced) return List.of();
+            return super.findAll(aliases);
+        }
         @Override public void insert(ServiceAlias row, String actor) {
             raced = true;
             rows.put(winner.alias(), winner);
-            throw new org.springframework.dao.DuplicateKeyException("duplicate key value violates unique constraint");
+            throw new DuplicateKeyException("duplicate key value violates unique constraint");
         }
     }
 

@@ -23,9 +23,10 @@ public class GenericWebhookAdapter implements AlertSourceAdapter {
     public AlertWebhook parse(JsonNode body) {
         if (body == null || !body.isObject()) throw invalid();
         String status = text(body, "status");
+        String title = text(body, "title");
         var labels = new LinkedHashMap<String, String>();
         labels.put("service_name", text(body, "ciName"));
-        labels.put("alertname", text(body, "title"));
+        labels.put("alertname", title);
         var annotations = new LinkedHashMap<String, String>();
         String priority = optional(body, "priority");
         if (priority != null) annotations.put("priority", priority);
@@ -35,7 +36,17 @@ public class GenericWebhookAdapter implements AlertSourceAdapter {
         String endText = optional(body, "endsAt");
         Instant ends = endText == null ? null : time(endText);
         var alert = new AlertWebhook.Alert(status, labels, annotations, starts, ends, null);
-        return new AlertWebhook("4", "generic", status, "generic", Map.of(), 0L, List.of(alert));
+        // The alert name is group identity: DiskFull and OOMKill on one service must never silence each other.
+        // A caller-supplied groupKey is preserved and joins the group labels, so it can split alerts with one title.
+        String customGroupKey = optional(body, "groupKey");
+        String groupKey = customGroupKey == null ? title : customGroupKey;
+        var groupLabels = new LinkedHashMap<String, String>();
+        groupLabels.put("alertname", title);
+        if (customGroupKey != null) {
+            labels.put("group_key", customGroupKey);
+            groupLabels.put("group_key", customGroupKey);
+        }
+        return new AlertWebhook("4", groupKey, status, "generic", groupLabels, 0L, List.of(alert));
     }
 
     private static String text(JsonNode body, String field) {

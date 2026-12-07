@@ -35,8 +35,9 @@
       (#{input.task.id},#{input.task.symptom},#{input.task.service},#{input.task.start},#{input.task.end},#{input.task.status},#{input.task.createdBy},#{input.task.createdAt},#{input.snapshot},#{input.digest},'ALERT',#{input.priority},clock_timestamp()+#{queueSeconds}*interval '1 second')
     </foreach>
   </insert>
+  <!-- Per-source admission keys: the alert storm quota cannot serialize an independent MANUAL submission. -->
   <select id="lockAdmission" resultType="boolean" useCache="false" flushCache="true">
-    SELECT true FROM (SELECT pg_advisory_xact_lock(hashtext('diagnosis_admission'))) AS admission
+    SELECT true FROM (SELECT pg_advisory_xact_lock(hashtext('diagnosis_admission:' || #{sourceType}))) AS admission
   </select>
   <select id="lockClaim" resultType="boolean" useCache="false" flushCache="true">
     SELECT true FROM (SELECT pg_advisory_xact_lock(hashtext('diagnosis_claim'))) AS claim_lock

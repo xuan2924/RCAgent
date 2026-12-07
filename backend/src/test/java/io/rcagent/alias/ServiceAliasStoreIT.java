@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariDataSource;
+import java.util.List;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -41,20 +42,21 @@ class ServiceAliasStoreIT {
         var row = new ServiceAlias("order-svc-prom", "prometheus", "orders", "shop");
 
         store.insert(row, "admin");
-        assertThat(store.find("order-svc-prom")).contains(row);
+        assertThat(store.findAll(List.of("order-svc-prom"))).containsExactly(row);
         assertThatThrownBy(() -> store.insert(row, "admin")).isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> store.insert(new ServiceAlias("x", "zabbix", "orders", "nope"), "admin"))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         assertThat(store.update(new ServiceAlias("order-svc-prom", "prometheus", "billing", "shop"), "ops")).isEqualTo(1);
         assertThat(store.update(new ServiceAlias("missing", "zabbix", "billing", "shop"), "ops")).isZero();
-        assertThat(store.find("order-svc-prom").orElseThrow().canonicalService()).isEqualTo("billing");
+        assertThat(store.findAll(List.of("order-svc-prom")).getFirst().canonicalService()).isEqualTo("billing");
 
         store.insert(new ServiceAlias("a-alias", "itsm", "ledger", "finance"), "admin");
-        assertThat(store.list(null)).extracting(ServiceAlias::alias).containsExactly("a-alias", "order-svc-prom");
-        assertThat(store.list("shop")).extracting(ServiceAlias::alias).containsExactly("order-svc-prom");
+        assertThat(store.list(null, null)).extracting(ServiceAlias::alias).containsExactly("a-alias", "order-svc-prom");
+        assertThat(store.list("shop", null)).extracting(ServiceAlias::alias).containsExactly("order-svc-prom");
+        assertThat(store.list(null, "itsm")).extracting(ServiceAlias::alias).containsExactly("a-alias");
 
-        assertThat(store.delete("order-svc-prom")).isEqualTo(1);
-        assertThat(store.delete("order-svc-prom")).isZero();
+        assertThat(store.delete("order-svc-prom", null, null)).isEqualTo(1);
+        assertThat(store.delete("order-svc-prom", null, null)).isZero();
     }
 }

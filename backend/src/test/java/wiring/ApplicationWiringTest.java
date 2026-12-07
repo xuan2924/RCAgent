@@ -41,6 +41,8 @@ class ApplicationWiringTest {
             assertThat(context.getBean(org.springframework.security.core.userdetails.UserDetailsService.class)
                 .loadUserByUsername("wiring-admin").getUsername()).isEqualTo("wiring-admin");
             assertThat(context.getBean(io.rcagent.alert.AlertProperties.class).source()).isEqualTo("wiring-source");
+            assertThat(context.getBean(io.rcagent.alert.AlertProperties.class).maxConcurrentWebhooks())
+                .as("shipped webhook ingress capacity").isEqualTo(16);
             assertThat(context.getBean(io.rcagent.knowledge.EmbeddingProperties.class).spaceId()).isEqualTo("wiring-space");
             assertThat(context.getBeansOfType(io.rcagent.knowledge.EmbeddingProvider.class)).hasSize(1);
             assertThat(context.getBeansOfType(io.rcagent.task.DiagnosticExecutor.class)).hasSize(1);
