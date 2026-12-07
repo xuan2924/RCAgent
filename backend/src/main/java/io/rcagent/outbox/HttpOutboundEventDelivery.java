@@ -13,9 +13,10 @@ import java.time.Duration;
 import java.util.Map;
 
 /**
- * Webhook adapter for outbound events. The receiver must echo the same event id with status
- * ACCEPTED; every transport failure, non-2xx status or mismatched acknowledgement is a failed
- * attempt that the worker retries with backoff. The event id stays stable across all attempts.
+ * Webhook adapter for outbound events. Any HTTP 2xx is a successful delivery, including a 202/204
+ * async acknowledgement with no body; every transport failure or non-2xx status is a failed attempt
+ * that the worker retries with backoff. The event id stays stable across all attempts, so receivers
+ * that need deduplication can use it.
  */
 @Component
 public class HttpOutboundEventDelivery {
@@ -44,20 +45,13 @@ public class HttpOutboundEventDelivery {
             byte[] payload = json.writeValueAsBytes(envelope(event));
             var response =
                     webhooks.post(
-                            properties.webhookUrl(),
+                            properties.urlFor(event.eventType()),
                             properties.token(),
                             Duration.ofSeconds(properties.requestTimeoutSeconds()),
                             payload,
                             Map.of("Idempotency-Key", event.eventId().toString()));
             if (response.statusCode() / 100 != 2) {
                 return Result.failed("OUTBOUND_HTTP_" + response.statusCode());
-            }
-            JsonNode acknowledgement = json.readTree(response.body());
-            if (acknowledgement == null
-                    || !event.eventId().toString()
-                            .equals(acknowledgement.path("eventId").asText())
-                    || !"ACCEPTED".equals(acknowledgement.path("status").asText())) {
-                return Result.failed("OUTBOUND_ACK_UNCONFIRMED");
             }
             return Result.ok();
         } catch (BusinessException busy) {

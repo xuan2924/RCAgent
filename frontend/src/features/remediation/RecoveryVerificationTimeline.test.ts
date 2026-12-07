@@ -37,7 +37,7 @@ function render() {
 it('shows every appended version and its verdict in order', async () => {
   vi.mocked(remediation.verifications).mockResolvedValue([
     version(),
-    version({ version: 2, verdict: 'SIMULATED_RECOVERED', reason: 'ALL_RULES_MET', checkedAt: '2026-12-03T00:02:01Z' }),
+    version({ version: 2, verdict: 'RECOVERED', reason: 'ALL_RULES_MET', checkedAt: '2026-12-03T00:02:01Z' }),
   ])
   const wrapper = render()
   await flushPromises()
@@ -47,7 +47,7 @@ it('shows every appended version and its verdict in order', async () => {
   expect(wrapper.text()).toContain('未恢复')
   expect(wrapper.text()).toContain('RULE_NOT_MET:downstream-duration')
   expect(wrapper.text()).toContain('第 2 次校验')
-  expect(wrapper.text()).toContain('模拟恢复')
+  expect(wrapper.text()).toContain('已恢复')
   expect(wrapper.text()).toContain('ALL_RULES_MET')
   expect(wrapper.text()).toContain('baseline-health-v1')
   expect(wrapper.text()).toContain('回执本身不构成恢复证据')
@@ -63,7 +63,7 @@ it('an insufficient-data version is never labelled as recovered', async () => {
 
   expect(wrapper.text()).toContain('数据不足')
   expect(wrapper.text()).toContain('INGESTION_LAGGING')
-  expect(wrapper.text()).not.toContain('模拟恢复')
+  expect(wrapper.text()).not.toContain('已恢复')
   wrapper.unmount()
 })
 
@@ -83,7 +83,7 @@ it('an unreadable verdict is displayed as unknown rather than healthy', async ()
 
   expect(wrapper.text()).toContain('未知结论')
   expect(wrapper.text()).toContain('FUTURE_VERDICT')
-  expect(wrapper.text()).not.toContain('模拟恢复')
+  expect(wrapper.text()).not.toContain('已恢复')
   wrapper.unmount()
 })
 

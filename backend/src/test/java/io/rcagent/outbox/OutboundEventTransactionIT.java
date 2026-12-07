@@ -215,7 +215,7 @@ class OutboundEventTransactionIT {
                         "baseline-health-v1",
                         Instant.parse("2026-01-01T00:09:00Z"),
                         Instant.parse("2026-01-01T00:10:00Z"),
-                        "SIMULATED_RECOVERED",
+                        "RECOVERED",
                         "ALL_RULES_MET",
                         "{\"rules\":[]}");
 
@@ -225,7 +225,7 @@ class OutboundEventTransactionIT {
         assertThat(eventAggregateType()).isEqualTo("RECOVERY_VERIFICATION");
         assertThat(eventAggregateId()).isEqualTo(request.toString());
         assertThat(payloadField("version")).isEqualTo("1");
-        assertThat(payloadField("verdict")).isEqualTo("SIMULATED_RECOVERED");
+        assertThat(payloadField("verdict")).isEqualTo("RECOVERED");
         assertThat(payloadField("reason")).isEqualTo("ALL_RULES_MET");
     }
 

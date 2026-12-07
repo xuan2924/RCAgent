@@ -71,17 +71,26 @@ mybatis:
     default-statement-timeout: 5
 rcagent:
   remediation:
-    # Local mock profile points at mock-source's action webhook; production replaces it with ITSM.
+    # External action receiver (ITSM/Ansible AWX/ArgoCD). Empty URL disables dispatch honestly.
     dispatch-url: ${RCAGENT_ACTION_DISPATCH_URL:}
     dispatch-token: ${ACTION_DISPATCH_TOKEN:}
-    control-token: ${MOCK_CONTROL_TOKEN:}
+    # Deployments extend this catalog; the built-in standard operations are always available.
+    actions: []
     approval-ttl-seconds: ${REMEDIATION_APPROVAL_TTL_SECONDS:900}
+    # Orphan reconciliation: expired approvals become EXPIRED; consumed rows past this timeout
+    # (the process died between consume and completion) become UNCERTAIN for manual review.
+    sweep:
+      poll-millis: ${RCAGENT_REMEDIATION_SWEEP_POLL_MILLIS:30000}
+      consumed-timeout-seconds: ${RCAGENT_REMEDIATION_CONSUMED_TIMEOUT_SECONDS:60}
+      batch-size: ${RCAGENT_REMEDIATION_SWEEP_BATCH_SIZE:100}
   outbound:
     # Transactional outbox deliverer. Local deployments point at mock-source's idempotent event
     # receiver; production points at ITSM or a dashboard. Empty URL disables delivery honestly.
     webhook-url: ${RCAGENT_OUTBOUND_WEBHOOK_URL:}
     webhook-token: ${OUTBOUND_DELIVERY_TOKEN:}
-    control-token: ${MOCK_CONTROL_TOKEN:}
+    # Optional per-eventType URL overrides (e.g. {REMEDIATION_APPROVED: "https://itsm.example/hook"});
+    # the global webhook-url remains the fallback for every other event type.
+    event-urls: {}
     max-attempts: ${RCAGENT_OUTBOUND_MAX_ATTEMPTS:8}
     initial-backoff-millis: ${RCAGENT_OUTBOUND_INITIAL_BACKOFF_MS:500}
     backoff-multiplier: ${RCAGENT_OUTBOUND_BACKOFF_MULTIPLIER:2.0}
@@ -101,52 +110,43 @@ rcagent:
     lease-seconds: ${RCAGENT_RECOVERY_LEASE_SECONDS:120}
     batch-size: ${RCAGENT_RECOVERY_BATCH_SIZE:4}
     poll-millis: ${RCAGENT_RECOVERY_POLL_MILLIS:1000}
-    # Adding a scenario means adding rules (metric + aggregate + threshold), not verifier branches.
+    # Standard OTel signals only. Rules are matched by (service, action) at verification time:
+    # action-scoped checks run only after that action; absent optional series are skipped instead of
+    # making every real service inconclusive. Environment-specific rules belong in an external
+    # profile/override, never in the shipped defaults.
     rules:
+      - key: errors
+        metric: log.error.count
+        kind: COUNTER
+        aggregation: RAW
+        comparison: LTE
+        threshold: 0
+      - key: http-server-duration
+        metric: http.server.request.duration
+        action: SHIFT_TRAFFIC
+        optional: true
+        kind: GAUGE
+        aggregation: MAX
+        comparison: LTE
+        threshold: 0.5
       - key: pool-pending
         metric: db.client.connection.pending_requests
+        action: EXPAND_DB_POOL
+        optional: true
         kind: GAUGE
         aggregation: MAX
         comparison: LTE
         threshold: 0
       - key: pool-used
         metric: db.client.connection.count
+        action: EXPAND_DB_POOL
+        optional: true
         kind: GAUGE
         aggregation: MAX
         comparison: LTE
         threshold: 10
         label-key: state
         label-value: used
-      - key: downstream-duration
-        metric: mock.downstream.duration
-        kind: GAUGE
-        aggregation: MAX
-        comparison: LTE
-        threshold: 500
-      - key: cpu-utilization
-        metric: mock.cpu.utilization
-        kind: GAUGE
-        aggregation: MAX
-        comparison: LT
-        threshold: 90
-      - key: cpu-throttled
-        metric: mock.cpu.throttled
-        kind: GAUGE
-        aggregation: MAX
-        comparison: LTE
-        threshold: 0
-      - key: release-error-ratio
-        metric: mock.release.error_ratio
-        kind: GAUGE
-        aggregation: MAX
-        comparison: LTE
-        threshold: 0
-      - key: error-counter
-        metric: log.error.count
-        kind: COUNTER
-        aggregation: RAW
-        comparison: LTE
-        threshold: 0
   embedding:
     base-url: ${RCAGENT_EMBEDDING_BASE_URL:}
     api-key: ${RCAGENT_EMBEDDING_API_KEY:}

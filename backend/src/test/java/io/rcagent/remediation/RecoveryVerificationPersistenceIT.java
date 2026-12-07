@@ -86,7 +86,7 @@ class RecoveryVerificationPersistenceIT {
                                 "baseline-health-v1",
                                 Instant.parse("2026-01-01T00:09:00Z"),
                                 Instant.parse("2026-01-01T00:10:00Z"),
-                                "SIMULATED_RECOVERED",
+                                "RECOVERED",
                                 "ALL_RULES_MET",
                                 "{\"round\":1}"))
                 .isOne();
@@ -106,7 +106,7 @@ class RecoveryVerificationPersistenceIT {
         var history = store.history(task, request);
         assertThat(history).hasSize(2);
         assertThat(history.get(0).version()).isEqualTo(1);
-        assertThat(history.get(0).verdict()).isEqualTo("SIMULATED_RECOVERED");
+        assertThat(history.get(0).verdict()).isEqualTo("RECOVERED");
         assertThat(history.get(0).observations()).isEqualTo("{\"round\": 1}");
         assertThat(history.get(1).version()).isEqualTo(2);
         assertThat(history.get(1).verdict()).isEqualTo("NOT_RECOVERED");
@@ -126,6 +126,14 @@ class RecoveryVerificationPersistenceIT {
         UUID request = dispatched("{\"status\":\"APPLIED\"}");
         store.scheduleMissing(0);
         var first = store.claimDue(1, 30).getFirst();
+        assertThat(first.dispatchedAt())
+                .as("the observation window starts at the real dispatch time, not job creation")
+                .isEqualTo(
+                        db.queryForObject(
+                                        "SELECT consumed_at FROM remediation_request WHERE id=?",
+                                        java.sql.Timestamp.class,
+                                        request)
+                                .toInstant());
         assertThat(store.claimDue(1, 30)).as("locked job is skipped").isEmpty();
 
         assertThat(store.finish(request, UUID.randomUUID(), "NOT_RECOVERED", 30, false)).isZero();
@@ -154,7 +162,7 @@ class RecoveryVerificationPersistenceIT {
                 request);
         var retry = store.claimDue(1, 30).getFirst();
         assertThat(retry.attempts()).isEqualTo(1);
-        store.finish(request, retry.lockToken(), "SIMULATED_RECOVERED", 30, true);
+        store.finish(request, retry.lockToken(), "RECOVERED", 30, true);
         assertThat(
                         db.queryForObject(
                                 "SELECT completed_at IS NOT NULL FROM recovery_verification_job WHERE request_id=?",
@@ -165,6 +173,76 @@ class RecoveryVerificationPersistenceIT {
                 "UPDATE recovery_verification_job SET next_check_at=clock_timestamp()-interval '1 second' WHERE request_id=?",
                 request);
         assertThat(store.claimDue(1, 30)).as("completed job is never reclaimed").isEmpty();
+    }
+
+    @Test
+    void aClaimedWorkerPersistsTheVersionItsEventAndTheScheduleInOneStep() {
+        UUID request = dispatched("{\"status\":\"APPLIED\"}");
+        store.scheduleMissing(0);
+        var job = store.claimDue(1, 30).getFirst();
+
+        boolean recorded =
+                store.recordVerdict(
+                        job,
+                        "baseline-health-v1",
+                        Instant.parse("2026-01-01T00:09:00Z"),
+                        Instant.parse("2026-01-01T00:10:00Z"),
+                        "RECOVERED",
+                        "ALL_RULES_MET",
+                        "{\"round\":1}",
+                        30,
+                        true);
+
+        assertThat(recorded).isTrue();
+        assertThat(store.history(task, request)).singleElement().satisfies(version -> {
+            assertThat(version.verdict()).isEqualTo("RECOVERED");
+            assertThat(version.terminal()).isTrue();
+        });
+        assertThat(
+                        db.queryForObject(
+                                "SELECT attempts FROM recovery_verification_job WHERE request_id=?",
+                                Integer.class,
+                                request))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void aLeaseThatExpiredBeforePersistenceCannotAppendAVerdict() {
+        UUID request = dispatched("{\"status\":\"APPLIED\"}");
+        store.scheduleMissing(0);
+        var job = store.claimDue(1, 30).getFirst();
+        db.update(
+                "UPDATE recovery_verification_job SET lock_until=clock_timestamp()-interval '1 second'"
+                        + " WHERE request_id=?",
+                request);
+
+        boolean recorded =
+                store.recordVerdict(
+                        job,
+                        "baseline-health-v1",
+                        Instant.parse("2026-01-01T00:09:00Z"),
+                        Instant.parse("2026-01-01T00:10:00Z"),
+                        "RECOVERED",
+                        "ALL_RULES_MET",
+                        "{\"round\":1}",
+                        30,
+                        true);
+
+        assertThat(recorded)
+                .as("a stale worker must not duplicate a verdict after its lease expired")
+                .isFalse();
+        assertThat(
+                        db.queryForObject(
+                                "SELECT count(*) FROM recovery_verification WHERE request_id=?",
+                                Integer.class,
+                                request))
+                .isZero();
+        assertThat(
+                        db.queryForObject(
+                                "SELECT last_verdict FROM recovery_verification_job WHERE request_id=?",
+                                String.class,
+                                request))
+                .isNull();
     }
 
     @Test
@@ -200,13 +278,16 @@ class RecoveryVerificationPersistenceIT {
         UUID request = UUID.randomUUID();
         db.update(
                 "INSERT INTO remediation_request(id,task_id,run_id,action,parameters,fingerprint,state,"
-                        + "requested_by,deadline_at,receipt)"
+                        + "requested_by,deadline_at,consumed_at,receipt)"
                         + " VALUES (?,?,?,'EXPAND_DB_POOL','{\"service\":\"orders\"}'::jsonb,? ,?,"
-                        + "'operator',clock_timestamp()+interval '10 minutes',?)",
+                        + "'operator',clock_timestamp()+interval '10 minutes',"
+                        + " CASE WHEN ?='DISPATCHED' THEN clock_timestamp()-interval '90 seconds' ELSE NULL END,"
+                        + " ?)",
                 request,
                 task,
                 run,
                 "a".repeat(64),
+                state,
                 state,
                 receipt);
         return request;

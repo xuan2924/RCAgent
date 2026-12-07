@@ -31,9 +31,10 @@ class RemediationApprovalServiceTest {
     final ActionDispatcher dispatcher = mock(ActionDispatcher.class);
     final ObjectMapper json = new ObjectMapper();
     final ActionDispatcherProperties properties =
-            new ActionDispatcherProperties("https://itsm.example/actions", "x".repeat(32), "", 900);
+            new ActionDispatcherProperties("https://itsm.example/actions", "x".repeat(32), java.util.List.of(), 900);
+    final RemediationActions actions = new RemediationActions(properties);
     final RemediationApprovalService service =
-            new RemediationApprovalService(tasks, store, dispatcher, properties, json);
+            new RemediationApprovalService(tasks, store, dispatcher, properties, actions, json);
 
     final String serviceName = "orders";
     final ObjectNode parameters = json.createObjectNode().put("service", serviceName);

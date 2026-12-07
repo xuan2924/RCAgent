@@ -31,7 +31,7 @@ class HttpActionDispatcherTest {
     }
 
     @Test
-    void aConfirmedReceiptEchoingTheRequestIdIsTheOnlySuccessShape() throws Exception {
+    void aStandardAcknowledgedPostIsDispatchedAndItsBodyBecomesTheReceipt() throws Exception {
         var seenAuthorization = new AtomicReference<String>();
         var seenBody = new AtomicReference<String>();
         String url =
@@ -76,7 +76,42 @@ class HttpActionDispatcherTest {
     }
 
     @Test
-    void serverErrorsAndMismatchedEchoesStayUncertain() throws Exception {
+    void every2xxIsAnAcceptedAsyncReceiptWithoutAProprietaryEcho() throws Exception {
+        for (int status : new int[] {200, 201, 202}) {
+            var dispatcher =
+                    new HttpActionDispatcher(
+                            properties(
+                                    receiver(
+                                            status,
+                                            "",
+                                            new AtomicReference<>(),
+                                            new AtomicReference<>())),
+                            json);
+
+            var result = dispatcher.dispatch(command());
+
+            assertThat(result.state()).as("HTTP %d accepted", status).isEqualTo("DISPATCHED");
+            assertThat(result.receipt()).contains("\"httpStatus\":" + status);
+        }
+
+        var foreignBody =
+                new HttpActionDispatcher(
+                        properties(
+                                receiver(
+                                        200,
+                                        "{\"requestId\":\""
+                                                + UUID.randomUUID()
+                                                + "\",\"status\":\"PENDING\"}",
+                                        new AtomicReference<>(),
+                                        new AtomicReference<>())),
+                        json);
+        assertThat(foreignBody.dispatch(command()).state())
+                .as("receivers that use their own acknowledgement schema are compatible")
+                .isEqualTo("DISPATCHED");
+    }
+
+    @Test
+    void serverErrorsStayUncertainAndExplicit4xxRejectionsAreFailed() throws Exception {
         var serverError =
                 new HttpActionDispatcher(
                         properties(
@@ -84,31 +119,14 @@ class HttpActionDispatcherTest {
                         json);
         assertThat(serverError.dispatch(command()).state()).isEqualTo("UNCERTAIN");
 
-        var wrongEcho =
+        var gone =
                 new HttpActionDispatcher(
                         properties(
-                                receiver(
-                                        200,
-                                        "{\"requestId\":\""
-                                                + UUID.randomUUID()
-                                                + "\",\"status\":\"APPLIED\"}",
-                                        new AtomicReference<>(),
-                                        new AtomicReference<>())),
+                                receiver(411, "{}", new AtomicReference<>(), new AtomicReference<>())),
                         json);
-        assertThat(wrongEcho.dispatch(command()).state()).isEqualTo("UNCERTAIN");
-
-        var notApplied =
-                new HttpActionDispatcher(
-                        properties(
-                                receiver(
-                                        200,
-                                        "{\"requestId\":\""
-                                                + requestId
-                                                + "\",\"status\":\"PENDING\"}",
-                                        new AtomicReference<>(),
-                                        new AtomicReference<>())),
-                        json);
-        assertThat(notApplied.dispatch(command()).state()).isEqualTo("UNCERTAIN");
+        assertThat(gone.dispatch(command()).state())
+                .as("411 has no special meaning; every explicit 4xx is a rejection")
+                .isEqualTo("FAILED");
     }
 
     @Test
@@ -124,11 +142,21 @@ class HttpActionDispatcherTest {
     void emptyOrMalformedConfigurationIsNotConfiguredAndMakesNoCall() {
         assertThat(new HttpActionDispatcher(properties(""), json).configured()).isFalse();
         assertThat(new HttpActionDispatcher(properties("http://127.0.0.1:1/actions?x=1"), json).configured())
+                .as("chat/ITSM webhooks carry tokens in query parameters")
+                .isTrue();
+        assertThat(
+                        new HttpActionDispatcher(
+                                        properties("http://user:secret@127.0.0.1:1/actions"), json)
+                                .configured())
+                .as("userinfo credentials stay forbidden")
                 .isFalse();
         assertThat(
                         new HttpActionDispatcher(
                                         new ActionDispatcherProperties(
-                                                "https://itsm.example/actions", "short", "", 900),
+                                                "https://itsm.example/actions",
+                                                "short",
+                                                java.util.List.of(),
+                                                900),
                                         json)
                                 .configured())
                 .isFalse();
@@ -137,12 +165,12 @@ class HttpActionDispatcherTest {
                                         new ActionDispatcherProperties(
                                                 "https://itsm.example/actions",
                                                 "",
-                                                "c".repeat(32),
+                                                java.util.List.of(),
                                                 900),
                                         json)
                                 .configured())
-                .as("an empty dispatch token falls back to the local mock control token")
-                .isTrue();
+                .as("an empty dispatch token is not configured; there is no implicit fallback")
+                .isFalse();
     }
 
     private ActionDispatcher.Command command() {
@@ -162,7 +190,7 @@ class HttpActionDispatcherTest {
     }
 
     private ActionDispatcherProperties properties(String url) {
-        return new ActionDispatcherProperties(url, "t".repeat(32), "", 900);
+        return new ActionDispatcherProperties(url, "t".repeat(32), java.util.List.of(), 900);
     }
 
     private String receiver(

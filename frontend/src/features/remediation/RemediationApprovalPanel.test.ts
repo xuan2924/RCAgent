@@ -19,7 +19,7 @@ const catalog: RemediationCatalog = {
   service: 'orders',
   actions: [
     { code: 'EXPAND_DB_POOL', label: '扩容/重置数据库连接池', description: '释放连接池阻塞' },
-    { code: 'RESTORE_MOCK_OUTPUT', label: '通用模拟源复位', description: '兜底复位' },
+    { code: 'SHIFT_TRAFFIC', label: '切换流量', description: '将流量切至健康副本' },
   ],
 }
 function request(overrides: Partial<RemediationRequest> = {}): RemediationRequest {
@@ -143,7 +143,7 @@ it('a dispatched request shows the versioned recovery verification timeline', as
   vi.mocked(remediation.verifications).mockResolvedValue([{
     requestId: 'req-1', version: 1, taskId: 'task', ruleKey: 'baseline-health-v1',
     windowStart: '2026-12-03T00:00:00Z', windowEnd: '2026-12-03T00:01:00Z',
-    verdict: 'SIMULATED_RECOVERED', reason: 'ALL_RULES_MET',
+    verdict: 'RECOVERED', reason: 'ALL_RULES_MET',
     observations: { rules: [] }, checkedAt: '2026-12-03T00:01:01Z',
   }])
   const wrapper = render('viewer', ['VIEWER'])
@@ -151,7 +151,7 @@ it('a dispatched request shows the versioned recovery verification timeline', as
 
   expect(wrapper.text()).toContain('恢复校验时间线')
   expect(wrapper.text()).toContain('第 1 次校验')
-  expect(wrapper.text()).toContain('模拟恢复')
+  expect(wrapper.text()).toContain('已恢复')
   expect(remediation.verifications).toHaveBeenCalledWith('task', 'req-1')
   wrapper.unmount()
 })

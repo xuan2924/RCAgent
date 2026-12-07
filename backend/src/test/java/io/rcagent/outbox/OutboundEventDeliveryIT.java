@@ -114,9 +114,14 @@ class OutboundEventDeliveryIT {
     ObjectMapper json;
     HttpServer server;
     String url;
+    String routedUrl;
     volatile boolean down;
+    volatile int responseStatus = 200;
+    volatile String responseBody;
     final List<UUID> receivedIds = new CopyOnWriteArrayList<>();
     final List<JsonNode> receivedEvents = new CopyOnWriteArrayList<>();
+    final List<UUID> routedIds = new CopyOnWriteArrayList<>();
+    final List<JsonNode> routedEvents = new CopyOnWriteArrayList<>();
     final List<Observation> observations = new CopyOnWriteArrayList<>();
     final UUID task = UUID.randomUUID();
 
@@ -133,14 +138,20 @@ class OutboundEventDeliveryIT {
         service = ctx.getBean(OutboundEventService.class);
         json = ctx.getBean(ObjectMapper.class);
         down = false;
+        responseStatus = 200;
+        responseBody = "{\"eventId\":\"synthetic\",\"status\":\"ACCEPTED\"}";
         receivedIds.clear();
         receivedEvents.clear();
+        routedIds.clear();
+        routedEvents.clear();
         observations.clear();
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/hooks/outbound", this::handle);
+        server.createContext("/hooks/routed", this::handleRouted);
         server.setExecutor(Executors.newFixedThreadPool(2));
         server.start();
         url = "http://127.0.0.1:" + server.getAddress().getPort() + "/hooks/outbound";
+        routedUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/hooks/routed";
     }
 
     @AfterEach
@@ -243,6 +254,48 @@ class OutboundEventDeliveryIT {
     }
 
     @Test
+    void any2xxAsyncAcknowledgementIsDeliveredEvenWithoutABody() {
+        UUID eventId = seed("REPORT_PUBLISHED");
+        responseStatus = 202;
+        responseBody = null;
+        var worker = worker(properties(3, 50, 2.0, 200));
+
+        assertThat(worker.drain()).isOne();
+
+        assertThat(state(eventId)).isEqualTo("DELIVERED");
+        assertThat(receivedIds).containsExactly(eventId);
+    }
+
+    @Test
+    void eventTypesCanBeRoutedToDifferentReceiversWithAGlobalFallback() {
+        UUID published = seed("REPORT_PUBLISHED");
+        UUID approved = seed("REMEDIATION_APPROVED");
+        var properties =
+                new OutboundDeliveryProperties(
+                        url,
+                        TOKEN,
+                        Map.of("REMEDIATION_APPROVED", routedUrl),
+                        3,
+                        500,
+                        2.0,
+                        4000,
+                        1000,
+                        8,
+                        30,
+                        5);
+        var worker = worker(properties);
+
+        assertThat(worker.drain()).isEqualTo(2);
+
+        assertThat(state(published)).isEqualTo("DELIVERED");
+        assertThat(state(approved)).isEqualTo("DELIVERED");
+        assertThat(receivedIds).containsExactly(published);
+        assertThat(routedIds).containsExactly(approved);
+        assertThat(routedEvents.getFirst().path("eventType").asText())
+                .isEqualTo("REMEDIATION_APPROVED");
+    }
+
+    @Test
     void anUnconfiguredEndpointLeavesEventsPending() {
         UUID eventId = seed("REMEDIATION_REQUESTED");
         var worker = worker(properties("", "", 3, 50, 2.0, 200));
@@ -255,24 +308,36 @@ class OutboundEventDeliveryIT {
     }
 
     private void handle(HttpExchange exchange) throws IOException {
+        handle(exchange, receivedIds, receivedEvents);
+    }
+
+    private void handleRouted(HttpExchange exchange) throws IOException {
+        handle(exchange, routedIds, routedEvents);
+    }
+
+    private void handle(
+            HttpExchange exchange, List<UUID> ids, List<JsonNode> events) throws IOException {
         try {
             byte[] body = exchange.getRequestBody().readNBytes(65536);
             JsonNode event = json.readTree(body);
             UUID eventId = UUID.fromString(event.path("eventId").asText());
-            receivedIds.add(eventId);
-            receivedEvents.add(event);
+            ids.add(eventId);
+            events.add(event);
             observations.add(observe(eventId));
             if (down) {
                 exchange.close();
                 return;
             }
             byte[] response =
-                    ("{\"eventId\":\"" + eventId + "\",\"status\":\"ACCEPTED\"}")
-                            .getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, response.length);
-            try (var out = exchange.getResponseBody()) {
-                out.write(response);
+                    responseBody == null ? new byte[0] : responseBody.getBytes(StandardCharsets.UTF_8);
+            if (response.length > 0) {
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+            }
+            exchange.sendResponseHeaders(responseStatus, response.length == 0 ? -1 : response.length);
+            if (response.length > 0) {
+                try (var out = exchange.getResponseBody()) {
+                    out.write(response);
+                }
             }
         } catch (Exception failure) {
             observations.add(new Observation(null, null, false, failure.getClass().getSimpleName()));
@@ -329,7 +394,8 @@ class OutboundEventDeliveryIT {
             double multiplier,
             long maxBackoff) {
         return new OutboundDeliveryProperties(
-                endpoint, token, "", maxAttempts, initial, multiplier, maxBackoff, 1000, 8, 30, 5);
+                endpoint, token, Map.of(), maxAttempts, initial, multiplier, maxBackoff, 1000, 8,
+                30, 5);
     }
 
     private void forceDue(UUID eventId) {

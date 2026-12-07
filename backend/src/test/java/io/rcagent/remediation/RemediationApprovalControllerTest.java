@@ -136,7 +136,7 @@ class RemediationApprovalControllerTest {
                                         "baseline-health-v1",
                                         Instant.EPOCH,
                                         Instant.EPOCH.plusSeconds(60),
-                                        "SIMULATED_RECOVERED",
+                                        "RECOVERED",
                                         "ALL_RULES_MET",
                                         json.createObjectNode().put("round", 1),
                                         Instant.EPOCH.plusSeconds(61),
@@ -147,7 +147,7 @@ class RemediationApprovalControllerTest {
                                 .with(user("viewer").roles("VIEWER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].version").value(1))
-                .andExpect(jsonPath("$[0].verdict").value("SIMULATED_RECOVERED"))
+                .andExpect(jsonPath("$[0].verdict").value("RECOVERED"))
                 .andExpect(jsonPath("$[0].reason").value("ALL_RULES_MET"))
                 .andExpect(jsonPath("$[0].terminal").value(true))
                 .andExpect(jsonPath("$[0].observations.round").value(1));
@@ -164,7 +164,7 @@ class RemediationApprovalControllerTest {
                                 true,
                                 run,
                                 "orders",
-                                RemediationActions.OPTIONS));
+                                RemediationActions.DEFAULT_OPTIONS));
 
         mvc.perform(
                         get("/api/tasks/" + task + "/remediation-requests")

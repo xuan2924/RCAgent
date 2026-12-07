@@ -27,7 +27,7 @@ function version(verdict: RecoveryVerdict, terminal: boolean): RecoveryVerificat
 
 it('stops polling for every terminal verdict, not only simulated recovery', () => {
   expect(recoveryPollingInterval([])).toBe(RECOVERY_POLL_MILLIS)
-  expect(recoveryPollingInterval([version('SIMULATED_RECOVERED', true)])).toBe(false)
+  expect(recoveryPollingInterval([version('RECOVERED', true)])).toBe(false)
   expect(recoveryPollingInterval([version('NOT_RECOVERED', true)])).toBe(false)
   expect(recoveryPollingInterval([version('INSUFFICIENT_DATA', true)])).toBe(false)
   expect(recoveryPollingInterval([version('NOT_RECOVERED', false)])).toBe(RECOVERY_POLL_MILLIS)

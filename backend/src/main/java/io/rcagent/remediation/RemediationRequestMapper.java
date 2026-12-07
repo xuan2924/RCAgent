@@ -29,6 +29,9 @@ public interface RemediationRequestMapper {
             String receipt,
             String failure) {}
 
+    /** Minimal identity for recording the outbound audit event of a swept row. */
+    record SweptRow(UUID id, UUID taskId) {}
+
     Optional<UUID> publishedRun(@Param("task") UUID task);
 
     Optional<Row> find(@Param("task") UUID task, @Param("id") UUID id);
@@ -53,6 +56,13 @@ public interface RemediationRequestMapper {
             @Param("fingerprint") String fingerprint);
 
     int expireOverdue(@Param("task") UUID task, @Param("id") UUID id);
+
+    /** Advances a bounded batch of overdue PENDING/APPROVED rows to EXPIRED. */
+    List<SweptRow> expireOverdueBatch(@Param("limit") int limit);
+
+    /** Advances consumed rows that overran the dispatch timeout to UNCERTAIN for manual review. */
+    List<SweptRow> markStaleConsumed(
+            @Param("timeoutSeconds") int timeoutSeconds, @Param("limit") int limit);
 
     int consume(
             @Param("task") UUID task,

@@ -31,14 +31,14 @@ class RecoveryVerificationServiceTest {
         when(store.history(task, request))
                 .thenReturn(
                         List.of(
-                                row(1, "SIMULATED_RECOVERED", "{\"round\":1}", true),
+                                row(1, "RECOVERED", "{\"round\":1}", true),
                                 row(2, "NOT_RECOVERED", "{\"round\":2}", true)));
 
         var history = service.list(task, request);
 
         assertThat(history).extracting(RecoveryVerificationView::version).containsExactly(1, 2);
         assertThat(history).extracting(RecoveryVerificationView::verdict)
-                .containsExactly("SIMULATED_RECOVERED", "NOT_RECOVERED");
+                .containsExactly("RECOVERED", "NOT_RECOVERED");
         assertThat(history.get(1).observations().path("round").asInt()).isEqualTo(2);
         assertThat(history).extracting(RecoveryVerificationView::terminal)
                 .as("terminal information is carried to the client for polling")
@@ -53,7 +53,7 @@ class RecoveryVerificationServiceTest {
                 .thenReturn(
                         List.of(
                                 row(1, "INSUFFICIENT_DATA", "not-json", false),
-                                row(2, "SIMULATED_RECOVERED", "{\"round\":2}", true)));
+                                row(2, "RECOVERED", "{\"round\":2}", true)));
 
         var history = service.list(task, request);
 

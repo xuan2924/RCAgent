@@ -35,6 +35,12 @@ public interface RecoveryVerificationMapper {
 
     int scheduleMissing(@Param("initialDelaySeconds") int initialDelaySeconds);
 
+    /**
+     * Fences a verdict against the claim that produced it. Returns null when the lease was lost;
+     * the row lock serialises this check with every other state update on the job.
+     */
+    Integer lockClaim(@Param("requestId") UUID requestId, @Param("token") UUID token);
+
     List<JobRow> claimDue(
             @Param("limit") int limit,
             @Param("leaseSeconds") int leaseSeconds,

@@ -20,6 +20,8 @@ public class RecoveryRuleSet {
     private static final Pattern KEY = Pattern.compile("[a-zA-Z0-9._:-]{1,128}");
     private static final Pattern METRIC = Pattern.compile("[a-zA-Z_:][a-zA-Z0-9_.:]{0,127}");
     private static final Pattern SERVICE = Pattern.compile("[a-zA-Z0-9._:-]{1,128}");
+    private static final Pattern SERVICE_PATTERN = Pattern.compile(".{1,200}");
+    private static final Pattern ACTION = Pattern.compile("[A-Z][A-Z0-9_]{2,63}");
     private static final Pattern LABEL_KEY = Pattern.compile("[a-zA-Z0-9._:-]{1,128}");
     private static final int MAX_LABEL_VALUE = 256;
     private static final int MAX_RULES = 50;
@@ -142,6 +144,22 @@ public class RecoveryRuleSet {
                     && !rule.instance().isBlank()
                     && !SERVICE.matcher(rule.instance()).matches()) {
                 errors.add(name + " instance: must match " + SERVICE.pattern());
+            }
+            if (rule.servicePattern() != null && !rule.servicePattern().isBlank()) {
+                if (!SERVICE_PATTERN.matcher(rule.servicePattern()).matches()) {
+                    errors.add(name + " servicePattern: must be at most 200 characters");
+                } else {
+                    try {
+                        Pattern.compile(rule.servicePattern());
+                    } catch (java.util.regex.PatternSyntaxException invalid) {
+                        errors.add(name + " servicePattern: invalid regular expression");
+                    }
+                }
+            }
+            if (rule.action() != null
+                    && !rule.action().isBlank()
+                    && !ACTION.matcher(rule.action()).matches()) {
+                errors.add(name + " action: must match " + ACTION.pattern());
             }
             boolean hasKey = rule.labelKey() != null && !rule.labelKey().isBlank();
             boolean hasValue = rule.labelValue() != null && !rule.labelValue().isBlank();

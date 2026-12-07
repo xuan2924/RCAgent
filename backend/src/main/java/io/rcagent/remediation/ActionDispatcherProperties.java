@@ -6,23 +6,28 @@ import jakarta.validation.constraints.Min;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
-/** Attachment point for an external action receiver; empty values disable dispatch honestly. */
+import java.util.List;
+
+/**
+ * Attachment point for an external action receiver; empty values disable dispatch honestly. The
+ * action catalog is configuration data: built-in standard operations are always present and a
+ * deployment may extend them for its own runbooks.
+ */
 @Validated
 @ConfigurationProperties("rcagent.remediation")
 public record ActionDispatcherProperties(
         String dispatchUrl,
         String dispatchToken,
-        String controlToken,
+        List<RemediationActionOption> actions,
         @Min(30) @Max(86400) int approvalTtlSeconds) {
     public ActionDispatcherProperties {
         dispatchUrl = dispatchUrl == null ? "" : dispatchUrl;
         dispatchToken = dispatchToken == null ? "" : dispatchToken;
-        controlToken = controlToken == null ? "" : controlToken;
+        actions = actions == null ? List.of() : List.copyOf(actions);
     }
 
-    /** Local mock deployments may reuse the mock control credential; production sets its own. */
     String token() {
-        return dispatchToken.isBlank() ? controlToken : dispatchToken;
+        return dispatchToken;
     }
 
     @Override

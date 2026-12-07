@@ -60,12 +60,22 @@ public class RecoveryVerifier {
         this.bulkheads = bulkheads;
     }
 
-    public RecoveryVerdict verify(String service, Instant windowStart, Instant windowEnd) {
+    public RecoveryVerdict verify(
+            String service, String action, Instant windowStart, Instant windowEnd) {
         ObjectNode observations = json.createObjectNode();
         observations.put("ingestion", "CAUGHT_UP");
+        observations.put("service", service);
+        observations.put("action", action);
         observations.put("windowStart", windowStart.toString());
         observations.put("windowEnd", windowEnd.toString());
         observations.put("ruleSet", rules.key());
+        List<RecoveryRule> configured =
+                rules.rules().stream().filter(rule -> rule.matches(service, action)).toList();
+        if (configured.isEmpty()) {
+            observations.put("noMatchingRules", true);
+            return new RecoveryVerdict(
+                    RecoveryVerdict.INSUFFICIENT_DATA, reason("NO_MATCHING_RULES"), observations);
+        }
         if (!watermark.covers(IngestionWatermark.Signal.METRICS, windowEnd)) {
             observations.put("ingestion", "INGESTION_LAGGING");
             return new RecoveryVerdict(
@@ -74,11 +84,11 @@ public class RecoveryVerifier {
                     observations);
         }
 
-        List<RecoveryRule> configured = rules.rules();
         ArrayNode outcomes = observations.putArray("rules");
         boolean notMet = false;
         String firstNotMet = null;
         boolean insufficient = false;
+        boolean anyEvaluated = false;
         String firstInsufficient = null;
         try {
             List<Result> results = evaluate(configured, service, windowStart, windowEnd);
@@ -96,6 +106,9 @@ public class RecoveryVerifier {
                         : gaugeOutcome(rule, results.get(index).result(), node);
                 node.put("status", outcome.status());
                 if (outcome.detail() != null) node.put("detail", outcome.detail());
+                if ("NOT_MET".equals(outcome.status()) || "MET".equals(outcome.status())) {
+                    anyEvaluated = true;
+                }
                 if ("NOT_MET".equals(outcome.status()) && !notMet) {
                     notMet = true;
                     firstNotMet = rule.key();
@@ -122,8 +135,13 @@ public class RecoveryVerifier {
                     reason("INSUFFICIENT_DATA:" + firstInsufficient),
                     observations);
         }
+        if (!anyEvaluated) {
+            // Every matching rule was optional and had no data: there is no evidence to pass.
+            return new RecoveryVerdict(
+                    RecoveryVerdict.INSUFFICIENT_DATA, reason("NO_DATA"), observations);
+        }
         return new RecoveryVerdict(
-                RecoveryVerdict.SIMULATED_RECOVERED, reason("ALL_RULES_MET"), observations);
+                RecoveryVerdict.RECOVERED, reason("ALL_RULES_MET"), observations);
     }
 
     private List<Result> evaluate(
@@ -169,7 +187,7 @@ public class RecoveryVerifier {
 
     private Outcome gaugeOutcome(RecoveryRule rule, MetricQueries.Result result, ObjectNode node) {
         if (result.truncated()) return Outcome.insufficient("TRUNCATED");
-        if (result.series().isEmpty()) return Outcome.insufficient("NO_DATA");
+        if (result.series().isEmpty()) return missing(rule);
         ArrayNode seriesNodes = node.putArray("series");
         boolean notMet = false;
         boolean empty = false;
@@ -193,8 +211,13 @@ public class RecoveryVerifier {
         }
         if (recorded > MAX_RECORDED_SERIES) node.put("seriesTruncated", true);
         if (notMet) return Outcome.notMet();
-        if (empty) return Outcome.insufficient("NO_DATA");
+        if (empty) return missing(rule);
         return Outcome.met();
+    }
+
+    /** Optional rules tolerate absent series; a present series still has to satisfy the rule. */
+    private static Outcome missing(RecoveryRule rule) {
+        return rule.optional() ? Outcome.skipped() : Outcome.insufficient("NO_DATA");
     }
 
     private Outcome counterOutcome(
@@ -206,10 +229,10 @@ public class RecoveryVerifier {
         } catch (BusinessException invalid) {
             return Outcome.insufficient(invalid.code());
         }
-        if (changes.isEmpty()) return Outcome.insufficient("NO_DATA");
+        if (changes.isEmpty()) return missing(rule);
         ArrayNode seriesNodes = node.putArray("series");
         boolean notMet = false;
-        boolean insufficient = false;
+        String insufficientDetail = null;
         int recorded = 0;
         for (MetricQueries.CounterChange change : changes) {
             ObjectNode seriesNode = null;
@@ -219,7 +242,8 @@ public class RecoveryVerifier {
                 seriesNode.set("labels", json.valueToTree(change.identity().labels()));
             }
             if (change.increase() == null) {
-                insufficient = true;
+                // Too few samples prove no increase at all; calling this a reset invents a cause.
+                if (insufficientDetail == null) insufficientDetail = "NO_INCREASE";
                 if (seriesNode != null) seriesNode.put("status", "NO_INCREASE");
                 continue;
             }
@@ -235,7 +259,7 @@ public class RecoveryVerifier {
             } else if (change.resets() > 0) {
                 // A reset destroys the absolute counter identity; the window increase is a lower
                 // bound, so it cannot prove recovery.
-                insufficient = true;
+                if (insufficientDetail == null) insufficientDetail = "COUNTER_RESET";
                 if (seriesNode != null) seriesNode.put("status", "COUNTER_RESET");
             } else if (seriesNode != null) {
                 seriesNode.put("status", "MET");
@@ -243,7 +267,7 @@ public class RecoveryVerifier {
         }
         if (recorded > MAX_RECORDED_SERIES) node.put("seriesTruncated", true);
         if (notMet) return Outcome.notMet();
-        if (insufficient) return Outcome.insufficient("COUNTER_RESET");
+        if (insufficientDetail != null) return Outcome.insufficient(insufficientDetail);
         return Outcome.met();
     }
 
@@ -273,6 +297,10 @@ public class RecoveryVerifier {
 
         static Outcome insufficient(String detail) {
             return new Outcome("INSUFFICIENT", detail);
+        }
+
+        static Outcome skipped() {
+            return new Outcome("SKIPPED", "OPTIONAL_NO_DATA");
         }
     }
 }

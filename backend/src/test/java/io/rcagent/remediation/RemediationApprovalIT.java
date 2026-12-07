@@ -88,14 +88,12 @@ class RemediationApprovalIT {
                                 "operator",
                                 Instant.EPOCH,
                                 null));
+        var properties =
+                new ActionDispatcherProperties(
+                        "https://itsm.example/actions", "t".repeat(32), java.util.List.of(), 900);
         service =
                 new RemediationApprovalService(
-                        tasks,
-                        store,
-                        dispatcher,
-                        new ActionDispatcherProperties(
-                                "https://itsm.example/actions", "t".repeat(32), "", 900),
-                        json);
+                        tasks, store, dispatcher, properties, new RemediationActions(properties), json);
     }
 
     @AfterEach
@@ -252,13 +250,16 @@ class RemediationApprovalIT {
     void anUncertainDispatchStaysQueryableAndIsNeverReplayed() {
         var dispatcherUncertain = new FakeDispatcher(false);
         dispatcherUncertain.result = ActionDispatcher.Result.uncertain("DISPATCH_TIMEOUT");
+        var properties =
+                new ActionDispatcherProperties(
+                        "https://itsm.example/actions", "t".repeat(32), java.util.List.of(), 900);
         service =
                 new RemediationApprovalService(
                         mockTaskService(),
                         store,
                         dispatcherUncertain,
-                        new ActionDispatcherProperties(
-                                "https://itsm.example/actions", "t".repeat(32), "", 900),
+                        properties,
+                        new RemediationActions(properties),
                         json);
         var created = create("EXPAND_DB_POOL");
 

@@ -68,6 +68,25 @@ public class RemediationRequestStore {
         return updated;
     }
 
+    /** Proactive orphan sweep: expired approvals no longer wait for a lazy read to surface. */
+    @Transactional
+    public int expireOverdue(int limit) {
+        var rows = mapper.expireOverdueBatch(limit);
+        rows.forEach(row -> record(row.id(), row.taskId(), "REMEDIATION_EXPIRED"));
+        return rows.size();
+    }
+
+    /**
+     * A CONSUMED row whose dispatch never settled means the worker crashed between the consume CAS
+     * and the completion write. It becomes UNCERTAIN with an audit event instead of hanging forever.
+     */
+    @Transactional
+    public int reconcileStaleConsumed(int timeoutSeconds, int limit) {
+        var rows = mapper.markStaleConsumed(timeoutSeconds, limit);
+        rows.forEach(row -> record(row.id(), row.taskId(), "REMEDIATION_DISPATCH_UNCERTAIN"));
+        return rows.size();
+    }
+
     @Transactional
     public int consume(UUID task, UUID id, String fingerprint) {
         int updated = mapper.consume(task, id, fingerprint);

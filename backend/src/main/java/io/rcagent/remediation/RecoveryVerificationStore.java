@@ -51,6 +51,39 @@ public class RecoveryVerificationStore {
                 .toList();
     }
 
+    /**
+     * Appends the version and advances the schedule in one transaction fenced by the claim token.
+     * A worker whose lease expired mid-observation returns false and writes nothing, so a slow
+     * re-query can never duplicate a verdict or an outbound event.
+     */
+    @Transactional
+    public boolean recordVerdict(
+            RecoveryVerificationJob job,
+            String ruleKey,
+            Instant windowStart,
+            Instant windowEnd,
+            String verdict,
+            String reason,
+            String observations,
+            int intervalSeconds,
+            boolean terminal) {
+        if (mapper.lockClaim(job.requestId(), job.lockToken()) == null) return false;
+        appendVersion(
+                job.requestId(),
+                job.taskId(),
+                ruleKey,
+                windowStart,
+                windowEnd,
+                verdict,
+                reason,
+                observations);
+        if (mapper.finish(job.requestId(), job.lockToken(), verdict, intervalSeconds, terminal)
+                != 1) {
+            throw new IllegalStateException("Recovery claim expired inside its transaction");
+        }
+        return true;
+    }
+
     @Transactional
     public int appendVersion(
             UUID requestId,

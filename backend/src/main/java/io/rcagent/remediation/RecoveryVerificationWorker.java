@@ -82,30 +82,34 @@ public class RecoveryVerificationWorker {
         if (!start.isBefore(end)) start = end.minusMillis(1);
         RecoveryVerdict verdict;
         try {
-            verdict = verifier.verify(job.service(), start, end);
+            verdict = verifier.verify(job.service(), job.action(), start, end);
         } catch (RuntimeException failure) {
             verdict = failed(failure, start, end);
         }
         if (verdict == null) verdict = failed(new IllegalStateException("empty verdict"), start, end);
         boolean terminal =
-                RecoveryVerdict.SIMULATED_RECOVERED.equals(verdict.verdict())
+                RecoveryVerdict.RECOVERED.equals(verdict.verdict())
                         || job.attempts() + 1 >= properties.maxChecks();
         try {
-            store.appendVersion(
-                    job.requestId(),
-                    job.taskId(),
-                    properties.ruleSetKey(),
-                    start,
-                    end,
-                    verdict.verdict(),
-                    reason(verdict.reason()),
-                    write(verdict));
-            store.finish(
-                    job.requestId(),
-                    job.lockToken(),
-                    verdict.verdict(),
-                    properties.intervalSeconds(),
-                    terminal);
+            // One transaction: the claim fence, the append-only version, its outbound event and the
+            // schedule advance commit together. A lost lease returns false and writes nothing.
+            boolean recorded =
+                    store.recordVerdict(
+                            job,
+                            properties.ruleSetKey(),
+                            start,
+                            end,
+                            verdict.verdict(),
+                            reason(verdict.reason()),
+                            write(verdict),
+                            properties.intervalSeconds(),
+                            terminal);
+            if (!recorded) {
+                LOG.info(
+                        "Recovery verification for request {} lost its lease before persistence;"
+                                + " another worker owns the verdict",
+                        job.requestId());
+            }
         } catch (RuntimeException persistenceFailure) {
             LOG.warn(
                     "Recovery verification could not be persisted for request {} ({})",

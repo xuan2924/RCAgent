@@ -128,6 +128,70 @@ class RecoveryRuleSetTest {
                 .hasMessageContaining("at least one");
     }
 
+    @Test
+    void invalidServicePatternsAndActionCodesAreRejectedWithTheRuleName() {
+        var badPattern =
+                new RecoveryRule(
+                        "bad-pattern",
+                        "db.client.connection.pending_requests",
+                        null,
+                        "[unclosed",
+                        "EXPAND_DB_POOL",
+                        false,
+                        MetricKind.GAUGE,
+                        MetricAggregation.MAX,
+                        RecoveryRule.Comparison.LTE,
+                        0,
+                        null,
+                        null,
+                        null);
+        var badAction =
+                new RecoveryRule(
+                        "bad-action",
+                        "db.client.connection.pending_requests",
+                        null,
+                        null,
+                        "expand db pool",
+                        false,
+                        MetricKind.GAUGE,
+                        MetricAggregation.MAX,
+                        RecoveryRule.Comparison.LTE,
+                        0,
+                        null,
+                        null,
+                        null);
+
+        assertThatThrownBy(() -> new RecoveryRuleSet(properties(List.of(badPattern))))
+                .hasMessageContaining("bad-pattern")
+                .hasMessageContaining("servicePattern");
+        assertThatThrownBy(() -> new RecoveryRuleSet(properties(List.of(badAction))))
+                .hasMessageContaining("bad-action")
+                .hasMessageContaining("action");
+    }
+
+    @Test
+    void ruleMatchingIsFullMatchOnServiceAndExactOnAction() {
+        var rule =
+                new RecoveryRule(
+                        "bound",
+                        "db.client.connection.pending_requests",
+                        null,
+                        "^orders-.*$",
+                        "EXPAND_DB_POOL",
+                        false,
+                        MetricKind.GAUGE,
+                        MetricAggregation.MAX,
+                        RecoveryRule.Comparison.LTE,
+                        0,
+                        null,
+                        null,
+                        null);
+
+        assertThat(rule.matches("orders-api", "EXPAND_DB_POOL")).isTrue();
+        assertThat(rule.matches("orders", "EXPAND_DB_POOL")).isFalse();
+        assertThat(rule.matches("orders-api", "RESTART_WORKLOAD")).isFalse();
+    }
+
     private static RecoveryRule gauge(
             String key, String metric, MetricAggregation aggregation) {
         return new RecoveryRule(

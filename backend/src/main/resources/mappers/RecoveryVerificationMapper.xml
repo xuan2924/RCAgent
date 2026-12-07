@@ -23,7 +23,13 @@
     FROM picked,diagnosis_task t,remediation_request r
     WHERE j.request_id=picked.request_id AND t.id=j.task_id AND r.id=j.request_id
     RETURNING j.request_id AS "requestId",j.task_id AS "taskId",t.service AS service,r.action AS action,
-      j.attempts AS attempts,j.created_at AS "dispatchedAt",r.receipt AS receipt,j.lock_token AS "lockToken"
+      j.attempts AS attempts,r.consumed_at AS "dispatchedAt",r.receipt AS receipt,j.lock_token AS "lockToken"
+  </select>
+  <!-- Single-row fence for the append+finish transaction; a lost lease must not append anything. -->
+  <select id="lockClaim" resultType="java.lang.Integer">
+    SELECT 1 AS locked FROM recovery_verification_job
+    WHERE request_id=#{requestId} AND lock_token=#{token} AND lock_until&gt;clock_timestamp()
+    FOR UPDATE
   </select>
   <!-- Append-only version: MAX(version)+1 is computed in the same statement; history is never updated. -->
   <select id="append" resultType="int" flushCache="true">

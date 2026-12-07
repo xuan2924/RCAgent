@@ -18,15 +18,18 @@ import java.util.function.Supplier;
 
 /**
  * Bounded webhook POST shared by outbound-event delivery and remediation dispatch: one endpoint
- * shape/token validation, a small concurrency gate, per-request client, response byte cap and
- * cancel-on-timeout/cancel-on-interrupt. Callers map status and acknowledgement semantics.
+ * shape/token validation, a small concurrency gate, one long-lived reusable client, response byte
+ * cap and cancel-on-timeout/cancel-on-interrupt. Callers map status and acknowledgement semantics.
+ *
+ * <p>Query parameters are allowed because enterprise chat/ITSM webhooks (DingTalk, WeCom, Feishu,
+ * token-authenticated gates) routinely carry credentials there. User info and fragments are not.
  */
 public final class WebhookClient {
     static final int MAX_RESPONSE_BYTES = 16 * 1024;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
 
     private final Semaphore requests;
-    private final Supplier<HttpClient> clients;
+    private final HttpClient client;
     private final String busyCode;
     private final String busyMessage;
 
@@ -51,7 +54,8 @@ public final class WebhookClient {
         this.requests = new Semaphore(concurrency);
         this.busyCode = busyCode;
         this.busyMessage = busyMessage;
-        this.clients = clients;
+        // One client per adapter: pooled connections are reused and never closed per request.
+        this.client = java.util.Objects.requireNonNull(clients.get(), "HttpClient");
     }
 
     /** Same endpoint/credential shape for every webhook receiver: never redirect or embed secrets. */
@@ -61,7 +65,6 @@ public final class WebhookClient {
             return ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))
                     && uri.getHost() != null
                     && uri.getUserInfo() == null
-                    && uri.getQuery() == null
                     && uri.getFragment() == null
                     && uri.getPath() != null
                     && !uri.getPath().isEmpty()
@@ -90,7 +93,7 @@ public final class WebhookClient {
         if (!requests.tryAcquire()) {
             throw new BusinessException(busyCode, busyMessage, HttpStatus.TOO_MANY_REQUESTS);
         }
-        try (var client = clients.get()) {
+        try {
             var builder =
                     HttpRequest.newBuilder(URI.create(url))
                             .timeout(timeout)
@@ -108,12 +111,10 @@ public final class WebhookClient {
                 return new Response(response.statusCode(), response.body());
             } catch (InterruptedException interrupted) {
                 future.cancel(true);
-                client.shutdownNow();
                 Thread.currentThread().interrupt();
                 throw interrupted;
             } catch (TimeoutException timeoutFailure) {
                 future.cancel(true);
-                client.shutdownNow();
                 throw timeoutFailure;
             }
         } finally {

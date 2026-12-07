@@ -1,7 +1,10 @@
 package io.rcagent.outbox;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
@@ -9,6 +12,8 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/outbound-events")
 public class OutboundEventController {
+    private static final Logger LOG = LoggerFactory.getLogger(OutboundEventController.class);
+
     private final OutboundEventService service;
 
     public OutboundEventController(OutboundEventService service) {
@@ -21,7 +26,9 @@ public class OutboundEventController {
     }
 
     @PostMapping("/{eventId}/retry")
-    public OutboundEventView retry(@PathVariable UUID eventId) {
-        return service.retry(eventId);
+    public OutboundEventView retry(@PathVariable UUID eventId, Principal principal) {
+        OutboundEventView view = service.retry(eventId);
+        LOG.info("Outbound event {} manually revived by {}", eventId, principal.getName());
+        return view;
     }
 }

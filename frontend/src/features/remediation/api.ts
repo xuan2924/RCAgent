@@ -10,7 +10,7 @@ export type RemediationRequest = components['schemas']['RemediationRequestView']
 export type RecoveryVerification = components['schemas']['RecoveryVerificationView']
 
 export type RemediationState = RemediationRequest['state']
-export type RecoveryVerdict = 'SIMULATED_RECOVERED' | 'NOT_RECOVERED' | 'INSUFFICIENT_DATA'
+export type RecoveryVerdict = 'RECOVERED' | 'NOT_RECOVERED' | 'INSUFFICIENT_DATA'
 
 function base(task: string) {
   return `/tasks/${encodeURIComponent(task)}/remediation-requests`

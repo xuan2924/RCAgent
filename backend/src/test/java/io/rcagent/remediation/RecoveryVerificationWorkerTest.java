@@ -34,15 +34,15 @@ class RecoveryVerificationWorkerTest {
     @BeforeEach
     void claimable() {
         when(store.claimDue(4, 30)).thenReturn(List.of(job(0, "{\"status\":\"APPLIED\"}")));
-        when(store.appendVersion(any(), any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(1);
-        when(store.finish(any(), any(), anyString(), anyInt(), anyBoolean())).thenReturn(1);
+        when(store.recordVerdict(
+                        any(), any(), any(), any(), any(), any(), any(), anyInt(), anyBoolean()))
+                .thenReturn(true);
     }
 
     @Test
     void claimsDispatchedWorkAndAppendsAVersionWithoutATransactionAroundTheQuery() {
-        when(verifier.verify(eq("orders"), any(), any()))
-                .thenReturn(verdict(RecoveryVerdict.SIMULATED_RECOVERED, "ALL_RULES_MET"));
+        when(verifier.verify(eq("orders"), eq("EXPAND_DB_POOL"), any(), any()))
+                .thenReturn(verdict(RecoveryVerdict.RECOVERED, "ALL_RULES_MET"));
 
         assertThat(worker.drain()).isOne();
 
@@ -50,20 +50,20 @@ class RecoveryVerificationWorkerTest {
         verify(store).claimDue(4, 30);
         var start = ArgumentCaptor.forClass(Instant.class);
         var end = ArgumentCaptor.forClass(Instant.class);
-        verify(verifier).verify(eq("orders"), start.capture(), end.capture());
+        verify(verifier).verify(eq("orders"), eq("EXPAND_DB_POOL"), start.capture(), end.capture());
         assertThat(end.getValue()).isEqualTo(NOW);
         assertThat(start.getValue()).isEqualTo(NOW.minusSeconds(60));
         verify(store)
-                .appendVersion(
-                        eq(request),
-                        eq(task),
+                .recordVerdict(
+                        eq(job(0, "{\"status\":\"APPLIED\"}")),
                         eq("baseline-health-v1"),
                         eq(NOW.minusSeconds(60)),
                         eq(NOW),
-                        eq("SIMULATED_RECOVERED"),
+                        eq("RECOVERED"),
                         eq("ALL_RULES_MET"),
-                        eq("{\"rules\":true}"));
-        verify(store).finish(request, token, "SIMULATED_RECOVERED", 30, true);
+                        eq("{\"rules\":true}"),
+                        eq(30),
+                        eq(true));
     }
 
     @Test
@@ -73,35 +73,35 @@ class RecoveryVerificationWorkerTest {
                 UUID.randomUUID(), task, "orders", "EXPAND_DB_POOL", 0, NOW.minusSeconds(90),
                 "{\"status\":\"APPLIED\"}", token);
         when(store.claimDue(4, 30)).thenReturn(List.of(broken, healthy));
-        when(verifier.verify(eq("orders"), any(), any()))
+        when(verifier.verify(eq("orders"), eq("EXPAND_DB_POOL"), any(), any()))
                 .thenReturn(
-                        verdict(RecoveryVerdict.SIMULATED_RECOVERED, "ALL_RULES_MET"),
-                        verdict(RecoveryVerdict.SIMULATED_RECOVERED, "ALL_RULES_MET"));
+                        verdict(RecoveryVerdict.RECOVERED, "ALL_RULES_MET"),
+                        verdict(RecoveryVerdict.RECOVERED, "ALL_RULES_MET"));
 
         assertThat(worker.drain()).isEqualTo(2);
 
         verify(store, atLeastOnce())
-                .appendVersion(
-                        eq(request),
-                        eq(task),
+                .recordVerdict(
+                        eq(broken),
+                        eq("baseline-health-v1"),
                         any(),
                         any(),
+                        eq("RECOVERED"),
                         any(),
-                        eq("SIMULATED_RECOVERED"),
                         any(),
-                        any());
+                        eq(30),
+                        eq(true));
         verify(store, atLeastOnce())
-                .appendVersion(
-                        eq(healthy.requestId()),
-                        eq(task),
+                .recordVerdict(
+                        eq(healthy),
+                        eq("baseline-health-v1"),
                         any(),
                         any(),
+                        eq("RECOVERED"),
                         any(),
-                        eq("SIMULATED_RECOVERED"),
                         any(),
-                        any());
-        verify(store, atLeastOnce())
-                .finish(eq(healthy.requestId()), eq(token), anyString(), anyInt(), anyBoolean());
+                        eq(30),
+                        eq(true));
     }
 
     @Test
@@ -111,53 +111,99 @@ class RecoveryVerificationWorkerTest {
                 UUID.randomUUID(), task, "orders", "EXPAND_DB_POOL", 0, NOW.minusSeconds(90),
                 "{\"status\":\"APPLIED\"}", token);
         when(store.claimDue(4, 30)).thenReturn(List.of(first, second));
-        when(verifier.verify(eq("orders"), any(), any()))
+        when(verifier.verify(eq("orders"), eq("EXPAND_DB_POOL"), any(), any()))
                 .thenThrow(new IllegalStateException("telemetry unavailable"))
-                .thenReturn(verdict(RecoveryVerdict.SIMULATED_RECOVERED, "ALL_RULES_MET"));
+                .thenReturn(verdict(RecoveryVerdict.RECOVERED, "ALL_RULES_MET"));
 
         assertThat(worker.drain()).isEqualTo(2);
 
         verify(store)
-                .appendVersion(
-                        eq(request),
-                        eq(task),
-                        any(),
+                .recordVerdict(
+                        eq(first),
+                        eq("baseline-health-v1"),
                         any(),
                         any(),
                         eq("INSUFFICIENT_DATA"),
                         contains("VERIFICATION_FAILED"),
-                        any());
+                        any(),
+                        eq(30),
+                        eq(false));
         verify(store)
-                .appendVersion(
-                        eq(second.requestId()),
-                        eq(task),
+                .recordVerdict(
+                        eq(second),
+                        eq("baseline-health-v1"),
                         any(),
                         any(),
+                        eq("RECOVERED"),
                         any(),
-                        eq("SIMULATED_RECOVERED"),
                         any(),
-                        any());
+                        eq(30),
+                        eq(true));
     }
 
     @Test
     void notRecoveredKeepsRetryingUntilTheCheckBudgetIsExhausted() {
         when(store.claimDue(4, 30)).thenReturn(List.of(job(2, "{\"status\":\"APPLIED\"}")));
-        when(verifier.verify(any(), any(), any()))
+        when(verifier.verify(any(), any(), any(), any()))
                 .thenReturn(verdict(RecoveryVerdict.NOT_RECOVERED, "RULE_NOT_MET:pending"));
 
         worker.drain();
 
-        verify(store).finish(request, token, "NOT_RECOVERED", 30, true);
+        verify(store)
+                .recordVerdict(
+                        eq(job(2, "{\"status\":\"APPLIED\"}")),
+                        eq("baseline-health-v1"),
+                        any(),
+                        any(),
+                        eq("NOT_RECOVERED"),
+                        eq("RULE_NOT_MET:pending"),
+                        any(),
+                        eq(30),
+                        eq(true));
     }
 
     @Test
     void insufficientDataIsRetriedBecauseWatermarksCanCatchUp() {
-        when(verifier.verify(any(), any(), any()))
+        when(verifier.verify(any(), any(), any(), any()))
                 .thenReturn(verdict(RecoveryVerdict.INSUFFICIENT_DATA, "INGESTION_LAGGING"));
 
         worker.drain();
 
-        verify(store).finish(request, token, "INSUFFICIENT_DATA", 30, false);
+        verify(store)
+                .recordVerdict(
+                        eq(job(0, "{\"status\":\"APPLIED\"}")),
+                        eq("baseline-health-v1"),
+                        any(),
+                        any(),
+                        eq("INSUFFICIENT_DATA"),
+                        eq("INGESTION_LAGGING"),
+                        any(),
+                        eq(30),
+                        eq(false));
+    }
+
+    @Test
+    void aLeaseLostBeforePersistenceWritesNothingAndIsNotReleased() {
+        when(store.recordVerdict(
+                        any(), any(), any(), any(), any(), any(), any(), anyInt(), anyBoolean()))
+                .thenReturn(false);
+        when(verifier.verify(any(), any(), any(), any()))
+                .thenReturn(verdict(RecoveryVerdict.RECOVERED, "ALL_RULES_MET"));
+
+        assertThat(worker.drain()).isOne();
+
+        verify(store)
+                .recordVerdict(
+                        eq(job(0, "{\"status\":\"APPLIED\"}")),
+                        eq("baseline-health-v1"),
+                        any(),
+                        any(),
+                        eq("RECOVERED"),
+                        any(),
+                        any(),
+                        eq(30),
+                        eq(true));
+        verify(store, never()).release(any(), any());
     }
 
     @Test
@@ -174,14 +220,14 @@ class RecoveryVerificationWorkerTest {
                                         NOW,
                                         "{\"status\":\"APPLIED\"}",
                                         token)));
-        when(verifier.verify(any(), any(), any()))
+        when(verifier.verify(any(), any(), any(), any()))
                 .thenReturn(verdict(RecoveryVerdict.INSUFFICIENT_DATA, "INGESTION_LAGGING"));
 
         worker.drain();
 
         var start = ArgumentCaptor.forClass(Instant.class);
         var end = ArgumentCaptor.forClass(Instant.class);
-        verify(verifier).verify(eq("orders"), start.capture(), end.capture());
+        verify(verifier).verify(eq("orders"), eq("EXPAND_DB_POOL"), start.capture(), end.capture());
         assertThat(start.getValue()).isBefore(end.getValue());
     }
 

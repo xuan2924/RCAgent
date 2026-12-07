@@ -10,17 +10,21 @@ import jakarta.validation.constraints.Min;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
+import java.util.Map;
+
 /**
  * Endpoint binding for the outbound deliverer. An unconfigured endpoint never fails business
  * transactions: events still commit and wait, but no HTTP attempt is made. Credentials are env
- * injected and always redacted from logs.
+ * injected and always redacted from logs. {@code eventUrls} lets one deployment route event types
+ * to different receivers (for example alerts to a chat bot and approvals to ITSM); the global URL
+ * remains the fallback.
  */
 @Validated
 @ConfigurationProperties("rcagent.outbound")
 public record OutboundDeliveryProperties(
         String webhookUrl,
         String webhookToken,
-        String controlToken,
+        Map<String, String> eventUrls,
         @Min(1) @Max(20) int maxAttempts,
         @Min(50) @Max(60000) long initialBackoffMillis,
         @DecimalMin("1.0") @DecimalMax("10.0") double backoffMultiplier,
@@ -32,12 +36,17 @@ public record OutboundDeliveryProperties(
     public OutboundDeliveryProperties {
         webhookUrl = webhookUrl == null ? "" : webhookUrl;
         webhookToken = webhookToken == null ? "" : webhookToken;
-        controlToken = controlToken == null ? "" : controlToken;
+        eventUrls = eventUrls == null ? Map.of() : Map.copyOf(eventUrls);
     }
 
-    /** Local deployments may reuse the mock control credential; production sets its own. */
     String token() {
-        return webhookToken.isBlank() ? controlToken : webhookToken;
+        return webhookToken;
+    }
+
+    /** Per-event receiver override; the global URL is the documented fallback. */
+    public String urlFor(String eventType) {
+        String routed = eventType == null ? null : eventUrls.get(eventType);
+        return routed == null || routed.isBlank() ? webhookUrl : routed;
     }
 
     public boolean configured() {

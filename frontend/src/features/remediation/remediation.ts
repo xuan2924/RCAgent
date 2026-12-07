@@ -36,13 +36,13 @@ export function remediationStateTone(state?: string): RemediationBadgeTone {
 
 /** One mapping for the append-only recovery timeline. */
 export const recoveryVerdictLabels: Record<RecoveryVerdict, string> = {
-  SIMULATED_RECOVERED: '模拟恢复',
+  RECOVERED: '已恢复',
   NOT_RECOVERED: '未恢复',
   INSUFFICIENT_DATA: '数据不足',
 }
 
 export const recoveryVerdictTones: Record<RecoveryVerdict, RecoveryBadgeTone> = {
-  SIMULATED_RECOVERED: 'success',
+  RECOVERED: 'success',
   NOT_RECOVERED: 'danger',
   INSUFFICIENT_DATA: 'warning',
 }

@@ -190,7 +190,7 @@ class RecoveryVerificationIT {
         var history = verify(request, rules(), 1);
 
         assertThat(history).singleElement().satisfies(version -> {
-            assertThat(version.verdict()).isEqualTo("SIMULATED_RECOVERED");
+            assertThat(version.verdict()).isEqualTo("RECOVERED");
             assertThat(version.reason()).isEqualTo("ALL_RULES_MET");
             assertThat(version.windowStart()).isEqualTo(start);
             assertThat(version.windowEnd()).isEqualTo(end);
@@ -249,7 +249,7 @@ class RecoveryVerificationIT {
         assertThat(history).singleElement().satisfies(version -> {
             assertThat(version.verdict()).isEqualTo("INSUFFICIENT_DATA");
             assertThat(version.reason()).containsIgnoringCase("reset");
-            assertThat(version.verdict()).isNotEqualTo("SIMULATED_RECOVERED");
+            assertThat(version.verdict()).isNotEqualTo("RECOVERED");
         });
     }
 
@@ -291,10 +291,10 @@ class RecoveryVerificationIT {
 
         assertThat(store.history(task, corrupt)).singleElement()
                 .extracting(RecoveryVerificationMapper.Row::verdict)
-                .isEqualTo("SIMULATED_RECOVERED");
+                .isEqualTo("RECOVERED");
         assertThat(store.history(task, healthy)).singleElement()
                 .extracting(RecoveryVerificationMapper.Row::verdict)
-                .isEqualTo("SIMULATED_RECOVERED");
+                .isEqualTo("RECOVERED");
     }
 
     private List<RecoveryVerificationMapper.Row> verify(
@@ -423,14 +423,15 @@ class RecoveryVerificationIT {
         UUID request = UUID.randomUUID();
         db.update(
                 "INSERT INTO remediation_request(id,task_id,run_id,action,parameters,fingerprint,state,"
-                        + "requested_by,deadline_at,receipt)"
+                        + "requested_by,deadline_at,consumed_at,receipt)"
                         + " VALUES (?,?,?,?,'{\"service\":\"orders\"}'::jsonb,?,'DISPATCHED','operator',"
-                        + "clock_timestamp()+interval '10 minutes',?)",
+                        + "clock_timestamp()+interval '10 minutes',?,?)",
                 request,
                 task,
                 run,
                 action,
                 "a".repeat(64),
+                Timestamp.from(end.minusSeconds(90)),
                 receipt);
         return request;
     }

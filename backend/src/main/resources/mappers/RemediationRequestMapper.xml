@@ -34,6 +34,26 @@
     UPDATE remediation_request SET state='EXPIRED',version=version+1
     WHERE task_id=#{task} AND id=#{id} AND state IN ('PENDING','APPROVED') AND deadline_at&lt;=clock_timestamp()
   </update>
+  <!-- Orphan sweep: bounded, lock-skipping batches so one slow row never parks the scheduler. -->
+  <select id="expireOverdueBatch" resultType="io.rcagent.remediation.RemediationRequestMapper$SweptRow"
+      affectData="true" flushCache="true">
+    UPDATE remediation_request SET state='EXPIRED',version=version+1
+    WHERE id IN (
+      SELECT id FROM remediation_request
+      WHERE state IN ('PENDING','APPROVED') AND deadline_at&lt;=clock_timestamp()
+      ORDER BY deadline_at,id LIMIT #{limit} FOR UPDATE SKIP LOCKED)
+    RETURNING id,task_id AS "taskId"
+  </select>
+  <select id="markStaleConsumed" resultType="io.rcagent.remediation.RemediationRequestMapper$SweptRow"
+      affectData="true" flushCache="true">
+    UPDATE remediation_request SET state='UNCERTAIN',failure='CONSUMED_TIMEOUT',version=version+1
+    WHERE id IN (
+      SELECT id FROM remediation_request
+      WHERE state='CONSUMED'
+        AND consumed_at&lt;=clock_timestamp()-(#{timeoutSeconds}*interval '1 second')
+      ORDER BY consumed_at,id LIMIT #{limit} FOR UPDATE SKIP LOCKED)
+    RETURNING id,task_id AS "taskId"
+  </select>
   <update id="consume">
     UPDATE remediation_request SET state='CONSUMED',consumed_at=clock_timestamp(),version=version+1
     WHERE task_id=#{task} AND id=#{id} AND state='APPROVED'

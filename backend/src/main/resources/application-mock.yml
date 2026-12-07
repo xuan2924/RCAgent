@@ -1,0 +1,87 @@
+# Local mock-profile extension of the shipped defaults. This profile is the only place where
+# mock-only actions, metric names and scenario services belong: production configuration and code
+# must stay free of them. Activate with SPRING_PROFILES_ACTIVE=mock while the mock-source service
+# is running, and point ACTION_DISPATCH_TOKEN / OUTBOUND_DELIVERY_TOKEN at the mock control token.
+rcagent:
+  remediation:
+    actions:
+      - code: ISOLATE_SLOW_DOWNSTREAM
+        label: 熔断/降级慢下游依赖
+        description: 隔离慢下游调用，降低级联影响
+      - code: ROLLBACK_BAD_DEPLOY
+        label: 回滚异常发布版本
+        description: 将发布版本回滚至上一稳定版本
+      - code: RELIEVE_CPU_THROTTLE
+        label: 解除 CPU 配额限流
+        description: 恢复被限流的 CPU 配额
+      - code: RESTORE_MOCK_OUTPUT
+        label: 通用模拟源复位
+        description: 兜底复位模拟源至基准阶段
+  recovery:
+    # Profile lists replace the default list, so the standard baseline rules are repeated here and
+    # the mock-only metrics are scoped to mock scenario services and their resolving actions.
+    rules:
+      - key: errors
+        metric: log.error.count
+        kind: COUNTER
+        aggregation: RAW
+        comparison: LTE
+        threshold: 0
+      - key: http-server-duration
+        metric: http.server.request.duration
+        action: SHIFT_TRAFFIC
+        optional: true
+        kind: GAUGE
+        aggregation: MAX
+        comparison: LTE
+        threshold: 0.5
+      - key: pool-pending
+        metric: db.client.connection.pending_requests
+        action: EXPAND_DB_POOL
+        optional: true
+        kind: GAUGE
+        aggregation: MAX
+        comparison: LTE
+        threshold: 0
+      - key: pool-used
+        metric: db.client.connection.count
+        action: EXPAND_DB_POOL
+        optional: true
+        kind: GAUGE
+        aggregation: MAX
+        comparison: LTE
+        threshold: 10
+        label-key: state
+        label-value: used
+      - key: mock-downstream-duration
+        metric: mock.downstream.duration
+        service-pattern: "^mock-.*$"
+        action: ISOLATE_SLOW_DOWNSTREAM
+        kind: GAUGE
+        aggregation: MAX
+        comparison: LTE
+        threshold: 500
+      - key: mock-cpu-utilization
+        metric: mock.cpu.utilization
+        service-pattern: "^mock-.*$"
+        action: RELIEVE_CPU_THROTTLE
+        kind: GAUGE
+        aggregation: MAX
+        comparison: LT
+        threshold: 90
+      - key: mock-cpu-throttled
+        metric: mock.cpu.throttled
+        service-pattern: "^mock-.*$"
+        action: RELIEVE_CPU_THROTTLE
+        kind: GAUGE
+        aggregation: MAX
+        comparison: LTE
+        threshold: 0
+      - key: mock-release-error-ratio
+        metric: mock.release.error_ratio
+        service-pattern: "^mock-.*$"
+        action: ROLLBACK_BAD_DEPLOY
+        kind: GAUGE
+        aggregation: MAX
+        comparison: LTE
+        threshold: 0

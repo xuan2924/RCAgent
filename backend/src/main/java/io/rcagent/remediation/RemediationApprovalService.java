@@ -32,6 +32,7 @@ public class RemediationApprovalService {
     private final RemediationRequestStore store;
     private final ActionDispatcher dispatcher;
     private final ActionDispatcherProperties properties;
+    private final RemediationActions actions;
     private final ObjectMapper json;
 
     public RemediationApprovalService(
@@ -39,11 +40,13 @@ public class RemediationApprovalService {
             RemediationRequestStore store,
             ActionDispatcher dispatcher,
             ActionDispatcherProperties properties,
+            RemediationActions actions,
             ObjectMapper json) {
         this.tasks = tasks;
         this.store = store;
         this.dispatcher = dispatcher;
         this.properties = properties;
+        this.actions = actions;
         this.json = json;
     }
 
@@ -56,7 +59,7 @@ public class RemediationApprovalService {
                 eligible,
                 run.orElse(null),
                 view.service(),
-                RemediationActions.OPTIONS);
+                actions.options());
     }
 
     public List<RemediationRequestView> list(UUID task) {
@@ -68,7 +71,7 @@ public class RemediationApprovalService {
             UUID task, RemediationCreateCommand input, String actor) {
         if (input == null
                 || input.requestId() == null
-                || RemediationActions.find(input.action()).isEmpty()) {
+                || actions.find(input.action()).isEmpty()) {
             throw badRequest("ACTION_NOT_SUPPORTED", "处突动作不在预定义目录内");
         }
         var view = tasks.get(task);
