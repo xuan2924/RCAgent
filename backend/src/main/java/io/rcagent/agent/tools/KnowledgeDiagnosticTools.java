@@ -35,11 +35,21 @@ public class KnowledgeDiagnosticTools implements DiagnosticTools {
                             .map(
                                     match -> {
                                         var entry = match.entry();
+                                        var chunk = match.chunk();
+                                        String content =
+                                                chunk == null ? entry.content() : chunk.content();
+                                        int maxContent = chunk == null ? 1500 : 2000;
                                         var row = new LinkedHashMap<String, Object>();
                                         row.put("id", entry.id());
                                         row.put("version", entry.version());
                                         row.put("title", io.rcagent.common.ObservationRedaction.redact(entry.title()));
-                                        row.put("content", clip(entry.content(), 1500));
+                                        if (chunk != null) {
+                                            row.put("chunkId", chunk.id());
+                                            row.put("chunkIndex", chunk.index());
+                                            row.put("headingPath", clip(chunk.headingPath(), 500));
+                                            row.put("charCount", chunk.charCount());
+                                        }
+                                        row.put("content", clip(content, maxContent));
                                         row.put("source", clip(entry.source(), 500));
                                         row.put("reportTask", entry.reportTask());
                                         row.put("reportRun", entry.reportRun());
@@ -47,7 +57,7 @@ public class KnowledgeDiagnosticTools implements DiagnosticTools {
                                         row.put("scoreMeaning", match.scoreMeaning());
                                         row.put(
                                                 "agentViewTruncated",
-                                                entry.content().length() > 1500
+                                                content.length() > maxContent
                                                         || entry.source().length() > 500);
                                         return row;
                                     })

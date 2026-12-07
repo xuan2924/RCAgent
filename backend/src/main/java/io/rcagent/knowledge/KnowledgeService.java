@@ -55,9 +55,13 @@ public class KnowledgeService {
     public KnowledgeEntry update(UUID id, Write input, String actor) {
         confirmed(input.confirmed());
         if (input.version() == null || input.version() < 1) throw invalid();
+        String title = text(input.title(), 200);
+        String content = text(input.content(), 20000);
         String source = text(input.source(), 1000);
-        if (mapper.update(id, input.version(), text(input.title(), 200), text(input.content(), 20000), source, actor) != 1) throw conflict();
-        mapper.audit(id, input.version() + 1, "UPDATE", actor, source);
+        if (mapper.update(id, input.version(), title, content, source, actor) != 1) throw conflict();
+        long nextVersion = input.version() + 1;
+        mapper.audit(id, nextVersion, "UPDATE", actor, source);
+        rebuildChunks(id, nextVersion, title, content);
         return get(id);
     }
     @Transactional
@@ -72,11 +76,48 @@ public class KnowledgeService {
         try { mapper.insert(id, title, content, source, task, run, actor); }
         catch (DuplicateKeyException duplicate) { throw new BusinessException("KNOWLEDGE_DUPLICATE", "此报告已入库，请更新已有条目", HttpStatus.CONFLICT); }
         mapper.audit(id, 1, task == null ? "IMPORT" : "REPORT_IMPORT", actor, source);
+        rebuildChunks(id, 1, title, content);
         return get(id);
     }
+
+    /** Same transaction as the entry write; readers never observe a half-chunked entry. */
+    private void rebuildChunks(UUID entryId, long entryVersion, String title, String content) {
+        mapper.deleteChunks(entryId);
+        int index = 0;
+        for (var chunk : MarkdownChunker.chunk(title, content)) {
+            mapper.insertChunk(
+                    UUID.randomUUID(),
+                    entryId,
+                    entryVersion,
+                    index++,
+                    chunk.headingPath(),
+                    chunk.content(),
+                    chunk.charCount());
+        }
+    }
+
+    /**
+     * Whitespace terms plus Chinese character bigrams. A space-free Chinese query is one token to
+     * {@code split("\\s+")}, so bigrams are what make it recall related chunks at all.
+     */
     static List<String> terms(String query) {
-        return Arrays.stream(query.toLowerCase(Locale.ROOT).split("\\s+"))
+        var base = Arrays.stream(query.toLowerCase(Locale.ROOT).split("\\s+"))
             .filter(term -> !term.isBlank()).distinct().limit(6).toList();
+        if (base.stream().noneMatch(KnowledgeService::containsCjk)) return base;
+        var expanded = new LinkedHashSet<String>(base);
+        outer:
+        for (String term : base) {
+            if (!containsCjk(term)) continue;
+            for (int index = 0; index + 2 <= term.length(); index++) {
+                expanded.add(term.substring(index, index + 2));
+                if (expanded.size() >= 12) break outer;
+            }
+        }
+        return List.copyOf(expanded);
+    }
+
+    private static boolean containsCjk(String value) {
+        return value.codePoints().anyMatch(point -> point >= 0x2E80 && point <= 0x9FFF);
     }
     static String query(String query, boolean blankAllowed) {
         if (query == null) query = "";

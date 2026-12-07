@@ -2,17 +2,14 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.rcagent.knowledge.KnowledgeMapper">
   <sql id="columns">id,title,content,source,version,report_task,report_run,created_by,updated_by,created_at,updated_at</sql>
+  <sql id="chunkColumns">
+    c.id,c.entry_id AS entryId,c.entry_version AS entryVersion,c.chunk_index AS chunkIndex,
+    c.heading_path AS headingPath,c.content,e.title,e.source,e.report_task AS reportTask,e.report_run AS reportRun
+  </sql>
   <select id="listEntries" resultType="io.rcagent.knowledge.KnowledgeMapper$Row">
     SELECT <include refid="columns"/> FROM knowledge_entry
     WHERE POSITION(LOWER(#{query}) IN LOWER(title || E'\n' || content || E'\n' || source))&gt;0
     ORDER BY updated_at DESC,id DESC LIMIT #{limit} OFFSET #{offset}
-  </select>
-  <!-- Pending = no vector for this entry version under the current configuration version. -->
-  <select id="pendingBatch" resultType="io.rcagent.knowledge.KnowledgeMapper$Row">
-    SELECT <include refid="columns"/> FROM knowledge_entry e
-    WHERE NOT EXISTS (SELECT 1 FROM knowledge_vector v WHERE v.configuration_version=#{version}
-                      AND v.entry_id=e.id AND v.entry_version=e.version)
-    ORDER BY e.updated_at,e.id LIMIT #{limit}
   </select>
   <select id="lockEntry" resultType="io.rcagent.knowledge.KnowledgeMapper$Row">
     SELECT <include refid="columns"/> FROM knowledge_entry WHERE id=#{id} FOR UPDATE
@@ -21,19 +18,35 @@
     SELECT <include refid="columns"/> FROM knowledge_entry WHERE id IN
     <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
   </select>
-  <!-- ILIKE on the pg_trgm-indexed title/content expression; weights title above body/source. -->
-  <select id="lexicalCandidates" resultType="io.rcagent.knowledge.KnowledgeMapper$Row">
-    SELECT <include refid="columns"/> FROM knowledge_entry
-    WHERE <foreach collection="patterns" item="pattern" separator=" OR ">
-      (title || ' ' || content) ILIKE #{pattern} ESCAPE '\' OR source ILIKE #{pattern} ESCAPE '\'
-    </foreach>
+  <!-- Chinese bigram / trigram candidates over chunk text, with source/title joined for recall. -->
+  <select id="lexicalChunks" resultType="io.rcagent.knowledge.KnowledgeMapper$ChunkRow">
+    SELECT <include refid="chunkColumns"/>
+    FROM knowledge_chunk c JOIN knowledge_entry e ON e.id=c.entry_id
+    WHERE c.entry_version=e.version AND (
+      <foreach collection="patterns" item="pattern" separator=" OR ">
+        (c.heading_path || ' ' || c.content) ILIKE #{pattern} ESCAPE '\'
+        OR e.title ILIKE #{pattern} ESCAPE '\' OR e.source ILIKE #{pattern} ESCAPE '\'
+      </foreach>
+    )
     ORDER BY (
       <foreach collection="patterns" item="pattern" separator=" + ">
-        CASE WHEN title ILIKE #{pattern} ESCAPE '\' THEN 3 ELSE 0 END
-        + CASE WHEN content ILIKE #{pattern} ESCAPE '\' THEN 1 ELSE 0 END
-        + CASE WHEN source ILIKE #{pattern} ESCAPE '\' THEN 1 ELSE 0 END
+        CASE WHEN c.heading_path ILIKE #{pattern} ESCAPE '\' THEN 3 ELSE 0 END
+        + CASE WHEN c.content ILIKE #{pattern} ESCAPE '\' THEN 1 ELSE 0 END
+        + CASE WHEN e.title ILIKE #{pattern} ESCAPE '\' THEN 2 ELSE 0 END
+        + CASE WHEN e.source ILIKE #{pattern} ESCAPE '\' THEN 1 ELSE 0 END
       </foreach>
-    ) DESC,updated_at DESC,id LIMIT 20
+    ) DESC,e.updated_at DESC,c.id LIMIT 20
+  </select>
+  <select id="findChunks" resultType="io.rcagent.knowledge.KnowledgeMapper$ChunkRow">
+    SELECT <include refid="chunkColumns"/>
+    FROM knowledge_chunk c JOIN knowledge_entry e ON e.id=c.entry_id
+    WHERE c.id IN
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+  <select id="lockChunk" resultType="io.rcagent.knowledge.KnowledgeMapper$ChunkRow">
+    SELECT <include refid="chunkColumns"/>
+    FROM knowledge_chunk c JOIN knowledge_entry e ON e.id=c.entry_id
+    WHERE c.id=#{id} FOR UPDATE OF c
   </select>
   <select id="find" resultType="io.rcagent.knowledge.KnowledgeMapper$Row">
     SELECT <include refid="columns"/> FROM knowledge_entry WHERE id=#{id}
@@ -48,4 +61,9 @@
   </update>
   <delete id="delete">DELETE FROM knowledge_entry WHERE id=#{id} AND version=#{version}</delete>
   <insert id="audit">INSERT INTO knowledge_audit(entry_id,version,action,actor,source) VALUES(#{id},#{version},#{action},#{actor},#{source})</insert>
+  <delete id="deleteChunks">DELETE FROM knowledge_chunk WHERE entry_id=#{entryId}</delete>
+  <insert id="insertChunk">
+    INSERT INTO knowledge_chunk(id,entry_id,entry_version,chunk_index,heading_path,content,char_count)
+    VALUES(#{id},#{entryId},#{entryVersion},#{chunkIndex},#{headingPath},#{content},#{charCount})
+  </insert>
 </mapper>

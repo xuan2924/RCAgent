@@ -12,34 +12,90 @@
       dimensions=#{settings.dimensions},minimum_score=#{settings.minimumScore},provider_identity=#{settings.providerIdentity},
       updated_by=#{actor},updated_at=clock_timestamp() WHERE id=1 AND version=#{settings.version}
   </update>
-  <delete id="invalidateAll">DELETE FROM knowledge_vector</delete>
+  <!-- Policy-only changes keep vectors usable by moving them to the new version; there is no
+       second live copy because the new version is created by this transaction. -->
   <update id="carryForwardVectors">
-    UPDATE knowledge_vector SET configuration_version=#{toVersion},updated_at=clock_timestamp()
+    DELETE FROM knowledge_chunk_vector WHERE configuration_version=#{toVersion};
+    UPDATE knowledge_chunk_vector SET configuration_version=#{toVersion},updated_at=clock_timestamp()
     WHERE configuration_version=#{fromVersion}
   </update>
   <insert id="audit">
     INSERT INTO embedding_audit(configuration_version,action,actor) VALUES(#{version},#{action},#{actor})
   </insert>
-  <select id="totalEntries" resultType="long">SELECT COUNT(*) FROM knowledge_entry</select>
-  <select id="readyEntries" resultType="long">
-    SELECT COUNT(*) FROM knowledge_entry e JOIN knowledge_vector v ON v.entry_id=e.id
-    WHERE v.entry_version=e.version AND v.configuration_version=#{version}
+  <!-- FOR UPDATE SKIP LOCKED inside a CTE: concurrent nodes claim disjoint batches and never pay
+       twice for the same chunk. A stale lease is reclaimable after claimed_until. -->
+  <select id="claimPending" resultType="io.rcagent.knowledge.EmbeddingMapper$ChunkJob">
+    UPDATE knowledge_chunk c
+    SET claimed_until=clock_timestamp() + (#{leaseSeconds} * interval '1 second'), claimed_by=#{worker}
+    WHERE c.id IN (
+      SELECT pending.id FROM knowledge_chunk pending
+      WHERE pending.index_state='PENDING'
+        AND (pending.claimed_until IS NULL OR pending.claimed_until &lt; clock_timestamp())
+        AND NOT EXISTS (
+          SELECT 1 FROM knowledge_chunk_vector v
+          WHERE v.chunk_id=pending.id AND v.entry_version=pending.entry_version
+            AND v.configuration_version=#{version})
+      ORDER BY pending.entry_id,pending.chunk_index
+      LIMIT #{limit}
+      FOR UPDATE SKIP LOCKED
+    )
+    RETURNING c.id,c.entry_id AS entryId,c.entry_version AS entryVersion,
+      c.chunk_index AS chunkIndex,c.heading_path AS headingPath,c.content
   </select>
   <insert id="publish">
-    INSERT INTO knowledge_vector(entry_id,entry_version,configuration_version,embedding)
-    VALUES(#{job.entryId},#{job.entryVersion},#{job.configurationVersion},CAST(#{vector} AS vector))
-    ON CONFLICT(entry_id) DO UPDATE SET entry_version=EXCLUDED.entry_version,
-      configuration_version=EXCLUDED.configuration_version,embedding=EXCLUDED.embedding,updated_at=clock_timestamp()
+    INSERT INTO knowledge_chunk_vector(chunk_id,entry_id,entry_version,chunk_index,
+      configuration_version,dimensions,embedding)
+    VALUES(#{job.id},#{job.entryId},#{job.entryVersion},#{job.chunkIndex},
+      #{version},#{dimensions},CAST(#{vector} AS vector))
+    ON CONFLICT(chunk_id,configuration_version) DO UPDATE SET entry_version=EXCLUDED.entry_version,
+      chunk_index=EXCLUDED.chunk_index,dimensions=EXCLUDED.dimensions,
+      embedding=EXCLUDED.embedding,updated_at=clock_timestamp()
   </insert>
-  <!-- HNSW ordering is on the indexed embedding expression; the version filter never mixes spaces. -->
-  <select id="nearest" resultType="io.rcagent.knowledge.EmbeddingMapper$Scored" timeout="5">
-    SELECT entry_id,entry_version,score FROM (
-      SELECT entry_id,entry_version,1-(embedding &lt;=&gt; CAST(#{vector} AS vector)) AS score
-      FROM knowledge_vector
-      WHERE configuration_version=#{version}
-      ORDER BY embedding &lt;=&gt; CAST(#{vector} AS vector)
+  <update id="clearClaim">
+    UPDATE knowledge_chunk SET claimed_until=NULL,claimed_by=NULL,index_attempts=0,last_error=NULL
+    WHERE id=#{chunkId}
+  </update>
+  <update id="recordFailure">
+    UPDATE knowledge_chunk SET index_attempts=index_attempts+1,last_error=#{error},
+      index_state=CASE WHEN index_attempts+1 &gt;= #{maxAttempts} THEN 'FAILED' ELSE 'PENDING' END,
+      claimed_until=clock_timestamp() + (#{retrySeconds} * interval '1 second'),claimed_by=NULL
+    WHERE id=#{chunkId}
+  </update>
+  <update id="resetFailed">
+    UPDATE knowledge_chunk SET index_state='PENDING',index_attempts=0,last_error=NULL,
+      claimed_until=NULL,claimed_by=NULL WHERE index_state='FAILED'
+  </update>
+  <select id="totalChunks" resultType="long">SELECT COUNT(*) FROM knowledge_chunk</select>
+  <select id="readyChunks" resultType="long">
+    SELECT COUNT(*) FROM knowledge_chunk c JOIN knowledge_chunk_vector v ON v.chunk_id=c.id
+    WHERE v.entry_version=c.entry_version AND v.configuration_version=#{version}
+  </select>
+  <delete id="deleteOlderVersions">
+    DELETE FROM knowledge_chunk_vector WHERE configuration_version &lt; #{version}
+  </delete>
+  <!-- Partial HNSW indexes are per dimension; the expression must match the index definition. -->
+  <select id="nearest1024" resultType="io.rcagent.knowledge.EmbeddingMapper$Scored" timeout="5">
+    SELECT chunk_id AS chunkId,entry_id AS entryId,entry_version AS entryVersion,
+      chunk_index AS chunkIndex,heading_path AS headingPath,content,score FROM (
+      SELECT v.chunk_id,v.entry_id,v.entry_version,v.chunk_index,c.heading_path,c.content,
+        1-((v.embedding::vector(1024)) &lt;=&gt; CAST(#{vector} AS vector(1024))) AS score
+      FROM knowledge_chunk_vector v JOIN knowledge_chunk c ON c.id=v.chunk_id
+      WHERE v.configuration_version=#{version} AND v.dimensions=1024
+        AND v.entry_version=c.entry_version
+      ORDER BY (v.embedding::vector(1024)) &lt;=&gt; CAST(#{vector} AS vector(1024))
       LIMIT #{limit}
-    ) ordered
-    WHERE score &gt;= #{minimum}
+    ) ordered WHERE score &gt;= #{minimum}
+  </select>
+  <select id="nearest1536" resultType="io.rcagent.knowledge.EmbeddingMapper$Scored" timeout="5">
+    SELECT chunk_id AS chunkId,entry_id AS entryId,entry_version AS entryVersion,
+      chunk_index AS chunkIndex,heading_path AS headingPath,content,score FROM (
+      SELECT v.chunk_id,v.entry_id,v.entry_version,v.chunk_index,c.heading_path,c.content,
+        1-((v.embedding::vector(1536)) &lt;=&gt; CAST(#{vector} AS vector(1536))) AS score
+      FROM knowledge_chunk_vector v JOIN knowledge_chunk c ON c.id=v.chunk_id
+      WHERE v.configuration_version=#{version} AND v.dimensions=1536
+        AND v.entry_version=c.entry_version
+      ORDER BY (v.embedding::vector(1536)) &lt;=&gt; CAST(#{vector} AS vector(1536))
+      LIMIT #{limit}
+    ) ordered WHERE score &gt;= #{minimum}
   </select>
 </mapper>

@@ -151,14 +151,26 @@ rcagent:
     base-url: ${RCAGENT_EMBEDDING_BASE_URL:}
     api-key: ${RCAGENT_EMBEDDING_API_KEY:}
     space-id: ${RCAGENT_EMBEDDING_SPACE_ID:default}
+    # Private intranet gateways commonly expose plain HTTP; enable explicitly, never by default.
+    allow-insecure-http: ${RCAGENT_EMBEDDING_ALLOW_INSECURE_HTTP:false}
+    index-concurrency: ${RCAGENT_EMBEDDING_INDEX_CONCURRENCY:4}
+    query-concurrency: ${RCAGENT_EMBEDDING_QUERY_CONCURRENCY:2}
   knowledge:
     index-poll-millis: ${RCAGENT_KNOWLEDGE_INDEX_POLL_MILLIS:5000}
+    index-batch-size: ${RCAGENT_KNOWLEDGE_INDEX_BATCH_SIZE:24}
+    index-max-attempts: ${RCAGENT_KNOWLEDGE_INDEX_MAX_ATTEMPTS:5}
+    index-lease-seconds: ${RCAGENT_KNOWLEDGE_INDEX_LEASE_SECONDS:60}
+    index-retry-seconds: ${RCAGENT_KNOWLEDGE_INDEX_RETRY_SECONDS:5}
   model:
     api-key: ${RCAGENT_MODEL_API_KEY:}
     base-url: ${RCAGENT_MODEL_BASE_URL:https://api.deepseek.com}
     backup-api-key: ${RCAGENT_MODEL_BACKUP_API_KEY:}
     backup-base-url: ${RCAGENT_MODEL_BACKUP_BASE_URL:}
     backup-model: ${RCAGENT_MODEL_BACKUP_MODEL:}
+    # DeepSeek accepts the thinking field; generic OpenAI-compatible backups reject it.
+    provider-type: ${RCAGENT_MODEL_PROVIDER_TYPE:DEEPSEEK}
+    backup-provider-type: ${RCAGENT_MODEL_BACKUP_PROVIDER_TYPE:OPENAI_COMPATIBLE}
+    read-timeout-seconds: ${RCAGENT_MODEL_READ_TIMEOUT_SECONDS:60}
     retry-max-attempts: ${RCAGENT_MODEL_RETRY_MAX_ATTEMPTS:3}
     retry-initial-backoff-millis: ${RCAGENT_MODEL_RETRY_INITIAL_BACKOFF_MS:200}
     retry-backoff-multiplier: ${RCAGENT_MODEL_RETRY_BACKOFF_MULTIPLIER:2.0}
@@ -168,6 +180,10 @@ rcagent:
     max-cost-usd-per-run: ${RCAGENT_MODEL_MAX_COST_USD_PER_RUN:1.00}
     input-cost-usd-per-million: ${RCAGENT_MODEL_INPUT_COST_USD_PER_MILLION:0.27}
     output-cost-usd-per-million: ${RCAGENT_MODEL_OUTPUT_COST_USD_PER_MILLION:1.10}
+    backup-input-cost-usd-per-million: ${RCAGENT_MODEL_BACKUP_INPUT_COST_USD_PER_MILLION:0.27}
+    backup-output-cost-usd-per-million: ${RCAGENT_MODEL_BACKUP_OUTPUT_COST_USD_PER_MILLION:1.10}
+    cache-hit-input-cost-usd-per-million: ${RCAGENT_MODEL_CACHE_HIT_INPUT_COST_USD_PER_MILLION:0.07}
+    backup-cache-hit-input-cost-usd-per-million: ${RCAGENT_MODEL_BACKUP_CACHE_HIT_INPUT_COST_USD_PER_MILLION:0.07}
   alerts:
     token: ${ALERT_WEBHOOK_TOKEN:}
     previous-token: ${ALERT_WEBHOOK_PREVIOUS_TOKEN:}

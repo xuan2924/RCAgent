@@ -26,7 +26,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-/** Real disposable PostgreSQL/pgvector: batch worker, retry, version fencing and Chinese keywords. */
+/** Real disposable PostgreSQL/pgvector: chunking, blue/green versions, multi-node claims and dead letters. */
 @Testcontainers
 class KnowledgeIndexIT {
     @Container static final PostgreSQLContainer<?> pg = new PostgreSQLContainer<>(
@@ -60,19 +60,22 @@ class KnowledgeIndexIT {
         final AtomicInteger calls = new AtomicInteger();
         final AtomicBoolean failedOnce = new AtomicBoolean();
         volatile String failOnceMarker;
+        volatile String poisonMarker;
         volatile boolean available = true;
 
         public boolean configured() { return available; }
         public String identity() { return "it-provider"; }
         public float[] embed(EmbeddingSettings settings, String text) {
             calls.incrementAndGet();
+            if (available && poisonMarker != null && text.contains(poisonMarker))
+                throw new BusinessException("EMBEDDING_PROVIDER_FAILED", "sanitized", HttpStatus.BAD_GATEWAY);
             if (available && failOnceMarker != null && text.contains(failOnceMarker) && failedOnce.compareAndSet(false, true))
                 throw new BusinessException("EMBEDDING_PROVIDER_FAILED", "sanitized", HttpStatus.BAD_GATEWAY);
-            return vector(text);
+            return vector(text, settings.dimensions());
         }
-        public float[] embedQuery(EmbeddingSettings settings, String text) { return vector(text); }
-        static float[] vector(String text) {
-            float[] values = new float[1536];
+        public float[] embedQuery(EmbeddingSettings settings, String text) { return vector(text, settings.dimensions()); }
+        static float[] vector(String text, int dimensions) {
+            float[] values = new float[dimensions];
             int hash = text.hashCode();
             values[0] = 1;
             values[1] = hash == 0 ? 1 : hash;
@@ -86,7 +89,7 @@ class KnowledgeIndexIT {
     KnowledgeMapper knowledge;
     DataSourceTransactionManager transactions;
     DeterministicProvider provider;
-    KnowledgeIndexWorker worker;
+    KnowledgeService service;
     EmbeddingConfigurationService configuration;
     HybridKnowledgeSearch search;
 
@@ -102,148 +105,145 @@ class KnowledgeIndexIT {
         knowledge = ctx.getBean(KnowledgeMapper.class);
         transactions = ctx.getBean(DataSourceTransactionManager.class);
         provider = new DeterministicProvider();
-        worker = new KnowledgeIndexWorker(mapper, knowledge, provider, transactions);
-        configuration = new EmbeddingConfigurationService(mapper, provider, worker);
+        service = new KnowledgeService(knowledge);
+        configuration = new EmbeddingConfigurationService(mapper, provider, new KnowledgeIndexWorker(
+                mapper, knowledge, provider, transactions, new KnowledgeIndexProperties(24, 5, 60),
+                java.time.Clock.systemUTC()));
         search = new HybridKnowledgeSearch(knowledge, mapper, provider, configuration);
     }
 
     @AfterEach void close() { ctx.close(); }
 
-    UUID insert(String title, String content) {
-        UUID id = UUID.randomUUID();
-        db.update("INSERT INTO knowledge_entry(id,title,content,source,created_by,updated_by) VALUES(?,?,?,'runbook','admin','admin')",
-                id, title, content);
-        return id;
+    UUID create(String title, String content) {
+        return service.create(new KnowledgeService.Write(title, content, "runbook", null, true), "admin").id();
     }
 
-    EmbeddingSettings configure(boolean enabled, String model) {
+    EmbeddingSettings configure(boolean enabled, String model, int dimensions) {
         var current = mapper.settings();
         return new TransactionTemplate(transactions).execute(status -> configuration.configure(
-                new EmbeddingConfigurationService.EmbeddingUpdate(current.version(), enabled, model, 1536, 0.0, true), "admin")).settings();
+                new EmbeddingConfigurationService.EmbeddingUpdate(current.version(), enabled, model, dimensions, 0.0, true), "admin")).settings();
     }
 
-    long vectors() { return db.queryForObject("SELECT COUNT(*) FROM knowledge_vector", Long.class); }
+    long chunks() { return db.queryForObject("SELECT COUNT(*) FROM knowledge_chunk", Long.class); }
+    long vectors() { return db.queryForObject("SELECT COUNT(*) FROM knowledge_chunk_vector", Long.class); }
     long vectors(long version) {
-        return db.queryForObject("SELECT COUNT(*) FROM knowledge_vector WHERE configuration_version=?", Long.class, version);
+        return db.queryForObject("SELECT COUNT(*) FROM knowledge_chunk_vector WHERE configuration_version=?", Long.class, version);
     }
 
-    @Test void indexesSeventyEntriesInBatchesOfSixtyFourAndCountsWithSql() {
-        var settings = configure(true, "test");
-        var entries = new ArrayList<UUID>();
-        for (int index = 0; index < 70; index++) entries.add(insert("手册 " + index, "连接池排查步骤 " + index));
-
-        var first = Instant.parse("2026-01-01T00:00:00Z");
-        worker.run(first);
-
-        assertThat(configuration.counts(settings.version())).isEqualTo(new EmbeddingConfigurationService.EmbeddingCounts(70, 64, 6));
-        assertThat(vectors(settings.version())).isEqualTo(64);
-        assertThat(knowledge.pendingBatch(settings.version(), 64)).hasSize(6);
-        assertThat(worker.state().lastBatchSize()).isEqualTo(64);
-        assertThat(worker.state().lastPublished()).isEqualTo(64);
-
-        worker.run(first.plusSeconds(1));
-
-        assertThat(configuration.counts(settings.version())).isEqualTo(new EmbeddingConfigurationService.EmbeddingCounts(70, 70, 0));
-        assertThat(vectors(settings.version())).isEqualTo(70);
-        assertThat(knowledge.pendingBatch(settings.version(), 64)).isEmpty();
-        assertThat(provider.calls).hasValue(70);
-        assertThat(entries).hasSize(70);
+    KnowledgeIndexWorker worker(int batchSize, int maxAttempts) {
+        return new KnowledgeIndexWorker(mapper, knowledge, provider,
+                transactions, new KnowledgeIndexProperties(batchSize, maxAttempts, 60),
+                java.time.Clock.systemUTC());
     }
 
-    @Test void configurationSwitchInvalidatesRebuildsAndNeverMixesVectorSpaces() {
-        var first = configure(true, "test");
-        UUID entry = insert("连接池手册", "HikariCP 连接池耗尽时先看等待时间");
-        worker.run(Instant.parse("2026-01-01T00:00:00Z"));
-        assertThat(vectors(first.version())).isEqualTo(1);
-        assertThat(db.queryForObject("SELECT indexname FROM pg_indexes WHERE tablename='knowledge_vector' AND indexname='knowledge_vector_hnsw'", String.class))
-                .isEqualTo("knowledge_vector_hnsw");
-
-        var second = configure(true, "next-model");
-
-        assertThat(second.version()).isEqualTo(first.version() + 1);
-        assertThat(vectors()).isZero();
-        var queryVector = EmbeddingVector.literal(DeterministicProvider.vector("连接池"), 1536);
-        assertThat(mapper.nearest(first.version(), queryVector, -1.0, 20)).isEmpty();
-
-        // Even if a stale row survives elsewhere, retrieval filtered by the current space cannot see it.
-        db.update("INSERT INTO knowledge_vector(entry_id,entry_version,configuration_version,embedding) VALUES(?,1,?,CAST(? AS vector))",
-                entry, first.version(), queryVector);
-        assertThat(mapper.nearest(second.version(), queryVector, -1.0, 20)).isEmpty();
-        assertThat(mapper.nearest(first.version(), queryVector, -1.0, 20)).hasSize(1);
-
-        worker.run(Instant.parse("2026-01-02T00:00:00Z"));
-        assertThat(vectors(second.version())).isEqualTo(1);
-        assertThat(mapper.nearest(second.version(), queryVector, -1.0, 20))
-                .extracting(EmbeddingMapper.Scored::entryId).containsExactly(entry);
-    }
-
-    @Test void chineseKeywordSearchHitsThroughTrigramIlikeAndReportsDegradation() {
-        UUID pool = insert("订单服务连接池耗尽排查", "HikariCP 连接池等待超时，检查最大连接数与慢 SQL");
-        insert("磁盘容量告警", "清理旧日志与归档文件");
-        configure(false, "text-embedding-3-small");
-
-        var result = search.search("连接池", 3);
-
-        assertThat(result.mode()).isEqualTo("KEYWORD");
-        assertThat(result.degradedReason()).isEqualTo("EMBEDDING_NOT_CONFIGURED");
-        assertThat(result.matches()).extracting(match -> match.entry().id()).containsExactly(pool);
-        assertThat(result.matches().getFirst().entry().title()).contains("连接池");
-    }
-
-    @Test void keywordPatternsTreatPercentAndUnderscoreLiterally() {
-        UUID percent = insert("容量达到 100% 的告警", "磁盘使用率 100%");
-        UUID underscore = insert("错误码 E_CONN_RESET", "连接被重置");
-        insert("无关条目", "普通内容");
-        configure(false, "text-embedding-3-small");
-
-        assertThat(search.search("%", 5).matches()).extracting(match -> match.entry().id()).containsExactly(percent);
-        assertThat(search.search("_", 5).matches()).extracting(match -> match.entry().id()).containsExactly(underscore);
-    }
-
-    @Test void transientProviderFailureBacksOffThenRetriesWithoutDuplicates() {
-        var settings = configure(true, "test");
-        UUID broken = insert("E_CONN_RESET 手册", "连接被重置的处理步骤");
-        UUID healthy = insert("普通手册", "无关内容");
-        provider.failOnceMarker = "E_CONN_RESET";
-
+    void indexAll(KnowledgeIndexWorker worker) {
         var now = Instant.parse("2026-01-01T00:00:00Z");
-        worker.run(now);
-        assertThat(vectors(settings.version())).isEqualTo(1);
-        assertThat(worker.state().lastFailed()).isEqualTo(1);
-        assertThat(worker.state().lastErrorCode()).isEqualTo("EMBEDDING_PROVIDER_FAILED");
-
-        worker.run(now.plusSeconds(1));
-        assertThat(vectors(settings.version())).isEqualTo(1);
-
-        worker.run(now.plusSeconds(6));
-        assertThat(vectors(settings.version())).isEqualTo(2);
-        assertThat(db.queryForObject("SELECT entry_version FROM knowledge_vector WHERE entry_id=?", Long.class, broken)).isEqualTo(1L);
-        assertThat(db.queryForObject("SELECT entry_version FROM knowledge_vector WHERE entry_id=?", Long.class, healthy)).isEqualTo(1L);
-        assertThat(worker.state().lastPublished()).isEqualTo(1);
+        for (int tick = 0; tick < 200; tick++) {
+            worker.run(now.plusSeconds(tick));
+            if (db.queryForObject("SELECT COUNT(*) FROM knowledge_chunk c WHERE NOT EXISTS "
+                    + "(SELECT 1 FROM knowledge_chunk_vector v WHERE v.chunk_id=c.id AND v.entry_version=c.entry_version "
+                    + "AND v.configuration_version=(SELECT version FROM embedding_configuration WHERE id=1))", Long.class) == 0) return;
+        }
+        throw new AssertionError("chunks never fully indexed");
     }
 
-    @Test void concurrentWorkersPublishEachEntryOnceWithMatchingVersions() throws Exception {
-        var settings = configure(true, "test");
-        for (int index = 0; index < 20; index++) insert("并发手册 " + index, "并发索引内容 " + index);
+    @Test void longChineseRunbookIsChunkedAndIndexedInBoundedBatches() {
+        var settings = configure(true, "test-model", 1536);
+        String content = "# 订单服务连接池手册\n\n"
+                + "## 排查步骤\n\n" + ("连接池等待超时，先检查最大连接数与慢 SQL。".repeat(80)) + "\n\n"
+                + "## 回滚预案\n\n" + ("回滚到上一版本连接池配置并观察等待时间。".repeat(80));
+        UUID entry = create("订单服务连接池手册", content);
+
+        assertThat(chunks()).isGreaterThan(1);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM knowledge_chunk WHERE entry_id=? AND entry_version=1",
+                Long.class, entry)).isEqualTo(chunks());
+        assertThat(chunks()).isLessThanOrEqualTo(32);
+
+        indexAll(worker(4, 5));
+
+        assertThat(vectors(settings.version())).isEqualTo(chunks());
+        assertThat(configuration.counts(settings.version()))
+                .isEqualTo(new EmbeddingConfigurationService.EmbeddingCounts(chunks(), chunks(), 0));
+        assertThat(provider.calls.get()).isGreaterThanOrEqualTo((int) chunks());
+    }
+
+    @Test void switchingEmbeddingSpaceKeepsOldVectorsOnlineAndDegradesToKeywordsUntilReady() {
+        var first = configure(true, "test-model", 1536);
+        UUID entry = create("连接池手册", "# 连接池\n\n" + "HikariCP 连接池耗尽时先看等待时间。".repeat(40));
+        indexAll(worker(24, 5));
+        long firstVectors = vectors(first.version());
+        assertThat(firstVectors).isGreaterThan(0);
+
+        var second = configure(true, "bge-m3", 1024);
+
+        // Blue/green: nothing is deleted when the model changes, so the old version remains served.
+        assertThat(second.version()).isEqualTo(first.version() + 1);
+        assertThat(vectors(first.version())).isEqualTo(firstVectors);
+        assertThat(vectors(second.version())).isZero();
+        // While the new space is rebuilding, space-free Chinese recall still answers via keywords.
+        var degraded = search.search("连接池耗尽", 3);
+        assertThat(degraded.mode()).isEqualTo("KEYWORD");
+        assertThat(degraded.degradedReason()).isEqualTo("KNOWLEDGE_INDEX_NOT_READY");
+        assertThat(degraded.matches()).isNotEmpty();
+
+        indexAll(worker(4, 5));
+
+        assertThat(vectors(second.version())).isEqualTo(chunks());
+        assertThat(db.queryForObject("SELECT COUNT(DISTINCT dimensions) FROM knowledge_chunk_vector WHERE configuration_version=?",
+                Integer.class, second.version())).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT dimensions FROM knowledge_chunk_vector WHERE configuration_version=? LIMIT 1",
+                Integer.class, second.version())).isEqualTo(1024);
+        // Superseded versions are cleaned only after the replacement space is fully ready.
+        assertThat(vectors(first.version())).isZero();
+        assertThat(vectors()).isEqualTo(chunks());
+        assertThat(entry).isNotNull();
+    }
+
+    @Test void twoWorkersClaimDisjointBatchesAndNeverEmbedAChunkTwice() throws Exception {
+        var settings = configure(true, "test-model", 1024);
+        create("并发手册", "# 并发\n\n" + "多节点索引排查步骤。".repeat(900));
+        assertThat(chunks()).isGreaterThan(4);
+
+        var first = worker(2, 5);
+        var second = worker(2, 5);
         var started = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<?> left = pool.submit(() -> { await(started); worker.run(Instant.parse("2026-01-01T00:00:00Z")); });
-            Future<?> right = pool.submit(() -> { await(started); worker.run(Instant.parse("2026-01-01T00:00:00Z")); });
+            Future<?> left = pool.submit(() -> { await(started); indexAll(first); });
+            Future<?> right = pool.submit(() -> { await(started); indexAll(second); });
             started.countDown();
-            left.get(30, TimeUnit.SECONDS);
-            right.get(30, TimeUnit.SECONDS);
+            left.get(60, TimeUnit.SECONDS);
+            right.get(60, TimeUnit.SECONDS);
         } finally {
             pool.shutdownNow();
         }
 
-        assertThat(vectors(settings.version())).isEqualTo(20);
-        assertThat(db.queryForObject("""
-                SELECT COUNT(*) FROM knowledge_vector v JOIN knowledge_entry e ON e.id=v.entry_id
-                WHERE v.entry_version=e.version AND v.configuration_version=?
-                """, Long.class, settings.version())).isEqualTo(20);
-        assertThat(db.queryForObject("SELECT COUNT(*) FROM (SELECT entry_id FROM knowledge_vector GROUP BY entry_id HAVING COUNT(*)>1) duplicates", Long.class))
+        assertThat(vectors(settings.version())).isEqualTo(chunks());
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM (SELECT chunk_id FROM knowledge_chunk_vector GROUP BY chunk_id HAVING COUNT(*)>1) duplicates", Long.class))
                 .isZero();
+        assertThat(provider.calls.get())
+                .as("each chunk is embedded exactly once across both workers")
+                .isEqualTo((int) chunks());
+    }
+
+    @Test void poisonedChunkBecomesADeadLetterAfterMaxAttemptsWithoutBlockingOthers() {
+        var settings = configure(true, "test-model", 1536);
+        create("正常手册", "# 正常\n\n" + "连接池排查步骤。".repeat(300));
+        create("毒化手册", "# 毒化\n\nEDGE_CASE_POISON 无法向量化的内容");
+        provider.poisonMarker = "EDGE_CASE_POISON";
+        // One poisoned segment must not dead-letter the healthy chunks claimed in the same batch.
+        var worker = new KnowledgeIndexWorker(mapper, knowledge, provider, transactions,
+                new KnowledgeIndexProperties(4, 3, 60, 0), java.time.Clock.systemUTC());
+
+        var now = Instant.parse("2026-01-01T00:00:00Z");
+        for (int tick = 0; tick < 10; tick++) worker.run(now.plusSeconds(tick * 10));
+
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM knowledge_chunk WHERE index_state='FAILED'", Long.class))
+                .isEqualTo(1);
+        assertThat(db.queryForObject("SELECT index_attempts FROM knowledge_chunk WHERE index_state='FAILED'", Integer.class))
+                .isEqualTo(3);
+        assertThat(vectors(settings.version())).isEqualTo(chunks() - 1);
+        assertThat(configuration.counts(settings.version()).pending()).isEqualTo(1);
     }
 
     private static void await(CountDownLatch latch) {

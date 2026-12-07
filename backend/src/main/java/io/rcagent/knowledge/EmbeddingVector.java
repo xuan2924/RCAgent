@@ -3,14 +3,12 @@ package io.rcagent.knowledge;
 import io.rcagent.common.BusinessException;
 import org.springframework.http.HttpStatus;
 
-/** Fixed pgvector space: every stored and query vector is normalized to 1536 finite dimensions. */
+/** Normalized pgvector literal; the configured space is 1024 or 1536 dimensions. */
 final class EmbeddingVector {
-    static final int DIMENSIONS = 1536;
-
     private EmbeddingVector() {}
 
     static String literal(float[] vector, int dimensions) {
-        if (dimensions != DIMENSIONS || vector == null || vector.length != dimensions)
+        if (dimensions <= 0 || vector == null || vector.length != dimensions)
             throw failure("EMBEDDING_DIMENSION_MISMATCH");
         double norm = 0;
         for (float value : vector) {

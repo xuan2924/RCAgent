@@ -25,47 +25,59 @@ class EmbeddingPersistenceTest {
         }
         return config;
     }
-    @Test void backgroundIndexingUsesCurrentVersionPendingBatchAndSqlCounts() throws Exception {
+    @Test void chunkIndexingClaimsWithSkipLockedBatchAndSqlCounts() throws Exception {
         var config = configuration();
         String source = resource("mappers/EmbeddingMapper.xml") + resource("mappers/KnowledgeMapper.xml");
-        // The manual per-entry ledger is no longer an execution dependency.
         assertThat(source).doesNotContain("embedding_request", "request_id", "retry_released", "index-next");
 
-        String pending = config.getMappedStatement("io.rcagent.knowledge.KnowledgeMapper.pendingBatch")
-            .getBoundSql(Map.of("version", 2L, "limit", 64)).getSql();
-        assertThat(pending).contains("NOT EXISTS", "v.configuration_version=?", "v.entry_version=e.version", "LIMIT ?");
+        String claim = config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.claimPending")
+            .getBoundSql(Map.of("version", 2L, "limit", 24, "leaseSeconds", 60))
+            .getSql();
+        assertThat(claim).contains("FOR UPDATE SKIP LOCKED", "NOT EXISTS", "v.configuration_version=?",
+            "RETURNING", "LIMIT ?", "claimed_until", "clock_timestamp()");
 
-        String total = config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.totalEntries")
+        String total = config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.totalChunks")
             .getBoundSql(Map.of()).getSql();
-        String ready = config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.readyEntries")
+        String ready = config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.readyChunks")
             .getBoundSql(Map.of("version", 2L)).getSql();
-        assertThat(total).containsIgnoringCase("COUNT(*)");
+        assertThat(total).containsIgnoringCase("COUNT(*)").contains("knowledge_chunk");
         assertThat(ready).containsIgnoringCase("COUNT(*)")
-            .contains("v.entry_version=e.version", "v.configuration_version=?");
+            .contains("v.entry_version=c.entry_version", "v.configuration_version=?");
 
         String publish = config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.publish")
             .getBoundSql(Map.of()).getSql();
-        assertThat(publish).contains("ON CONFLICT(entry_id)", "configuration_version=EXCLUDED.configuration_version");
-    }
-    @Test void nearestUsesOrderedHnswScanAndKeywordSearchUsesTrigramIlike() throws Exception {
-        var config = configuration();
-        String nearest = config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.nearest")
+        assertThat(publish).contains("ON CONFLICT(chunk_id,configuration_version)", "dimensions", "CAST(? AS vector)");
+        String failure = config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.recordFailure")
             .getBoundSql(Map.of()).getSql();
-        assertThat(nearest).contains("configuration_version=?", "ORDER BY embedding <=>", "LIMIT ?")
-            .doesNotContain("MATERIALIZED", "vector_dims");
+        assertThat(failure).contains("index_attempts+1", "THEN 'FAILED'", "last_error");
+    }
+    @Test void nearestUsesPerDimensionHnswExpressionsAndKeywordSearchUsesChunkTrigrams() throws Exception {
+        var config = configuration();
+        for (int dimensions : List.of(1024, 1536)) {
+            String nearest = config.getMappedStatement("io.rcagent.knowledge.EmbeddingMapper.nearest" + dimensions)
+                .getBoundSql(Map.of()).getSql();
+            assertThat(nearest).contains("configuration_version=?", "v.dimensions=" + dimensions,
+                "ORDER BY (v.embedding::vector(" + dimensions + "))", "LIMIT ?")
+                .doesNotContain("MATERIALIZED", "vector_dims", "knowledge_vector ");
+        }
 
-        String lexical = config.getMappedStatement("io.rcagent.knowledge.KnowledgeMapper.lexicalCandidates")
-            .getBoundSql(Map.of("patterns", List.of("%pool%", "%连接池%"))).getSql();
-        assertThat(lexical).contains("ILIKE ?", "ESCAPE", "THEN 3 ELSE 0 END", "THEN 1 ELSE 0 END", "LIMIT 20")
+        String lexical = config.getMappedStatement("io.rcagent.knowledge.KnowledgeMapper.lexicalChunks")
+            .getBoundSql(Map.of("patterns", List.of("%pool%", "%连接%"))).getSql();
+        assertThat(lexical).contains("ILIKE ?", "ESCAPE", "c.heading_path", "c.content", "e.title", "LIMIT 20")
             .doesNotContain("%pool%");
         assertThat(HybridKnowledgeSearch.patterns(List.of("a%b_c\\d"))).containsExactly("%a\\%b\\_c\\\\d%");
     }
-    @Test void baselineRetainsFixedVectorSpaceHnswWithoutTheLegacyLedgerTable() throws Exception {
-        String migration = resource("db/migration/V1__core_schema.sql");
-        assertThat(migration).contains("AFTER UPDATE OR DELETE ON knowledge_entry",
-            "DELETE FROM knowledge_vector WHERE entry_id = OLD.id", "embedding vector(1536) NOT NULL",
-            "USING hnsw (embedding vector_cosine_ops)", "gin_trgm_ops");
-        assertThat(migration).doesNotContain("'INDEXING'", "'PROCESSING'", "VALUES(NEW.id",
+    @Test void migrationsCreateChunkAndVersionedVectorTablesWithoutLegacyZeroChunkStorage() throws Exception {
+        String chunkMigration = resource("db/migration/V8__knowledge_chunk.sql");
+        assertThat(chunkMigration).contains("CREATE TABLE knowledge_chunk", "heading_path", "char_count",
+            "gin_trgm_ops", "claimed_until", "index_attempts", "index_state");
+        String vectorMigration = resource("db/migration/V9__knowledge_chunk_vector.sql");
+        assertThat(vectorMigration).contains("CREATE TABLE knowledge_chunk_vector",
+            "PRIMARY KEY (chunk_id, configuration_version)", "embedding vector NOT NULL",
+            "USING hnsw ((embedding::vector(1024)) vector_cosine_ops)",
+            "USING hnsw ((embedding::vector(1536)) vector_cosine_ops)",
+            "DROP TABLE IF EXISTS knowledge_vector", "dimensions IN (1024, 1536)");
+        assertThat(vectorMigration).doesNotContain("'INDEXING'", "'PROCESSING'", "VALUES(NEW.id",
             "embedding_request", "retry_released");
     }
 }

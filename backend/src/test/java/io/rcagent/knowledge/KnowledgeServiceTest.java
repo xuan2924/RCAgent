@@ -35,6 +35,14 @@ class KnowledgeServiceTest {
         service.delete(id, new KnowledgeService.Confirmation(2, true), "admin");
         verify(mapper).audit(id, 2, "DELETE", "admin", "runbook");
     }
+    @Test void writesRebuildMarkdownChunksInTheSameServiceCall() {
+        when(mapper.find(any())).thenReturn(Optional.of(row(1)));
+        service.create(new KnowledgeService.Write("手册", "# 手册\n\n连接池排查正文", "runbook", null, true), "admin");
+        verify(mapper).deleteChunks(any());
+        verify(mapper, atLeastOnce()).insertChunk(any(), any(), eq(1L), anyInt(), anyString(), anyString(), anyInt());
+        verify(mapper, atLeastOnce()).insertChunk(any(), any(), eq(1L), eq(0), eq("手册"), anyString(), anyInt());
+    }
+
     @Test void managementUsesSeparatePagination() {
         service.list("pool", 20);
         verify(mapper).listEntries("pool", 20, 21);

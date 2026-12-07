@@ -77,11 +77,20 @@ class FlywayMigrationIT {
             assertThat(strings(db, "SELECT format_type(atttypid,atttypmod) FROM pg_attribute "
                 + "WHERE attrelid='agent_event'::regclass AND attname='xid'")).containsExactly("xid8");
             assertThat(strings(db, "SELECT format_type(atttypid,atttypmod) FROM pg_attribute "
-                + "WHERE attrelid='knowledge_vector'::regclass AND attname='embedding'")).containsExactly("vector(1536)");
-            assertThat(strings(db, "SELECT indexdef FROM pg_indexes WHERE tablename='knowledge_vector'"))
-                .anyMatch(definition -> definition.contains("USING hnsw"));
+                + "WHERE attrelid='knowledge_chunk_vector'::regclass AND attname='embedding'"))
+                .as("a dimension-agnostic vector column supports both 1024 and 1536 spaces")
+                .containsExactly("vector");
+            assertThat(strings(db, "SELECT indexdef FROM pg_indexes WHERE tablename='knowledge_chunk_vector'"))
+                .anyMatch(definition -> definition.contains("USING hnsw"))
+                .anyMatch(definition -> definition.contains("vector(1024)"))
+                .anyMatch(definition -> definition.contains("vector(1536)"));
+            assertThat(strings(db, "SELECT indexdef FROM pg_indexes WHERE tablename='knowledge_chunk'"))
+                .anyMatch(definition -> definition.contains("gin_trgm_ops"));
             assertThat(strings(db, "SELECT indexdef FROM pg_indexes WHERE tablename='knowledge_entry'"))
                 .anyMatch(definition -> definition.contains("gin_trgm_ops"));
+            assertThat(strings(db, "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"))
+                .contains("knowledge_chunk", "knowledge_chunk_vector")
+                .doesNotContain("knowledge_vector");
         }
     }
 

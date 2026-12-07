@@ -21,9 +21,9 @@ class EmbeddingConfigurationServiceTest {
         when(worker.state()).thenReturn(new KnowledgeIndexWorker.State(false, null, 64, 60, 0, Instant.EPOCH));
     }
 
-    @Test void statusUsesSqlCountsAndReportsWorkerBatchState() {
-        when(mapper.totalEntries()).thenReturn(70L);
-        when(mapper.readyEntries(1)).thenReturn(64L);
+    @Test void statusUsesChunkCountsAndReportsWorkerBatchState() {
+        when(mapper.totalChunks()).thenReturn(70L);
+        when(mapper.readyChunks(1)).thenReturn(64L);
 
         var status = configuration.status();
 
@@ -33,7 +33,7 @@ class EmbeddingConfigurationServiceTest {
         assertThat(status.providerMatches()).isTrue();
     }
 
-    @Test void configurationRequiresConsentAndInvalidatesOnlyWhenTheVectorSpaceChanges() {
+    @Test void configurationRequiresConsentAndKeepsOldVectorsDuringASpaceChange() {
         assertThatThrownBy(() -> configuration.configure(
                 new EmbeddingConfigurationService.EmbeddingUpdate(1, true, "new", 1536, 0.2, false), "admin"))
                 .extracting("code").isEqualTo("EMBEDDING_CONFIRMATION_REQUIRED");
@@ -43,21 +43,23 @@ class EmbeddingConfigurationServiceTest {
         // Changing only threshold / enabled preserves existing vectors under the new configuration version.
         configuration.configure(new EmbeddingConfigurationService.EmbeddingUpdate(1, true, "test", 1536, 0.45, true), "admin");
         verify(mapper).carryForwardVectors(1, 2);
-        verify(mapper, never()).invalidateAll(anyLong());
+        verify(mapper, never()).deleteOlderVersions(anyLong());
 
-        // Changing model (the fixed dimension cannot change) explicitly invalidates published vectors.
-        configuration.configure(new EmbeddingConfigurationService.EmbeddingUpdate(1, true, "next", 1536, 0.2, true), "admin");
-        verify(mapper).invalidateAll(2);
+        // A new space is blue/green: old vectors stay online until the replacement is complete.
+        configuration.configure(new EmbeddingConfigurationService.EmbeddingUpdate(2, true, "next", 1024, 0.2, true), "admin");
+        verify(mapper, never()).carryForwardVectors(2, 3);
+        verify(mapper, never()).deleteOlderVersions(anyLong());
+        verify(mapper).audit(3, "CONFIGURE_REINDEX", "admin");
     }
 
-    @Test void nonFixedDimensionsAndUnconfiguredProviderAreRejectedBeforeWritingConfiguration() {
+    @Test void unsupportedDimensionsAndUnconfiguredProviderAreRejectedBeforeWritingConfiguration() {
         when(provider.configured()).thenReturn(false);
         assertThatThrownBy(() -> configuration.configure(
                 new EmbeddingConfigurationService.EmbeddingUpdate(1, true, "test", 1536, 0.2, true), "admin"))
                 .extracting("code").isEqualTo("EMBEDDING_NOT_CONFIGURED");
         when(provider.configured()).thenReturn(true);
         assertThatThrownBy(() -> configuration.configure(
-                new EmbeddingConfigurationService.EmbeddingUpdate(1, true, "test", 1024, 0.2, true), "admin"))
+                new EmbeddingConfigurationService.EmbeddingUpdate(1, true, "test", 2048, 0.2, true), "admin"))
                 .extracting("code").isEqualTo("EMBEDDING_INPUT_INVALID");
         verify(mapper, never()).configure(any(), any());
     }

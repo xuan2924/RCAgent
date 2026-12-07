@@ -33,8 +33,8 @@ public class EmbeddingConfigurationService {
     }
 
     EmbeddingCounts counts(long version) {
-        long total = mapper.totalEntries();
-        long ready = mapper.readyEntries(version);
+        long total = mapper.totalChunks();
+        long ready = mapper.readyChunks(version);
         return new EmbeddingCounts(total, ready, total - ready);
     }
 
@@ -53,8 +53,9 @@ public class EmbeddingConfigurationService {
                 || !Objects.equals(current.providerIdentity(), next.providerIdentity());
         long nextVersion = next.version() + 1;
         if (spaceChanged) {
-            // Old vectors belong to another space; explicit removal precedes background rebuild.
-            mapper.invalidateAll(nextVersion);
+            // Blue/green switch: keep the old version's vectors until the new version is fully
+            // built. Search falls back to keyword retrieval while the new space is indexing, and
+            // the worker removes superseded versions only after readiness reaches 100%.
             mapper.audit(nextVersion, "CONFIGURE_REINDEX", actor);
         } else {
             mapper.carryForwardVectors(current.version(), nextVersion);
