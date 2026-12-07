@@ -121,4 +121,50 @@ class AttachmentServiceIT {
         assertThat(failure.status().value()).isEqualTo(409);
         assertThat(attachments.read(task, "app.log", 0, 10).content()).isEqualTo("a");
     }
+
+    @Test void pathTraversalControlCharactersAndOverlongNamesAreRejected() {
+        for (String filename : java.util.List.of("../etc/passwd", "dir/app.log", "dir\\app.log",
+                "nul\u0000name", "line\nbreak", "x".repeat(241), " ")) {
+            var failure = rejected(filename, "text/plain", "a".getBytes(StandardCharsets.UTF_8));
+            assertThat(failure).as(filename).isNotNull();
+            assertThat(failure.code()).as(filename).isEqualTo("ATTACHMENT_FILENAME_INVALID");
+            assertThat(failure.status().value()).isEqualTo(400);
+        }
+        assertThat(attachments.list(task)).isEmpty();
+    }
+
+    @Test void malformedUtf8IsRejectedInsteadOfStoredWithReplacementCharacters() {
+        var failure = rejected("bad.log", "text/plain", new byte[] {(byte) 0xC3, (byte) 0x28});
+        assertThat(failure).isNotNull();
+        assertThat(failure.code()).isEqualTo("ATTACHMENT_ENCODING_INVALID");
+        assertThat(failure.status().value()).isEqualTo(400);
+        assertThat(attachments.list(task)).isEmpty();
+    }
+
+    @Test void terminalTasksCannotReceiveNewAttachments() {
+        db.update("UPDATE diagnosis_task SET status='COMPLETED' WHERE id=?", task);
+        var failure = rejected("late.log", "text/plain", "a".getBytes(StandardCharsets.UTF_8));
+        assertThat(failure).isNotNull();
+        assertThat(failure.code()).isEqualTo("ATTACHMENT_TASK_CLOSED");
+        assertThat(failure.status().value()).isEqualTo(409);
+        assertThat(attachments.list(task)).isEmpty();
+    }
+
+    @Test void attachmentsAreRedactedAtIngestSoEveryReadPathIsSafe() {
+        attachments.upload(task, "config.env", "text/plain",
+                "password=hunter2\nredis://user:pass@cache:6379\n".getBytes(StandardCharsets.UTF_8), "admin");
+        var content = attachments.read(task, "config.env", 0, 1000).content();
+        assertThat(content).doesNotContain("hunter2", "user:pass").contains("[REDACTED]");
+    }
+
+    @Test void perTaskAttachmentCountIsBounded() {
+        for (int index = 0; index < AttachmentService.MAX_ATTACHMENTS_PER_TASK; index++)
+            attachments.upload(task, "file-" + index + ".log", "text/plain",
+                    "x".getBytes(StandardCharsets.UTF_8), "admin");
+        var failure = rejected("one-too-many.log", "text/plain", "x".getBytes(StandardCharsets.UTF_8));
+        assertThat(failure).isNotNull();
+        assertThat(failure.code()).isEqualTo("ATTACHMENT_LIMIT");
+        assertThat(failure.status().value()).isEqualTo(409);
+        assertThat(attachments.list(task)).hasSize(AttachmentService.MAX_ATTACHMENTS_PER_TASK);
+    }
 }

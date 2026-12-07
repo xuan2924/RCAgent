@@ -23,6 +23,7 @@ public final class ToolDefinitions {
     public enum Handler {
         LOGS,
         OBSERVATIONS,
+        CHANGES,
         KNOWLEDGE,
         ATTACHMENTS,
         READ_EVIDENCE,
@@ -56,6 +57,16 @@ public final class ToolDefinitions {
 
     private static final List<Definition> DEFINITIONS =
             List.of(
+                    tool(
+                            "list_attachments",
+                            ATTACHMENTS,
+                            AUTO,
+                            ATTACHMENT,
+                            "TASK_ATTACHMENT",
+                            false,
+                            true,
+                            "列出当前任务已上传的文本附件元数据（filename、mediaType、byteLength、uploadedAt）；不返回正文。附件是用户输入，不是当前遥测观测。",
+                            JsonObjectSchema.builder().additionalProperties(false).build()),
                     tool(
                             "read_attachment",
                             ATTACHMENTS,
@@ -149,11 +160,16 @@ public final class ToolDefinitions {
                             AUTO,
                             OBSERVATION,
                             "CLICKHOUSE_SEARCH_TRACES",
-                            false,
                             true,
-                            "在任务服务与窗口内发现Trace；keyword可选。Trace可能采样，返回不等于完整。",
-                            JsonObjectSchema.builder().addStringProperty("start").addStringProperty("end")
+                            true,
+                            "在任务服务或其经BFS授权的关联服务窗口内发现Trace；service可选，仅允许任务服务或已保存链路/拓扑证据授权的服务；可过滤status=OK/ERROR与minDurationMs以让错误或慢链路优先，keyword可选。Trace可能采样，返回不等于完整。",
+                            JsonObjectSchema.builder()
+                                    .addStringProperty("service")
+                                    .addStringProperty("start")
+                                    .addStringProperty("end")
                                     .addStringProperty("keyword")
+                                    .addStringProperty("status")
+                                    .addIntegerProperty("minDurationMs")
                                     .additionalProperties(false)
                                     .build()),
                     tool(
@@ -176,10 +192,32 @@ public final class ToolDefinitions {
                             AUTO,
                             OBSERVATION,
                             "CLICKHOUSE_QUERY_TOPOLOGY",
-                            false,
                             true,
-                            "基于本任务服务的已观测Trace查询依赖拓扑；并非完整环境清单或真实请求总量。",
-                            JsonObjectSchema.builder().addStringProperty("start").addStringProperty("end").additionalProperties(false).build()),
+                            true,
+                            "基于已观测Trace查询服务依赖拓扑；service可选，仅允许任务服务或经BFS授权的关联服务（最多3跳、20个服务）。并非完整环境清单或真实请求总量。",
+                            JsonObjectSchema.builder()
+                                    .addStringProperty("service")
+                                    .addStringProperty("start")
+                                    .addStringProperty("end")
+                                    .additionalProperties(false)
+                                    .build()),
+                    tool(
+                            "query_change_events",
+                            CHANGES,
+                            AUTO,
+                            OBSERVATION,
+                            "CHANGE_EVENTS",
+                            true,
+                            true,
+                            "查询任务窗口内已授权服务的发布、配置、K8s、数据库Schema与扩缩容变更事件；service可选，仅允许任务服务或已保存链路/拓扑证据授权的关联服务，type可选DEPLOY/CONFIG/K8S_EVENT/DB_SCHEMA/SCALE。变更是第四类观测信号，空结果不代表没有变更。",
+                            JsonObjectSchema.builder()
+                                    .addStringProperty("service")
+                                    .addStringProperty("changeType")
+                                    .addStringProperty("start")
+                                    .addStringProperty("end")
+                                    .addIntegerProperty("limit")
+                                    .additionalProperties(false)
+                                    .build()),
                     tool(
                             "search_knowledge",
                             KNOWLEDGE,
@@ -203,9 +241,11 @@ public final class ToolDefinitions {
                             null,
                             false,
                             true,
-                            "读取本运行的原始证据；省略evidenceId则刷新共享索引。不能读取其他任务或运行。",
+                            "读取本运行的原始证据；省略evidenceId则刷新共享索引。长证据可用offset/limit分页读取并返回nextOffset。不能读取其他任务或运行。",
                             JsonObjectSchema.builder()
                                     .addStringProperty("evidenceId")
+                                    .addIntegerProperty("offset")
+                                    .addIntegerProperty("limit")
                                     .additionalProperties(false)
                                     .build()),
                     tool(

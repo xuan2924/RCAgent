@@ -23,8 +23,10 @@ class ToolPolicyTest {
                         "search_traces",
                         "get_trace",
                         "query_topology",
+                        "query_change_events",
                         "search_knowledge",
                         "read_attachment",
+                        "list_attachments",
                         "read_evidence")
                 .doesNotContain("submit_report");
         for (String tool :
@@ -51,6 +53,7 @@ class ToolPolicyTest {
                 .containsExactlyInAnyOrder(
                         "read_evidence",
                         "read_attachment",
+                        "list_attachments",
                         "query_logs",
                         "aggregate_log_patterns",
                         "list_metrics",
@@ -60,6 +63,7 @@ class ToolPolicyTest {
                         "search_traces",
                         "get_trace",
                         "query_topology",
+                        "query_change_events",
                         "search_knowledge",
                         "submit_report");
         assertThat(ToolDefinitions.require("search_knowledge").evidenceKind())

@@ -130,24 +130,48 @@ public class LogDiagnosticTools implements DiagnosticTools {
         data.put("offset", offset);
         data.put("rows", rows);
         String content;
+        EvidenceScope scope;
+        // The length check must include scope and navigation: appending them after trimming could
+        // silently exceed the documented bound. Trim rows until the complete envelope fits.
         do {
-            data.put("truncated", page.hasMore() || rows.size() < page.rows().size());
+            boolean rowsOmitted = !page.rows().isEmpty() && rows.isEmpty();
+            boolean truncated = page.hasMore() || rows.size() < page.rows().size();
+            data.put("truncated", truncated);
             data.put(
                     "nextOffset",
                     !rows.isEmpty()
-                                    && (page.hasMore() || rows.size() < page.rows().size())
+                                    && truncated
                                     && offset + rows.size() <= 10000
                             ? offset + rows.size()
                             : null);
+            data.put("returnedRowsOmitted", rowsOmitted);
+            scope = new EvidenceScope(
+                    task.service(),
+                    start.toString(),
+                    end.toString(),
+                    null,
+                    null,
+                    navQuery.get("instance"),
+                    null,
+                    null,
+                    page.hasMore(),
+                    rows.size() < page.rows().size()
+                            || rows.stream()
+                                    .anyMatch(
+                                            row ->
+                                                    Boolean.TRUE.equals(
+                                                            row.get("messageTruncated"))));
+            data.put("scope", scope);
+            data.put("navigation", Map.of("path", "/logs", "query", navQuery));
             content = encode(data);
             if (content.length() <= 12000) break;
-            if (rows.isEmpty()) throw invalid();
+            if (rows.isEmpty())
+                throw new BusinessException(
+                        "AGENT_TOOL_RESULT_LIMIT",
+                        "日志结果超过上下文限制，请缩小时间窗或增加过滤条件",
+                        HttpStatus.UNPROCESSABLE_ENTITY);
             rows.removeLast();
         } while (true);
-        data.put("returnedRowsOmitted", !page.rows().isEmpty() && rows.isEmpty());
-        var scope=new EvidenceScope(task.service(),start.toString(),end.toString(),null,null,navQuery.get("instance"),null,null,page.hasMore(),rows.size()<page.rows().size() || rows.stream().anyMatch(row -> Boolean.TRUE.equals(row.get("messageTruncated"))));
-        data.put("scope",scope);
-        data.put("navigation", Map.of("path", "/logs", "query", navQuery));
         Set<String> traceIds = new HashSet<>();
         rows.forEach(
                 row -> {
@@ -156,7 +180,7 @@ public class LogDiagnosticTools implements DiagnosticTools {
                 });
         return new Result(
                 "CLICKHOUSE_LOGS",
-                encode(data),
+                content,
                 !rows.isEmpty(),
                 rows.isEmpty() ? Set.of() : Set.of(task.service()),
                 traceIds,scope,lagging);

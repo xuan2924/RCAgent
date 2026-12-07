@@ -25,6 +25,7 @@ class ReportSubmissionTest {
                 evidenceId,
                 new DiagnosticTools.Result(
                         "CLICKHOUSE_LOGS", "connection wait timeout", true, Set.of("orders")));
+        evidence.viewed(evidenceId);
         return evidence;
     }
 

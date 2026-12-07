@@ -30,4 +30,8 @@ public interface AttachmentMapper {
     List<Row> list(@Param("task") UUID task);
 
     Optional<String> content(@Param("task") UUID task, @Param("filename") String filename);
+
+    int count(@Param("task") UUID task);
+
+    Optional<String> status(@Param("task") UUID task);
 }

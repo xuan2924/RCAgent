@@ -694,6 +694,34 @@ class DiagnosticRuntimeTest {
     }
 
     @Test
+    void oversizedToolResultIsRecoverableFeedbackInsteadOfKillingTheRun() {
+        var round = new java.util.concurrent.atomic.AtomicInteger();
+        DiagnosticModel model = (messages, limits) -> {
+            int current = round.getAndIncrement();
+            if (current == 0)
+                return new DiagnosticModel.Turn(
+                        null, List.of(new DiagnosticModel.Call("huge", "query_metrics",
+                                "{\"name\":\"pool\",\"kind\":\"GAUGE\"}")));
+            if (current == 1) {
+                assertThat(messages.getLast().content())
+                        .contains("AGENT_TOOL_RESULT_LIMIT", "retryHint", "分页", "缩小时间窗")
+                        .doesNotContain("evidenceId");
+                return new DiagnosticModel.Turn(null, List.of(query));
+            }
+            return new DiagnosticModel.Turn(null, List.of(reportCall(journal.evidenceId)));
+        };
+        DiagnosticTools limitThenSucceed = (scope, call, active) -> {
+            if (call.id().equals("huge"))
+                throw new BusinessException(
+                        "AGENT_TOOL_RESULT_LIMIT", "too large", HttpStatus.UNPROCESSABLE_ENTITY);
+            return new DiagnosticTools.Result("CLICKHOUSE_LOGS", "timeout", true, Set.of("orders"));
+        };
+        runtime(model, limitThenSucceed, AgentLimits.defaults(), TestAuthorization.ALLOW).execute(task, run);
+        assertThat(journal.saved).isNotNull();
+        assertThat(journal.events).contains("TOOL_ERROR", "REPORT_DRAFT");
+    }
+
+    @Test
     void readonlyFailureReturnsStructuredErrorWithoutEvidenceAndConsumesBudget() {
         var evidence = new RunEvidence(task, run);
         var budget = new RunBudget(new AgentLimits(8, 1, 60000, 16000));
@@ -788,6 +816,55 @@ class DiagnosticRuntimeTest {
     }
 
     @Test
+    void bfsAuthorizedDownstreamServiceCanBeQueriedThroughSearchTraces() {
+        var evidence = new RunEvidence(task, run);
+        evidence.initializeService("orders");
+        evidence.saved(
+                UUID.randomUUID(),
+                new DiagnosticTools.Result(
+                        "CLICKHOUSE_QUERY_TOPOLOGY",
+                        """
+                        {"observations":{"nodes":[{"service":"orders"},{"service":"payments"}],
+                          "edges":[{"source":"orders","target":"payments"}]}}
+                        """,
+                        true,
+                        Set.of()));
+        String trace = "0123456789abcdef0123456789abcdef";
+        var scopes = java.util.Collections.synchronizedList(new ArrayList<String>());
+        DiagnosticTools tools = (scope, call, active) -> {
+            scopes.add(scope.service());
+            return new DiagnosticTools.Result(
+                    "CLICKHOUSE_SEARCH_TRACES", "trace", true, Set.of(scope.service()), Set.of(trace));
+        };
+        var round = new java.util.concurrent.atomic.AtomicInteger();
+        DiagnosticModel model = (messages, limits) -> {
+            if (round.getAndIncrement() == 0)
+                return new DiagnosticModel.Turn(null,
+                        List.of(new DiagnosticModel.Call("downstream", "search_traces",
+                                "{\"service\":\"payments\"}")));
+            UUID id = journal.evidenceId;
+            return new DiagnosticModel.Turn(null, List.of(reportCall(
+                    new DiagnosticReport(
+                            DiagnosticReport.Verdict.CANDIDATES,
+                            "下游支付候选",
+                            List.of("payments"),
+                            List.of(new DiagnosticReport.Hypothesis("下游超时", List.of(id))),
+                            List.of(),
+                            List.of("覆盖未知"),
+                            List.of(),
+                            List.of(),
+                            List.of(new DiagnosticReport.SuspectedSource("payments", List.of(id))),
+                            List.of(new DiagnosticReport.RelatedTrace(trace, List.of(id)))))));
+        };
+        runtime(model, tools, AgentLimits.defaults(), TestAuthorization.ALLOW)
+                .execute(task, run,
+                        new AnalysisContext(evidence, new RunBudget(AgentLimits.defaults()), ToolDefinitions.rootNames()));
+        assertThat(scopes).containsExactly("payments");
+        assertThat(journal.saved).isNotNull();
+        assertThat(journal.saved.suspectedSources().getFirst().service()).isEqualTo("payments");
+    }
+
+    @Test
     void crossServiceDispatchUsesSavedGraphAndOriginalWindow() {
         var evidence = new RunEvidence(task, run);
         evidence.initializeService("orders");
@@ -821,8 +898,8 @@ class DiagnosticRuntimeTest {
     }
 
     @Test
-    void prefetchRunsThreeBundlesConcurrentlyAndCountsAsObservationQuery() {
-        var started = new java.util.concurrent.CountDownLatch(3);
+    void prefetchRunsFiveBundlesWithBoundedConcurrencyAndCountsAsObservationQuery() {
+        var started = new java.util.concurrent.CountDownLatch(5);
         var release = new java.util.concurrent.CountDownLatch(1);
         var maxActive = new java.util.concurrent.atomic.AtomicInteger();
         var active = new java.util.concurrent.atomic.AtomicInteger();
@@ -849,7 +926,7 @@ class DiagnosticRuntimeTest {
         DiagnosticModel model = (messages, limits) -> {
             if (round.getAndIncrement() == 0) {
                 assertThat(messages).anySatisfy(message -> assertThat(message.content()).contains("prefetchedEvidenceIndex"));
-                assertThat(journal.prefetchEvidence).hasSize(3);
+                assertThat(journal.prefetchEvidence).hasSize(5);
                 assertThat(journal.observationReady).isTrue();
                 return new DiagnosticModel.Turn(null, List.of(reportCall(journal.prefetchEvidence.getFirst())));
             }
@@ -865,8 +942,8 @@ class DiagnosticRuntimeTest {
         });
         var runtime = new DiagnosticRuntime(model, tools, journal, json, AgentLimits.defaults(), "diagnose", TestAuthorization.ALLOW, true);
         runtime.execute(task, run);
-        assertThat(maxActive.get()).isEqualTo(3);
-        assertThat(journal.prefetches).isEqualTo(3);
+        assertThat(maxActive.get()).isEqualTo(5);
+        assertThat(journal.prefetches).isEqualTo(5);
         assertThat(journal.saved).isNotNull();
     }
 

@@ -59,8 +59,10 @@ class ProtocolReplayTest {
         var properties=ModelProperties.of("https://model.invalid","");
         var gateway=new ModelGateway(properties,(endpoint,request)->{throw new AssertionError("no model call without a key");});
         var executor=new AgentWiring().diagnosticExecutor(configuration,properties,gateway,
-                mock(LogDiagnosticTools.class),mock(MultiSignalDiagnosticTools.class),mock(KnowledgeDiagnosticTools.class),mock(AgentJournal.class),ProtocolReplay.JSON,
-                policies,ledger,attachments);
+                mock(LogDiagnosticTools.class),mock(MultiSignalDiagnosticTools.class),
+                mock(io.rcagent.agent.tools.ChangeEventDiagnosticTools.class),
+                mock(KnowledgeDiagnosticTools.class),mock(AgentJournal.class),ProtocolReplay.JSON,
+                policies,ledger,attachments,mock(io.rcagent.attachment.AttachmentService.class));
         assertThatThrownBy(()->executor.execute(UUID.randomUUID(),UUID.randomUUID())).isInstanceOf(BusinessException.class).extracting("code").isEqualTo("DIAGNOSTICS_NOT_CONFIGURED");
         verifyNoInteractions(ledger,attachments);
     }

@@ -71,8 +71,8 @@ class RunBudgetTest {
         unknownWithoutTotal.recordModelUsage(null);
         assertThat(unknownWithoutTotal.usageUnknown()).isTrue();
         assertThat(unknownWithoutTotal.totalTokens())
-                .as("unknown usage is charged a bounded estimate")
-                .isEqualTo(1250);
+                .as("unknown usage is charged a worst-case CJK estimate, not an English /4")
+                .isEqualTo(2600);
 
         var unknownExhausts =
                 new RunBudget(

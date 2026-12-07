@@ -38,6 +38,20 @@ class AttachmentDiagnosticToolsTest {
         assertThat(body.path("filename").asText()).isEqualTo("app.log");
     }
 
+    @Test void listAttachmentsReturnsMetadataOnlyAndIsReadOnly() throws Exception {
+        when(mapper.list(taskId)).thenReturn(java.util.List.of(
+                new AttachmentMapper.Row(UUID.randomUUID(), "thread-dump.txt", "text/plain", 4096,
+                        "admin", Instant.EPOCH)));
+        var result = tools.execute(task,
+                new DiagnosticModel.Call("l1", "list_attachments", "{}"), () -> {});
+        var body = new ObjectMapper().readTree(result.content());
+        assertThat(result.source()).isEqualTo("TASK_ATTACHMENT");
+        assertThat(result.hasObservations()).isFalse();
+        assertThat(body.at("/attachments/0/filename").asText()).isEqualTo("thread-dump.txt");
+        assertThat(body.at("/attachments/0/byteLength").asInt()).isEqualTo(4096);
+        assertThat(body.at("/attachments/0/content").isMissingNode()).isTrue();
+    }
+
     @Test void unknownArgumentsAreRejected() {
         var failure = catchThrowableOfType(BusinessException.class,
                 () -> tools.execute(task, call("{\"filename\":\"a\",\"path\":\"/etc/passwd\"}"), () -> {}));

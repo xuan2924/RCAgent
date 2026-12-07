@@ -148,6 +148,8 @@ class AgentEvidenceScopeIT {
                             knowledgeRow.content(),
                             knowledgeRow.hasObservations(),
                             Set.of()));
+            // Reconstructed ledgers mirror a run where the evidence was actually read.
+            ledger.viewed(knowledge);
 
             var knowledgeOnlyCandidates =
                     new DiagnosticReport(

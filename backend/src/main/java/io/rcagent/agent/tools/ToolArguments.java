@@ -98,8 +98,13 @@ public final class ToolArguments {
     public record ListMetrics(@Size(max = 128) String service) implements Serviced {}
 
     public record SearchTraces(
-            @Size(max = 64) String start, @Size(max = 64) String end, @Size(max = 200) String keyword)
-            implements Windowed {}
+            @Size(max = 128) String service,
+            @Size(max = 64) String start,
+            @Size(max = 64) String end,
+            @Size(max = 200) String keyword,
+            @Pattern(regexp = "OK|ERROR|UNSET") String status,
+            @Min(0) @Max(86400000) Integer minDurationMs)
+            implements Serviced, Windowed {}
 
     public record GetTrace(
             @NotBlank @Pattern(regexp = "(?!0{32}$)[0-9a-f]{32}") String traceId,
@@ -107,8 +112,19 @@ public final class ToolArguments {
             @Size(max = 64) String end)
             implements Windowed {}
 
-    public record Topology(@Size(max = 64) String start, @Size(max = 64) String end)
-            implements Windowed {}
+    public record Topology(
+            @Size(max = 128) String service,
+            @Size(max = 64) String start,
+            @Size(max = 64) String end)
+            implements Serviced, Windowed {}
+
+    public record ChangeEvents(
+            @Size(max = 128) String service,
+            @Size(max = 64) String changeType,
+            @Size(max = 64) String start,
+            @Size(max = 64) String end,
+            @Min(1) @Max(50) Integer limit)
+            implements Serviced, Windowed {}
 
     public record Knowledge(
             @NotBlank @Size(max = 2000) String query, @Min(1) @Max(5) Integer limit) {}
@@ -118,9 +134,13 @@ public final class ToolArguments {
             @Min(0) Integer offset,
             @Min(1) Integer limit) {}
 
+    public record ListAttachments() {}
+
     public record ReadEvidence(
             @Pattern(regexp = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
-                    String evidenceId) {}
+                    String evidenceId,
+            @Min(0) Integer offset,
+            @Min(1) Integer limit) {}
 
     /** Guardrail-only view: optional policy fields, ignoring tool-specific required arguments. */
     public record GuardrailArgs(
@@ -138,8 +158,10 @@ public final class ToolArguments {
             case "search_traces" -> SearchTraces.class;
             case "get_trace" -> GetTrace.class;
             case "query_topology" -> Topology.class;
+            case "query_change_events" -> ChangeEvents.class;
             case "search_knowledge" -> Knowledge.class;
             case "read_attachment" -> Attachment.class;
+            case "list_attachments" -> ListAttachments.class;
             case "read_evidence" -> ReadEvidence.class;
             default -> throw invalid();
         };

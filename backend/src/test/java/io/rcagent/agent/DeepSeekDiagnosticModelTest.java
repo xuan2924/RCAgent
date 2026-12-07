@@ -88,6 +88,7 @@ class DeepSeekDiagnosticModelTest {
                 .extracting(node -> node.at("/function/name").asText())
                 .containsExactlyInAnyOrderElementsOf(
                         List.of(
+                                "list_attachments",
                                 "read_attachment",
                                 "query_logs",
                                 "aggregate_log_patterns",
@@ -98,6 +99,7 @@ class DeepSeekDiagnosticModelTest {
                                 "search_traces",
                                 "get_trace",
                                 "query_topology",
+                                "query_change_events",
                                 "search_knowledge",
                                 "read_evidence",
                                 "submit_report"));
@@ -154,6 +156,29 @@ class DeepSeekDiagnosticModelTest {
         assertThat(JSON.readTree(sent.get("backup-chat")).path("model").asText())
                 .as("the backup endpoint must receive its own model name")
                 .isEqualTo("backup-chat");
+        assertThat(JSON.readTree(sent.get("deepseek-chat")).at("/thinking/type").asText())
+                .isEqualTo("disabled");
+        assertThat(JSON.readTree(sent.get("backup-chat")).has("thinking"))
+                .as("an OpenAI-compatible backup rejects the DeepSeek thinking field with HTTP 400")
+                .isFalse();
+    }
+
+    @Test
+    void reportOnlyForcesTheSubmitReportToolChoice() throws Exception {
+        var captured = new AtomicReference<String>();
+        ModelTransport transport =
+                (endpoint, request) -> {
+                    captured.set(request);
+                    return "{\"choices\":[{\"message\":{\"tool_calls\":[{\"id\":\"r1\",\"type\":\"function\","
+                            + "\"function\":{\"name\":\"submit_report\",\"arguments\":\"{}\"}}]}}]}";
+                };
+        var adapter = model(properties("http://127.0.0.1:1", "test-placeholder-key", ""), transport);
+        adapter.reportOnly(List.of(), AgentLimits.defaults());
+        JsonNode request = JSON.readTree(captured.get());
+        assertThat(request.at("/tool_choice/type").asText()).isEqualTo("function");
+        assertThat(request.at("/tool_choice/function/name").asText()).isEqualTo("submit_report");
+        assertThat(request.path("tools")).hasSize(1);
+        assertThat(request.at("/tools/0/function/name").asText()).isEqualTo("submit_report");
     }
 
     @Test

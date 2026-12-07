@@ -91,6 +91,25 @@ class ContextBudgetTest {
     }
 
     @Test
+    void foldsAnEmptyObservationBeforeAUniqueHighSignalReply() throws Exception {
+        var messages = new ArrayList<DiagnosticModel.Message>();
+        messages.add(DiagnosticModel.Message.text("system", "s".repeat(100)));
+        messages.add(tool("empty", "e".repeat(500)));
+        messages.add(tool("signal", "q".repeat(500)));
+        var saved = new LinkedHashMap<Integer, String>();
+        saved.put(1, "{\"evidenceId\":\"00000000-0000-0000-0000-000000000001\",\"hasObservations\":false,\"contentOmitted\":true}");
+        saved.put(2, "{\"evidenceId\":\"00000000-0000-0000-0000-000000000002\",\"hasObservations\":true,\"contentOmitted\":true}");
+        assertThat(json.writeValueAsString(messages).length()).isGreaterThan(1000);
+
+        int folds = budget.check(messages, saved);
+
+        assertThat(folds).isEqualTo(1);
+        assertThat(messages.get(1).content()).contains("contentOmitted");
+        assertThat(messages.get(2).content()).isEqualTo("q".repeat(500));
+        assertThat(saved).containsOnlyKeys(2);
+    }
+
+    @Test
     void leavesMessagesAndSavedRepliesUntouchedWithinBudget() {
         var messages = new ArrayList<DiagnosticModel.Message>();
         messages.add(DiagnosticModel.Message.text("system", "small"));

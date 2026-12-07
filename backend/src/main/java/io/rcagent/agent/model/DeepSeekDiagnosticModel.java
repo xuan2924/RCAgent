@@ -41,30 +41,34 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
         }
         this.gateway = Objects.requireNonNull(gateway);
         this.json = Objects.requireNonNull(json);
-        this.primary = new ModelEndpoint(secrets.baseUrl(), secrets.apiKey(), settings.model());
+        this.primary =
+                new ModelEndpoint(
+                        secrets.baseUrl(), secrets.apiKey(), settings.model(), secrets.providerType());
         this.specifications = ToolDefinitions.allowed(allowed);
     }
 
     public Turn chat(List<Message> context, AgentLimits limits) {
-        return request(context, specifications);
+        return request(context, specifications, false);
     }
 
     @Override
     public Turn reportOnly(List<Message> context, AgentLimits limits) {
         // The terminal round can no longer query or read evidence; it may only submit the report.
-        return request(context, ToolDefinitions.reportOnly());
+        return request(context, ToolDefinitions.reportOnly(), true);
     }
 
-    private Turn request(List<Message> context, List<ToolSpecification> tools) {
+    private Turn request(
+            List<Message> context, List<ToolSpecification> tools, boolean forceReportTool) {
         ModelGateway.Reply reply;
         try {
-            // The gateway encodes the body per endpoint so a failover request names the backup model.
+            // The gateway encodes the body per endpoint so a failover request names the backup model
+            // and only sends the provider dialect that endpoint accepts.
             reply =
                     gateway.chat(
                             primary,
-                            model -> {
+                            endpoint -> {
                                 try {
-                                    return requestBody(model, context, tools);
+                                    return requestBody(endpoint, context, tools, forceReportTool);
                                 } catch (RuntimeException malformed) {
                                     throw providerFailure();
                                 }
@@ -78,9 +82,13 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
         return parse(reply);
     }
 
-    private String requestBody(String model, List<Message> context, List<ToolSpecification> tools) {
+    private String requestBody(
+            ModelEndpoint endpoint,
+            List<Message> context,
+            List<ToolSpecification> tools,
+            boolean forceReportTool) {
         ObjectNode root = json.createObjectNode();
-        root.put("model", model);
+        root.put("model", endpoint.model());
         ArrayNode messages = root.putArray("messages");
         for (var item : context) {
             ObjectNode message = messages.addObject();
@@ -127,10 +135,18 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
                 tool.set("function", shape);
             }
         }
+        if (forceReportTool) {
+            // The terminal round must produce the report, not another text answer.
+            ObjectNode choice = root.putObject("tool_choice");
+            choice.put("type", "function");
+            choice.putObject("function").put("name", ToolDefinitions.SUBMIT_REPORT);
+        }
         root.put("temperature", TEMPERATURE);
         root.put("max_tokens", MAX_OUTPUT_TOKENS);
         root.put("stream", false);
-        root.putObject("thinking").put("type", "disabled");
+        // DeepSeek-specific: generic OpenAI-compatible gateways reject unknown top-level fields.
+        if (endpoint.providerType() == ModelProviderType.DEEPSEEK)
+            root.putObject("thinking").put("type", "disabled");
         return root.toString();
     }
 
@@ -174,7 +190,10 @@ public final class DeepSeekDiagnosticModel implements DiagnosticModel {
         Integer output = integerOrNull(usage, "completion_tokens");
         Integer total = integerOrNull(usage, "total_tokens");
         if (total == null && input != null && output != null) total = input + output;
-        return new Usage(input, output, total, textOrNull(choice, "finish_reason"));
+        // Providers that support prompt caching report hit tokens separately; billing must use them.
+        Integer cacheHit = integerOrNull(usage, "prompt_cache_hit_tokens");
+        if (cacheHit == null) cacheHit = integerOrNull(usage, "cached_tokens");
+        return new Usage(input, output, total, textOrNull(choice, "finish_reason"), cacheHit);
     }
 
     private static Integer integerOrNull(JsonNode node, String field) {

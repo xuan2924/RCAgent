@@ -7,7 +7,11 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeParseException;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -20,15 +24,16 @@ import org.springframework.web.client.RestClient;
  * gateways are accepted, HTTPS is not forced. URLs with embedded credentials are rejected.
  */
 public final class RestModelTransport implements ModelTransport {
+    private static final Logger log = LoggerFactory.getLogger(RestModelTransport.class);
     static final int MAX_REQUEST_BYTES = 1024 * 1024;
     static final int MAX_RESPONSE_BYTES = 256 * 1024;
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
-    static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
+    static final Duration DEFAULT_READ_TIMEOUT = Duration.ofSeconds(60);
     private final RestClient client;
 
     /** Production constructor: exactly one client instance per application context. */
     public RestModelTransport(ModelProperties properties) {
-        this(buildClient());
+        this(buildClient(properties.readTimeout()));
     }
 
     RestModelTransport(RestClient client) {
@@ -53,10 +58,25 @@ public final class RestModelTransport implements ModelTransport {
                                 int status = response.getStatusCode().value();
                                 if (status < 200 || status >= 300) {
                                     // The body is closed unread: provider text is untrusted and may
-                                    // contain request data, so it never reaches an exception or log.
-                                    if (status == 408 || status == 429 || status >= 500)
+                                    // contain request data, so it never reaches an exception. Only
+                                    // the endpoint identity and structured status are logged.
+                                    log.warn(
+                                            "model endpoint {} ({}) returned HTTP {}",
+                                            endpoint.model(),
+                                            uri.getHost(),
+                                            status);
+                                    if (status == 408 || status == 429 || status >= 500) {
+                                        Long retryAfter =
+                                                status == 429
+                                                        ? retryAfterMillis(
+                                                                response.getHeaders()
+                                                                        .getFirst(
+                                                                                HttpHeaders
+                                                                                        .RETRY_AFTER))
+                                                        : null;
                                         throw ModelCallException.transientFailure(
-                                                "MODEL_PROVIDER_FAILED");
+                                                "MODEL_PROVIDER_FAILED", retryAfter);
+                                    }
                                     throw ModelCallException.semanticFailure(
                                             "MODEL_PROVIDER_FAILED");
                                 }
@@ -112,6 +132,26 @@ public final class RestModelTransport implements ModelTransport {
         }
     }
 
+    /** RFC 9110 Retry-After accepts delta-seconds or an HTTP-date; unparseable values are ignored. */
+    static Long retryAfterMillis(String header) {
+        if (header == null || header.isBlank()) return null;
+        String value = header.trim();
+        try {
+            return Math.max(0, (long) (Double.parseDouble(value) * 1000));
+        } catch (NumberFormatException notSeconds) {
+            try {
+                long millis =
+                        ZonedDateTime.parse(value, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+                                .toInstant()
+                                .toEpochMilli()
+                                - System.currentTimeMillis();
+                return Math.max(0, millis);
+            } catch (DateTimeParseException notDate) {
+                return null;
+            }
+        }
+    }
+
     private static boolean interrupted(Throwable failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof InterruptedException) return true;
@@ -119,14 +159,14 @@ public final class RestModelTransport implements ModelTransport {
         return false;
     }
 
-    private static RestClient buildClient() {
+    private static RestClient buildClient(Duration readTimeout) {
         HttpClient http =
                 HttpClient.newBuilder()
                         .connectTimeout(CONNECT_TIMEOUT)
                         .followRedirects(HttpClient.Redirect.NEVER)
                         .build();
         var requestFactory = new JdkClientHttpRequestFactory(http);
-        requestFactory.setReadTimeout(READ_TIMEOUT);
+        requestFactory.setReadTimeout(readTimeout);
         return RestClient.builder().requestFactory(requestFactory).build();
     }
 }

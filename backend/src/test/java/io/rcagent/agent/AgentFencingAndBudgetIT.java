@@ -358,7 +358,7 @@ class AgentFencingAndBudgetIT {
     }
 
     @Test
-    void phaseOnePrefetchPersistsThreeRunScopedEvidenceBundlesWithInvocationIdentity() {
+    void phaseOnePrefetchPersistsFiveRunScopedEvidenceBundlesWithInvocationIdentity() {
         UUID task = UUID.randomUUID(), run = UUID.randomUUID();
         runningTask(task, run);
         DiagnosticTools tools =
@@ -389,7 +389,7 @@ class AgentFencingAndBudgetIT {
                                                 .get(0)
                                                 .get("evidenceId")
                                                 .asText());
-                        assertThat(parse(prefetched).get("prefetchedEvidenceIndex")).hasSize(3);
+                        assertThat(parse(prefetched).get("prefetchedEvidenceIndex")).hasSize(5);
                         return new DiagnosticModel.Turn(
                                 null,
                                 List.of(
@@ -418,11 +418,11 @@ class AgentFencingAndBudgetIT {
                 .execute(task, run);
 
         assertThat(db.queryForObject("SELECT count(*) FROM agent_evidence WHERE task_id=? AND run_id=?", Integer.class, task, run))
-                .isEqualTo(3);
+                .isEqualTo(5);
         assertThat(db.queryForObject("SELECT count(DISTINCT invocation_id) FROM agent_evidence WHERE task_id=? AND run_id=?", Integer.class, task, run))
-                .isEqualTo(3);
+                .isEqualTo(5);
         assertThat(db.queryForObject("SELECT count(*) FROM agent_event WHERE task_id=? AND run_id=? AND type='TOOL_STARTED' AND invocation_id IS NOT NULL", Integer.class, task, run))
-                .isEqualTo(3);
+                .isEqualTo(5);
         assertThat(count("agent_report")).isOne();
     }
 

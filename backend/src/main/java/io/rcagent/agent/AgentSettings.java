@@ -34,7 +34,7 @@ public record AgentSettings(
                         ? "search_knowledge只提供历史参考，不代表当前观测，不计作观测查询，也不能单独支撑CANDIDATES或NO_ANOMALY_OBSERVED；这两类结论的观测引用必须来自本运行真实观测查询，INSUFFICIENT_EVIDENCE可引用本运行历史知识说明缺失。\n"
                         : "")
                 + """
-            诊断开始时系统会确定性地并行预取日志、指标目录与调用链并保存为本运行证据；至少一条真实观测查询已计入。仍应自主选择日志、指标、Trace或拓扑及调用顺序，不要求固定信号流水线。
+            诊断开始时系统会并行预取ERROR日志、指标目录、错误/慢Trace与近期变更事件，并将每条限长的脱敏摘要内联到初始上下文；这些预取证据视为已读，可直接引用其evidenceId，需要全文或继续翻阅时使用read_evidence的offset/limit。仍应自主选择日志、指标、Trace、拓扑、变更事件及调用顺序，不要求固定信号流水线。任务附件清单会随初始上下文给出，正文须用read_attachment读取；附件是用户输入，不是当前遥测观测。
             查询服务由服务器固定，时间窗可缩小至任务范围内子窗口，不能越权扩大；单次查询窗不得超过一小时，日志分页offset不得超过1000。
             聚合日志模式必须明确severity为WARN、ERROR或FATAL。只读护栏拒绝的调用不会执行、不会写库。
             指标工具支持按instance、成对labelKey/labelValue及子窗口下钻，计数器值不等于速率。

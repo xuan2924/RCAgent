@@ -39,6 +39,7 @@ class DiagnosticToolDispatcherTest {
                 new DiagnosticToolDispatcher(
                         adapter("logs"),
                         adapter("observations"),
+                        adapter("changes"),
                         adapter("knowledge"),
                         adapter("attachments"));
         var destinations =
@@ -53,9 +54,13 @@ class DiagnosticToolDispatcherTest {
                         "observations",
                         "query_topology",
                         "observations",
+                        "query_change_events",
+                        "changes",
                         "search_knowledge",
                         "knowledge",
                         "read_attachment",
+                        "attachments",
+                        "list_attachments",
                         "attachments");
         destinations.forEach(
                 (tool, destination) ->

@@ -18,7 +18,20 @@ public interface DiagnosticModel {
 
     record Call(String id, String name, String arguments) {}
 
-    record Usage(Integer inputTokens, Integer outputTokens, Integer totalTokens, String finishReason) {}
+    record Usage(
+            Integer inputTokens,
+            Integer outputTokens,
+            Integer totalTokens,
+            String finishReason,
+            Integer cacheHitTokens) {
+        public Usage(
+                Integer inputTokens,
+                Integer outputTokens,
+                Integer totalTokens,
+                String finishReason) {
+            this(inputTokens, outputTokens, totalTokens, finishReason, null);
+        }
+    }
 
     record Turn(String content, List<Call> calls, Usage usage, String model) {
         public Turn(String content, List<Call> calls) { this(content, calls, null, null); }

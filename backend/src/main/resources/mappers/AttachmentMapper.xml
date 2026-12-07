@@ -12,4 +12,10 @@
   <select id="content" resultType="string">
     SELECT content FROM task_attachment WHERE task_id=#{task} AND filename=#{filename}
   </select>
+  <select id="count" resultType="int">
+    SELECT COUNT(*) FROM task_attachment WHERE task_id=#{task}
+  </select>
+  <select id="status" resultType="string">
+    SELECT status FROM diagnosis_task WHERE id=#{task} FOR UPDATE
+  </select>
 </mapper>

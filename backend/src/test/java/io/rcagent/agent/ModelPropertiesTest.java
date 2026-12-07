@@ -79,6 +79,36 @@ class ModelPropertiesTest {
         assertThat(properties.backupModelOr("primary-chat")).isEqualTo("primary-chat");
     }
 
+    @Test
+    void providerDialectReadTimeoutAndPerModelPricingBind() throws Exception {
+        var properties =
+                bind(
+                        Map.ofEntries(
+                                Map.entry("RCAGENT_MODEL_API_KEY", "test-placeholder-primary-key"),
+                                Map.entry("RCAGENT_MODEL_BACKUP_API_KEY", "test-placeholder-backup-key"),
+                                Map.entry("RCAGENT_MODEL_BACKUP_BASE_URL", "http://backup.invalid/v1"),
+                                Map.entry("RCAGENT_MODEL_BACKUP_MODEL", "backup-chat"),
+                                Map.entry("RCAGENT_MODEL_PROVIDER_TYPE", "OPENAI_COMPATIBLE"),
+                                Map.entry("RCAGENT_MODEL_BACKUP_PROVIDER_TYPE", "DEEPSEEK"),
+                                Map.entry("RCAGENT_MODEL_READ_TIMEOUT_SECONDS", "90"),
+                                Map.entry("RCAGENT_MODEL_INPUT_COST_USD_PER_MILLION", "3.00"),
+                                Map.entry("RCAGENT_MODEL_OUTPUT_COST_USD_PER_MILLION", "6.00"),
+                                Map.entry("RCAGENT_MODEL_BACKUP_INPUT_COST_USD_PER_MILLION", "0.30"),
+                                Map.entry("RCAGENT_MODEL_BACKUP_OUTPUT_COST_USD_PER_MILLION", "0.60"),
+                                Map.entry("RCAGENT_MODEL_CACHE_HIT_INPUT_COST_USD_PER_MILLION", "0.03"),
+                                Map.entry("RCAGENT_MODEL_BACKUP_CACHE_HIT_INPUT_COST_USD_PER_MILLION", "0.06")));
+        assertThat(properties.providerType().name()).isEqualTo("OPENAI_COMPATIBLE");
+        assertThat(properties.backupProviderType().name()).isEqualTo("DEEPSEEK");
+        assertThat(properties.readTimeoutSeconds()).isEqualTo(90);
+        var pricing = properties.pricing("primary-chat");
+        assertThat(pricing.costOf("primary-chat", 1_000_000, 0, 0)).isEqualByComparingTo("3.00");
+        assertThat(pricing.costOf("backup-chat", 1_000_000, 0, 0)).isEqualByComparingTo("0.30");
+        assertThat(pricing.costOf("primary-chat", 1_000_000, 0, 1_000_000))
+                .as("cache-hit input uses the cached-input rate")
+                .isEqualByComparingTo("0.03");
+        assertThat(properties.readTimeout()).isEqualTo(java.time.Duration.ofSeconds(90));
+    }
+
     private static ModelProperties bind(Map<String, Object> environmentVariables) throws Exception {
         var environment = new StandardEnvironment();
         environment

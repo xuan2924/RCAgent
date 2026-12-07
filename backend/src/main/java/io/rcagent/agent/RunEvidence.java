@@ -1,5 +1,7 @@
 package io.rcagent.agent;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import io.rcagent.agent.tools.DiagnosticTools;
 import io.rcagent.agent.tools.ToolDefinitions;
 import io.rcagent.common.BusinessException;
@@ -11,12 +13,25 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Shared observed materials, not shared model conversation or private reasoning. */
 public final class RunEvidence {
+    /** Service-scope expansion stops after three observed hops from the task service. */
+    public static final int MAX_HOP_DEPTH = 3;
+    /** Hard cap on services any single run may query, regardless of graph shape. */
+    public static final int MAX_INVESTIGATION_SERVICES = 20;
+
     private final UUID task, run;
+    private final ObjectMapper json;
     private final Map<UUID, DiagnosticTools.Result> records = new ConcurrentHashMap<>();
+    /** Evidence whose content actually entered the model conversation; report citations must be read. */
+    private final Set<UUID> viewed = ConcurrentHashMap.newKeySet();
 
     public RunEvidence(UUID task, UUID run) {
+        this(task, run, new ObjectMapper());
+    }
+
+    public RunEvidence(UUID task, UUID run, ObjectMapper json) {
         this.task = task;
         this.run = run;
+        this.json = Objects.requireNonNull(json);
     }
 
     public void requireOwner(UUID task, UUID run) {
@@ -50,6 +65,15 @@ public final class RunEvidence {
         restored(id, result);
     }
 
+    /** Marks evidence as injected into the model conversation; only these ids may be cited. */
+    public void viewed(UUID id) {
+        if (records.containsKey(id)) viewed.add(id);
+    }
+
+    public boolean isViewed(UUID id) {
+        return viewed.contains(id);
+    }
+
     private boolean currentRunObservation;
 
     public synchronized boolean hasCurrentRunObservationQuery() {
@@ -62,10 +86,14 @@ public final class RunEvidence {
                 || !Set.of("CLICKHOUSE_GET_TRACE", "CLICKHOUSE_QUERY_TOPOLOGY")
                         .contains(result.source())) return;
         try {
-            var root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(result.content());
+            var root = json.readTree(result.content());
             var observed = root.path("observations");
             // A truncated result cannot prove that the retained edges are the unambiguous set.
-            if (root.path("truncated").asBoolean() || observed.path("truncated").asBoolean()) return;
+            // The multi-signal envelope truncates the model-facing view below the traced source
+            // data, so agentViewTruncated is evidence of truncation too.
+            if (root.path("truncated").asBoolean()
+                    || root.path("agentViewTruncated").asBoolean()
+                    || observed.path("truncated").asBoolean()) return;
             var graph = new LinkedHashMap<String, Set<String>>();
             var services = new HashMap<String, String>();
             if (result.source().equals("CLICKHOUSE_GET_TRACE")) {
@@ -100,19 +128,44 @@ public final class RunEvidence {
                         connect(graph, source, target);
                 }
             }
-            var pending = new ArrayDeque<String>();
-            services.forEach(
-                    (key, service) -> {
-                        if (taskService.equals(service)) pending.add(key);
+            // Collapse span-level edges to service-level hops: a span chain inside one service is
+            // not an extra topological hop. Expansion stops after three service hops.
+            var serviceGraph = new LinkedHashMap<String, Set<String>>();
+            graph.forEach(
+                    (left, neighbors) -> {
+                        String leftService = services.get(left);
+                        if (!validService(leftService)) return;
+                        for (String right : neighbors) {
+                            String rightService = services.get(right);
+                            if (validService(rightService) && !leftService.equals(rightService))
+                                connect(serviceGraph, leftService, rightService);
+                        }
                     });
-            var visited = new HashSet<String>();
+            var pending = new ArrayDeque<String>();
+            var depth = new HashMap<String, Integer>();
+            // A downstream topology query is anchored at the authorized service that was queried,
+            // not only at the original task service, so A -> B -> C can continue past B.
+            var starts = new LinkedHashSet<String>();
+            starts.add(taskService);
+            for (String service : result.services())
+                if (investigationServices.containsKey(service)) starts.add(service);
+            for (String service : starts) {
+                pending.add(service);
+                depth.put(service, 0);
+            }
             while (!pending.isEmpty()) {
-                String key = pending.removeFirst();
-                if (!visited.add(key)) continue;
-                String service = services.get(key);
-                if (validService(service) && investigationServices.size() < 20)
+                String service = pending.removeFirst();
+                int currentDepth = depth.getOrDefault(service, MAX_HOP_DEPTH);
+                if (currentDepth <= MAX_HOP_DEPTH
+                        && investigationServices.size() < MAX_INVESTIGATION_SERVICES)
                     investigationServices.putIfAbsent(service, id);
-                pending.addAll(graph.getOrDefault(key, Set.of()));
+                if (currentDepth >= MAX_HOP_DEPTH) continue;
+                for (String next : serviceGraph.getOrDefault(service, Set.of())) {
+                    if (!depth.containsKey(next)) {
+                        depth.put(next, currentDepth + 1);
+                        pending.addLast(next);
+                    }
+                }
             }
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             // Unparseable content is display-only and cannot grant additional scope.
@@ -148,6 +201,13 @@ public final class RunEvidence {
         if (!report.allEvidenceIds().stream().allMatch(snapshot::containsKey))
             throw new BusinessException(
                     "REPORT_REFERENCE_INVALID", "证据引用不属于当前运行", HttpStatus.UNPROCESSABLE_ENTITY);
+        // Knowing an evidence id is not the same as having read it. A hallucinated or merely
+        // saved-but-never-injected id cannot support a report; the model must cite viewed material.
+        if (!report.allEvidenceIds().stream().allMatch(viewed::contains))
+            throw new BusinessException(
+                    "REPORT_UNREAD_EVIDENCE",
+                    "报告引用了未进入模型上下文的证据；请先读取或引用预取摘要",
+                    HttpStatus.UNPROCESSABLE_ENTITY);
         Map<UUID, Boolean> observed = new HashMap<>();
         Map<UUID, Set<String>> traces = new HashMap<>();
         Set<String> services = new HashSet<>();

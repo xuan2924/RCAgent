@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 
 /** Read-only, bounded access to task attachments; content is untrusted user-supplied text. */
@@ -30,6 +31,30 @@ public class AttachmentDiagnosticTools implements DiagnosticTools {
 
     @Override
     public Result execute(TaskView task, DiagnosticModel.Call call, Runnable active) {
+        if (call.name().equals("list_attachments")) {
+            ToolArguments.bind(call.name(), call.arguments(), ToolArguments.ListAttachments.class);
+            active.run();
+            try {
+                var items =
+                        attachments.list(task.id()).stream()
+                                .map(
+                                        item ->
+                                                Map.<String, Object>of(
+                                                        "filename", item.filename(),
+                                                        "mediaType", item.mediaType(),
+                                                        "byteLength", item.byteLength(),
+                                                        "uploadedBy", item.uploadedBy(),
+                                                        "uploadedAt", item.uploadedAt().toString()))
+                                .toList();
+                var envelope = new LinkedHashMap<String, Object>();
+                envelope.put("attachments", items);
+                envelope.put(
+                        "notice", "附件只读且为用户输入，不是当前遥测观测；可用 read_attachment 分页读取正文。");
+                return new Result("TASK_ATTACHMENT", json.writeValueAsString(envelope), false, Set.of());
+            } catch (JsonProcessingException e) {
+                throw invalid();
+            }
+        }
         if (!call.name().equals("read_attachment")) throw invalid();
         var arguments =
                 io.rcagent.agent.tools.ToolArguments.bind(

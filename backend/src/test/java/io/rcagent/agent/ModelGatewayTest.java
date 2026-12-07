@@ -32,8 +32,8 @@ class ModelGatewayTest {
     private static final String PRIMARY_MODEL = "primary-chat";
     private static final String BACKUP_MODEL = "backup-chat";
     /** Mirrors the production adapter: the body names whichever endpoint model is about to answer. */
-    private static final java.util.function.Function<String, String> REQUEST =
-            model -> "{\"model\":\"" + model + "\",\"messages\":[]}";
+    private static final java.util.function.Function<ModelEndpoint, String> REQUEST =
+            endpoint -> "{\"model\":\"" + endpoint.model() + "\",\"messages\":[]}";
 
     @Test
     void retriesTransientFailuresWithExponentialBackoff() throws Exception {
@@ -51,7 +51,9 @@ class ModelGatewayTest {
             assertThat(reply.model()).isEqualTo(PRIMARY_MODEL);
             assertThat(reply.body()).contains("\"ok\"");
             assertThat(server.requests()).hasSize(3);
-            assertThat(elapsedMs).as("150ms then 300ms backoff").isGreaterThanOrEqualTo(350);
+            assertThat(elapsedMs)
+                    .as("jittered 150ms then 300ms backoff stays at least half of each interval")
+                    .isGreaterThanOrEqualTo(200);
             assertThat(server.authorization()).containsOnly("Bearer " + "test-placeholder-primary-key");
         }
     }

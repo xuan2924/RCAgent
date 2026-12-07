@@ -7,6 +7,7 @@ import io.rcagent.agent.model.ModelGateway;
 import io.rcagent.agent.model.ModelProperties;
 import io.rcagent.agent.store.InvocationLedger;
 import io.rcagent.agent.tools.AttachmentDiagnosticTools;
+import io.rcagent.agent.tools.ChangeEventDiagnosticTools;
 import io.rcagent.agent.tools.DiagnosticToolDispatcher;
 import io.rcagent.agent.tools.DiagnosticTools;
 import io.rcagent.agent.tools.KnowledgeDiagnosticTools;
@@ -14,6 +15,7 @@ import io.rcagent.agent.tools.LogDiagnosticTools;
 import io.rcagent.agent.tools.MultiSignalDiagnosticTools;
 import io.rcagent.agent.tools.ReadOnlyGuardrail;
 import io.rcagent.agent.tools.ToolDefinitions;
+import io.rcagent.attachment.AttachmentService;
 import io.rcagent.common.BusinessException;
 import io.rcagent.task.DiagnosticExecutor;
 
@@ -41,6 +43,7 @@ public final class DiagnosticRun implements DiagnosticExecutor {
     private final ObjectMapper json;
     private final ToolPolicyService policies;
     private final InvocationLedger ledger;
+    private final AttachmentService attachmentService;
 
     public DiagnosticRun(
             AgentSettingsService settingsService,
@@ -48,20 +51,23 @@ public final class DiagnosticRun implements DiagnosticExecutor {
             ModelGateway modelGateway,
             LogDiagnosticTools logs,
             MultiSignalDiagnosticTools observations,
+            ChangeEventDiagnosticTools changes,
             KnowledgeDiagnosticTools knowledge,
             AgentJournal journal,
             ObjectMapper json,
             ToolPolicyService policies,
             InvocationLedger ledger,
-            AttachmentDiagnosticTools attachments) {
+            AttachmentDiagnosticTools attachments,
+            AttachmentService attachmentService) {
         this.settingsService = settingsService;
         this.secrets = secrets;
         this.modelGateway = modelGateway;
-        this.tools = new DiagnosticToolDispatcher(logs, observations, knowledge, attachments);
+        this.tools = new DiagnosticToolDispatcher(logs, observations, changes, knowledge, attachments);
         this.journal = journal;
         this.json = json;
         this.policies = policies;
         this.ledger = ledger;
+        this.attachmentService = attachmentService;
     }
 
     @Override
@@ -90,8 +96,11 @@ public final class DiagnosticRun implements DiagnosticExecutor {
 
         var context =
                 new AnalysisContext(
-                        new RunEvidence(task, run),
-                        new RunBudget(settings.limits(), secrets.caps()),
+                        new RunEvidence(task, run, json),
+                        new RunBudget(
+                                settings.limits(),
+                                secrets.caps(),
+                                secrets.pricing(settings.model())),
                         allowedTools);
         new DiagnosticRuntime(
                         model,
@@ -101,7 +110,8 @@ public final class DiagnosticRun implements DiagnosticExecutor {
                         settings.limits(),
                         prompt,
                         authorization,
-                        true)
+                        true,
+                        attachmentService)
                 .execute(task, run, context);
     }
 

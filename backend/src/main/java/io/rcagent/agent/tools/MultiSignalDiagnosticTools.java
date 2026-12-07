@@ -15,6 +15,7 @@ import io.rcagent.telemetry.metrics.MetricQuery;
 import io.rcagent.telemetry.signals.ObservationDiscovery;
 import io.rcagent.telemetry.read.ReadBulkheads;
 import io.rcagent.telemetry.signals.ServiceTopology;
+import io.rcagent.telemetry.traces.SpanStatus;
 import io.rcagent.telemetry.traces.TraceId;
 import io.rcagent.telemetry.traces.TraceQueries;
 import io.rcagent.telemetry.traces.TraceSearch;
@@ -162,11 +163,33 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 var args =
                         ToolArguments.bind(
                                 call.name(), call.arguments(), ToolArguments.SearchTraces.class);
+                if (args.service() != null) throw invalid();
                 window = ObservationWindow.resolve(task, args.start(), args.end());
                 String keyword = ToolArguments.blankToNull(args.keyword());
+                SpanStatus status = null;
+                if (args.status() != null && !args.status().isBlank()) {
+                    try {
+                        status = SpanStatus.valueOf(args.status());
+                    } catch (IllegalArgumentException unknown) {
+                        throw invalid();
+                    }
+                }
                 lagging = !watermark.covers(IngestionWatermark.Signal.TRACES, window.end());
                 active.run();
-                var search = new TraceSearch(task.service(), null, window.start(), window.end(), keyword, 15);
+                var search =
+                        new TraceSearch(
+                                task.service(),
+                                null,
+                                window.start(),
+                                window.end(),
+                                keyword,
+                                15,
+                                status,
+                                args.minDurationMs(),
+                                null);
+                if (status != null) query.put("status", status.name());
+                if (args.minDurationMs() != null)
+                    query.put("minDurationMs", args.minDurationMs().toString());
                 var result = bulkheads.agent(() -> traces.search(search));
                 observed = result;
                 hasObservations = !result.traces().isEmpty();
@@ -211,6 +234,7 @@ public class MultiSignalDiagnosticTools implements DiagnosticTools {
                 var args =
                         ToolArguments.bind(
                                 call.name(), call.arguments(), ToolArguments.Topology.class);
+                if (args.service() != null) throw invalid();
                 window = ObservationWindow.resolve(task, args.start(), args.end());
                 lagging = !watermark.covers(IngestionWatermark.Signal.TRACES, window.end());
                 active.run();

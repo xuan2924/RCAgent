@@ -1,5 +1,8 @@
 package io.rcagent.agent;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import io.rcagent.agent.store.AgentReportMapper;
 import io.rcagent.common.BusinessException;
 import io.rcagent.knowledge.KnowledgeEntry;
@@ -21,10 +24,12 @@ public class ReportKnowledgeService {
 
     private final AgentReportMapper reports;
     private final KnowledgeService knowledge;
+    private final ObjectMapper json;
 
-    public ReportKnowledgeService(AgentReportMapper reports, KnowledgeService knowledge) {
+    public ReportKnowledgeService(AgentReportMapper reports, KnowledgeService knowledge, ObjectMapper json) {
         this.reports = reports;
         this.knowledge = knowledge;
+        this.json = json;
     }
 
     @Transactional
@@ -34,6 +39,19 @@ public class ReportKnowledgeService {
                 .orElseThrow(() -> new BusinessException("REPORT_NOT_PUBLISHED", "没有已发布报告可入库", HttpStatus.CONFLICT));
         if (!report.runId().equals(input.runId()))
             throw new BusinessException("REPORT_RUN_CHANGED", "请重新核对要入库的报告运行", HttpStatus.CONFLICT);
-        return knowledge.importReport(task, report.runId(), input.title(), report.content(), input.confirmed(), actor);
+        DiagnosticReport parsed;
+        try {
+            parsed = json.readValue(report.content(), DiagnosticReport.class);
+        } catch (JsonProcessingException invalid) {
+            throw new BusinessException(
+                    "REPORT_CONTENT_INVALID",
+                    "已发布报告内容无法解析，未导入知识库",
+                    HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        if (parsed == null)
+            throw new BusinessException(
+                    "REPORT_CONTENT_INVALID", "已发布报告内容为空", HttpStatus.UNPROCESSABLE_ENTITY);
+        String markdown = ReportMarkdownRenderer.render(input.title(), parsed);
+        return knowledge.importReport(task, report.runId(), input.title(), markdown, input.confirmed(), actor);
     }
 }

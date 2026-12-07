@@ -16,16 +16,19 @@ class ToolDefinitionsTest {
                         "query_metrics",
                         "list_metrics",
                         "compare_metric_baseline",
-                        "query_histogram_quantiles"))
+                        "query_histogram_quantiles",
+                        // BFS-authorized services may be drilled down after the first hop.
+                        "search_traces",
+                        "query_topology",
+                        "query_change_events"))
             assertThat(ToolDefinitions.require(tool).serviceScoped()).as(tool).isTrue();
         for (String tool :
                 java.util.List.of(
-                        "search_traces",
                         "get_trace",
-                        "query_topology",
                         "search_knowledge",
                         "read_evidence",
                         "read_attachment",
+                        "list_attachments",
                         "submit_report"))
             assertThat(ToolDefinitions.require(tool).serviceScoped()).as(tool).isFalse();
 
@@ -40,9 +43,11 @@ class ToolDefinitionsTest {
                         "search_traces",
                         "get_trace",
                         "query_topology",
+                        "query_change_events",
                         "search_knowledge",
                         "read_evidence",
-                        "read_attachment"))
+                        "read_attachment",
+                        "list_attachments"))
             assertThat(ToolDefinitions.require(tool).recoverable()).as(tool).isTrue();
         assertThat(ToolDefinitions.require("submit_report").recoverable())
                 .as("the terminal report is not a recoverable query failure")
