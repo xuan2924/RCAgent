@@ -9,17 +9,14 @@ public class LeaseMaintenance {
     private final TaskExecution execution;
     private final TaskMapper mapper;
     private final MyBatisExecutionStore store;
-    private final SchedulingProperties config;
 
     public LeaseMaintenance(
             TaskExecution execution,
             TaskMapper mapper,
-            MyBatisExecutionStore store,
-            SchedulingProperties config) {
+            MyBatisExecutionStore store) {
         this.execution = execution;
         this.mapper = mapper;
         this.store = store;
-        this.config = config;
     }
 
     /** Driven by TaskWorker's dedicated heartbeat thread, never by the shared scheduler. */

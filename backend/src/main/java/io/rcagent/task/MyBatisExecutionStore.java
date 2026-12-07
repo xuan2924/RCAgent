@@ -22,16 +22,27 @@ public class MyBatisExecutionStore implements ExecutionStore {
         this.events = events;
     }
 
-    /** Claims up to {@code limit} queued tasks with SKIP LOCKED; concurrent workers never receive the same row. */
+    /**
+     * Claims up to {@code limit} queued tasks with SKIP LOCKED. The default path takes only
+     * per-service advisory locks, so different services are claimed in parallel across nodes. A
+     * positive {@code maxGlobalActiveRuns} opts into the exact global cap (and its serialization).
+     */
     @Transactional
     public List<RunIdentity> claimBatch(int limit) {
         if (limit < 1) return List.of();
-        // Advisory lock first; the count below is a new statement, so it sees rows the previous holder committed.
-        mapper.lockClaim();
         mapper.expireQueued();
-        int free = Math.max(0, config.maxActiveRuns() - mapper.activeRuns());
-        if (free == 0) return List.of();
-        return mapper.claimBatch(Math.min(limit, free));
+        int globalCap = config.maxGlobalActiveRuns();
+        if (globalCap > 0) {
+            // The following statement sees rows the previous lock holder committed.
+            mapper.lockClaim();
+            limit = Math.min(limit, Math.max(0, globalCap - mapper.activeRuns()));
+            if (limit == 0) return List.of();
+        }
+        List<String> services = mapper.queuedServices(limit, config.maxActivePerService());
+        if (services.isEmpty()) return List.of();
+        // Sorted per-service locks avoid claim-transaction deadlocks without serializing services.
+        for (String service : services.stream().sorted().toList()) mapper.lockService(service);
+        return mapper.claimBatch(limit, config.maxActivePerService(), services);
     }
 
     public boolean heartbeat(UUID taskId, UUID runId) {

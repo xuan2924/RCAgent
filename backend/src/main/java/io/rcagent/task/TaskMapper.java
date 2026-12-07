@@ -23,11 +23,20 @@ public interface TaskMapper {
 
     Optional<TaskView> find(@Param("id") UUID id);
 
-    List<TaskView> list(@Param("before") UUID before, @Param("limit") int limit);
+    List<TaskView> list(@Param("query") TaskQuery query);
 
     Optional<String> status(@Param("id") UUID id);
 
-    List<RunIdentity> claimBatch(@Param("limit") int limit);
+    List<String> queuedServices(
+            @Param("limit") int limit,
+            @Param("maxActivePerService") int maxActivePerService);
+
+    boolean lockService(@Param("service") String service);
+
+    List<RunIdentity> claimBatch(
+            @Param("limit") int limit,
+            @Param("maxActivePerService") int maxActivePerService,
+            @Param("services") List<String> services);
 
     int heartbeat(@Param("id") UUID taskId, @Param("runId") UUID runId);
 

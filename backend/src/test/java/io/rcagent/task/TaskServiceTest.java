@@ -133,6 +133,37 @@ class TaskServiceTest {
         assertThat(created.resolution().aliased()).isTrue();
     }
 
+    @Test void rejectsWindowsOutsideTheTelemetryRangeOrWithSubMillisecondPrecision() {
+        var nanos = Instant.parse("2026-01-01T00:00:00.123456789Z");
+        assertThatThrownBy(() -> service.create(new TaskRequest("timeout", "orders", nanos, nanos.plusSeconds(60), "nano"), "admin"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("INVALID_WINDOW"));
+        assertThatThrownBy(() -> service.create(new TaskRequest("timeout", "orders",
+                Instant.parse("1969-12-31T23:59:59Z"), start, "ancient"), "admin"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("INVALID_WINDOW"));
+        assertThatThrownBy(() -> service.create(new TaskRequest("timeout", "orders",
+                start, Instant.parse("2106-01-01T00:00:00.001Z"), "future"), "admin"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("INVALID_WINDOW"));
+    }
+
+    @Test void listRejectsUnknownStatusSourceTypeAndMalformedServiceFilters() {
+        assertThatThrownBy(() -> service.list(new TaskQuery(null, 20, null, "RUNNNG", null)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("INVALID_FILTER"));
+        assertThatThrownBy(() -> service.list(new TaskQuery(null, 20, null, null, "SIMULATED")))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("INVALID_FILTER"));
+        assertThatThrownBy(() -> service.list(new TaskQuery(null, 20, "bad service!", null, null)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("INVALID_FILTER"));
+    }
+
+    @Test void listAppliesExactServiceStatusAndSourceFilters() {
+        service.create(new TaskRequest("timeout", "orders", start, start.plusSeconds(60), "f1"), "admin");
+        service.create(new TaskRequest("timeout", "gateway", start, start.plusSeconds(60), "f2"), "admin");
+
+        assertThat(service.list(new TaskQuery(null, 20, "orders", "QUEUED", null)))
+                .extracting(TaskView::service).containsExactly("orders");
+        assertThat(service.list(new TaskQuery(null, 20, null, "RUNNING", null))).isEmpty();
+        assertThat(service.list(new TaskQuery(null, 20, null, null, "MANUAL"))).hasSize(2);
+    }
+
     @Test void aliasFromAnotherDomainIsRejectedAndNoTaskIsStored() {
         var aliases = org.mockito.Mockito.mock(io.rcagent.alias.ServiceAliasService.class);
         org.mockito.Mockito.when(aliases.resolve("order-svc-prom", "finance")).thenThrow(
@@ -174,13 +205,15 @@ class TaskServiceTest {
             return Optional.ofNullable(rows.get(id));
         }
 
-        public List<TaskView> list(UUID before, int limit) {
+        public List<TaskView> list(TaskQuery query) {
             return rows.values().stream()
                     .filter(
                             t ->
-                                    before == null
-                                            || t.createdAt().isBefore(rows.get(before).createdAt()))
-                    .limit(limit)
+                                    query.before() == null
+                                            || t.createdAt().isBefore(rows.get(query.before()).createdAt()))
+                    .filter(t -> query.service() == null || query.service().equals(t.service()))
+                    .filter(t -> query.status() == null || query.status().equals(t.status()))
+                    .limit(query.limit())
                     .toList();
         }
     }

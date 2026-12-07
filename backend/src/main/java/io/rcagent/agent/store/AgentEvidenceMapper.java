@@ -24,8 +24,7 @@ public interface AgentEvidenceMapper {
             @Param("run") UUID run,
             @Param("source") String source,
             @Param("content") String content,
-            @Param("observed") boolean observed,@Param("invocation") UUID invocation,@Param("scope") String scope,
-            @Param("timeout") int timeout);
+            @Param("observed") boolean observed,@Param("invocation") UUID invocation,@Param("scope") String scope);
 
     List<Evidence> evidenceList(@Param("task") UUID task, @Param("run") UUID run);
 }

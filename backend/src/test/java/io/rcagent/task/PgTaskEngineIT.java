@@ -67,13 +67,29 @@ class PgTaskEngineIT {
         assertThat(engine.heartbeat(id,old.runId())).isFalse(); assertThat(engine.finish(id,old.runId(),"COMPLETED",null)).isFalse();
         assertThat(db.queryForObject("SELECT queue_deadline_at FROM diagnosis_task WHERE id=?",java.sql.Timestamp.class,id)).isEqualTo(deadline);
         db.update("UPDATE diagnosis_task SET lease_until=clock_timestamp(),queue_deadline_at=clock_timestamp() WHERE id=?",id); engine.recover();
-        assertThat(tasks.get(id).failure()).isEqualTo("QUEUE_TIMEOUT"); assertThat(engine.claimBatch(1).stream().findFirst()).isEmpty();
+        // A started run is requeued first; only the subsequent QUEUED wait can hit the queue deadline.
+        assertThat(tasks.get(id).status()).isEqualTo("QUEUED"); assertThat(tasks.get(id).failure()).isEqualTo("LEASE_INTERRUPTED");
+        assertThat(engine.claimBatch(1).stream().findFirst()).isEmpty();
+        assertThat(tasks.get(id).failure()).isEqualTo("QUEUE_TIMEOUT");
     }
+    @Test void listFiltersByServiceStatusAndSourceType() {
+        var manual = manual("filter-manual");
+        UUID alert = UUID.randomUUID();
+        db.update("INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,created_by,created_at,source_type,queue_deadline_at) VALUES (?,'symptom','gateway',now()-interval '1 minute',now(),'system:alertmanager:test',now(),'ALERT',now()+interval '10 minutes')", alert);
+
+        assertThat(tasks.list(new TaskQuery(null, 20, "gateway", "QUEUED", "ALERT")))
+                .extracting(TaskView::id).containsExactly(alert);
+        assertThat(tasks.list(new TaskQuery(null, 20, null, null, "MANUAL")))
+                .extracting(TaskView::id).containsExactly(manual.id());
+        assertThat(tasks.list(new TaskQuery(null, 20, "orders", null, null)))
+                .extracting(TaskView::id).containsExactly(manual.id());
+    }
+
     @Test void higherPriorityAlertTaskIsClaimedBeforeAnOlderNormalOne() {
         UUID normal=UUID.randomUUID(), urgent=UUID.randomUUID();
-        String insert="INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,created_by,created_at,source_type,queue_deadline_at,priority) VALUES (?,'symptom','orders',now()-interval '1 minute',now(),'system:alertmanager:test',now()-interval '? minutes','ALERT',now()+interval '10 minutes',?)".replace("'? minutes'","'%s minutes'");
-        db.update(String.format(insert,"5"),normal,3);
-        db.update(String.format(insert,"1"),urgent,2);
+        String insert="INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,created_by,created_at,source_type,queue_deadline_at,priority) VALUES (?,'symptom',?,now()-interval '1 minute',now(),'system:alertmanager:test',now()-make_interval(mins => ?),'ALERT',now()+interval '10 minutes',?)";
+        db.update(insert,normal,"orders",5,3);
+        db.update(insert,urgent,"gateway",1,2);
         assertThat(engine.claimBatch(1)).singleElement().satisfies(run -> assertThat(run.taskId()).isEqualTo(urgent));
         assertThat(engine.claimBatch(1)).singleElement().satisfies(run -> assertThat(run.taskId()).isEqualTo(normal));
     }

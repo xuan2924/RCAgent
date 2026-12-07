@@ -6,7 +6,9 @@
       SELECT 1 FROM diagnosis_task
       WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING'
         AND lease_until&gt;clock_timestamp()
-        AND started_at&gt;clock_timestamp() - (#{timeout} * interval '1 second'))
+        AND started_at&gt;clock_timestamp() - (
+          (SELECT (content->>'timeoutSeconds')::int FROM runtime_config
+           WHERE version=diagnosis_task.config_version) * interval '1 second'))
   </sql>
   <insert id="event">
     INSERT INTO agent_event(task_id,run_id,type,summary)

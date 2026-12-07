@@ -120,12 +120,61 @@ class TaskMapperTest {
     }
 
     @Test
-    void failedLeaseClaimReturnsZeroAndBindsFencingParameters() throws Exception {
+    void claimRanksQueuedRowsPerServiceAndBindsTheFence() throws Exception {
         when(statement.getUpdateCount()).thenReturn(-1);
         try (var session = session()) {
-            assertThat(session.getMapper(TaskMapper.class).claimBatch(2)).isEmpty();
-            verify(statement).setInt(1, 2);
+            assertThat(session.getMapper(TaskMapper.class).claimBatch(2, 1, java.util.List.of("orders"))).isEmpty();
+            var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(connection).prepareStatement(sql.capture());
+            String text = sql.getValue().replaceAll("\\s+", " ");
+            assertThat(text)
+                    .contains("row_number() OVER (PARTITION BY l.service", "slot <= ?", "FOR UPDATE OF d SKIP LOCKED");
+            verify(statement).setString(1, "orders");
+            verify(statement).setString(2, "orders");
+            verify(statement).setInt(3, 1);
+            verify(statement).setInt(4, 2);
         }
+    }
+
+    @Test
+    void listBindsOptionalFiltersAsParametersInsteadOfInterpolatingThem() throws Exception {
+        when(statement.getUpdateCount()).thenReturn(-1);
+        try (var session = session()) {
+            session.getMapper(TaskMapper.class)
+                    .list(new TaskQuery(null, 20, "orders", "QUEUED", "ALERT"));
+            var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(connection).prepareStatement(sql.capture());
+            String text = sql.getValue().replaceAll("\\s+", " ");
+            assertThat(text).contains("service=?", "status=?", "source_type=?", "LIMIT ?");
+            verify(statement).setString(1, "orders");
+            verify(statement).setString(2, "QUEUED");
+            verify(statement).setString(3, "ALERT");
+            verify(statement).setInt(4, 20);
+        }
+    }
+
+    @Test
+    void renewalScansOnlyRunningLeaseTokens() throws Exception {
+        // -1 is MyBatis's "no more result sets" marker; the default 0 loops forever on a mock.
+        when(statement.getUpdateCount()).thenReturn(-1);
+        try (var session = session()) {
+            session.getMapper(TaskMapper.class).renewActive(java.util.Set.of(token));
+            var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(connection).prepareStatement(sql.capture());
+            String text = sql.getValue().replaceAll("\\s+", " ");
+            assertThat(text).contains("WHERE lease_token IN");
+            assertThat(countOccurrences(text, "status='RUNNING'"))
+                    .as("the token subquery must also restrict to RUNNING so the partial index applies")
+                    .isGreaterThanOrEqualTo(2);
+        }
+    }
+
+    private static int countOccurrences(String text, String needle) {
+        int count = 0;
+        for (int index = text.indexOf(needle); index >= 0; index = text.indexOf(needle, index + needle.length())) {
+            count++;
+        }
+        return count;
     }
 
     @Test

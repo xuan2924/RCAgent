@@ -105,7 +105,6 @@ class AgentFencingAndBudgetIT {
                     session.getMapper(AgentReportMapper.class),
                     session.getMapper(AgentLeaseMapper.class),
                     tasks,
-                    SchedulingProperties.defaults(),
                     new ObjectMapper().findAndRegisterModules(),
                     event -> {},
                     new io.rcagent.alert.AlertContextQueries(mock(io.rcagent.alert.AlertMapper.class)),

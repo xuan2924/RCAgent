@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.rcagent.agent.store.AgentLeaseMapper">
+  <!-- Fence timeout comes from the runtime_config version pinned when the task was claimed. -->
+  <sql id="pinnedTimeout">(SELECT (content->>'timeoutSeconds')::int FROM runtime_config WHERE version=${t}.config_version)</sql>
   <select id="active" resultType="java.util.UUID">
-    SELECT id FROM diagnosis_task WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING'
-      AND lease_until&gt;clock_timestamp() AND started_at&gt;clock_timestamp() - (#{timeout} * interval '1 second')
+    SELECT id FROM diagnosis_task
+    WHERE id=#{task} AND lease_token=#{run} AND status='RUNNING'
+      AND lease_until&gt;clock_timestamp()
+      AND started_at&gt;clock_timestamp() - (<include refid="pinnedTimeout"><property name="t" value="diagnosis_task"/></include> * interval '1 second')
   </select>
   <select id="activeForInvocation" resultType="java.util.UUID">
     SELECT t.id FROM diagnosis_task t, agent_model_invocation i
     WHERE i.invocation_id=#{id} AND t.id=i.task_id AND t.lease_token=i.run_id AND t.status='RUNNING'
-      AND t.lease_until&gt;clock_timestamp() AND t.started_at&gt;clock_timestamp() - (#{timeout} * interval '1 second')
+      AND t.lease_until&gt;clock_timestamp()
+      AND t.started_at&gt;clock_timestamp() - (<include refid="pinnedTimeout"><property name="t" value="t"/></include> * interval '1 second')
   </select>
 </mapper>

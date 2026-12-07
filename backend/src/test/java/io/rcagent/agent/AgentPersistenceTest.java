@@ -137,15 +137,15 @@ class AgentPersistenceTest {
         var reports = mock(AgentReportMapper.class);
         var leases = mock(AgentLeaseMapper.class);
         var publisher = mock(org.springframework.context.ApplicationEventPublisher.class);
-        when(events.event(any(), any(), any(), any(), anyInt())).thenReturn(1);
-        when(events.toolEvent(any(), any(), any(), any(), any(), anyInt())).thenReturn(1);
-        when(evidence.evidence(any(), any(), any(), any(), any(), anyBoolean(), any(), any(), anyInt())).thenReturn(1);
+        when(events.event(any(), any(), any(), any())).thenReturn(1);
+        when(events.toolEvent(any(), any(), any(), any(), any())).thenReturn(1);
+        when(evidence.evidence(any(), any(), any(), any(), any(), anyBoolean(), any(), any())).thenReturn(1);
         var journal = journal(events, evidence, reports, leases, publisher);
         UUID invocation = UUID.randomUUID();
         journal.event(task, run, "TOOL_STARTED", "query", invocation);
         journal.evidence(task, run, new DiagnosticTools.Result("CLICKHOUSE_LOGS", "empty", false, Set.of()), invocation);
-        verify(events).toolEvent(eq(task), eq(run), eq("TOOL_STARTED"), anyString(), eq(invocation), eq(600));
-        verify(events).toolEvent(eq(task), eq(run), eq("EVIDENCE_SAVED"), anyString(), eq(invocation), eq(600));
+        verify(events).toolEvent(eq(task), eq(run), eq("TOOL_STARTED"), anyString(), eq(invocation));
+        verify(events).toolEvent(eq(task), eq(run), eq("EVIDENCE_SAVED"), anyString(), eq(invocation));
         verify(publisher, times(2)).publishEvent(new TaskEventCreated(task));
     }
 
@@ -157,9 +157,9 @@ class AgentPersistenceTest {
         var reports = mock(AgentReportMapper.class);
         var leases = mock(AgentLeaseMapper.class);
         var publisher = mock(org.springframework.context.ApplicationEventPublisher.class);
-        when(events.event(any(), any(), any(), any(), anyInt())).thenReturn(0);
-        when(events.toolEvent(any(), any(), any(), any(), any(), anyInt())).thenReturn(0);
-        when(evidence.evidence(any(), any(), any(), any(), any(), anyBoolean(), any(), any(), anyInt())).thenReturn(1);
+        when(events.event(any(), any(), any(), any())).thenReturn(0);
+        when(events.toolEvent(any(), any(), any(), any(), any())).thenReturn(0);
+        when(evidence.evidence(any(), any(), any(), any(), any(), anyBoolean(), any(), any())).thenReturn(1);
         var journal = journal(events, evidence, reports, leases, publisher);
         assertThatThrownBy(() -> journal.event(task, run, "TOOL_STARTED", "query"))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("LEASE_LOST"));
@@ -175,11 +175,11 @@ class AgentPersistenceTest {
         var leases = mock(AgentLeaseMapper.class);
         var ledger = mock(InvocationLedger.class);
         var journal = journal(events, evidence, reports, leases, ledger);
-        when(ledger.start(any(), any(), any(), anyInt(), any(), anyInt())).thenReturn(0);
+        when(ledger.start(any(), any(), any(), anyInt(), any())).thenReturn(0);
         assertThatThrownBy(() -> journal.modelStart(invocation, task, run, 1, "CHAT"))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("LEASE_LOST"));
-        when(ledger.finish(eq(invocation), any(), any(), anyLong(), anyInt(), any())).thenReturn(0);
-        when(leases.activeForInvocation(invocation, 600)).thenReturn(Optional.empty());
+        when(ledger.finish(eq(invocation), any(), any(), anyLong(), any())).thenReturn(0);
+        when(leases.activeForInvocation(invocation)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> journal.modelFinish(invocation, "FAILED", null, 1))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.code()).isEqualTo("LEASE_LOST"));
     }
@@ -196,7 +196,6 @@ class AgentPersistenceTest {
                 reports,
                 leases,
                 mock(TaskMapper.class),
-                SchedulingProperties.defaults(),
                 new ObjectMapper(),
                 publisher,
                 new io.rcagent.alert.AlertContextQueries(mock(io.rcagent.alert.AlertMapper.class)),
@@ -215,7 +214,6 @@ class AgentPersistenceTest {
                 reports,
                 leases,
                 mock(TaskMapper.class),
-                SchedulingProperties.defaults(),
                 new ObjectMapper(),
                 event -> {},
                 new io.rcagent.alert.AlertContextQueries(mock(io.rcagent.alert.AlertMapper.class)),

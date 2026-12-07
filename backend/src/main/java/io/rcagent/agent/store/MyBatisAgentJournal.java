@@ -32,7 +32,6 @@ public class MyBatisAgentJournal implements AgentJournal {
     private final AgentReportMapper reportMapper;
     private final AgentLeaseMapper leaseMapper;
     private final TaskMapper tasks;
-    private final SchedulingProperties scheduling;
     private final ObjectMapper json;
     private final ApplicationEventPublisher events;
     private final io.rcagent.alert.AlertContextQueries alerts;
@@ -41,15 +40,13 @@ public class MyBatisAgentJournal implements AgentJournal {
     @Autowired
     public MyBatisAgentJournal(AgentEventMapper eventMapper, AgentEvidenceMapper evidenceMapper,
             AgentReportMapper reportMapper, AgentLeaseMapper leaseMapper,
-            TaskMapper tasks, SchedulingProperties scheduling,
-            ObjectMapper json, ApplicationEventPublisher events,
+            TaskMapper tasks, ObjectMapper json, ApplicationEventPublisher events,
             io.rcagent.alert.AlertContextQueries alerts, InvocationLedger ledger) {
         this.eventMapper = eventMapper;
         this.evidenceMapper = evidenceMapper;
         this.reportMapper = reportMapper;
         this.leaseMapper = leaseMapper;
         this.tasks = tasks;
-        this.scheduling = scheduling;
         this.json = json;
         this.events = events;
         this.alerts = alerts;
@@ -65,14 +62,14 @@ public class MyBatisAgentJournal implements AgentJournal {
 
     public TaskView checkActive(UUID task, UUID run) {
         requireNotInterrupted();
-        if (leaseMapper.active(task, run, scheduling.timeoutSeconds()).isEmpty()) throw lost();
+        if (leaseMapper.active(task, run).isEmpty()) throw lost();
         return tasks.find(task).orElseThrow(MyBatisAgentJournal::lost);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void modelStart(UUID id, UUID task, UUID run, int round, String mode) {
         requireNotInterrupted();
-        if (ledger.start(id, task, run, round, mode, scheduling.timeoutSeconds()) != 1)
+        if (ledger.start(id, task, run, round, mode) != 1)
             throw lost();
     }
 
@@ -90,10 +87,10 @@ public class MyBatisAgentJournal implements AgentJournal {
     private void finishModel(
             UUID id, String state, DiagnosticModel.Usage usage, long ms, String model) {
         requireNotInterrupted();
-        if (ledger.finish(id, state, usage, ms, scheduling.timeoutSeconds(), model) == 1) return;
+        if (ledger.finish(id, state, usage, ms, model) == 1) return;
         // Zero rows either means the invocation was already closed or the lease is gone.
         if (Thread.currentThread().isInterrupted()) throw interrupted();
-        if (leaseMapper.activeForInvocation(id, scheduling.timeoutSeconds()).isEmpty()) throw lost();
+        if (leaseMapper.activeForInvocation(id).isEmpty()) throw lost();
     }
 
     @Transactional
@@ -109,8 +106,8 @@ public class MyBatisAgentJournal implements AgentJournal {
     private void writeEvent(UUID task, UUID run, String type, String summary, UUID invocation) {
         requireNotInterrupted();
         int rows = invocation == null
-                ? eventMapper.event(task, run, type, summary, scheduling.timeoutSeconds())
-                : eventMapper.toolEvent(task, run, type, summary, invocation, scheduling.timeoutSeconds());
+                ? eventMapper.event(task, run, type, summary)
+                : eventMapper.toolEvent(task, run, type, summary, invocation);
         if (rows != 1) throw lost();
         events.publishEvent(new TaskEventCreated(task));
     }
@@ -130,8 +127,7 @@ public class MyBatisAgentJournal implements AgentJournal {
                         result.content(),
                         result.hasObservations(),
                         invocation,
-                        scope.toString(),
-                        scheduling.timeoutSeconds())
+                        scope.toString())
                 != 1) throw lost();
         if (eventMapper.toolEvent(
                         task,
@@ -139,8 +135,7 @@ public class MyBatisAgentJournal implements AgentJournal {
                         "EVIDENCE_SAVED",
                         id + ": " + result.source()
                                 + (result.hasObservations() ? " 有观测；覆盖未知" : " 未获得观测"),
-                        invocation,
-                        scheduling.timeoutSeconds())
+                        invocation)
                 != 1) throw lost();
         events.publishEvent(new TaskEventCreated(task));
         return id;
@@ -150,7 +145,7 @@ public class MyBatisAgentJournal implements AgentJournal {
     public void report(UUID task, UUID run, DiagnosticReport report) {
         requireNotInterrupted();
         try {
-            if (reportMapper.report(task, run, json.writeValueAsString(report), scheduling.timeoutSeconds()) != 1)
+            if (reportMapper.report(task, run, json.writeValueAsString(report)) != 1)
                 throw lost();
         } catch (JsonProcessingException e) {
             throw new BusinessException(

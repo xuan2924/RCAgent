@@ -17,9 +17,7 @@ class LeaseMaintenanceTest {
         var runIds = Set.of(valid, lost);
         when(execution.activeRunIds()).thenReturn(runIds);
         when(mapper.renewActive(runIds)).thenReturn(List.of(valid));
-        new LeaseMaintenance(
-                        execution, mapper, store, SchedulingProperties.defaults())
-                .maintain();
+        new LeaseMaintenance(execution, mapper, store).maintain();
         verify(execution).interruptLostLeases(runIds, Set.of(valid));
         verify(store).recover();
     }
@@ -34,12 +32,7 @@ class LeaseMaintenanceTest {
                 .thenThrow(new IllegalStateException("offline"));
         assertThatThrownBy(
                         () ->
-                                new LeaseMaintenance(
-                                                execution,
-                                                mapper,
-                                                store,
-                                                SchedulingProperties.defaults())
-                                        .maintain())
+                                new LeaseMaintenance(execution, mapper, store).maintain())
                 .isInstanceOf(IllegalStateException.class);
         verify(store, never()).recover();
     }

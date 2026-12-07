@@ -75,4 +75,31 @@ class TaskRecoverInvariantIT {
         engine.recover();
         assertThat(stateOf(run.taskId())).containsExactly("NEEDS_ATTENTION", "SIDE_EFFECT_UNCERTAIN");
     }
+
+    @Test
+    void runningTaskWithExpiredLeaseAndPassedQueueDeadlineIsRequeuedInsteadOfFailed() {
+        var run = runningTask();
+        db.update("UPDATE diagnosis_task SET lease_until=clock_timestamp()-interval '1 second',"
+                + " queue_deadline_at=clock_timestamp()-interval '1 second' WHERE id=?", run.taskId());
+
+        engine.recover();
+
+        // The queue deadline bounds QUEUED waiting only; a run that already started keeps its retry.
+        assertThat(stateOf(run.taskId())).containsExactly("QUEUED", "LEASE_INTERRUPTED");
+    }
+
+    @Test
+    void runningLeaseRenewalHasADedicatedPartialIndex() {
+        String definition = db.queryForObject(
+                "SELECT indexdef FROM pg_indexes WHERE indexname='diagnosis_task_running_lease'",
+                String.class);
+        assertThat(definition).contains("lease_token").contains("status");
+    }
+
+    RunIdentity runningTask() {
+        var task = new TaskView(UUID.randomUUID(), "symptom", "orders", Instant.EPOCH, Instant.EPOCH.plusSeconds(60),
+                "QUEUED", "admin", Instant.now(), null);
+        tasks.insertManual(task, UUID.randomUUID().toString(), "digest");
+        return engine.claimBatch(1).getFirst();
+    }
 }

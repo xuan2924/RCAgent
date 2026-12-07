@@ -16,21 +16,22 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 
 /**
- * Claims queued tasks in batches (FOR UPDATE SKIP LOCKED), wakes on LISTEN/NOTIFY instead of waiting for
- * the poll interval, runs every task on its own virtual thread, and renews leases from a separate
- * thread so a blocked executor can never starve the heartbeat. The lease token stays the only execution
- * authority: this class never decides ownership, the store's conditional updates do.
+ * Claims queued tasks in batches (FOR UPDATE SKIP LOCKED), runs every task on its own virtual
+ * thread, and renews leases from a separate thread so a blocked executor can never starve the
+ * heartbeat. Wake-up is configurable: Redis Pub/Sub (default), a dedicated unpooled LISTEN
+ * connection, or polling. No wake-up path can prevent startup; the fallback poll always remains.
  */
 public class TaskWorker implements SmartLifecycle {
     static final String CHANNEL = "task_queued";
-    /** Upper bound on one blocking wait; close() needs the connection lock that the wait holds. */
+    /** Upper bound on one blocking LISTEN wait; stop() needs the loop to observe running=false. */
     private static final int WAIT_SLICE_MILLIS = 500;
     private static final Logger LOG = LoggerFactory.getLogger(TaskWorker.class);
 
     private final MyBatisExecutionStore store;
     private final TaskExecution execution;
     private final LeaseMaintenance maintenance;
-    private final DataSource dataSource;
+    private final DataSource listenDataSource;
+    private final WakeupMode wakeupMode;
     private final Duration fallbackPoll;
     private final Duration heartbeatInterval;
     private final Semaphore slots;
@@ -38,23 +39,26 @@ public class TaskWorker implements SmartLifecycle {
     private final ScheduledExecutorService heartbeat =
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().daemon(true).name("task-heartbeat").factory());
+    /** At most one pending wake-up; repeated notifications collapse into one drain. */
+    private final Semaphore wakeup = new Semaphore(0);
     private volatile boolean running;
-    private volatile Connection listening;
-    private Thread listener;
+    private volatile Thread poller;
+    private volatile Thread listener;
 
     public TaskWorker(
             SchedulingProperties config,
             MyBatisExecutionStore store,
             TaskExecution execution,
             LeaseMaintenance maintenance,
-            DataSource dataSource,
+            DataSource listenDataSource,
             Duration fallbackPoll,
             Duration heartbeatInterval) {
-        this.slots = new Semaphore(config.maxActiveRuns());
+        this.slots = new Semaphore(config.workerConcurrency());
         this.store = store;
         this.execution = execution;
         this.maintenance = maintenance;
-        this.dataSource = dataSource;
+        this.listenDataSource = listenDataSource;
+        this.wakeupMode = config.wakeupMode();
         this.fallbackPoll = fallbackPoll;
         this.heartbeatInterval = heartbeatInterval;
     }
@@ -79,36 +83,72 @@ public class TaskWorker implements SmartLifecycle {
     @Override
     public void start() {
         running = true;
-        try {
-            listening = openListener();
-        } catch (SQLException e) {
-            throw new IllegalStateException("Cannot LISTEN " + CHANNEL, e);
+        if (wakeupMode == WakeupMode.PG_LISTEN) {
+            // The listener opens its own unpooled connection lazily; a failure only logs and polls.
+            listener = Thread.ofVirtual().name("task-pg-listener").start(this::listen);
         }
         heartbeat.scheduleWithFixedDelay(
                 this::renewLeases, heartbeatInterval.toMillis(), heartbeatInterval.toMillis(), TimeUnit.MILLISECONDS);
-        listener = Thread.ofPlatform().daemon(true).name("task-listener").start(this::listen);
+        poller = Thread.ofVirtual().name("task-poller").start(this::poll);
     }
 
     @Override
     public void stop() {
         running = false;
         heartbeat.shutdownNow();
-        if (listener != null) {
-            listener.interrupt();
-            try {
-                // Closing first would block on the lock held by the listener's wait.
-                listener.join(5000);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
-        closeQuietly(listening);
+        wake(); // Unblock the poller before interrupting it.
+        joinQuietly(poller);
+        joinQuietly(listener);
         runs.shutdownNow();
         try {
             if (!runs.awaitTermination(5, TimeUnit.SECONDS))
                 LOG.warn("Task executions exceeded shutdown grace; leases will expire");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Wake this node's drain loop. Cross-node wake-ups arrive through Redis or LISTEN. */
+    public void wake() {
+        if (!running) return;
+        wakeup.drainPermits();
+        wakeup.release();
+    }
+
+    private void poll() {
+        while (running) {
+            try {
+                drain();
+            } catch (RuntimeException e) {
+                LOG.warn("Task claim failed ({})", e.getClass().getSimpleName());
+            }
+            if (!running) return;
+            try {
+                wakeup.tryAcquire(fallbackPoll.toMillis(), TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    private void listen() {
+        while (running) {
+            try (Connection connection = openListener()) {
+                wake(); // Catch up on notifications missed while the connection was being opened.
+                while (running) {
+                    var notifications =
+                            connection.unwrap(PGConnection.class).getNotifications(WAIT_SLICE_MILLIS);
+                    if (notifications != null && notifications.length > 0) wake();
+                }
+            } catch (SQLException | RuntimeException e) {
+                if (!running) return;
+                LOG.warn(
+                        "PG_LISTEN unavailable ({}); polling every {}s remains active",
+                        e.getClass().getSimpleName(),
+                        fallbackPoll.toSeconds());
+                if (!sleep(1000)) return;
+            }
         }
     }
 
@@ -122,7 +162,9 @@ public class TaskWorker implements SmartLifecycle {
     }
 
     private Connection openListener() throws SQLException {
-        Connection connection = dataSource.getConnection();
+        if (listenDataSource == null)
+            throw new SQLException("No unpooled listener DataSource configured");
+        Connection connection = listenDataSource.getConnection();
         try {
             connection.setAutoCommit(true);
             try (var statement = connection.createStatement()) {
@@ -135,41 +177,23 @@ public class TaskWorker implements SmartLifecycle {
         }
     }
 
-    private void listen() {
-        boolean due = true;
-        long lastDrain = System.nanoTime();
-        while (running) {
-            try {
-                if (due) {
-                    drain();
-                    lastDrain = System.nanoTime();
-                }
-                var notifications = listening.unwrap(PGConnection.class).getNotifications(WAIT_SLICE_MILLIS);
-                // Drain on any notification, or when the fallback poll interval has elapsed.
-                due = (notifications != null && notifications.length > 0)
-                        || System.nanoTime() - lastDrain >= fallbackPoll.toNanos();
-            } catch (SQLException | RuntimeException e) {
-                if (!running) return;
-                LOG.warn("Task listener lost its connection ({}); reconnecting", e.getClass().getSimpleName());
-                closeQuietly(listening);
-                reconnect();
-                due = true;
-            }
+    private static boolean sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 
-    private void reconnect() {
-        while (running) {
-            try {
-                Thread.sleep(1000);
-                listening = openListener();
-                return;
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
-            } catch (SQLException | RuntimeException e) {
-                LOG.warn("Task listener reconnect failed ({})", e.getClass().getSimpleName());
-            }
+    private static void joinQuietly(Thread thread) {
+        if (thread == null) return;
+        thread.interrupt();
+        try {
+            thread.join(5000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

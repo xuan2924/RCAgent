@@ -25,6 +25,8 @@ services:
   backend:
     mem_limit: 640m
     environment:
+      # A laptop keeps the per-node slot count low; the cluster still scales by adding nodes.
+      RCAGENT_SCHEDULING_WORKER_CONCURRENCY: "2"
       # Explicit Xmx takes precedence over the image's MaxRAMPercentage=70.
       JAVA_TOOL_OPTIONS: -Xms128m -Xmx384m
   frontend:

@@ -95,7 +95,7 @@ class FaultMatrixIT {
         var f=new SqlSessionFactoryBean();f.setDataSource(ds);f.setConfiguration(cfg);f.setTypeHandlers(new UuidTypeHandler());f.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"),new ClassPathResource("mappers/AgentEventMapper.xml"),new ClassPathResource("mappers/AgentEvidenceMapper.xml"),new ClassPathResource("mappers/AgentAttemptsMapper.xml"),new ClassPathResource("mappers/AgentReportMapper.xml"),new ClassPathResource("mappers/AgentLeaseMapper.xml"),new ClassPathResource("mappers/AlertMapper.xml"));
         var session=new SqlSessionTemplate(f.getObject());var tasks=session.getMapper(TaskMapper.class); events=session.getMapper(AgentEventMapper.class);evidenceMapper=session.getMapper(AgentEvidenceMapper.class);reports=session.getMapper(AgentReportMapper.class);var leases=session.getMapper(AgentLeaseMapper.class);ledger=session.getMapper(InvocationLedger.class);alerts=session.getMapper(AlertMapper.class);
         var config=SchedulingProperties.defaults();var store=new MyBatisTaskStore(tasks,config);worker=new MyBatisExecutionStore(tasks,config,io.rcagent.outbox.OutboundEventRecorder.noop());service=new TaskService(store,worker,new io.rcagent.alias.ServiceAliasService(org.mockito.Mockito.mock(io.rcagent.alias.AliasStore.class)), event -> {});
-        journal=new MyBatisAgentJournal(events,evidenceMapper,reports,leases,tasks,config,json,event->{},new io.rcagent.alert.AlertContextQueries(alerts),ledger);intake=new AlertIngestion(new AlertNormalizer(json,"matrix"),new AlertPlanner(new AlertTaskPolicy(),Duration.ofMinutes(1),UUID::randomUUID),new MyBatisAlertStore(alerts,store),tx,Clock.systemUTC());
+        journal=new MyBatisAgentJournal(events,evidenceMapper,reports,leases,tasks,json,event->{},new io.rcagent.alert.AlertContextQueries(alerts),ledger);intake=new AlertIngestion(new AlertNormalizer(json,"matrix"),new AlertPlanner(new AlertTaskPolicy(),Duration.ofMinutes(1),UUID::randomUUID),new MyBatisAlertStore(alerts,store),tx,Clock.systemUTC());
     }
     <T>T commit(Supplier<T> s){return tx.execute(t->s.get());}
     void record(String state,UUID task,UUID token,long value){steps.add(observed(state,task,token,value));}
@@ -139,7 +139,7 @@ class FaultMatrixIT {
                 var usage=iteration%2==0?new DiagnosticModel.Usage(2,3,5,"STOP"):null;String state=usage==null?"USAGE_UNKNOWN":"COMPLETED";
                 lost(()->tx.executeWithoutResult(t->journal.modelFinish(id,state,usage,3)));
                 var receipt=ledger.list(task,run).getFirst();assertThat(receipt.state()).as("late ledger write fenced").isEqualTo("STARTED");assertThat(receipt.totalTokens()).isNull();
-                assertThat(ledger.finish(id,"FAILED",null,4,600,null)).as("duplicate terminal transition").isZero();
+                assertThat(ledger.finish(id,"FAILED",null,4,null)).as("duplicate terminal transition").isZero();
                 lost(()->draft(old));assertThat(db.queryForObject("SELECT count(*) FROM agent_report WHERE task_id=?",Integer.class,task)).as("late business write").isZero();record("LEDGER_FENCED",task,run,0); }
             default -> throw new AssertionError(w);
         }

@@ -2,6 +2,8 @@ package io.rcagent.task;
 
 import io.rcagent.common.BusinessException;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Repository;
@@ -15,10 +17,18 @@ public class MyBatisTaskStore implements TaskAdmission {
     private final TaskMapper mapper;
 
     private final SchedulingProperties config;
+    private final ApplicationEventPublisher events;
 
     public MyBatisTaskStore(TaskMapper mapper, SchedulingProperties config) {
+        this(mapper, config, event -> {});
+    }
+
+    @Autowired
+    public MyBatisTaskStore(
+            TaskMapper mapper, SchedulingProperties config, ApplicationEventPublisher events) {
         this.config = config;
         this.mapper = mapper;
+        this.events = events;
     }
 
     public Optional<TaskReceipt> findManual(String actor, String requestId) {
@@ -41,6 +51,7 @@ public class MyBatisTaskStore implements TaskAdmission {
                 requestId,
                 digest,
                 config.queueTimeoutSeconds());
+        events.publishEvent(new TaskQueued(task.id()));
         return task;
     }
 
@@ -55,6 +66,7 @@ public class MyBatisTaskStore implements TaskAdmission {
                     "ALERT_QUEUE_FULL", "告警诊断队列已满，请重试整批", HttpStatus.SERVICE_UNAVAILABLE);
         if (mapper.insertMany(batch, config.queueTimeoutSeconds()) != batch.size())
             throw new DataIntegrityViolationException("Alert task batch row count mismatch");
+        events.publishEvent(new TaskQueued(batch.getFirst().task().id()));
     }
 
     /** Takes the transaction-scoped admission lock that {@link #insertMany} also takes; re-entrant within a transaction. */
@@ -74,7 +86,7 @@ public class MyBatisTaskStore implements TaskAdmission {
         return mapper.find(id);
     }
 
-    public List<TaskView> list(UUID before, int limit) {
-        return mapper.list(before, limit);
+    public List<TaskView> list(TaskQuery query) {
+        return mapper.list(query);
     }
 }

@@ -26,7 +26,8 @@ class SkipLockedClaimIT {
     @Container
     static final PostgreSQLContainer<?> pg =
             new PostgreSQLContainer<>(DockerImageName.parse("pgvector/pgvector:0.8.0-pg17").asCompatibleSubstituteFor("postgres"));
-    static final SchedulingProperties settings = new SchedulingProperties(600,3,600,100,8,56,30,10,true);
+    static final SchedulingProperties settings =
+            new SchedulingProperties(600, 4, 1, 0, 8, 56, 5, 10, WakeupMode.POLLING, true);
 
     HikariDataSource ds;
     JdbcTemplate db;
@@ -66,7 +67,7 @@ class SkipLockedClaimIT {
     void concurrentBatchClaimsNeverReturnTheSameTaskTwice() throws Exception {
         int total = 40;
         for (int i = 0; i < total; i++) {
-            var task = new TaskView(UUID.randomUUID(), "symptom", "orders", Instant.EPOCH, Instant.EPOCH.plusSeconds(60),
+            var task = new TaskView(UUID.randomUUID(), "symptom", "svc-" + i, Instant.EPOCH, Instant.EPOCH.plusSeconds(60),
                     "QUEUED", "admin", Instant.now(), null);
             db.update("INSERT INTO diagnosis_task(id,symptom,service,window_start,window_end,created_by,created_at,source_type,queue_deadline_at)"
                     + " VALUES (?,?,?,?,?,?,?,'ALERT',clock_timestamp()+interval '10 minutes')",
@@ -81,11 +82,12 @@ class SkipLockedClaimIT {
             for (int w = 0; w < workers; w++) {
                 futures.add(pool.submit(() -> {
                     barrier.await();
-                    List<RunIdentity> batch;
-                    do {
-                        batch = engine.claimBatch(3);
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+                    while (claimed.size() < total && System.nanoTime() < deadline) {
+                        var batch = engine.claimBatch(3);
                         claimed.addAll(batch);
-                    } while (!batch.isEmpty());
+                        if (batch.isEmpty()) Thread.sleep(5);
+                    }
                     return null;
                 }));
             }

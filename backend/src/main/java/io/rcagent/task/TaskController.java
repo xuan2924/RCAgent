@@ -26,8 +26,11 @@ public class TaskController {
     @GetMapping
     public List<TaskView> list(
             @RequestParam(required = false) UUID before,
-            @RequestParam(defaultValue = "20") int limit) {
-        return service.list(before, limit);
+            @RequestParam(defaultValue = "20") int limit,
+            @RequestParam(name = "service", required = false) String serviceFilter,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String sourceType) {
+        return service.list(new TaskQuery(before, limit, serviceFilter, status, sourceType));
     }
 
     @PostMapping("/{id}/cancel")

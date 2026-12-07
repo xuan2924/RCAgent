@@ -1502,6 +1502,57 @@
         },
         "type" : "object"
       },
+      "RuntimeConfigRequest" : {
+        "properties" : {
+          "leaseSeconds" : {
+            "format" : "int32",
+            "minimum" : 30,
+            "type" : "integer"
+          },
+          "maxAttempts" : {
+            "format" : "int32",
+            "maximum" : 10,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "timeoutSeconds" : {
+            "format" : "int32",
+            "maximum" : 600,
+            "minimum" : 60,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "RuntimeConfigVersion" : {
+        "properties" : {
+          "parameters" : {
+            "$ref" : "#/components/schemas/RuntimeParameters"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "RuntimeParameters" : {
+        "properties" : {
+          "leaseSeconds" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "maxAttempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "timeoutSeconds" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "ServiceAlias" : {
         "properties" : {
           "alias" : {
@@ -2196,6 +2247,50 @@
   },
   "openapi" : "3.1.0",
   "paths" : {
+    "/api/admin/runtime-config" : {
+      "get" : {
+        "operationId" : "current",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RuntimeConfigVersion"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "runtime-config-controller" ]
+      },
+      "post" : {
+        "operationId" : "publish",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RuntimeConfigRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RuntimeConfigVersion"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "runtime-config-controller" ]
+      }
+    },
     "/api/alerts" : {
       "get" : {
         "operationId" : "list_7",
@@ -3173,6 +3268,27 @@
             "default" : 20,
             "format" : "int32",
             "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "service",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sourceType",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
           }
         } ],
         "responses" : {

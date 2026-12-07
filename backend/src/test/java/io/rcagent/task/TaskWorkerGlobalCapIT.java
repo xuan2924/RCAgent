@@ -4,6 +4,8 @@ import com.zaxxer.hikari.HikariDataSource;
 import io.rcagent.common.mybatis.UuidTypeHandler;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -23,21 +25,24 @@ import org.testcontainers.utility.DockerImageName;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Two worker nodes sharing one database must never run more than maxActiveRuns tasks globally. */
+/**
+ * Three workers sharing one database scale past the old cluster-wide cap of 2: different services
+ * run in parallel, one service never exceeds its per-service cap, and a crashed lease is taken over.
+ */
 @Testcontainers
 class TaskWorkerGlobalCapIT {
     @Container
     static final PostgreSQLContainer<?> pg =
             new PostgreSQLContainer<>(DockerImageName.parse("pgvector/pgvector:0.8.0-pg17").asCompatibleSubstituteFor("postgres"));
-    static final SchedulingProperties settings = SchedulingProperties.defaults();
+    static final SchedulingProperties settings =
+            new SchedulingProperties(600, 2, 1, 0, 20, 56, 1, 1, WakeupMode.POLLING, true);
 
     HikariDataSource ds;
     JdbcTemplate db;
     MyBatisTaskStore tasks;
     MyBatisExecutionStore engine;
     TaskMapper mapper;
-    TaskWorker one;
-    TaskWorker two;
+    final List<TaskWorker> workers = new ArrayList<>();
     final CountDownLatch release = new CountDownLatch(1);
 
     @BeforeEach
@@ -67,25 +72,44 @@ class TaskWorkerGlobalCapIT {
     @AfterEach
     void close() {
         release.countDown();
-        if (one != null) one.stop();
-        if (two != null) two.stop();
+        workers.forEach(TaskWorker::stop);
         ds.close();
     }
 
     TaskWorker node(DiagnosticExecutor executor) {
         var execution = new TaskExecution(engine, executor);
-        var maintenance = new LeaseMaintenance(execution, mapper, engine, settings);
-        return new TaskWorker(settings, engine, execution, maintenance, ds, Duration.ofMinutes(10), Duration.ofSeconds(5));
+        var maintenance = new LeaseMaintenance(execution, mapper, engine);
+        var worker = new TaskWorker(settings, engine, execution, maintenance, null,
+                Duration.ofMillis(200), Duration.ofMillis(200));
+        workers.add(worker);
+        return worker;
+    }
+
+    UUID enqueue(String service, String key) {
+        return tasks.insertManual(new TaskView(UUID.randomUUID(), "s", service, Instant.EPOCH,
+                Instant.EPOCH.plusSeconds(60), "QUEUED", "admin", Instant.now(), null), key, "digest-" + key).id();
+    }
+
+    void report(UUID run, UUID task) {
+        db.update(
+                "INSERT INTO agent_report(run_id,task_id,content) VALUES (?,?,?)",
+                run,
+                task,
+                "{\"verdict\":\"INSUFFICIENT_EVIDENCE\",\"summary\":\"fixture\",\"affectedServices\":[],"
+                        + "\"causes\":[],\"observations\":[],\"missingData\":[\"fixture\"],"
+                        + "\"uncertainties\":[],\"recommendations\":[]}");
+    }
+
+    int count(String sql) {
+        return db.queryForObject(sql, Integer.class);
     }
 
     @Test
-    void twoWorkersNeverExceedGlobalCapAndEachTaskRunsExactlyOnce() throws Exception {
-        int total = 6;
-        for (int i = 0; i < total; i++)
-            tasks.insertManual(new TaskView(UUID.randomUUID(), "s", "orders", Instant.EPOCH, Instant.EPOCH.plusSeconds(60),
-                    "QUEUED", "admin", Instant.now(), null), "k" + i, "d" + i);
+    void threeWorkersRunDifferentServicesInParallelWithoutExceedingAnyCap() throws Exception {
+        int total = 9;
+        for (int i = 0; i < total; i++) enqueue("svc-" + (i % 3), "k" + i);
         var runs = new ConcurrentHashMap<UUID, AtomicInteger>();
-        var started = new CountDownLatch(settings.maxActiveRuns());
+        var started = new CountDownLatch(3);
         DiagnosticExecutor executor = (id, run) -> {
             runs.computeIfAbsent(id, k -> new AtomicInteger()).incrementAndGet();
             started.countDown();
@@ -94,32 +118,50 @@ class TaskWorkerGlobalCapIT {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-            // I2: a run may be published COMPLETED only after its own report exists. This fake
-            // executor models a successful diagnosis by persisting that report before returning.
-            db.update(
-                    "INSERT INTO agent_report(run_id,task_id,content) VALUES (?,?,?)",
-                    run,
-                    id,
-                    "{\"verdict\":\"INSUFFICIENT_EVIDENCE\",\"summary\":\"fixture\",\"affectedServices\":[],"
-                            + "\"causes\":[],\"observations\":[],\"missingData\":[\"fixture\"],"
-                            + "\"uncertainties\":[],\"recommendations\":[]}");
+            report(run, id);
         };
-        one = node(executor);
-        two = node(executor);
-        one.start();
-        two.start();
+        for (int i = 0; i < 3; i++) node(executor).start();
 
-        assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
-        // Give both nodes ample time to over-claim before sampling the global state.
+        assertThat(started.await(15, TimeUnit.SECONDS))
+                .as("three services run concurrently, beyond the old cluster-wide cap of 2")
+                .isTrue();
         for (int i = 0; i < 10; i++) {
-            Thread.sleep(200);
-            assertThat(db.queryForObject("SELECT count(*) FROM diagnosis_task WHERE status='RUNNING'", Integer.class))
-                    .isLessThanOrEqualTo(settings.maxActiveRuns());
+            Thread.sleep(100);
+            assertThat(count("SELECT count(*) FROM diagnosis_task WHERE status='RUNNING'"))
+                    .as("per-service cap 1 across three services")
+                    .isLessThanOrEqualTo(3);
+            assertThat(count("SELECT count(*) FROM (SELECT service FROM diagnosis_task WHERE status='RUNNING'"
+                    + " GROUP BY service HAVING count(*)>1) duplicate_running"))
+                    .as("one faulting service is diagnosed once")
+                    .isZero();
         }
+        assertThat(count("SELECT count(DISTINCT service) FROM diagnosis_task WHERE status='RUNNING'"))
+                .as("all three services are making progress at the same time")
+                .isEqualTo(3);
+
         release.countDown();
-        Awaitility.await().atMost(Duration.ofSeconds(30)).until(() -> db.queryForObject(
-                "SELECT count(*) FROM diagnosis_task WHERE status='COMPLETED'", Integer.class) == total);
+        Awaitility.await().atMost(Duration.ofSeconds(30)).until(
+                () -> count("SELECT count(*) FROM diagnosis_task WHERE status='COMPLETED'") == total);
         assertThat(runs).hasSize(total);
         assertThat(runs.values()).allMatch(n -> n.get() == 1);
+    }
+
+    @Test
+    void aLiveWorkerTakesOverAnExpiredLeaseFromACrashedClaim() throws Exception {
+        UUID task = enqueue("svc-crash", "crash");
+        var crashed = engine.claimBatch(1).getFirst();
+        assertThat(crashed.taskId()).isEqualTo(task);
+        db.update("UPDATE diagnosis_task SET lease_until=clock_timestamp()-interval '1 second' WHERE id=?", task);
+
+        var executed = new CountDownLatch(1);
+        node((id, run) -> {
+            report(run, id);
+            executed.countDown();
+        }).start();
+
+        assertThat(executed.await(15, TimeUnit.SECONDS)).isTrue();
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(
+                () -> count("SELECT count(*) FROM diagnosis_task WHERE status='COMPLETED'") == 1);
+        assertThat(count("SELECT count(*) FROM diagnosis_task WHERE attempts=2")).isOne();
     }
 }

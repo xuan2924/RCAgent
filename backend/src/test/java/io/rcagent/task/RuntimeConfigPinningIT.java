@@ -2,6 +2,7 @@ package io.rcagent.task;
 
 import com.zaxxer.hikari.HikariDataSource;
 import io.rcagent.agent.store.AgentAttemptsMapper;
+import io.rcagent.agent.store.AgentLeaseMapper;
 import io.rcagent.agent.TaskAttemptsService;
 import io.rcagent.common.mybatis.UuidTypeHandler;
 import java.time.Instant;
@@ -25,8 +26,8 @@ class RuntimeConfigPinningIT {
     @Container
     static final PostgreSQLContainer<?> pg =
             new PostgreSQLContainer<>(DockerImageName.parse("pgvector/pgvector:0.8.0-pg17").asCompatibleSubstituteFor("postgres"));
-    // Deliberately different from the seeded v1 (60/600/3): reading SchedulingProperties must be detectable.
-    static final SchedulingProperties settings = new SchedulingProperties(300, 3, 600, 2, 8, 56, 30, 10, true);
+    static final SchedulingProperties settings =
+            new SchedulingProperties(600, 4, 1, 0, 8, 56, 5, 10, WakeupMode.POLLING, true);
 
     HikariDataSource ds;
     JdbcTemplate db;
@@ -34,6 +35,7 @@ class RuntimeConfigPinningIT {
     MyBatisExecutionStore engine;
     RuntimeConfigStore configs;
     TaskAttemptsService attempts;
+    AgentLeaseMapper leases;
 
     @BeforeEach
     void setup() throws Exception {
@@ -49,7 +51,7 @@ class RuntimeConfigPinningIT {
         factory.setDataSource(ds);
         factory.setTypeHandlers(new UuidTypeHandler());
         factory.setMapperLocations(new ClassPathResource("mappers/TaskMapper.xml"), new ClassPathResource("mappers/RuntimeConfigMapper.xml"),
-                new ClassPathResource("mappers/AgentAttemptsMapper.xml"));
+                new ClassPathResource("mappers/AgentAttemptsMapper.xml"), new ClassPathResource("mappers/AgentLeaseMapper.xml"));
         var session = new SqlSessionTemplate(factory.getObject());
         var mapper = session.getMapper(TaskMapper.class);
         tasks = new MyBatisTaskStore(mapper, settings);
@@ -61,6 +63,7 @@ class RuntimeConfigPinningIT {
         engine = (MyBatisExecutionStore) proxy.getProxy();
         configs = new RuntimeConfigStore(session.getMapper(RuntimeConfigMapper.class));
         attempts = new TaskAttemptsService(session.getMapper(AgentAttemptsMapper.class));
+        leases = session.getMapper(AgentLeaseMapper.class);
     }
 
     @AfterEach
@@ -69,7 +72,11 @@ class RuntimeConfigPinningIT {
     }
 
     RunIdentity claimOne(String key) {
-        tasks.insertManual(new TaskView(UUID.randomUUID(), "s", "orders", Instant.EPOCH, Instant.EPOCH.plusSeconds(60),
+        return claimOne("orders", key);
+    }
+
+    RunIdentity claimOne(String service, String key) {
+        tasks.insertManual(new TaskView(UUID.randomUUID(), "s", service, Instant.EPOCH, Instant.EPOCH.plusSeconds(60),
                 "QUEUED", "admin", Instant.now(), null), key, "d" + key);
         return engine.claimBatch(1).getFirst();
     }
@@ -92,8 +99,27 @@ class RuntimeConfigPinningIT {
                 "SELECT lease_until>clock_timestamp()+interval '50 seconds' AND lease_until<clock_timestamp()+interval '120 seconds' FROM diagnosis_task WHERE id=?",
                 Boolean.class, run.taskId())).as("renewed by v1's 60 s lease, not v2's 30 s or the node's 300 s").isTrue();
 
-        var next = claimOne("after");
+        var next = claimOne("gateway", "after");
         assertThat(configs.forTask(next.taskId()).version()).isEqualTo(2);
+    }
+
+    @Test
+    void liveLeaseFenceReadsThePinnedTimeoutInsteadOfTheNodeYaml() {
+        var first = claimOne("fence-v1");
+        configs.publish(new RuntimeParameters(60, 60, 3), "admin");
+        // 400 s into execution: beyond v2's 60 s but within v1's pinned 600 s.
+        db.update("UPDATE diagnosis_task SET started_at=clock_timestamp()-interval '400 seconds',"
+                + " lease_until=clock_timestamp()+interval '5 seconds' WHERE id=?", first.taskId());
+        assertThat(leases.active(first.taskId(), first.runId()))
+                .as("the fence reads the pinned v1 timeout instead of the latest version")
+                .contains(first.taskId());
+
+        var second = claimOne("gateway", "fence-v2");
+        db.update("UPDATE diagnosis_task SET started_at=clock_timestamp()-interval '61 seconds',"
+                + " lease_until=clock_timestamp()+interval '5 seconds' WHERE id=?", second.taskId());
+        assertThat(leases.active(second.taskId(), second.runId()))
+                .as("the same code rejects 61 s under v2's pinned 60 s")
+                .isEmpty();
     }
 
     @Test

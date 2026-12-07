@@ -16,7 +16,6 @@ import io.rcagent.agent.tools.ReadOnlyGuardrail;
 import io.rcagent.agent.tools.ToolDefinitions;
 import io.rcagent.common.BusinessException;
 import io.rcagent.task.DiagnosticExecutor;
-import io.rcagent.task.SchedulingProperties;
 
 import org.springframework.http.HttpStatus;
 
@@ -42,7 +41,6 @@ public final class DiagnosticRun implements DiagnosticExecutor {
     private final ObjectMapper json;
     private final ToolPolicyService policies;
     private final InvocationLedger ledger;
-    private final SchedulingProperties scheduling;
 
     public DiagnosticRun(
             AgentSettingsService settingsService,
@@ -55,8 +53,7 @@ public final class DiagnosticRun implements DiagnosticExecutor {
             ObjectMapper json,
             ToolPolicyService policies,
             InvocationLedger ledger,
-            AttachmentDiagnosticTools attachments,
-            SchedulingProperties scheduling) {
+            AttachmentDiagnosticTools attachments) {
         this.settingsService = settingsService;
         this.secrets = secrets;
         this.modelGateway = modelGateway;
@@ -65,7 +62,6 @@ public final class DiagnosticRun implements DiagnosticExecutor {
         this.json = json;
         this.policies = policies;
         this.ledger = ledger;
-        this.scheduling = scheduling;
     }
 
     @Override
@@ -88,7 +84,7 @@ public final class DiagnosticRun implements DiagnosticExecutor {
         manifest.put("hardCaps", secrets.caps());
         manifest.put("tools", new TreeSet<>(allowedTools));
         manifest.put("promptDigest", sha256(PromptAssembler.effectivePrompt(prompt)));
-        if (ledger.manifest(task, run, json.valueToTree(manifest).toString(), scheduling.timeoutSeconds()) != 1)
+        if (ledger.manifest(task, run, json.valueToTree(manifest).toString()) != 1)
             throw new BusinessException(
                     "LEASE_LOST", "诊断运行已失去执行权限", HttpStatus.CONFLICT);
 

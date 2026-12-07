@@ -80,7 +80,6 @@ class AgentEvidenceScopeIT {
                             session.getMapper(AgentReportMapper.class),
                             session.getMapper(AgentLeaseMapper.class),
                             session.getMapper(TaskMapper.class),
-                            SchedulingProperties.defaults(),
                             new ObjectMapper(),
                             event -> {},
                             null,

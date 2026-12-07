@@ -12,7 +12,6 @@ import io.rcagent.agent.tools.KnowledgeDiagnosticTools;
 import io.rcagent.agent.tools.LogDiagnosticTools;
 import io.rcagent.agent.tools.MultiSignalDiagnosticTools;
 import io.rcagent.task.DiagnosticExecutor;
-import io.rcagent.task.SchedulingProperties;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -43,8 +42,7 @@ public class AgentWiring {
             ObjectMapper json,
             ToolPolicyService policies,
             InvocationLedger ledger,
-            AttachmentDiagnosticTools attachments,
-            SchedulingProperties scheduling) {
+            AttachmentDiagnosticTools attachments) {
         return new DiagnosticRun(
                 settingsService,
                 secrets,
@@ -56,7 +54,6 @@ public class AgentWiring {
                 json,
                 policies,
                 ledger,
-                attachments,
-                scheduling);
+                attachments);
     }
 }

@@ -1,6 +1,22 @@
 // 由 npm run generate:api-types 从 openapi/rcagent-api.json 生成，请勿手工修改。
 
 export interface paths {
+    "/api/admin/runtime-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["current"];
+        put?: never;
+        post: operations["publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alerts": {
         parameters: {
             query?: never;
@@ -1209,6 +1225,27 @@ export interface components {
             /** Format: int32 */
             totalTokens?: number;
         };
+        RuntimeConfigRequest: {
+            /** Format: int32 */
+            leaseSeconds?: number;
+            /** Format: int32 */
+            maxAttempts?: number;
+            /** Format: int32 */
+            timeoutSeconds?: number;
+        };
+        RuntimeConfigVersion: {
+            parameters?: components["schemas"]["RuntimeParameters"];
+            /** Format: int64 */
+            version?: number;
+        };
+        RuntimeParameters: {
+            /** Format: int32 */
+            leaseSeconds?: number;
+            /** Format: int32 */
+            maxAttempts?: number;
+            /** Format: int32 */
+            timeoutSeconds?: number;
+        };
         ServiceAlias: {
             alias?: string;
             canonicalService?: string;
@@ -1453,6 +1490,50 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RuntimeConfigVersion"];
+                };
+            };
+        };
+    };
+    publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuntimeConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RuntimeConfigVersion"];
+                };
+            };
+        };
+    };
     list_7: {
         parameters: {
             query?: {
@@ -2133,6 +2214,9 @@ export interface operations {
             query?: {
                 before?: string;
                 limit?: number;
+                service?: string;
+                status?: string;
+                sourceType?: string;
             };
             header?: never;
             path?: never;

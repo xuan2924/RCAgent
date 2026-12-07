@@ -12,8 +12,7 @@ public interface AgentReportMapper {
     int report(
             @Param("task") UUID task,
             @Param("run") UUID run,
-            @Param("content") String content,
-            @Param("timeout") int timeout);
+            @Param("content") String content);
 
     record PublishedReport(UUID runId, String content) {}
 

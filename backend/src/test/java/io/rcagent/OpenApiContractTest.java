@@ -46,6 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         io.rcagent.alert.AlertQueryController.class, io.rcagent.knowledge.KnowledgeController.class,
         io.rcagent.agent.ToolPolicyController.class, io.rcagent.agent.TaskAttemptsController.class,
         io.rcagent.agent.ReportKnowledgeController.class,
+        io.rcagent.task.RuntimeConfigController.class,
         io.rcagent.auth.SessionController.class, io.rcagent.telemetry.ingest.KafkaTelemetryHealthController.class}, properties = {
         "rcagent.auth.accounts[0].username=admin", "rcagent.auth.accounts[0].role=ADMIN",
         "rcagent.auth.accounts[0].password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"})
@@ -58,6 +59,7 @@ class OpenApiContractTest {
     @MockitoBean io.rcagent.alias.ServiceAliasService aliases;
     @MockitoBean io.rcagent.attachment.AttachmentService attachmentService;
     @MockitoBean io.rcagent.task.TaskService taskService;
+    @MockitoBean io.rcagent.task.RuntimeConfigStore runtimeConfigStore;
     @MockitoBean io.rcagent.agent.AgentSettingsService agentSettings;
     @MockitoBean io.rcagent.agent.AgentWorkspaceQueries agentQueries;
     @MockitoBean io.rcagent.agent.AgentEventStreams agentStreams;

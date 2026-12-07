@@ -185,13 +185,24 @@ rcagent:
     log-topic: rcagent.otlp.logs.v1
     metric-topic: rcagent.otlp.metrics.v1
     span-topic: rcagent.otlp.spans.v1
+  agent:
+    streams:
+      # One DB cursor per task regardless of viewers; slow connections are dropped individually.
+      max-observers-per-task: ${RCAGENT_AGENT_STREAMS_MAX_OBSERVERS_PER_TASK:256}
+      max-observers-total: ${RCAGENT_AGENT_STREAMS_MAX_OBSERVERS_TOTAL:1024}
   scheduling:
-    timeout-seconds: 600
-    max-attempts: 3
     queue-timeout-seconds: 600
-    max-active-runs: 2
+    # Per-node capacity; the cluster scales by adding nodes. Low-resource compose sets this to 2.
+    worker-concurrency: ${RCAGENT_SCHEDULING_WORKER_CONCURRENCY:4}
+    # One faulting service is diagnosed once; different services run fully in parallel.
+    max-active-per-service: ${RCAGENT_SCHEDULING_MAX_ACTIVE_PER_SERVICE:1}
+    # 0 = no cluster-wide cap (default horizontal scale-out mode).
+    max-global-active-runs: ${RCAGENT_SCHEDULING_MAX_GLOBAL_ACTIVE_RUNS:0}
     manual-max-open: 8
     alert-max-open: 56
+    fallback-poll-seconds: ${RCAGENT_SCHEDULING_FALLBACK_POLL_SECONDS:5}
+    heartbeat-seconds: 10
+    wakeup-mode: ${RCAGENT_SCHEDULING_WAKEUP_MODE:REDIS_PUBSUB}
   auth:
     provider: ${AUTH_PROVIDER:local}
     accounts:

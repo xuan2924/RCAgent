@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -31,6 +32,20 @@ class TaskControllerTest {
 
     @Autowired MockMvc mvc;
     @MockitoBean TaskService tasks;
+
+    @Test void listForwardsOptionalFiltersAndCursor() throws Exception {
+        when(tasks.list(any(TaskQuery.class))).thenReturn(java.util.List.of());
+
+        mvc.perform(get("/api/tasks").with(user("admin").roles("ADMIN"))
+                        .param("service", "orders")
+                        .param("status", "RUNNING")
+                        .param("sourceType", "ALERT")
+                        .param("limit", "5"))
+                .andExpect(status().isOk());
+
+        org.mockito.Mockito.verify(tasks)
+                .list(new TaskQuery(null, 5, "orders", "RUNNING", "ALERT"));
+    }
 
     @Test void createResponseCarriesTheOriginalInputAndTheResolvedService() throws Exception {
         var start = Instant.parse("2026-01-01T00:00:00Z");

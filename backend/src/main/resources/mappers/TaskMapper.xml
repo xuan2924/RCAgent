@@ -61,10 +61,15 @@
   </select>
   <select id="list" resultMap="taskView">
     SELECT <include refid="viewColumns"/> FROM diagnosis_task
-    <if test="before != null">
-      WHERE (created_at,id) &lt; (SELECT created_at,id FROM diagnosis_task WHERE id=#{before})
-    </if>
-    ORDER BY created_at DESC,id DESC LIMIT #{limit}
+    <where>
+      <if test="query.before != null">
+        AND (created_at,id) &lt; (SELECT created_at,id FROM diagnosis_task WHERE id=#{query.before})
+      </if>
+      <if test="query.service != null">AND service=#{query.service}</if>
+      <if test="query.status != null">AND status=#{query.status}</if>
+      <if test="query.sourceType != null">AND source_type=#{query.sourceType}</if>
+    </where>
+    ORDER BY created_at DESC,id DESC LIMIT #{query.limit}
   </select>
   <select id="status" resultType="java.lang.String">
     SELECT status FROM diagnosis_task WHERE id=#{id}
@@ -75,13 +80,47 @@
       <arg column="lease_token" javaType="java.util.UUID"/>
     </constructor>
   </resultMap>
+  <!-- Only services with a free slot; ordering by urgency prevents busy services from starving later ones. -->
+  <select id="queuedServices" resultType="java.lang.String" useCache="false">
+    SELECT d.service FROM diagnosis_task d
+    LEFT JOIN (
+      SELECT service,count(*) AS active FROM diagnosis_task
+      WHERE status='RUNNING' AND lease_until&gt;clock_timestamp()
+      GROUP BY service) r ON r.service=d.service
+    WHERE d.status='QUEUED' AND d.queue_deadline_at&gt;clock_timestamp()
+    GROUP BY d.service,r.active
+    HAVING COALESCE(r.active,0) &lt; #{maxActivePerService}
+    ORDER BY min(d.priority),min(d.created_at),d.service
+    LIMIT #{limit}
+  </select>
+  <!-- Fine-grained claim order: same-service transactions queue here, different services never do. -->
+  <select id="lockService" resultType="boolean" useCache="false" flushCache="true">
+    SELECT true FROM (SELECT pg_advisory_xact_lock(hashtext('svc_claim:' || #{service}))) AS service_lock
+  </select>
   <select id="claimBatch" resultMap="runIdentity" affectData="true" flushCache="true">
     WITH cur AS (
       SELECT version,(content->>'leaseSeconds')::int AS lease,(content->>'maxAttempts')::int AS max_attempts
       FROM runtime_config ORDER BY version DESC LIMIT 1),
+    running AS (
+      SELECT service,count(*) AS active FROM diagnosis_task
+      WHERE status='RUNNING' AND lease_until&gt;clock_timestamp()
+        AND service IN <foreach collection="services" item="service" open="(" separator="," close=")">#{service}</foreach>
+      GROUP BY service),
+    locked AS (
+      SELECT d.id,d.service,d.priority,d.created_at FROM diagnosis_task d,cur
+      WHERE d.status='QUEUED' AND d.attempts &lt; cur.max_attempts
+        AND d.queue_deadline_at&gt;clock_timestamp()
+        AND d.service IN <foreach collection="services" item="service" open="(" separator="," close=")">#{service}</foreach>
+      ORDER BY d.priority,d.created_at,d.id
+      FOR UPDATE OF d SKIP LOCKED),
+    ranked AS (
+      SELECT l.id,l.priority,l.created_at,
+        row_number() OVER (PARTITION BY l.service ORDER BY l.priority,l.created_at,l.id) AS slot,
+        COALESCE(r.active,0) AS active
+      FROM locked l LEFT JOIN running r ON r.service=l.service),
     picked AS (
-      SELECT d.id FROM diagnosis_task d,cur WHERE d.status='QUEUED' AND d.attempts &lt; cur.max_attempts
-        AND d.queue_deadline_at&gt;clock_timestamp() ORDER BY d.priority,d.created_at,d.id LIMIT #{limit} FOR UPDATE OF d SKIP LOCKED)
+      SELECT id FROM ranked WHERE slot &lt;= #{maxActivePerService} - active
+      ORDER BY priority,created_at,id LIMIT #{limit})
     UPDATE diagnosis_task t SET status='RUNNING',lease_token=gen_random_uuid(),
       lease_until=clock_timestamp() + (cur.lease * interval '1 second'),started_at=clock_timestamp(),attempts=t.attempts+1,failure=NULL,
       config_version=cur.version
@@ -109,7 +148,7 @@
   </update>
   <select id="renewActive" resultType="java.util.UUID" affectData="true" flushCache="true">
     UPDATE diagnosis_task SET lease_until=clock_timestamp() + (<include refid="pinnedLease"><property name="t" value="diagnosis_task"/></include> * interval '1 second')
-    WHERE id IN (SELECT id FROM diagnosis_task WHERE lease_token IN <foreach collection="runIds" item="runId" open="(" separator="," close=")">#{runId}</foreach> ORDER BY id FOR UPDATE)
+    WHERE id IN (SELECT id FROM diagnosis_task WHERE lease_token IN <foreach collection="runIds" item="runId" open="(" separator="," close=")">#{runId}</foreach> AND status='RUNNING' ORDER BY id FOR UPDATE)
       AND status='RUNNING' AND lease_until&gt;clock_timestamp() AND started_at&gt;clock_timestamp() - (<include refid="pinnedTimeout"><property name="t" value="diagnosis_task"/></include> * interval '1 second')
     RETURNING lease_token
   </select>
@@ -118,10 +157,11 @@
       failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' ELSE failure END,lease_token=NULL,lease_until=NULL
     WHERE id=#{id} AND status IN ('QUEUED','RUNNING')
   </update>
+  <!-- The queue deadline bounds waiting, never execution: a started run is retried by attempts/replay_safe alone. -->
   <update id="recover">
       UPDATE diagnosis_task SET
-        status=CASE WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' WHEN queue_deadline_at&lt;=clock_timestamp() THEN 'FAILED' WHEN attempts&gt;=<include refid="pinnedAttempts"><property name="t" value="diagnosis_task"/></include> THEN 'FAILED' ELSE 'QUEUED' END,
-        failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' WHEN queue_deadline_at&lt;=clock_timestamp() THEN 'QUEUE_TIMEOUT' WHEN attempts&gt;=<include refid="pinnedAttempts"><property name="t" value="diagnosis_task"/></include> THEN 'RETRY_EXHAUSTED' ELSE 'LEASE_INTERRUPTED' END,
+        status=CASE WHEN NOT replay_safe THEN 'NEEDS_ATTENTION' WHEN attempts&gt;=<include refid="pinnedAttempts"><property name="t" value="diagnosis_task"/></include> THEN 'FAILED' ELSE 'QUEUED' END,
+        failure=CASE WHEN NOT replay_safe THEN 'SIDE_EFFECT_UNCERTAIN' WHEN attempts&gt;=<include refid="pinnedAttempts"><property name="t" value="diagnosis_task"/></include> THEN 'RETRY_EXHAUSTED' ELSE 'LEASE_INTERRUPTED' END,
         lease_token=NULL,lease_until=NULL
       WHERE id IN (SELECT d.id FROM diagnosis_task d WHERE d.status='RUNNING' AND (d.lease_until&lt;=clock_timestamp() OR d.started_at&lt;=clock_timestamp() - (<include refid="pinnedTimeout"><property name="t" value="d"/></include> * interval '1 second')) ORDER BY d.id FOR UPDATE)
   </update>
