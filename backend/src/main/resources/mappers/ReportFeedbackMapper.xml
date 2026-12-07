@@ -39,4 +39,47 @@
       AND task.completed_run = feedback.run_id
     ORDER BY feedback.submitted_at, feedback.id
   </select>
+
+  <!-- Read-only aggregate: only feedback on the task's still-published run counts. -->
+  <sql id="summaryScope">
+    FROM report_feedback feedback
+    JOIN diagnosis_task task ON task.id = feedback.task_id
+    WHERE task.status = 'COMPLETED'
+      AND task.completed_run = feedback.run_id
+      AND (#{since}::timestamptz IS NULL OR feedback.submitted_at &gt;= #{since})
+      AND (#{until}::timestamptz IS NULL OR feedback.submitted_at &lt;= #{until})
+      AND (#{service}::varchar IS NULL OR task.service = #{service})
+  </sql>
+
+  <select id="summary" resultType="io.rcagent.agent.store.ReportFeedbackMapper$SummaryRow">
+    SELECT count(*) AS total,
+           count(*) FILTER (WHERE feedback.accurate) AS accurate
+    <include refid="summaryScope"/>
+  </select>
+
+  <select id="serviceAccuracy"
+      resultType="io.rcagent.agent.store.ReportFeedbackMapper$ServiceAccuracyRow">
+    SELECT task.service AS service,
+           count(*) AS total,
+           count(*) FILTER (WHERE feedback.accurate) AS accurate
+    <include refid="summaryScope"/>
+    GROUP BY task.service
+    ORDER BY count(*) DESC, task.service
+  </select>
+
+  <select id="errorSamples"
+      resultType="io.rcagent.agent.store.ReportFeedbackMapper$ErrorSampleRow">
+    SELECT feedback.actual_root_cause AS "actualRootCause",
+           count(*) AS occurrences,
+           (array_agg(feedback.note ORDER BY feedback.submitted_at DESC))[1] AS "latestNote",
+           (array_agg(feedback.task_id ORDER BY feedback.submitted_at DESC))[1] AS "latestTaskId",
+           max(feedback.submitted_at) AS "latestSubmittedAt"
+    <include refid="summaryScope"/>
+      AND feedback.accurate = false
+      AND feedback.actual_root_cause IS NOT NULL
+      AND btrim(feedback.actual_root_cause) &lt;&gt; ''
+    GROUP BY feedback.actual_root_cause
+    ORDER BY count(*) DESC, max(feedback.submitted_at) DESC
+    LIMIT #{limit}
+  </select>
 </mapper>

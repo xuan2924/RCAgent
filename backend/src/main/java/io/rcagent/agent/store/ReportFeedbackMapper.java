@@ -22,6 +22,17 @@ public interface ReportFeedbackMapper {
             Instant submittedAt,
             Instant updatedAt) {}
 
+    record SummaryRow(long total, long accurate) {}
+
+    record ServiceAccuracyRow(String service, long total, long accurate) {}
+
+    record ErrorSampleRow(
+            String actualRootCause,
+            long occurrences,
+            String latestNote,
+            UUID latestTaskId,
+            Instant latestSubmittedAt) {}
+
     /**
      * Insert or overwrite the one row per (published run, submitter). Returns empty when the task's
      * completed run has no published report, so publication is checked in the same statement.
@@ -35,4 +46,20 @@ public interface ReportFeedbackMapper {
             @Param("submittedBy") String submittedBy);
 
     List<Row> publishedFeedback(@Param("task") UUID task);
+
+    SummaryRow summary(
+            @Param("since") Instant since,
+            @Param("until") Instant until,
+            @Param("service") String service);
+
+    List<ServiceAccuracyRow> serviceAccuracy(
+            @Param("since") Instant since,
+            @Param("until") Instant until,
+            @Param("service") String service);
+
+    List<ErrorSampleRow> errorSamples(
+            @Param("since") Instant since,
+            @Param("until") Instant until,
+            @Param("service") String service,
+            @Param("limit") int limit);
 }

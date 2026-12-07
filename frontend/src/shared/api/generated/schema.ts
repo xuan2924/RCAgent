@@ -289,6 +289,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reports/feedback/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/service-aliases": {
         parameters: {
             query?: never;
@@ -975,6 +991,33 @@ export interface components {
             /** Format: int64 */
             version?: number;
         };
+        ErrorSampleView: {
+            actualRootCause: string;
+            latestNote?: string | null;
+            /** Format: date-time */
+            latestSubmittedAt: string;
+            /** Format: uuid */
+            latestTaskId: string;
+            /** Format: int64 */
+            occurrences: number;
+        };
+        FeedbackSummaryView: {
+            /** Format: int64 */
+            accurate: number;
+            /** Format: double */
+            accurateRatio: number;
+            /** Format: int64 */
+            inaccurate: number;
+            service?: string | null;
+            services: components["schemas"]["ServiceAccuracyView"][];
+            /** Format: date-time */
+            since?: string | null;
+            topErrors: components["schemas"]["ErrorSampleView"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: date-time */
+            until?: string | null;
+        };
         Field: {
             /** @description 空值或协议噪声字段 */
             empty: boolean;
@@ -1329,6 +1372,17 @@ export interface components {
             maxAttempts?: number;
             /** Format: int32 */
             timeoutSeconds?: number;
+        };
+        ServiceAccuracyView: {
+            /** Format: int64 */
+            accurate: number;
+            /** Format: double */
+            accurateRatio: number;
+            /** Format: int64 */
+            inaccurate: number;
+            service: string;
+            /** Format: int64 */
+            total: number;
         };
         ServiceAlias: {
             alias?: string;
@@ -2192,6 +2246,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["OutboundEventView"];
+                };
+            };
+        };
+    };
+    summary: {
+        parameters: {
+            query?: {
+                since?: string;
+                until?: string;
+                service?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FeedbackSummaryView"];
                 };
             };
         };

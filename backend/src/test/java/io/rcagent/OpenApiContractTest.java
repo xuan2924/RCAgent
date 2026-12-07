@@ -37,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = {ObservationDiscoveryController.class, io.rcagent.attachment.AttachmentController.class,
         io.rcagent.agent.AgentController.class, io.rcagent.agent.ReportFeedbackController.class,
+        io.rcagent.agent.ReportFeedbackSummaryController.class,
         io.rcagent.alias.ServiceAliasController.class, io.rcagent.alias.DomainController.class,
         io.rcagent.task.TaskController.class, io.rcagent.knowledge.EmbeddingController.class,
         LogQueryController.class, MetricQueryController.class, TraceQueryController.class,

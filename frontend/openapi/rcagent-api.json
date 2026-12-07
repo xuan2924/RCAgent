@@ -763,6 +763,75 @@
         },
         "type" : "object"
       },
+      "ErrorSampleView" : {
+        "properties" : {
+          "actualRootCause" : {
+            "type" : "string"
+          },
+          "latestNote" : {
+            "type" : [ "string", "null" ]
+          },
+          "latestSubmittedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "latestTaskId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "occurrences" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "actualRootCause", "latestSubmittedAt", "latestTaskId", "occurrences" ],
+        "type" : "object"
+      },
+      "FeedbackSummaryView" : {
+        "properties" : {
+          "accurate" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "accurateRatio" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "inaccurate" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "service" : {
+            "type" : [ "string", "null" ]
+          },
+          "services" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceAccuracyView"
+            },
+            "type" : "array"
+          },
+          "since" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "topErrors" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ErrorSampleView"
+            },
+            "type" : "array"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "until" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "accurate", "accurateRatio", "inaccurate", "services", "topErrors", "total" ],
+        "type" : "object"
+      },
       "Field" : {
         "properties" : {
           "empty" : {
@@ -1700,6 +1769,31 @@
             "type" : "integer"
           }
         },
+        "type" : "object"
+      },
+      "ServiceAccuracyView" : {
+        "properties" : {
+          "accurate" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "accurateRatio" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "inaccurate" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "service" : {
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "accurate", "accurateRatio", "inaccurate", "service", "total" ],
         "type" : "object"
       },
       "ServiceAlias" : {
@@ -3339,6 +3433,48 @@
           }
         },
         "tags" : [ "outbound-event-controller" ]
+      }
+    },
+    "/api/reports/feedback/summary" : {
+      "get" : {
+        "operationId" : "summary",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "since",
+          "required" : false,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "until",
+          "required" : false,
+          "schema" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "service",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FeedbackSummaryView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "report-feedback-summary-controller" ]
       }
     },
     "/api/service-aliases" : {
