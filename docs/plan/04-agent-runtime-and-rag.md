@@ -106,8 +106,8 @@
 
 ## 五、验收标准（Completion Criteria — 全部勾选方可进入 Phase 5）
 
-- [ ] 模型若未读某条证据（包括预取但未内联的证据）直接引用其 `evidenceId`，`RunEvidence.validate()` 必拒绝；预取摘要内联后正常故障场景可减少 ≥ 1 轮模型交互。
-- [ ] Agent 初始上下文包含附件列表并支持 `list_attachments`、`query_change_events` 工具；支持经 BFS 授权的多跳（≤ 3 跳）跨服务 `search_traces`/`query_topology` 下钻；`ObservationRedaction` 脱敏 JSON 字符串后仍可被 Jackson 正常解析。
-- [ ] `AGENT_TOOL_RESULT_LIMIT` 作为可恢复工具反馈交回模型收敛而非中断运行；`reportOnly` 携带 `tool_choice`；`DeepSeekDiagnosticModel` 切换 OpenAI 兼容备用端点不再发送 `thinking` 字段；`ToolFanout` 不再使用 `ThreadPoolExecutor` 池化虚拟线程。
-- [ ] 长篇中文 Markdown Runbook 自动语义分块入库且支持 1024/1536 可配维度；报告转知识库产出干净中文 Markdown 而非原始 JSON；无空格中文关键词查询稳定命中相关分块；切换 Embedding 模型不清空在线向量，多节点 `KnowledgeIndexWorker` 无重复调用且复用长连接 `HttpClient`。
-- [ ] `OpenApiContractTest`、`ArchitectureTest`、`scripts/guard.sh` 及完整 `scripts/verify.sh` 全绿；完成双轴自审并按中文格式提交。
+- [x] 模型若未读某条证据（包括预取但未内联的证据）直接引用其 `evidenceId`，`RunEvidence.validate()` 必拒绝；预取摘要内联后正常故障场景可减少 ≥ 1 轮模型交互。
+- [x] Agent 初始上下文包含附件列表并支持 `list_attachments`、`query_change_events` 工具；支持经 BFS 授权的多跳（≤ 3 跳）跨服务 `search_traces`/`query_topology` 下钻；`ObservationRedaction` 脱敏 JSON 字符串后仍可被 Jackson 正常解析。
+- [x] `AGENT_TOOL_RESULT_LIMIT` 作为可恢复工具反馈交回模型收敛而非中断运行；`reportOnly` 携带 `tool_choice`；`DeepSeekDiagnosticModel` 切换 OpenAI 兼容备用端点不再发送 `thinking` 字段；`ToolFanout` 不再使用 `ThreadPoolExecutor` 池化虚拟线程。
+- [x] 长篇中文 Markdown Runbook 自动语义分块入库且支持 1024/1536 可配维度；报告转知识库产出干净中文 Markdown 而非原始 JSON；无空格中文关键词查询稳定命中相关分块；切换 Embedding 模型不清空在线向量，多节点 `KnowledgeIndexWorker` 无重复调用且复用长连接 `HttpClient`。
+- [x] `OpenApiContractTest`、`ArchitectureTest`、`scripts/guard.sh` 及完整 `scripts/verify.sh` 全绿；完成双轴自审并按中文格式提交。

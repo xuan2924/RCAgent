@@ -72,8 +72,8 @@
 
 ## 四、验收标准（Completion Criteria — 全部勾选方可进入 Phase 4）
 
-- [ ] `AlertStormMergeIT` 验证风暴冷却期内合并的告警能通过 `AlertContextQueries.forTask()` 被 Agent 与前端读取，同时 `diagnosis_task.input_snapshot` 保持不可变。
-- [ ] Prometheus `labels.severity=critical/warning/info` 正确映射任务优先级，且 `annotations.priority` 可覆盖之；通用 Webhook 不同 `alertname` 不再错误归入同一 `alert_group`。
-- [ ] `AlertSecurity` Webhook 并发可通过配置调整（默认 ≥ 16）；单批 50 条告警不再产生 50 次串行别名 DB 查询；`ALERT` 准入洪峰不阻塞 `MANUAL` 任务提交。
-- [ ] `TopologyController`、`CorrelationController`、`AlertQueryController` 均已统一接入别名解析；不同 `domain`/`source_system` 允许存在同名 `alias`；并发创建/删除域不再漏出 500。
-- [ ] `OpenApiContractTest`、`ArchitectureTest`、`scripts/guard.sh` 及完整 `scripts/verify.sh` 全绿；完成双轴自审并按中文格式提交。
+- [x] `AlertStormMergeIT` 验证风暴冷却期内合并的告警能通过 `AlertContextQueries.forTask()` 被 Agent 与前端读取，同时 `diagnosis_task.input_snapshot` 保持不可变。
+- [x] Prometheus `labels.severity=critical/warning/info` 正确映射任务优先级，且 `annotations.priority` 可覆盖之；通用 Webhook 不同 `alertname` 不再错误归入同一 `alert_group`。
+- [x] `AlertSecurity` Webhook 并发可通过配置调整（默认 ≥ 16）；单批 50 条告警不再产生 50 次串行别名 DB 查询；`ALERT` 准入洪峰不阻塞 `MANUAL` 任务提交。
+- [x] `TopologyController`、`CorrelationController`、`AlertQueryController` 均已统一接入别名解析；不同 `domain`/`source_system` 允许存在同名 `alias`；并发创建/删除域不再漏出 500。
+- [x] `OpenApiContractTest`、`ArchitectureTest`、`scripts/guard.sh` 及完整 `scripts/verify.sh` 全绿；完成双轴自审并按中文格式提交。

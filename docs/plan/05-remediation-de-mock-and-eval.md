@@ -81,8 +81,8 @@
 
 ## 五、验收标准（Completion Criteria — 全部勾选即完成全部 5 Phase）
 
-- [ ] `NoMockHardcodingTest` 扩展后全绿：`backend` 生产代码、Schema、默认 `application.yml` 与 OpenAPI 契约中不再存在 `SIMULATED_RECOVERED`、`RESTORE_MOCK_OUTPUT`、`MOCK_CONTROL_TOKEN` 与默认 `mock.*` 指标规则；`mock` profile 下仍可完整跑通模拟故障演练闭环。
-- [ ] `RecoveryVerifier` 仅评估匹配服务的规则集，真实服务可正常产出 `RECOVERED`；`NO_INCREASE` 不再误报为 `COUNTER_RESET`；`RecoveryVerificationWorker` 单事务围栏杜绝重复裁决；`APPROVED`/`CONSUMED` 孤儿态有明确巡检推进策略。
-- [ ] `HttpActionDispatcher` 与 `HttpOutboundEventDelivery` 兼容标准 HTTP `2xx` 异步回执并复用长连接 `HttpClient`。
-- [ ] `GET /api/reports/feedback/summary` 可返回准确率与分布统计；离线评测套件可一键跑通确定性协议回归，并支持真模型消融实验产出 5 维量化评分卡。
-- [ ] `OpenApiContractTest`、`ArchitectureTest`、`scripts/guard.sh`、`checks/deployment/static_test.py` 及完整 `scripts/verify.sh` 100% 全绿；完成双轴自审并按中文格式提交。
+- [x] `NoMockHardcodingTest` 扩展后全绿：`backend` 生产代码、Schema、默认 `application.yml` 与 OpenAPI 契约中不再存在 `SIMULATED_RECOVERED`、`RESTORE_MOCK_OUTPUT`、`MOCK_CONTROL_TOKEN` 与默认 `mock.*` 指标规则；`mock` profile 下仍可完整跑通模拟故障演练闭环。
+- [x] `RecoveryVerifier` 仅评估匹配服务的规则集，真实服务可正常产出 `RECOVERED`；`NO_INCREASE` 不再误报为 `COUNTER_RESET`；`RecoveryVerificationWorker` 单事务围栏杜绝重复裁决；`APPROVED`/`CONSUMED` 孤儿态有明确巡检推进策略。
+- [x] `HttpActionDispatcher` 与 `HttpOutboundEventDelivery` 兼容标准 HTTP `2xx` 异步回执并复用长连接 `HttpClient`。
+- [x] `GET /api/reports/feedback/summary` 可返回准确率与分布统计；离线评测套件可一键跑通确定性协议回归，并支持真模型消融实验产出 5 维量化评分卡。
+- [x] `OpenApiContractTest`、`ArchitectureTest`、`scripts/guard.sh`、`checks/deployment/static_test.py` 及完整 `scripts/verify.sh` 100% 全绿；完成双轴自审并按中文格式提交。
